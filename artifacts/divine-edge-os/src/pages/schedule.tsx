@@ -1004,10 +1004,13 @@ export default function SchedulePage() {
 
   const [noCardJobWarning, setNoCardJobWarning] = useState(false);
   const pendingJobDraft = React.useRef<NewJobForm | null>(null);
+  // Schedule Anyway is the acknowledgment. Capacity retries reuse it. Create Job starts over.
+  const scheduleAcknowledgesNoCard = React.useRef(false);
 
   const doCreateJob = (capacityOverrideReason?: string, correctedDuration?: number) => {
     const draft = capacityOverrideReason || correctedDuration !== undefined ? pendingJobDraft.current ?? newJob : newJob;
     pendingJobDraft.current = { ...draft };
+    const acknowledgeNoCard = scheduleAcknowledgesNoCard.current;
     const scheduledDate = new Date(draft.scheduledAt);
     if (!Number.isFinite(scheduledDate.getTime())) { toast.error('Choose a valid date and time for this job.'); return; }
     const durationMins = correctedDuration ?? (draft.estimatedDuration
@@ -1037,10 +1040,13 @@ export default function SchedulePage() {
         tags: draft.tags.length ? draft.tags : undefined,
         ...(draft.offSeasonEnabled ? { offSeasonStart: draft.offSeasonStart, offSeasonEnd: draft.offSeasonEnd } : {}),
         ...(capacityOverrideReason ? { capacityOverrideReason } : {}),
+        ...(acknowledgeNoCard ? { acknowledgeNoCard: true } : {}),
       } as any,
     }, {
       onSuccess: () => {
         pendingJobDraft.current = null;
+        scheduleAcknowledgesNoCard.current = false;
+        if (acknowledgeNoCard) qc.invalidateQueries({ queryKey: getListCustomersQueryKey() });
         setCapConflict(null); setCapError(null);
         toast.success(recurrenceRule ? 'Recurring job series created' : 'Job created');
         setCurrentDate(scheduledDate);
@@ -1068,6 +1074,7 @@ export default function SchedulePage() {
       toast.error('Title and scheduled date are required');
       return;
     }
+    scheduleAcknowledgesNoCard.current = false;
     // Soft gate: warn if customer has no card on file (unless alert is silenced)
     if (newJob.customerId) {
       const cust = (customers?.items ?? []).find(c => String(c.id) === String(newJob.customerId));
@@ -1153,14 +1160,14 @@ export default function SchedulePage() {
             </DialogTitle>
             <DialogDescription>
               <span className="font-medium">{noCardWarningCustomer?.name ?? 'This customer'}</span> does not have a saved payment method.
-              Add a card on their customer page before scheduling to ensure smooth billing.
+              Schedule Anyway records that acknowledgment and places the job. A saved card is not required.
             </DialogDescription>
           </DialogHeader>
           <div className="flex justify-end gap-3 pt-2">
             <Button variant="outline" onClick={() => setNoCardJobWarning(false)}>
               Cancel
             </Button>
-            <Button variant="outline" onClick={() => { setNoCardJobWarning(false); doCreateJob(); }}>
+            <Button variant="outline" data-testid="button-schedule-anyway" onClick={() => { scheduleAcknowledgesNoCard.current = true; setNoCardJobWarning(false); doCreateJob(); }}>
               Schedule Anyway
             </Button>
             {noCardWarningCustomer && (

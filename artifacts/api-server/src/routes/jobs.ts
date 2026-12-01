@@ -781,7 +781,10 @@ router.post("/jobs", requireVerifiedStaff, async (req, res): Promise<void> => {
       serviceSnapshot?.service.name ?? title,
     );
 
-  const [job] = await paymentGuardedJobInsert(db,{actorId:getUserId(req),reason:req.body.capacityOverrideReason}).values({
+  // Schedule Anyway sends this. It records customers.no_card_alert_silenced before the card check.
+  // A missing acknowledgment, a bank account, an expired card, and deposit rules still block.
+  const acknowledgeNoCard = req.body.acknowledgeNoCard === true;
+  const [job] = await paymentGuardedJobInsert(db,{actorId:getUserId(req),reason:req.body.capacityOverrideReason,acknowledgeNoCard}).values({
     tenantId,
     title,
     description: description ?? null,

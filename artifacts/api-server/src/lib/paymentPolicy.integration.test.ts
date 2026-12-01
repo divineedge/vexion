@@ -60,4 +60,22 @@ describe("payment requirements", () => {
       expect(duplicate.depositApplied).toBe(0);
     }
   });
+  it("lets a recorded no-card acknowledgment schedule without a saved card", async () => {
+    const [tenant] = await db.insert(tenantsTable).values({ name:"QA acknowledged card", taxRate:0 }).returning();
+    const [customer] = await db.insert(customersTable).values({ tenantId:tenant.id, name:"No card QA", email:"", phone:"" }).returning();
+    await db.execute(sql`UPDATE customers SET payment_policy='{"requireCard":true}'::jsonb WHERE id=${customer.id}`);
+    const input = { tenantId:tenant.id, customerId:customer.id, title:"Needs a card", scheduledAt:new Date(), totalAmount:40, status:"scheduled" as const };
+    await expect(paymentGuardedJobInsert(db).values(input)).rejects.toThrow("saved credit card");
+    await db.update(customersTable).set({ noCardAlertSilenced:true, stripeDefaultPaymentMethodId:"pm_bank_fixture", stripeDefaultPaymentMethodType:"us_bank_account" }).where(eq(customersTable.id, customer.id));
+    await expect(paymentGuardedJobInsert(db).values(input)).rejects.toThrow("saved credit card");
+    await db.update(customersTable).set({ stripeDefaultPaymentMethodId:"pm_expired", stripeDefaultPaymentMethodType:"card", cardExpiresAt:"2000-01-01" }).where(eq(customersTable.id, customer.id));
+    await expect(paymentGuardedJobInsert(db).values(input)).rejects.toThrow("saved credit card");
+    await db.update(customersTable).set({ stripeDefaultPaymentMethodId:null, stripeDefaultPaymentMethodType:"card", cardExpiresAt:null, noCardAlertSilenced:true }).where(eq(customersTable.id, customer.id));
+    const [job] = await paymentGuardedJobInsert(db).values({ ...input, title:"Acknowledged no card" }).returning();
+    expect(job.status).toBe("scheduled");
+    expect(job.customerId).toBe(customer.id);
+    await db.execute(sql`UPDATE customers SET payment_policy='{"requirePrepay":true,"requireCard":true}'::jsonb WHERE id=${customer.id}`);
+    await expect(paymentGuardedJobInsert(db).values({ ...input, title:"Still needs prepay" })).rejects.toThrow("Full prepayment");
+    expect(await db.select().from(jobsTable).where(eq(jobsTable.tenantId, tenant.id))).toHaveLength(1);
+  });
 });

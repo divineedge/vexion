@@ -7,7 +7,9 @@ import {
   kitJobLine,
   onHandNeeded,
   parseLinkedPartsBody,
+  parseCatalogKind,
   planLinkedUse,
+  resolveCatalogKind,
   selectRecordedUse,
   type UseLineInput,
 } from "./inventoryKits";
@@ -367,6 +369,58 @@ function scaledTracked(itemId: number, units: number, kit: { parentQuantity: num
   if (!component) return 0;
   return component.quantity * units / kit.parentQuantity;
 }
+
+describe("kit identity", () => {
+  it("keeps a kit as its own item when parts are attached, and a part when they are not", () => {
+    expect(parseCatalogKind("kit")).toEqual({ ok: true, value: "kit" });
+    expect(parseCatalogKind("bundle").ok).toBe(false);
+    expect(resolveCatalogKind({
+      requested: "kit",
+      linkedProvided: true,
+      hasComponents: true,
+      existingHasComponents: false,
+    })).toEqual({ ok: true, kind: "kit" });
+    expect(resolveCatalogKind({
+      requested: undefined,
+      linkedProvided: true,
+      hasComponents: true,
+      existingHasComponents: false,
+    })).toEqual({ ok: true, kind: "kit" });
+    expect(resolveCatalogKind({
+      requested: "part",
+      linkedProvided: true,
+      hasComponents: true,
+      existingHasComponents: false,
+    })).toEqual({ ok: true, kind: "kit" });
+    expect(resolveCatalogKind({
+      requested: "kit",
+      linkedProvided: true,
+      hasComponents: false,
+      existingHasComponents: false,
+    })).toEqual({ ok: false, error: "A kit needs the parts it uses." });
+    expect(resolveCatalogKind({
+      requested: undefined,
+      linkedProvided: false,
+      hasComponents: false,
+      existingHasComponents: true,
+    })).toEqual({ ok: true, kind: "kit" });
+    expect(resolveCatalogKind({
+      requested: undefined,
+      linkedProvided: true,
+      hasComponents: false,
+      existingHasComponents: true,
+    })).toEqual({ ok: true, kind: "part" });
+  });
+
+  it("does not deduct stock from an estimate or invoice save", () => {
+    const estimates = readFileSync(new URL("../routes/estimates.ts", import.meta.url), "utf8");
+    const invoices = readFileSync(new URL("../routes/invoices.ts", import.meta.url), "utf8");
+    for (const source of [estimates, invoices]) {
+      expect(source).not.toContain("consumeInventoryUnits");
+      expect(source).not.toContain("setJobPart");
+    }
+  });
+});
 
 describe("job part wiring", () => {
   it("plans the linked use before stock changes and keeps the chemical unit conversion file untouched by this planner", () => {

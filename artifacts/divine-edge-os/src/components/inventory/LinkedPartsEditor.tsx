@@ -25,6 +25,7 @@ export function LinkedPartsEditor({
   onLinkQuantity,
   onLinks,
   onCostOverride,
+  kit = false,
 }: {
   items: InventoryItem[];
   selfId: number | null;
@@ -35,6 +36,8 @@ export function LinkedPartsEditor({
   onLinkQuantity: (value: string) => void;
   onLinks: (links: LinkRow[]) => void;
   onCostOverride: (value: string) => void;
+  /** When true, the ratio is for a kit item rather than a normal part. */
+  kit?: boolean;
 }) {
   const parent = Number(linkQuantity);
   const parentUnit = unit.trim() || 'units';
@@ -61,13 +64,15 @@ export function LinkedPartsEditor({
   return (
     <div className="space-y-3 rounded-lg border p-3" data-testid="linked-parts-editor">
       <div>
-        <p className="text-sm font-medium">Linked parts</p>
+        <p className="text-sm font-medium">{kit ? "Parts in this kit" : "Linked parts"}</p>
         <p className="text-xs text-muted-foreground">
-          Tie this part to other inventory items. For a kit, enter 1 and the quantity of each part in one kit. Using it on a job, or consuming it, deducts each linked part by that quantity times the units used. The combined cost is the sum of those part costs unless you set an override.
+          {kit
+            ? "These parts belong to this kit. Enter 1 when the quantities are for one kit. Using the kit on a job, or reducing its quantity in inventory, deducts each part. Saving an estimate or invoice does not."
+            : "Saving parts here stores this item as a kit. Enter 1 and the quantity of each part in one kit. Using it on a job, or reducing its quantity in inventory, deducts each part. Saving an estimate or invoice does not."}
         </p>
       </div>
       <div className="space-y-1.5">
-        <label className="text-sm font-medium">This much of this part</label>
+        <label className="text-sm font-medium">{kit ? "Kits in this ratio" : "This much of this part"}</label>
         <Input
           type="number"
           min={0}

@@ -332,7 +332,7 @@ router.get("/blueprint-planning/catalog", async (req, res): Promise<void> => {
     requiredRoles: { sprinkler: ["pipe", "sprinkler", "labor", "valve_kit", "manifold_kit", "box", "timer"], gravel: ["gravel"], bark: ["bark"], general: [] },
     links: links.filter(link => link.active).map(link => ({ ...link, name: nameFor(link.sourceKind, link.sourceId), headKey: `${link.sourceKind}:${link.sourceId}` })),
     inventory: items.map(item => ({ id: item.id, name: item.name, sku: item.sku, unit: item.unit, quantity: item.quantity, category: item.category, available: item.availableForBlueprint, nozzle: item.nozzle, throwFt: item.throwFt, arcDegrees: item.arcDegrees, pattern: item.pattern })),
-    kits: items.filter(item => kitParents.has(item.id)).map(item => ({ id: item.id, name: item.name, sku: item.sku, unit: item.unit, available: available.get(`kit:${item.id}`) === true })),
+    kits: items.filter(item => item.catalogKind === "kit" || kitParents.has(item.id)).map(item => ({ id: item.id, name: item.name, sku: item.sku, unit: item.unit, available: available.get(`kit:${item.id}`) === true })),
     services: services.map(service => ({ id: service.id, name: service.name, category: service.category, pricingMode: service.pricingMode, basePrice: service.basePrice, hourlyRate: service.hourlyRate, available: available.get(`service:${service.id}`) === true })),
     passthroughs: passthroughs.map(row => ({ id: row.id, name: row.name, unit: row.unit, unitPrice: row.unitPrice, internalCost: row.internalCost, available: row.availableForBlueprint })),
   });

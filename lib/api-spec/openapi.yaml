@@ -13688,8 +13688,12 @@ components:
           description: "When false, the item stays in inventory but is left out of low-stock and reorder alerts."
         isLowStock:
           type: boolean
+        catalogKind:
+          type: string
+          enum: [part, kit]
+          description: "part is a stocked item. kit is its own catalog item. linkedParts are the parts that kit uses. Using the kit on a job, or reducing its quantity in inventory, deducts those parts. Saving an estimate or invoice does not."
         linkedParts:
-          description: "Other inventory items used with this one, at a ratio. Null when this part stands alone."
+          description: "Parts this item uses, at a ratio. Present on a kit. Null when the item stands alone."
           oneOf:
             - type: "null"
             - $ref: "#/components/schemas/LinkedParts"
@@ -13772,8 +13776,12 @@ components:
         supplierId:
           type: integer
           description: "FK to inventory_suppliers."
+        catalogKind:
+          type: string
+          enum: [part, kit]
+          description: "kit creates this row as its own kit. The parts it uses are linkedParts. Omit to store a part, or a kit when linkedParts has components."
         linkedParts:
-          description: "Ratio of other inventory items used with this one. Null leaves the part unlinked."
+          description: "Parts this item uses, at a ratio. Sending components stores the row as a kit. Null leaves a new part unlinked."
           oneOf:
             - type: "null"
             - $ref: "#/components/schemas/LinkedParts"
@@ -13827,8 +13835,12 @@ components:
         supplierId:
           type: ["integer", "null"]
           description: "FK to inventory_suppliers. Pass null to unlink."
+        catalogKind:
+          type: string
+          enum: [part, kit]
+          description: "kit keeps this row as its own kit and requires the parts it uses. Sending linkedParts with components stores a kit. Null linkedParts stores a part."
         linkedParts:
-          description: "Ratio of other inventory items used with this one. Null clears the link."
+          description: "Parts this item uses, at a ratio. Sending components stores the row as a kit. Null clears the link and stores a part."
           oneOf:
             - type: "null"
             - $ref: "#/components/schemas/LinkedParts"

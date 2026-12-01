@@ -3701,7 +3701,9 @@ export interface InventoryItem {
   /** When false, the item stays in inventory but is left out of low-stock and reorder alerts. */
   stockAlerts?: boolean;
   isLowStock?: boolean;
-  /** Other inventory items used with this one. Null when the part stands alone. */
+  /** part is a stocked item. kit is its own catalog item. linkedParts are the parts it uses. */
+  catalogKind?: "part" | "kit";
+  /** Parts this item uses. Present on a kit. Null when the item stands alone. */
   linkedParts?: LinkedParts | null;
   /** When true, this item is offered as a pickable option in the Blueprint canvas palette. */
   availableForBlueprint?: boolean;
@@ -3774,7 +3776,11 @@ export interface InventoryItemInput {
   commissionPct?: number;
   /** FK to inventory_suppliers. */
   supplierId?: number;
-  /** Null clears the link on update. Omit to leave an existing link unchanged. */
+  /**
+   * kit stores this row as its own kit. Omit to store a part, or a kit when linkedParts has components.
+   */
+  catalogKind?: "part" | "kit";
+  /** Parts this item uses. Sending components stores a kit. Null leaves a new part unlinked. */
   linkedParts?: LinkedParts | null;
 }
 
@@ -3824,7 +3830,9 @@ export interface InventoryItemUpdate {
      * @nullable
      */
   supplierId?: number | null;
-  /** Null clears the link. Omit to leave an existing link unchanged. */
+  /** kit keeps this row as its own kit and requires the parts it uses. */
+  catalogKind?: "part" | "kit";
+  /** Parts this item uses. Sending components stores a kit. Null clears the link and stores a part. */
   linkedParts?: LinkedParts | null;
 }
 

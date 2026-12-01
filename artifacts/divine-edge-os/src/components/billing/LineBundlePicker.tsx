@@ -13,10 +13,7 @@ import {
   type BundledCharge,
   type BundledPart,
 } from "@/lib/lineEntry";
-
-function isKit(item: InventoryItem): boolean {
-  return !!item.linkedParts && item.linkedParts.components.length > 0;
-}
+import { isInventoryKit } from "@/lib/inventoryPartForm";
 
 function namesOf(parts: BundledPart[] | null | undefined, charges: BundledCharge[] | null | undefined): string {
   return [...(parts ?? []).map(part => part.name), ...(charges ?? []).map(charge => charge.description)].filter(Boolean).join(" + ");
@@ -58,7 +55,7 @@ export function LineBundlePicker({
   const [draftMarkup, setDraftMarkup] = useState(0);
   const [draftPrice, setDraftPrice] = useState(0);
 
-  const stocked = ((inventory.data ?? []) as InventoryItem[]).filter(item => !isKit(item));
+  const stocked = ((inventory.data ?? []) as InventoryItem[]).filter(item => !isInventoryKit(item));
   const usedPartIds = new Set(parts.map(part => part.inventoryItemId));
   const options: ComboOption[] = [
     ...stocked.filter(item => !usedPartIds.has(item.id)).map(item => ({

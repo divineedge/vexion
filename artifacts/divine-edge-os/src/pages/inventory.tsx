@@ -25,7 +25,7 @@ import {
   useUpdateChemicalProduct,
   customFetch,
 } from '@workspace/api-client-react';
-import type { InventoryLocation, InventorySize, InventoryType } from '@workspace/api-client-react';
+import type { InventoryItem, InventoryLocation, InventorySize, InventoryType } from '@workspace/api-client-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -51,8 +51,10 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { useDebounce } from '@/hooks/use-debounce';
 import { upsertInventoryLocation } from '@/lib/inventoryLocations';
 import { groupInventoryItems, type InventoryGroupBy } from '@/lib/inventoryGrouping';
-import { categoryChoices, feetFromLength, formatInventoryQuantity, formatSizeCoverage, formatSizeLength, formatSizeVolume, inventoryListFigures, inventorySizeOptions, isPipeTypeName, namedId, onHandQuantityLabel, parseLinkedPartsDraft, parseReorderPoint, pipeSellPerFoot, readUsesDefaultMarkup, rewriteCategory, showsStockAlert, sizeIdAcrossTypes, unitForChemicalSize } from '@/lib/inventoryPartForm';
+import { categoryChoices, feetFromLength, formatInventoryQuantity, formatSizeCoverage, formatSizeLength, formatSizeVolume, inventoryListFigures, inventorySizeOptions, isInventoryKit, isPipeTypeName, namedId, onHandQuantityLabel, parseLinkedPartsDraft, parseReorderPoint, pipeSellPerFoot, readUsesDefaultMarkup, rewriteCategory, showsStockAlert, sizeIdAcrossTypes, unitForChemicalSize } from '@/lib/inventoryPartForm';
 import { LinkedPartsEditor, type LinkRow } from '@/components/inventory/LinkedPartsEditor';
+import { KitForm } from '@/components/inventory/KitForm';
+import { serverErrorMessage } from '@/lib/serverError';
 import { ShrinkageReport } from '@/components/inventory/ShrinkageReport';
 
 function ItemLocationSection({ inventoryItemId }: { inventoryItemId: number }) {
@@ -238,6 +240,8 @@ export default function InventoryPage() {
   const qc = useQueryClient();
 
   const [search, setSearch] = useState('');
+  const [catalogFilter, setCatalogFilter] = useState<'all' | 'kit' | 'part'>('all');
+  const [kitDraft, setKitDraft] = useState<InventoryItem | 'new' | null>(null);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const debouncedSearch = useDebounce(search, 300);
   const [typeFilter, setTypeFilter] = useState('');
@@ -263,6 +267,7 @@ export default function InventoryPage() {
   const [adjustDialogOpen, setAdjustDialogOpen] = useState(false);
   const [adjustItemId, setAdjustItemId] = useState<number | null>(null);
   const [adjustItemName, setAdjustItemName] = useState('');
+  const [adjustIsKit, setAdjustIsKit] = useState(false);
   const [adjustDelta, setAdjustDelta] = useState('');
   const [adjustReason, setAdjustReason] = useState('');
 
@@ -396,13 +401,15 @@ export default function InventoryPage() {
     if (isNaN(delta) || delta === 0) { toast.error('Enter a non-zero quantity'); return; }
     adjustStock.mutate({ id: adjustItemId, data: { delta, reason: adjustReason || undefined } }, {
       onSuccess: () => {
-        toast.success(`Stock adjusted by ${delta > 0 ? '+' : ''}${delta}`);
+        toast.success(adjustIsKit && delta < 0
+          ? `Used ${Math.abs(delta)}. The tied parts were deducted.`
+          : `Stock adjusted by ${delta > 0 ? '+' : ''}${delta}`);
         qc.invalidateQueries({ queryKey: getListInventoryItemsQueryKey() });
         qc.invalidateQueries({ queryKey: getGetInventorySummaryQueryKey() });
         if (selectedId === adjustItemId) qc.invalidateQueries({ queryKey: getGetInventoryItemQueryKey(adjustItemId) });
         setAdjustDialogOpen(false);
       },
-      onError: () => toast.error('Failed to adjust stock'),
+      onError: (error: unknown) => toast.error(serverErrorMessage(error, 'Failed to adjust stock')),
     });
   };
 
@@ -420,8 +427,14 @@ export default function InventoryPage() {
   const { data: partSizes = [] } = useListInventorySizes(undefined, { query: { queryKey: getListInventorySizesQueryKey() } });
   const updateSettings = useUpdateTenantSettings();
   const groupBy: InventoryGroupBy = settings?.inventoryGroupBy === 'size' ? 'size' : 'type';
-  const groupedItems = useMemo(() => groupInventoryItems(items ?? [], groupBy), [items, groupBy]);
-  const visibleIds = (items ?? []).map(item => item.id);
+  const listedItems = useMemo(() => {
+    const list = items ?? [];
+    if (catalogFilter === 'kit') return list.filter(item => isInventoryKit(item));
+    if (catalogFilter === 'part') return list.filter(item => !isInventoryKit(item));
+    return list;
+  }, [items, catalogFilter]);
+  const groupedItems = useMemo(() => groupInventoryItems(listedItems, groupBy), [listedItems, groupBy]);
+  const visibleIds = listedItems.map(item => item.id);
   const listColumnCount = (canSeeCost ? 11 : 10) + (canManage ? 1 : 0);
   const sizeOptions = useMemo(() => inventorySizeOptions(partSizes).map(option => {
     const size = partSizes.find(row => String(row.id) === option.value);
@@ -839,6 +852,7 @@ export default function InventoryPage() {
       commissionPct: form.commissionPct ? parseFloat(form.commissionPct) : undefined,
       vendorId: form.vendorId ? parseInt(form.vendorId, 10) : null,
       stockAlerts: form.stockAlerts,
+      catalogKind: linked.value ? 'kit' as const : 'part' as const,
       linkedParts: linked.value,
     };
 
@@ -945,6 +959,11 @@ export default function InventoryPage() {
           {canManage && (
             <Button variant="outline" title="Transfer stock between locations" className="gap-2" onClick={() => { setTransferDialogOpen(true); }}>
               <ArrowLeftRight className="w-4 h-4" /> Transfer
+            </Button>
+          )}
+          {canManage && (
+            <Button variant="outline" title="Add a kit with its own name and price, tied to parts" className="gap-2" data-testid="button-add-kit" onClick={() => setKitDraft('new')}>
+              <Package className="w-4 h-4" /> Add Kit
             </Button>
           )}
           {canManage && (
@@ -1185,6 +1204,11 @@ export default function InventoryPage() {
                 onChange={e => setSearch(e.target.value)}
               />
             </div>
+            <div className="flex items-center rounded-md border p-1 bg-muted/50 gap-1" role="group" aria-label="Parts or kits">
+              <Button type="button" size="sm" variant={catalogFilter === 'all' ? 'secondary' : 'ghost'} className="h-8 px-3 text-xs" data-testid="filter-catalog-all" onClick={() => setCatalogFilter('all')}>All</Button>
+              <Button type="button" size="sm" variant={catalogFilter === 'part' ? 'secondary' : 'ghost'} className="h-8 px-3 text-xs" data-testid="filter-catalog-parts" onClick={() => setCatalogFilter('part')}>Parts</Button>
+              <Button type="button" size="sm" variant={catalogFilter === 'kit' ? 'secondary' : 'ghost'} className="h-8 px-3 text-xs" data-testid="filter-catalog-kits" onClick={() => setCatalogFilter('kit')}>Kits</Button>
+            </div>
             <Select
               value={typeFilter || '__all__'}
               onValueChange={value => setTypeFilter(value === '__all__' ? '' : value)}
@@ -1290,8 +1314,8 @@ export default function InventoryPage() {
             <TableBody>
               {isLoading ? (
                 <TableRow><TableCell colSpan={listColumnCount} className="text-center py-8 text-muted-foreground">Loading inventory...</TableCell></TableRow>
-              ) : items?.length === 0 ? (
-                <TableRow><TableCell colSpan={listColumnCount} className="text-center py-8 text-muted-foreground">No items found.</TableCell></TableRow>
+              ) : listedItems.length === 0 ? (
+                <TableRow><TableCell colSpan={listColumnCount} className="text-center py-8 text-muted-foreground">{catalogFilter === 'kit' ? 'No kits yet. Use Add Kit to create one and attach the parts it uses.' : 'No items found.'}</TableCell></TableRow>
               ) : (
                 groupedItems.map(group => (
                   <React.Fragment key={group.key}>
@@ -1329,7 +1353,12 @@ export default function InventoryPage() {
                         />
                       </TableCell>
                     )}
-                    <TableCell className="font-medium" title={item.name}>{item.name}</TableCell>
+                    <TableCell className="font-medium" title={item.name}>
+                      <span className="inline-flex items-center gap-2">
+                        {item.name}
+                        {isInventoryKit(item) && <Badge variant="secondary" data-testid={`badge-kit-${item.id}`}>Kit</Badge>}
+                      </span>
+                    </TableCell>
                     <TableCell className="font-mono text-xs text-muted-foreground" title={item.sku ? `SKU: ${item.sku}` : undefined}>{item.sku}</TableCell>
                     <TableCell>{item.typeName ? <Badge variant="outline" title={`Type: ${item.typeName}`}>{item.typeName}</Badge> : <span className="text-xs text-muted-foreground">—</span>}</TableCell>
                     <TableCell>{item.sizeName ? <Badge variant="secondary" title={`Size: ${item.sizeName}`}>{item.sizeName}</Badge> : <span className="text-xs text-muted-foreground">—</span>}</TableCell>
@@ -1398,7 +1427,12 @@ export default function InventoryPage() {
               <SheetHeader className="pb-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex-1 min-w-0">
-                    <SheetTitle title={selectedItem.name}>{selectedItem.name}</SheetTitle>
+                    <SheetTitle title={selectedItem.name}>
+                      <span className="inline-flex items-center gap-2">
+                        {selectedItem.name}
+                        {isInventoryKit(selectedItem) && <Badge variant="secondary" data-testid="badge-kit">Kit</Badge>}
+                      </span>
+                    </SheetTitle>
                     <SheetDescription className="font-mono mt-1" title={selectedItem.sku ? `SKU: ${selectedItem.sku}` : undefined}>{selectedItem.sku}</SheetDescription>
                   </div>
                   <div className="flex items-center gap-2">
@@ -1426,7 +1460,7 @@ export default function InventoryPage() {
                       </Button>
                     )}
                     {canManage && (
-                      <Button size="sm" variant="outline" className="gap-1.5" data-testid="button-edit-inventory-item" onClick={() => openEdit(selectedItem.id)}>
+                      <Button size="sm" variant="outline" className="gap-1.5" data-testid="button-edit-inventory-item" onClick={() => { if (isInventoryKit(selectedItem)) setKitDraft(selectedItem); else openEdit(selectedItem.id); }}>
                         <Edit className="w-3.5 h-3.5" /> Edit
                       </Button>
                     )}
@@ -1512,14 +1546,20 @@ export default function InventoryPage() {
                     </div>
                   )}
                 </div>
-                {selectedItem.linkedParts && selectedItem.linkedParts.components.length > 0 && (
+                {isInventoryKit(selectedItem) && (
                   <div className="space-y-2" data-testid="linked-parts">
                     <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Linked parts</p>
-                    <p className="text-sm" data-testid="text-link-ratio">
-                      {formatInventoryQuantity(selectedItem.linkedParts.quantity)} {selectedItem.unit || 'units'} uses {selectedItem.linkedParts.components.map(component => `${formatInventoryQuantity(component.quantity)} ${component.unit || 'units'} ${component.name}`).join(', ')}.
-                    </p>
-                    <p className="text-xs text-muted-foreground">Using this part also uses the linked parts at that ratio. The job shows one combined price, and each part's own count still goes down.</p>
-                    {selectedItem.linkedParts.combinedCost != null && (
+                    {selectedItem.linkedParts && selectedItem.linkedParts.components.length > 0 ? (
+                      <>
+                        <p className="text-sm" data-testid="text-link-ratio">
+                          {formatInventoryQuantity(selectedItem.linkedParts.quantity)} {selectedItem.unit || 'units'} uses {selectedItem.linkedParts.components.map(component => `${formatInventoryQuantity(component.quantity)} ${component.unit || 'units'} ${component.name}`).join(', ')}.
+                        </p>
+                        <p className="text-xs text-muted-foreground" data-testid="kit-stock-note">This kit is its own item. Using it on a job, or reducing its quantity here, deducts those parts. Saving an estimate or invoice does not change stock.</p>
+                      </>
+                    ) : (
+                      <p className="text-sm text-muted-foreground">No parts attached yet. Edit the kit to tie the parts it uses.</p>
+                    )}
+                    {selectedItem.linkedParts?.combinedCost != null && (
                       <p className="text-sm" data-testid="text-combined-cost">
                         Combined cost for 1 {selectedItem.unit || 'unit'}: ${ (selectedItem.linkedParts.costOverride ?? selectedItem.linkedParts.combinedCost).toFixed(2) }
                         {selectedItem.linkedParts.costOverride != null ? ` (override; parts sum to $${selectedItem.linkedParts.combinedCost.toFixed(2)})` : ''}
@@ -1533,7 +1573,7 @@ export default function InventoryPage() {
                     variant="outline"
                     className="w-full gap-2"
                     data-testid="button-adjust-stock"
-                    onClick={() => openAdjustDialog(selectedItem.id, selectedItem.name)}
+                    onClick={() => { setAdjustIsKit(isInventoryKit(selectedItem)); openAdjustDialog(selectedItem.id, selectedItem.name); }}
                   >
                     <PlusCircle className="w-4 h-4" /> Adjust Stock
                   </Button>
@@ -1913,6 +1953,35 @@ export default function InventoryPage() {
         </SheetContent>
       </Sheet>
 
+      <Sheet open={kitDraft != null} onOpenChange={open => { if (!open) setKitDraft(null); }}>
+        <SheetContent
+          className="w-full sm:max-w-md overflow-y-auto"
+          onInteractOutside={event => { isFromPickerPortal(event); }}
+          onPointerDownOutside={event => { isFromPickerPortal(event); }}
+          onFocusOutside={event => { event.preventDefault(); }}
+        >
+          <SheetHeader className="pb-4">
+            <SheetTitle>{kitDraft === 'new' ? 'Add kit' : 'Edit kit'}</SheetTitle>
+            <SheetDescription>A kit is its own catalog item. The parts you attach stay in inventory and are deducted when the kit is used.</SheetDescription>
+          </SheetHeader>
+          {kitDraft != null && (
+            <KitForm
+              key={kitDraft === 'new' ? 'new' : kitDraft.id}
+              items={items ?? []}
+              kit={kitDraft === 'new' ? null : kitDraft}
+              defaultMarkupPct={defaultMarkupPct}
+              onCancel={() => setKitDraft(null)}
+              onSaved={() => {
+                qc.invalidateQueries({ queryKey: getListInventoryItemsQueryKey() });
+                qc.invalidateQueries({ queryKey: getGetInventorySummaryQueryKey() });
+                if (kitDraft !== 'new') qc.invalidateQueries({ queryKey: getGetInventoryItemQueryKey(kitDraft.id) });
+                setKitDraft(null);
+              }}
+            />
+          )}
+        </SheetContent>
+      </Sheet>
+
       {/* Location Management Dialog */}
       <Dialog open={locDialogOpen} onOpenChange={open => { if (!open) setLocDialogOpen(false); }}>
         <DialogContent className="sm:max-w-sm">
@@ -2128,6 +2197,9 @@ export default function InventoryPage() {
             <DialogTitle>Adjust Stock</DialogTitle>
             <DialogDescription>
               Enter a positive number to receive stock, or a negative number to record consumption. Item: <strong>{adjustItemName}</strong>
+              {adjustIsKit && (
+                <span className="block mt-2" data-testid="adjust-kit-note">Reducing this kit deducts the tied parts. Adding quantity only changes the kit&apos;s own count. An estimate or invoice does not move stock.</span>
+              )}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 pt-2">

@@ -263,6 +263,14 @@ export function scaledComponentQuantity(parentRatio: number, used: number, compo
   return Math.round(componentRatio * (used / parentRatio) * 1_000_000) / 1_000_000;
 }
 
+/** A kit is its own catalog item. Older rows are kits once they have linked parts. */
+export function isInventoryKit(item: {
+  catalogKind?: string | null;
+  linkedParts?: { components?: readonly unknown[] } | null;
+}): boolean {
+  return item.catalogKind === "kit" || (item.linkedParts?.components?.length ?? 0) > 0;
+}
+
 export type LinkedPartDraft = {
   inventoryItemId: number | null;
   quantity: string;

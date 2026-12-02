@@ -159,7 +159,7 @@ function PaymentPolicyCardInner({ scope, id, canEdit, title }: Props) {
                   </SelectContent>
                 </Select>
                 {!isCompany && <p className="text-xs text-muted-foreground">If the company requires prepayment, it cannot be waived here.</p>}
-                {scope === 'customer' && <p className="text-xs text-muted-foreground">Required means full payment for every future scheduled service—not just the current estimate or invoice. Useful for new customers or past payment problems.</p>}
+                {scope === 'customer' && <p className="text-xs text-muted-foreground">Required records that full payment is expected. It does not stop a job from being created or scheduled.</p>}
               </div>
               <div className="space-y-1.5">
                 <label className="text-sm font-medium">Require saved card</label>
@@ -177,7 +177,7 @@ function PaymentPolicyCardInner({ scope, id, canEdit, title }: Props) {
 
             <div className="flex gap-2 rounded-md border bg-muted/40 p-3 text-xs text-muted-foreground" data-testid="text-payment-policy-disclosure">
               <Info className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>Marking a requirement does not charge anyone. Jobs that need a deposit or prepayment stay blocked from scheduling until an actual payment is recorded.</span>
+              <span>Marking a requirement does not charge anyone. A deposit can still block scheduling until that deposit is recorded. A prepayment requirement does not block creating or scheduling the job.</span>
             </div>
 
             {canEdit && (

@@ -121,12 +121,10 @@ export async function schedulingPaymentCheck(tx: Tx, input: typeof jobsTable.$in
     throw new SchedulingPaymentError("The plan invoice covering this visit must be paid before scheduling. Older paid plan periods do not cover a new period");
   }
   if (["percent","full"].includes(policy.depositType ?? "") && !(total > 0)) throw new SchedulingPaymentError("Set a positive job price or pay the plan invoice before scheduling under this deposit requirement");
-  if (policy.requirePrepay) {
-    if (!(total > 0)) throw new SchedulingPaymentError("Set a positive job price before scheduling under the prepayment requirement");
-    if (Math.round(depositReceived * 100) >= Math.round(total * 100)) return { reserveCredit: true, total };
+  // A prepayment requirement does not block creating or scheduling. When money already on the account covers the price, keep reserving it and recording the invoice. Anything still due stays on that record.
+  if (policy.requirePrepay && total > 0) {
     const available = await creditBalance(tx, input.tenantId, customer.id);
-    if (Math.round((available + depositReceived) * 100) < Math.round(total * 100)) throw new SchedulingPaymentError("Full prepayment is required before this job can be scheduled. Record received payment or collect payment first");
-    return { reserveCredit: true, total };
+    if (Math.round((available + depositReceived) * 100) >= Math.round(total * 100)) return { reserveCredit: true, total };
   }
   const estimateDepositRequired = depositRequired;
   if (scheduleDepositApplies) {

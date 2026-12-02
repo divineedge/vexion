@@ -30,21 +30,26 @@ describe("payment requirements", () => {
       { ...emptyPaymentPolicy, depositType:"fixed", depositValue:30 },
       { ...emptyPaymentPolicy, depositType:"fixed", depositValue:10, requirePrepay:false })).toMatchObject({depositType:"fixed",depositValue:10,requirePrepay:true});
   });
-  it("blocks unpaid jobs, reserves advance funds, requires saved cards, and applies deposits only once", async () => {
+  it("schedules unpaid jobs, reserves advance funds when they cover the price, requires saved cards, and applies deposits only once", async () => {
     const [tenant] = await db.insert(tenantsTable).values({ name:"QA payment requirements", taxRate:0 }).returning();
     {
       const [customer] = await db.insert(customersTable).values({ tenantId:tenant.id, name:"Payment QA", email:"", phone:"" }).returning();
       await db.execute(sql`UPDATE customers SET payment_policy='{"requirePrepay":true}'::jsonb WHERE id=${customer.id}`);
       const input = { tenantId:tenant.id, customerId:customer.id, title:"Paid first", scheduledAt:new Date(), totalAmount:100, status:"scheduled" };
-      await expect(paymentGuardedJobInsert(db).values(input)).rejects.toThrow("Full prepayment");
-      expect(await db.select().from(jobsTable).where(eq(jobsTable.tenantId, tenant.id))).toHaveLength(0);
+      const [unpaid] = await paymentGuardedJobInsert(db).values(input).returning();
+      expect(unpaid.status).toBe("scheduled");
+      expect(unpaid.totalAmount).toBe(100);
+      expect(unpaid.invoiceId).toBeNull();
       await db.insert(customerCreditsTable).values({ tenantId:tenant.id, customerId:customer.id, amount:100, kind:"prepayment", reference:"Test", requestId:"one" });
       const [job] = await paymentGuardedJobInsert(db).values(input).returning();
       const [invoice] = await db.select().from(invoicesTable).where(eq(invoicesTable.id, job.invoiceId!));
       expect(invoice.total).toBe(100);
       expect(invoice.creditApplied).toBe(100);
       expect(invoiceBalance(invoice)).toBe(0);
-      await expect(paymentGuardedJobInsert(db).values(input)).rejects.toThrow("Full prepayment");
+      const [another] = await paymentGuardedJobInsert(db).values(input).returning();
+      expect(another.status).toBe("scheduled");
+      expect(another.invoiceId).toBeNull();
+      expect(await db.select().from(invoicesTable).where(eq(invoicesTable.customerId, customer.id))).toHaveLength(1);
       await db.execute(sql`UPDATE customers SET payment_policy='{"requireCard":true}'::jsonb WHERE id=${customer.id}`);
       await expect(paymentGuardedJobInsert(db).values(input)).rejects.toThrow("saved credit card");
       await db.update(customersTable).set({stripeDefaultPaymentMethodId:"pm_bank_fixture",stripeDefaultPaymentMethodType:"us_bank_account"}).where(eq(customersTable.id,customer.id));
@@ -56,8 +61,10 @@ describe("payment requirements", () => {
       expect(depositInvoice.depositApplied).toBe(25);
       expect(depositInvoice.creditApplied).toBe(0);
       expect(invoiceBalance(depositInvoice)).toBe(75);
-      const [duplicate] = await creditedInvoiceInsert(db).values({ tenantId:tenant.id, customerId:customer.id, jobId:depositJob.id, invoiceNumber:"DEPOSIT-DUPLICATE-QA", total:100,status:"draft" }).returning();
-      expect(duplicate.depositApplied).toBe(0);
+      await expect(creditedInvoiceInsert(db).values({ tenantId:tenant.id, customerId:customer.id, jobId:depositJob.id, invoiceNumber:"DEPOSIT-DUPLICATE-QA", total:100,status:"draft" }).returning()).rejects.toThrow(/Failed query/);
+      const linked = await db.select().from(invoicesTable).where(eq(invoicesTable.jobId, depositJob.id));
+      expect(linked).toHaveLength(1);
+      expect(linked[0].depositApplied).toBe(25);
     }
   });
   it("lets a recorded no-card acknowledgment schedule without a saved card", async () => {
@@ -75,8 +82,10 @@ describe("payment requirements", () => {
     expect(job.status).toBe("scheduled");
     expect(job.customerId).toBe(customer.id);
     await db.execute(sql`UPDATE customers SET payment_policy='{"requirePrepay":true,"requireCard":true}'::jsonb WHERE id=${customer.id}`);
-    await expect(paymentGuardedJobInsert(db).values({ ...input, title:"Still needs prepay" })).rejects.toThrow("Full prepayment");
-    expect(await db.select().from(jobsTable).where(eq(jobsTable.tenantId, tenant.id))).toHaveLength(1);
+    const [prepaid] = await paymentGuardedJobInsert(db).values({ ...input, title:"Acknowledged and unpaid" }).returning();
+    expect(prepaid.status).toBe("scheduled");
+    expect(prepaid.invoiceId).toBeNull();
+    expect(await db.select().from(jobsTable).where(eq(jobsTable.tenantId, tenant.id))).toHaveLength(2);
   });
   it("saves the schedule dialog acknowledgment on the job insert and still blocks a bank account or expired card", async () => {
     const [tenant] = await db.insert(tenantsTable).values({ name:"QA schedule dialog ack", taxRate:0 }).returning();
@@ -96,9 +105,11 @@ describe("payment requirements", () => {
     await db.update(customersTable).set({ stripeDefaultPaymentMethodId: "pm_expired_dialog", stripeDefaultPaymentMethodType: "card", cardExpiresAt: "2000-01-01", noCardAlertSilenced: false }).where(eq(customersTable.id, customer.id));
     await expect(paymentGuardedJobInsert(db, { acknowledgeNoCard: true }).values({ ...input, title: "Expired still blocked" })).rejects.toThrow("saved credit card");
     await db.execute(sql`UPDATE customers SET payment_policy='{"requirePrepay":true,"requireCard":true}'::jsonb, stripe_default_payment_method_id=NULL, stripe_default_payment_method_type='card', card_expires_at=NULL, no_card_alert_silenced=false WHERE id=${customer.id}`);
-    await expect(paymentGuardedJobInsert(db, { acknowledgeNoCard: true }).values({ ...input, title: "Prepay still blocked" })).rejects.toThrow("Full prepayment");
-    const [rolledBack] = await db.select({ silenced: customersTable.noCardAlertSilenced }).from(customersTable).where(eq(customersTable.id, customer.id));
-    expect(rolledBack.silenced).toBe(false);
-    expect(await db.select().from(jobsTable).where(eq(jobsTable.tenantId, tenant.id))).toHaveLength(1);
+    const [scheduled] = await paymentGuardedJobInsert(db, { acknowledgeNoCard: true }).values({ ...input, title: "Prepay does not block" }).returning();
+    expect(scheduled.status).toBe("scheduled");
+    expect(scheduled.totalAmount).toBe(40);
+    const [savedAck] = await db.select({ silenced: customersTable.noCardAlertSilenced }).from(customersTable).where(eq(customersTable.id, customer.id));
+    expect(savedAck.silenced).toBe(true);
+    expect(await db.select().from(jobsTable).where(eq(jobsTable.tenantId, tenant.id))).toHaveLength(2);
   });
 });

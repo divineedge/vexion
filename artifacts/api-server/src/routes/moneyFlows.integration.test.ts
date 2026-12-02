@@ -565,15 +565,23 @@ describe("rollback-only pricing, inventory and invoice recovery",()=>{
     const foreign=(await db.insert(jobsTable).values({tenantId:otherTenant,title:"Foreign job",scheduledAt:new Date(),status:"completed",completedAt:new Date(),totalAmount:10}).returning())[0].id;
     expect((await request(app).post(`/billing/coverage/jobs/${foreign}/invoice`).send({})).status).toBe(404);
   });
-  it("changing customer prepayment from paid/overdue invoices leaves history alone and blocks unfunded scheduling",async()=>{
+  it("changing customer prepayment leaves paid and overdue invoices alone and does not block scheduling",async()=>{
+    const history=[];
     for(const status of ["overdue","paid"]){
       const [invoice]=await db.insert(invoicesTable).values({tenantId:scope.tenant,customerId:customer,invoiceNumber:randomUUID(),status,total:100,subtotal:100}).returning();
+      history.push(invoice);
       const changed=await request(app).patch(`/billing/payment-policy/customer/${customer}`).send({depositType:"percent",depositValue:25,requirePrepay:true,requireCard:false});
       expect(changed.status,JSON.stringify(changed.body)).toBe(200);
       expect((await db.select().from(invoicesTable).where(eq(invoicesTable.id,invoice.id)))[0]).toEqual(invoice);
     }
-    await expect(paymentGuardedJobInsert(db).values({tenantId:scope.tenant,customerId:customer,title:"Unfunded future service",scheduledAt:new Date(),totalAmount:100}).returning()).rejects.toThrow(/prepayment/i);
-    expect(await db.select().from(jobsTable).where(and(eq(jobsTable.tenantId,scope.tenant),eq(jobsTable.title,"Unfunded future service")))).toHaveLength(0);
+    await expect(paymentGuardedJobInsert(db).values({tenantId:scope.tenant,customerId:customer,title:"Unfunded deposit service",scheduledAt:new Date(),totalAmount:100}).returning()).rejects.toThrow(/required prior to scheduling/i);
+    expect(await db.select().from(jobsTable).where(and(eq(jobsTable.tenantId,scope.tenant),eq(jobsTable.title,"Unfunded deposit service")))).toHaveLength(0);
+    const cleared=await request(app).patch(`/billing/payment-policy/customer/${customer}`).send({depositType:"none",depositValue:null,requirePrepay:true,requireCard:false});
+    expect(cleared.status,JSON.stringify(cleared.body)).toBe(200);
+    const [job]=await paymentGuardedJobInsert(db).values({tenantId:scope.tenant,customerId:customer,title:"Unfunded future service",scheduledAt:new Date(),totalAmount:100}).returning();
+    expect(job.status).toBe("scheduled");
+    expect(job.totalAmount).toBe(100);
+    for(const invoice of history)expect((await db.select().from(invoicesTable).where(eq(invoicesTable.id,invoice.id)))[0]).toEqual(invoice);
   });
 
   it("never guesses a portal company and binds generic branding to verified sessions", async () => {

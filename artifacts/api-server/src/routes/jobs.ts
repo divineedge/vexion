@@ -783,6 +783,7 @@ router.post("/jobs", requireVerifiedStaff, async (req, res): Promise<void> => {
 
   // Schedule Anyway sends this. It records customers.no_card_alert_silenced before the card check.
   // A missing acknowledgment, a bank account, an expired card, and deposit rules still block.
+  // A prepayment requirement does not.
   const acknowledgeNoCard = req.body.acknowledgeNoCard === true;
   const [job] = await paymentGuardedJobInsert(db,{actorId:getUserId(req),reason:req.body.capacityOverrideReason,acknowledgeNoCard}).values({
     tenantId,

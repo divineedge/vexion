@@ -19,6 +19,7 @@ import { getStripeClient } from "../lib/stripe";
 import { authorizeSavedCard } from "../lib/cardAuthorization";
 import { sendSms, type SmsProviderConfig } from "../lib/smsProvider";
 import { sendEmail, type EmailProviderConfig } from "../lib/emailProvider";
+import { CustomerDeleteBlocked, CustomerDeleteSchemaError, permanentlyDeleteCustomer } from "../lib/customerPermanentDelete";
 import { logger } from "../lib/logger";
 import { invalidateTenantReportCache } from "../lib/reportsCache";
 import { geocodeAddress } from "./properties";
@@ -1196,48 +1197,21 @@ router.delete("/customers/:id", async (req, res): Promise<void> => {
   const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const id = parseInt(rawId, 10);
   if (!await requireAdmin(req, res)) return;
-  const [[{ propertyCount }], [{ jobCount }], [{ invoiceCount }]] = await Promise.all([
-    db.select({ propertyCount: sql<number>`count(*)::int` }).from(propertiesTable)
-      .where(and(eq(propertiesTable.tenantId, tenantId), eq(propertiesTable.customerId, id))),
-    db.select({ jobCount: sql<number>`count(*)::int` }).from(jobsTable)
-      .where(and(eq(jobsTable.tenantId, tenantId), eq(jobsTable.customerId, id))),
-    db.select({ invoiceCount: sql<number>`count(*)::int` }).from(invoicesTable)
-      .where(and(eq(invoicesTable.tenantId, tenantId), eq(invoicesTable.customerId, id))),
-  ]);
-  if (jobCount > 0 || invoiceCount > 0) {
-    res.status(409).json({
-      error: "Cannot permanently delete this customer because jobs or invoices still exist. Hide the customer to take them off the list, or merge them into the customer you want to keep. Job, invoice, and blueprint history stays in place.",
-      code: "customer_has_history",
-      canHide: true,
-    });
-    return;
-  }
   try {
-    await db.transaction(async (tx) => {
-      if (propertyCount > 0) {
-        const propertyIds = await tx.select({ id: propertiesTable.id })
-          .from(propertiesTable)
-          .where(and(eq(propertiesTable.tenantId, tenantId), eq(propertiesTable.customerId, id)));
-        if (propertyIds.length > 0) {
-          await tx.delete(propertiesTable)
-            .where(and(
-              eq(propertiesTable.tenantId, tenantId),
-              inArray(propertiesTable.id, propertyIds.map((property) => property.id)),
-            ));
-        }
-      }
-      await tx.delete(customersTable).where(and(eq(customersTable.id, id), eq(customersTable.tenantId, tenantId)));
-    });
+    await permanentlyDeleteCustomer(tenantId, id);
   } catch (error: unknown) {
-    if ((error as { code?: string }).code === "23503") {
-      res.status(409).json({
-        error: "Cannot permanently delete this customer because related records still exist. Hide the customer to take them off the list, or merge them into the customer you want to keep. Job, invoice, and blueprint history stays in place.",
-        code: "customer_has_history",
-        canHide: true,
-      });
+    if (error instanceof CustomerDeleteBlocked) {
+      res.status(409).json({ error: error.message, code: error.code, canHide: error.canHide });
       return;
     }
-    throw error;
+    if (error instanceof CustomerDeleteSchemaError) {
+      logger.error({ err: error, tenantId, customerId: id }, "Permanent customer delete stopped on a missing table or column");
+      res.status(500).json({ error: error.message });
+      return;
+    }
+    logger.error({ err: error, tenantId, customerId: id }, "Permanent customer delete failed");
+    res.status(500).json({ error: "Could not permanently delete this customer. Nothing was deleted." });
+    return;
   }
   res.sendStatus(204);
 });

@@ -1,11 +1,58 @@
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
 import { db, inventoryLocationsTable, inventoryLocationStockTable, inventoryTransfersTable, inventoryItemsTable, tenantsTable, usersTable } from "@workspace/db";
-import { eq, and, sql } from "drizzle-orm";
+import { eq, and, sql, inArray } from "drizzle-orm";
 import { getTenantId, getUserId } from "../lib/tenantHelper";
 import { resolveInventorySell } from "../lib/pipeStock";
 import { stockOwnerId } from "../lib/inventoryDuplicate";
 
 const router: IRouter = Router();
+const LOCATION_TYPES = ["warehouse", "trailer", "other"] as const;
+type LocationType = (typeof LOCATION_TYPES)[number];
+
+function locationFields(
+  body: { name?: unknown; description?: unknown; type?: unknown; isActive?: unknown },
+  mode: "create" | "update",
+): { error: string } | { updates: Partial<typeof inventoryLocationsTable.$inferInsert> } {
+  const updates: Partial<typeof inventoryLocationsTable.$inferInsert> = {};
+  if (body.name !== undefined || mode === "create") {
+    const name = typeof body.name === "string" ? body.name.trim() : "";
+    if (!name) return { error: "name is required" };
+    if (name.length > 120) return { error: "name must be 120 characters or less" };
+    updates.name = name;
+  }
+  if (body.description !== undefined) {
+    if (body.description == null || body.description === "") updates.description = null;
+    else if (typeof body.description !== "string") return { error: "description must be text" };
+    else {
+      const description = body.description.trim();
+      updates.description = description ? description : null;
+    }
+  }
+  if (body.type !== undefined) {
+    if (typeof body.type !== "string" || !LOCATION_TYPES.includes(body.type as LocationType)) {
+      return { error: "type must be warehouse, trailer, or other" };
+    }
+    updates.type = body.type;
+  } else if (mode === "create") updates.type = "warehouse";
+  if (body.isActive !== undefined) {
+    if (typeof body.isActive !== "boolean") return { error: "isActive must be true or false" };
+    updates.isActive = body.isActive;
+  } else if (mode === "create") updates.isActive = true;
+  return { updates };
+}
+
+function refusal(statusCode: number, message: string): Error {
+  return Object.assign(new Error(message), { statusCode });
+}
+
+async function countRows(tx: { execute: (query: ReturnType<typeof sql>) => Promise<{ rows: Array<Record<string, unknown>> }> }, query: ReturnType<typeof sql>): Promise<number> {
+  const result = await tx.execute(query);
+  return Number(result.rows[0]?.n ?? 0);
+}
+
+function deletionBlockedMessage(name: string, reasons: string[]): string {
+  return `Could not delete ${name}. ${reasons.join(" ")} Nothing was deleted, and stock quantities were not changed.`;
+}
 
 async function getUserRole(tenantId: number, userId: number): Promise<string | null> {
   const [user] = await db
@@ -89,15 +136,15 @@ router.get("/inventory/locations", async (req, res): Promise<void> => {
 
 router.post("/inventory/locations", requireAdmin, async (req, res): Promise<void> => {
   const tenantId = getTenantId(req);
-  const { name, description, type, isActive } = req.body;
-  if (!name) { res.status(400).json({ error: "name is required" }); return; }
+  const parsed = locationFields(req.body ?? {}, "create");
+  if ("error" in parsed) { res.status(400).json({ error: parsed.error }); return; }
 
   const [loc] = await db.insert(inventoryLocationsTable).values({
     tenantId,
-    name: String(name),
-    description: description ? String(description) : null,
-    type: type ?? "warehouse",
-    isActive: isActive !== undefined ? isActive : true,
+    name: String(parsed.updates.name),
+    description: parsed.updates.description ?? null,
+    type: parsed.updates.type ?? "warehouse",
+    isActive: parsed.updates.isActive ?? true,
   }).returning();
 
   res.status(201).json(formatLocation(loc));
@@ -109,15 +156,12 @@ router.patch("/inventory/locations/:id", requireAdmin, async (req, res): Promise
   const id = parseInt(rawId, 10);
   if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
 
-  const { name, description, type, isActive } = req.body;
-  const updates: Partial<typeof inventoryLocationsTable.$inferInsert> = {};
-  if (name) updates.name = String(name);
-  if (description !== undefined) updates.description = description ? String(description) : null;
-  if (type !== undefined) updates.type = type;
-  if (isActive !== undefined) updates.isActive = isActive;
+  const parsed = locationFields(req.body ?? {}, "update");
+  if ("error" in parsed) { res.status(400).json({ error: parsed.error }); return; }
+  if (Object.keys(parsed.updates).length === 0) { res.status(400).json({ error: "Nothing to update" }); return; }
 
   const [updated] = await db.update(inventoryLocationsTable)
-    .set(updates)
+    .set(parsed.updates)
     .where(and(eq(inventoryLocationsTable.id, id), eq(inventoryLocationsTable.tenantId, tenantId)))
     .returning();
   if (!updated) { res.status(404).json({ error: "Not found" }); return; }
@@ -129,8 +173,108 @@ router.delete("/inventory/locations/:id", requireAdmin, async (req, res): Promis
   const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const id = parseInt(rawId, 10);
   if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
-  await db.delete(inventoryLocationsTable)
-    .where(and(eq(inventoryLocationsTable.id, id), eq(inventoryLocationsTable.tenantId, tenantId)));
+
+  try {
+    await db.transaction(async (tx) => {
+      // Same lock stock transfers, receipts, and job usage take, so a quantity
+      // cannot change between this check and the delete.
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(${tenantId}, -19001)`);
+      const [location] = await tx.select().from(inventoryLocationsTable)
+        .where(and(eq(inventoryLocationsTable.id, id), eq(inventoryLocationsTable.tenantId, tenantId)))
+        .for("update");
+      if (!location) throw refusal(404, "Location not found");
+
+      const stockRows = await tx.select().from(inventoryLocationStockTable)
+        .where(and(eq(inventoryLocationStockTable.locationId, id), eq(inventoryLocationStockTable.tenantId, tenantId)))
+        .for("update");
+      const held = stockRows.filter(row => row.quantity !== 0);
+      const reasons: string[] = [];
+      if (held.length) {
+        const itemIds = [...new Set(held.map(row => row.inventoryItemId))];
+        const items = await tx.select({ id: inventoryItemsTable.id, name: inventoryItemsTable.name })
+          .from(inventoryItemsTable)
+          .where(and(eq(inventoryItemsTable.tenantId, tenantId), inArray(inventoryItemsTable.id, itemIds)));
+        const names = new Map(items.map(item => [item.id, item.name]));
+        const listed = held.slice(0, 8).map(row => `${names.get(row.inventoryItemId) ?? "Item"} (${row.quantity})`).join(", ");
+        const extra = held.length > 8 ? `, and ${held.length - 8} more` : "";
+        reasons.push(`It still holds stock: ${listed}${extra}. Transfer that stock to another location or adjust it to zero before deleting this location.`);
+      }
+
+      const transfers = await countRows(tx, sql`
+        SELECT count(*)::int AS n FROM inventory_transfers
+        WHERE tenant_id = ${tenantId}
+          AND (from_location_id = ${id} OR to_location_id = ${id})
+      `);
+      if (transfers > 0) {
+        reasons.push(`It is part of ${transfers} stock transfer record${transfers === 1 ? "" : "s"}. Deleting it would leave that history without this location.`);
+      }
+
+      const assigned = await tx.select({ name: usersTable.name }).from(usersTable)
+        .where(and(eq(usersTable.tenantId, tenantId), eq(usersTable.assignedLocationId, id)));
+      if (assigned.length) {
+        const who = assigned.slice(0, 5).map(user => user.name).join(", ");
+        const extra = assigned.length > 5 ? `, and ${assigned.length - 5} more` : "";
+        reasons.push(`${assigned.length === 1 ? `${who} is` : `${assigned.length} team members are`} still assigned to this location${assigned.length === 1 ? "" : ` (${who}${extra})`}. Reassign them before deleting it.`);
+      }
+
+      const jobUses = await countRows(tx, sql`
+        SELECT count(*)::int AS n FROM jobs
+        WHERE tenant_id = ${tenantId}
+          AND (
+            COALESCE(job_parts, '[]'::jsonb) @> ${JSON.stringify([{ _stockUsage: { locations: [{ locationId: id }] } }])}::jsonb
+            OR COALESCE(job_parts, '[]'::jsonb) @> ${JSON.stringify([{ _kitUsage: [{ _stockUsage: { locations: [{ locationId: id }] } }] }])}::jsonb
+          )
+      `);
+      if (jobUses > 0) {
+        reasons.push(`It is recorded on ${jobUses} job${jobUses === 1 ? "" : "s"} where stock was used. Deleting it would leave that usage history without this location.`);
+      }
+
+      const kitTable = await tx.execute(sql`SELECT to_regclass('public.inventory_kit_uses') AS name`);
+      if (kitTable.rows[0]?.name) {
+        const kitUses = await countRows(tx, sql`
+          SELECT count(*)::int AS n FROM inventory_kit_uses
+          WHERE tenant_id = ${tenantId}
+            AND (
+              COALESCE(parent_usage, '{}'::jsonb) @> ${JSON.stringify({ locations: [{ locationId: id }] })}::jsonb
+              OR COALESCE(kit_usage, '[]'::jsonb) @> ${JSON.stringify([{ _stockUsage: { locations: [{ locationId: id }] } }])}::jsonb
+            )
+        `);
+        if (kitUses > 0) {
+          reasons.push(`It is recorded on saved inventory use history. Deleting it would leave that history without this location.`);
+        }
+      }
+
+      const receipts = await countRows(tx, sql`
+        SELECT count(*)::int AS n FROM expense_entries
+        WHERE tenant_id = ${tenantId}
+          AND COALESCE(inventory_receipts, '[]'::jsonb) @> ${JSON.stringify([{ locationId: id }])}::jsonb
+      `);
+      if (receipts > 0) {
+        reasons.push(`It is named on ${receipts} purchase receipt${receipts === 1 ? "" : "s"}. Deleting it would leave that receiving history without this location.`);
+      }
+
+      if (reasons.length) throw refusal(409, deletionBlockedMessage(location.name, reasons));
+
+      // Zero-quantity bins hold no stock. The location delete cascades them and
+      // does not change any on-hand quantity.
+      await tx.delete(inventoryLocationsTable)
+        .where(and(eq(inventoryLocationsTable.id, id), eq(inventoryLocationsTable.tenantId, tenantId)));
+    });
+  } catch (error: unknown) {
+    const status = error && typeof error === "object" && "statusCode" in error ? Number((error as { statusCode?: number }).statusCode) : undefined;
+    const code = error && typeof error === "object" && "code" in error
+      ? (error as { code?: string; cause?: { code?: string } }).code ?? (error as { cause?: { code?: string } }).cause?.code
+      : undefined;
+    if (status === 404 || status === 409) {
+      res.status(status).json({ error: error instanceof Error ? error.message : "Could not delete this location" });
+      return;
+    }
+    if (code === "23503") {
+      res.status(409).json({ error: "Could not delete this location because stock history still references it. Nothing was deleted, and stock quantities were not changed." });
+      return;
+    }
+    throw error;
+  }
   res.sendStatus(204);
 });
 

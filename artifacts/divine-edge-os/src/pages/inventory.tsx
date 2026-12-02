@@ -48,8 +48,9 @@ import {
   PackageSearch, Copy,
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { useDebounce } from '@/hooks/use-debounce';
-import { upsertInventoryLocation } from '@/lib/inventoryLocations';
+import { inventoryLocationError, removeInventoryLocation, upsertInventoryLocation } from '@/lib/inventoryLocations';
 import { groupInventoryItems, type InventoryGroupBy } from '@/lib/inventoryGrouping';
 import { categoryChoices, feetFromLength, formatInventoryQuantity, formatSizeCoverage, formatSizeLength, formatSizeVolume, inventoryListFigures, inventorySizeOptions, isInventoryKit, isPipeTypeName, namedId, onHandQuantityLabel, parseLinkedPartsDraft, parseReorderPoint, pipeSellPerFoot, readUsesDefaultMarkup, rewriteCategory, showsStockAlert, sizeIdAcrossTypes, unitForChemicalSize } from '@/lib/inventoryPartForm';
 import { LinkedPartsEditor, type LinkRow } from '@/components/inventory/LinkedPartsEditor';
@@ -90,6 +91,7 @@ function LocationStockCard({
   location,
   canManage,
   onEditLocation,
+  onDeleteLocation,
   onViewItem,
   onAdjust,
   onTransfer,
@@ -97,6 +99,7 @@ function LocationStockCard({
   location: InventoryLocation;
   canManage: boolean;
   onEditLocation: () => void;
+  onDeleteLocation: () => void;
   onViewItem: (id: number) => void;
   onAdjust: (itemId: number, itemName: string) => void;
   onTransfer: () => void;
@@ -118,6 +121,7 @@ function LocationStockCard({
                 : <MapPin className="w-4 h-4 text-muted-foreground" />
             }
             {location.name}
+            {!location.isActive && <Badge variant="outline" className="text-[10px]">Inactive</Badge>}
             {lowCount > 0 && (
               <Badge variant="destructive" className="text-[10px] gap-1">
                 <AlertTriangle className="w-3 h-3" /> {lowCount} low
@@ -134,8 +138,12 @@ function LocationStockCard({
                 <ArrowLeftRight className="w-3 h-3" /> Transfer
               </Button>
               <Button size="sm" variant="ghost" className="gap-1 text-xs h-7"
-                title="Edit location" onClick={onEditLocation}>
-                <Edit className="w-3 h-3" />
+                title="Edit location" data-testid={`button-edit-location-${location.id}`} onClick={onEditLocation}>
+                <Edit className="w-3 h-3" /> Edit
+              </Button>
+              <Button size="sm" variant="ghost" className="gap-1 text-xs h-7 text-destructive"
+                title="Delete location" data-testid={`button-delete-location-${location.id}`} onClick={onDeleteLocation}>
+                <Trash2 className="w-3 h-3" /> Delete
               </Button>
             </div>
           )}
@@ -255,8 +263,10 @@ export default function InventoryPage() {
   const [activeTab, setActiveTab] = useState<'all' | 'by-location' | 'by-location-overview' | 'shrinkage'>('all');
   const [selectedLocationId, setSelectedLocationId] = useState<number | 'all'>('all');
   const [locDialogOpen, setLocDialogOpen] = useState(false);
-  const [locForm, setLocForm] = useState({ name: '', description: '', type: 'warehouse' as 'warehouse' | 'trailer' | 'other' });
+  const [locForm, setLocForm] = useState({ name: '', description: '', type: 'warehouse' as 'warehouse' | 'trailer' | 'other', isActive: true });
   const [editingLocId, setEditingLocId] = useState<number | null>(null);
+  const [deleteLocTarget, setDeleteLocTarget] = useState<InventoryLocation | null>(null);
+  const [deleteLocError, setDeleteLocError] = useState('');
 
   // Transfer dialog
   const [transferDialogOpen, setTransferDialogOpen] = useState(false);
@@ -306,10 +316,22 @@ export default function InventoryPage() {
     { query: { enabled: typeof selectedLocationId === 'number', queryKey: getGetLocationStockQueryKey(typeof selectedLocationId === 'number' ? selectedLocationId : 0) } }
   );
 
+  const openLocationEditor = (location: InventoryLocation | null) => {
+    setEditingLocId(location?.id ?? null);
+    setLocForm({
+      name: location?.name ?? '',
+      description: location?.description ?? '',
+      type: (location?.type ?? 'warehouse') as typeof locForm.type,
+      isActive: location?.isActive ?? true,
+    });
+    setLocDialogOpen(true);
+  };
+
   const handleSaveLocation = () => {
-    if (!locForm.name) { toast.error('Location name is required'); return; }
+    if (!locForm.name.trim()) { toast.error('Location name is required'); return; }
+    const data = { ...locForm, name: locForm.name.trim(), description: locForm.description.trim() };
     if (editingLocId) {
-      updateLocation.mutate({ id: editingLocId, data: locForm }, {
+      updateLocation.mutate({ id: editingLocId, data }, {
         onSuccess: (updated) => {
           toast.success('Location updated');
           qc.setQueryData(locationQueryKey, (current: InventoryLocation[] | undefined) => upsertInventoryLocation(current, updated));
@@ -317,19 +339,52 @@ export default function InventoryPage() {
           setLocDialogOpen(false);
           setEditingLocId(null);
         },
-        onError: () => toast.error('Failed to update location'),
+        onError: (error: unknown) => toast.error(inventoryLocationError(error, 'Failed to update location')),
       });
     } else {
-      createLocation.mutate({ data: locForm }, {
+      createLocation.mutate({ data }, {
         onSuccess: (created) => {
           toast.success('Location created');
           qc.setQueryData(locationQueryKey, (current: InventoryLocation[] | undefined) => upsertInventoryLocation(current, created));
           void qc.invalidateQueries({ queryKey: locationQueryKey });
           setLocDialogOpen(false);
         },
-        onError: () => toast.error('Failed to create location'),
+        onError: (error: unknown) => toast.error(inventoryLocationError(error, 'Failed to create location')),
       });
     }
+  };
+
+  const askDeleteLocation = (location: InventoryLocation) => {
+    setDeleteLocError('');
+    setDeleteLocTarget(location);
+  };
+
+  const handleDeleteLocation = () => {
+    if (!deleteLocTarget) return;
+    const location = deleteLocTarget;
+    deleteLocation.mutate({ id: location.id }, {
+      onSuccess: () => {
+        toast.success(`Deleted ${location.name}`);
+        qc.setQueryData(locationQueryKey, (current: InventoryLocation[] | undefined) => removeInventoryLocation(current, location.id));
+        void qc.invalidateQueries({ queryKey: locationQueryKey });
+        void qc.invalidateQueries({ queryKey: getGetLocationStockQueryKey(location.id) });
+        if (selectedLocationId === location.id) {
+          setActiveTab('all');
+          setSelectedLocationId('all');
+        }
+        if (editingLocId === location.id) {
+          setLocDialogOpen(false);
+          setEditingLocId(null);
+        }
+        setDeleteLocTarget(null);
+        setDeleteLocError('');
+      },
+      onError: (error: unknown) => {
+        const message = inventoryLocationError(error, 'Could not delete this location');
+        setDeleteLocError(message);
+        toast.error(message);
+      },
+    });
   };
 
   const handleTransfer = () => {
@@ -993,14 +1048,17 @@ export default function InventoryPage() {
           </button>
         )}
         {locations?.map(loc => (
-          <button
-            key={loc.id}
-            onClick={() => { setActiveTab('by-location'); setSelectedLocationId(loc.id); }}
-            className={`px-3 py-1.5 rounded-full text-sm font-medium border transition-colors flex items-center gap-1.5 ${activeTab === 'by-location' && typeof selectedLocationId === 'number' && selectedLocationId === loc.id ? 'bg-primary text-primary-foreground border-primary' : 'hover:bg-muted border-border'}`}
-          >
-            {loc.type === 'trailer' ? <Truck className="w-3 h-3" /> : loc.type === 'warehouse' ? <Warehouse className="w-3 h-3" /> : <MapPin className="w-3 h-3" />}
-            {loc.name}
-          </button>
+          <span key={loc.id} className="inline-flex items-center">
+            <button
+              data-testid={`location-chip-${loc.id}`}
+              onClick={() => { setActiveTab('by-location'); setSelectedLocationId(loc.id); }}
+              className={`px-3 py-1.5 rounded-full text-sm font-medium border transition-colors flex items-center gap-1.5 ${activeTab === 'by-location' && typeof selectedLocationId === 'number' && selectedLocationId === loc.id ? 'bg-primary text-primary-foreground border-primary' : 'hover:bg-muted border-border'} ${!loc.isActive ? 'opacity-60' : ''}`}
+            >
+              {loc.type === 'trailer' ? <Truck className="w-3 h-3" /> : loc.type === 'warehouse' ? <Warehouse className="w-3 h-3" /> : <MapPin className="w-3 h-3" />}
+              {loc.name}
+              {!loc.isActive && <span className="text-[10px] uppercase tracking-wide">Inactive</span>}
+            </button>
+          </span>
         ))}
         {isAdmin && (
           <button
@@ -1017,7 +1075,8 @@ export default function InventoryPage() {
             size="sm"
             title="Add a new storage location (warehouse, trailer, vehicle)"
             className="h-8 px-2 text-xs text-muted-foreground gap-1"
-            onClick={() => { setEditingLocId(null); setLocForm({ name: '', description: '', type: 'warehouse' }); setLocDialogOpen(true); }}
+            data-testid="button-add-location"
+            onClick={() => openLocationEditor(null)}
           >
             <Plus className="w-3 h-3" /> Add Location
           </Button>
@@ -1073,11 +1132,8 @@ export default function InventoryPage() {
               key={loc.id}
               location={loc}
               canManage={canManage}
-              onEditLocation={() => {
-                setEditingLocId(loc.id);
-                setLocForm({ name: loc.name, description: loc.description ?? '', type: loc.type as typeof locForm.type });
-                setLocDialogOpen(true);
-              }}
+              onEditLocation={() => openLocationEditor(loc)}
+              onDeleteLocation={() => askDeleteLocation(loc)}
               onViewItem={openView}
               onAdjust={(itemId, itemName) => openLocAdjustDialog(loc.id, loc.name, itemId, itemName)}
               onTransfer={() => { setTransferForm(f => ({ ...f, toLocationId: String(loc.id) })); setTransferDialogOpen(true); }}
@@ -1118,16 +1174,29 @@ export default function InventoryPage() {
                     size="sm"
                     variant="outline"
                     className="gap-1 text-xs"
-                    title="Edit this location's name, type, or description"
+                    title="Edit this location's name, type, description, or active status"
+                    data-testid="button-edit-selected-location"
                     onClick={() => {
                       const loc = locations?.find(l => l.id === selectedLocationId);
-                      if (!loc) return;
-                      setEditingLocId(loc.id);
-                      setLocForm({ name: loc.name, description: loc.description ?? '', type: loc.type as typeof locForm.type });
-                      setLocDialogOpen(true);
+                      if (loc) openLocationEditor(loc);
                     }}
                   >
                     <Edit className="w-3 h-3" /> Edit Location
+                  </Button>
+                )}
+                {canManage && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="gap-1 text-xs text-destructive"
+                    title="Delete this location when it has no stock or history"
+                    data-testid="button-delete-selected-location"
+                    onClick={() => {
+                      const loc = locations?.find(l => l.id === selectedLocationId);
+                      if (loc) askDeleteLocation(loc);
+                    }}
+                  >
+                    <Trash2 className="w-3 h-3" /> Delete Location
                   </Button>
                 )}
               </div>
@@ -1984,20 +2053,24 @@ export default function InventoryPage() {
 
       {/* Location Management Dialog */}
       <Dialog open={locDialogOpen} onOpenChange={open => { if (!open) setLocDialogOpen(false); }}>
-        <DialogContent className="sm:max-w-sm">
+        <DialogContent className="sm:max-w-sm" data-testid="dialog-location">
           <DialogHeader>
             <DialogTitle>{editingLocId ? 'Edit Location' : 'New Inventory Location'}</DialogTitle>
-            <DialogDescription>Create a named location such as a warehouse or crew trailer.</DialogDescription>
+            <DialogDescription>
+              {editingLocId
+                ? 'Rename this location or change its type, description, and whether it is active.'
+                : 'Create a named location such as a warehouse or crew trailer.'}
+            </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 pt-1">
             <div className="space-y-1.5">
               <label className="text-sm font-medium">Name <span className="text-destructive">*</span></label>
-              <Input placeholder="e.g. Main Warehouse" value={locForm.name} onChange={e => setLocForm(f => ({ ...f, name: e.target.value }))} />
+              <Input data-testid="input-location-name" placeholder="e.g. Main Warehouse" value={locForm.name} onChange={e => setLocForm(f => ({ ...f, name: e.target.value }))} />
             </div>
             <div className="space-y-1.5">
               <label className="text-sm font-medium">Type</label>
               <Select value={locForm.type} onValueChange={v => setLocForm(f => ({ ...f, type: v as typeof locForm.type }))}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger data-testid="select-location-type"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="warehouse">Warehouse</SelectItem>
                   <SelectItem value="trailer">Trailer</SelectItem>
@@ -2007,17 +2080,67 @@ export default function InventoryPage() {
             </div>
             <div className="space-y-1.5">
               <label className="text-sm font-medium">Description</label>
-              <Input placeholder="Optional description" value={locForm.description} onChange={e => setLocForm(f => ({ ...f, description: e.target.value }))} />
+              <Input data-testid="input-location-description" placeholder="Optional description" value={locForm.description} onChange={e => setLocForm(f => ({ ...f, description: e.target.value }))} />
+            </div>
+            <div className="flex items-center justify-between rounded-lg border p-3">
+              <div>
+                <p className="text-sm font-medium">Active</p>
+                <p className="text-xs text-muted-foreground">Inactive locations stay in history but are not offered for new receipts.</p>
+              </div>
+              <Switch
+                data-testid="switch-location-active"
+                title={locForm.isActive ? 'Location is active' : 'Location is inactive'}
+                checked={locForm.isActive}
+                onCheckedChange={value => setLocForm(current => ({ ...current, isActive: value }))}
+              />
             </div>
             <div className="flex gap-2 justify-end pt-2">
+              {editingLocId != null && (
+                <Button
+                  variant="outline"
+                  className="mr-auto text-destructive"
+                  data-testid="button-delete-location-from-edit"
+                  onClick={() => {
+                    const location = locations?.find(item => item.id === editingLocId);
+                    if (location) askDeleteLocation(location);
+                  }}
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> Delete
+                </Button>
+              )}
               <Button variant="outline" onClick={() => setLocDialogOpen(false)}>Cancel</Button>
-              <Button onClick={handleSaveLocation} disabled={createLocation.isPending || updateLocation.isPending}>
+              <Button data-testid="button-save-location" onClick={handleSaveLocation} disabled={createLocation.isPending || updateLocation.isPending}>
                 {createLocation.isPending || updateLocation.isPending ? 'Saving...' : editingLocId ? 'Update' : 'Create'}
               </Button>
             </div>
           </div>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={deleteLocTarget != null} onOpenChange={open => { if (!open && !deleteLocation.isPending) { setDeleteLocTarget(null); setDeleteLocError(''); } }}>
+        <AlertDialogContent data-testid="dialog-delete-location">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete {deleteLocTarget?.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This removes the location only when it has no stock on hand and is not part of transfer, job, or receipt history. Stock quantities are not erased.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {deleteLocError && (
+            <p role="alert" data-testid="location-delete-error" className="text-sm text-destructive">{deleteLocError}</p>
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid="button-cancel-delete-location">Cancel</AlertDialogCancel>
+            <Button
+              variant="destructive"
+              data-testid="button-confirm-delete-location"
+              disabled={deleteLocation.isPending}
+              onClick={handleDeleteLocation}
+            >
+              {deleteLocation.isPending ? 'Deleting...' : 'Delete location'}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Transfer Dialog */}
       <Dialog open={transferDialogOpen} onOpenChange={open => { if (!open) setTransferDialogOpen(false); }}>

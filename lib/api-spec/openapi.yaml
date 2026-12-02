@@ -2572,6 +2572,16 @@ paths:
       responses:
         "204":
           description: Deleted
+        "409":
+          description: Location still holds stock, is assigned to someone, or is part of history that would be left without this location. No stock quantities are changed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
 
   /inventory/locations/{id}/stock:
     get:

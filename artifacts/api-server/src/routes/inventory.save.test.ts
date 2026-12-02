@@ -7,6 +7,7 @@ import {
   inventoryCostLotsTable,
   inventoryItemsTable,
   inventoryPartTypesTable,
+  inventoryTransfersTable,
   tenantsTable,
   usersTable,
 } from "@workspace/db";
@@ -52,6 +53,7 @@ describe("inventory create and update", () => {
   afterAll(async () => {
     if (!tenantId) return;
     await db.delete(inventoryCostLotsTable).where(eq(inventoryCostLotsTable.tenantId, tenantId));
+    await db.delete(inventoryTransfersTable).where(eq(inventoryTransfersTable.tenantId, tenantId));
     await db.delete(inventoryItemsTable).where(eq(inventoryItemsTable.tenantId, tenantId));
     await db.delete(inventoryPartTypesTable).where(eq(inventoryPartTypesTable.tenantId, tenantId));
     await db.delete(usersTable).where(eq(usersTable.tenantId, tenantId));
@@ -276,5 +278,92 @@ describe("inventory create and update", () => {
     const locations = await request(app).get("/inventory/locations").set(authed());
     expect(locations.status, JSON.stringify(locations.body)).toBe(200);
     expect(Array.isArray(locations.body)).toBe(true);
+  });
+
+  it("stores a kit as its own item and deducts the tied parts when the kit is used", async () => {
+    const valve = await request(app).post("/inventory").set(authed()).send({
+      name: "Kit valve",
+      sku: "KIT-VALVE",
+      costPrice: 5,
+      quantity: 10,
+      reorderPoint: 0,
+      unit: "each",
+    });
+    const elbow = await request(app).post("/inventory").set(authed()).send({
+      name: "Kit elbow",
+      sku: "KIT-ELBOW",
+      costPrice: 2,
+      quantity: 10,
+      reorderPoint: 0,
+      unit: "each",
+    });
+    expect(valve.status, JSON.stringify(valve.body)).toBe(201);
+    expect(elbow.status, JSON.stringify(elbow.body)).toBe(201);
+    expect(valve.body.catalogKind).toBe("part");
+
+    const missing = await request(app).post("/inventory").set(authed()).send({
+      name: "Empty kit",
+      sku: "KIT-EMPTY",
+      costPrice: 1,
+      quantity: 1,
+      reorderPoint: 0,
+      catalogKind: "kit",
+    });
+    expect(missing.status).toBe(400);
+
+    const kit = await request(app).post("/inventory").set(authed()).send({
+      name: "Zone kit",
+      sku: "KIT-ZONE",
+      costPrice: 20,
+      markupPct: 25,
+      quantity: 2,
+      reorderPoint: 0,
+      unit: "each",
+      catalogKind: "kit",
+      linkedParts: {
+        quantity: 1,
+        components: [
+          { inventoryItemId: valve.body.id, quantity: 1 },
+          { inventoryItemId: elbow.body.id, quantity: 2 },
+        ],
+      },
+    });
+    expect(kit.status, JSON.stringify(kit.body)).toBe(201);
+    expect(kit.body.catalogKind).toBe("kit");
+    expect(kit.body.unitPrice).toBe(25);
+    expect(kit.body.linkedParts.components.map((component: { name: string; quantity: number }) => [component.name, component.quantity])).toEqual([
+      ["Kit valve", 1],
+      ["Kit elbow", 2],
+    ]);
+    expect((await request(app).get(`/inventory/${valve.body.id}`).set(authed())).body.quantity).toBe(10);
+    expect((await request(app).get(`/inventory/${elbow.body.id}`).set(authed())).body.quantity).toBe(10);
+
+    const used = await request(app).post(`/inventory/${kit.body.id}/adjust-stock`).set(authed()).send({ delta: -1, reason: "Used one kit" });
+    expect(used.status, JSON.stringify(used.body)).toBe(200);
+    expect(used.body.quantity).toBe(1);
+    expect(used.body.catalogKind).toBe("kit");
+    expect((await request(app).get(`/inventory/${valve.body.id}`).set(authed())).body.quantity).toBe(9);
+    expect((await request(app).get(`/inventory/${elbow.body.id}`).set(authed())).body.quantity).toBe(8);
+
+    const edited = await request(app).patch(`/inventory/${kit.body.id}`).set(authed()).send({
+      name: "Zone repair kit",
+      catalogKind: "kit",
+      linkedParts: {
+        quantity: 1,
+        components: [
+          { inventoryItemId: valve.body.id, quantity: 1 },
+          { inventoryItemId: elbow.body.id, quantity: 3 },
+        ],
+      },
+    });
+    expect(edited.status, JSON.stringify(edited.body)).toBe(200);
+    expect(edited.body.name).toBe("Zone repair kit");
+    expect(edited.body.catalogKind).toBe("kit");
+    expect(edited.body.linkedParts.components.map((component: { name: string; quantity: number }) => [component.name, component.quantity])).toEqual([
+      ["Kit valve", 1],
+      ["Kit elbow", 3],
+    ]);
+    expect((await request(app).get(`/inventory/${valve.body.id}`).set(authed())).body.quantity).toBe(9);
+    expect((await request(app).get(`/inventory/${elbow.body.id}`).set(authed())).body.quantity).toBe(8);
   });
 });

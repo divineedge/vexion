@@ -1,8 +1,9 @@
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
 import { db, inventoryItemsTable, inventoryPartSizesTable, inventoryPartTypesTable, inventorySuppliersTable, tenantsTable, vendorsTable } from "@workspace/db";
 import { displayInventoryUnit } from "../lib/chemicalInventory";
-import { parseLinkedPartsBody } from "../lib/inventoryKits";
-import { linkedPartsByParent, readKitRatio, saveLinkedPartsFromBody, type LinkedPartsView } from "../lib/inventoryKitStore";
+import { parseCatalogKind, parseLinkedPartsBody, resolveCatalogKind } from "../lib/inventoryKits";
+import { ensureInventoryKitIdentity } from "../lib/inventoryKitSchema";
+import { linkedPartsByParent, readKitRatio, saveLinkedPartsFromBody, writeLinkedParts, type LinkedPartsView } from "../lib/inventoryKitStore";
 import { consumeInventoryUnits } from "../lib/inventoryCosting";
 import { lowStockItems, parseReorderPoint, readStockAlerts, stockNeedsReorder } from "../lib/reorderPoint";
 import { eq, and, or, ilike, sql, inArray, ne } from "drizzle-orm";
@@ -21,6 +22,15 @@ import {
 } from "../lib/importExport";
 
 const router: IRouter = Router();
+
+router.use(async (_req, _res, next) => {
+  try {
+    await ensureInventoryKitIdentity();
+    next();
+  } catch (error) {
+    next(error);
+  }
+});
 
 // ---------------------------------------------------------------------------
 // Bulk import / export
@@ -244,6 +254,7 @@ function formatItem(
     unit: displayInventoryUnit(grouping?.sizeName, i.unit, i.pricePerFoot, grouping?.lengthUnit),
     stockAlerts: i.stockAlerts !== false,
     isLowStock: stockNeedsReorder(i.quantity, i.reorderPoint, i.stockAlerts !== false),
+    catalogKind: i.catalogKind === "kit" ? "kit" : "part",
     linkedParts: presentLinkedParts(linkedParts, includeCostPrice),
     availableForBlueprint: i.availableForBlueprint,
     commissionPct: i.commissionPct ?? null,
@@ -602,10 +613,21 @@ router.post("/inventory", requireInventoryMutate, async (req, res): Promise<void
   const reorder = parseReorderPoint(reorderPoint, 5);
   if (reorder === "invalid") { res.status(400).json({ error: "Reorder point must be a whole number, 0 or greater" }); return; }
   const linkedBody = Object.prototype.hasOwnProperty.call(req.body, "linkedParts") ? req.body.linkedParts : undefined;
+  let linkedHasComponents = false;
   if (linkedBody !== undefined) {
     const parsed = parseLinkedPartsBody(linkedBody);
     if (!parsed.ok) { res.status(400).json({ error: parsed.error }); return; }
+    linkedHasComponents = parsed.value != null;
   }
+  const requestedKind = parseCatalogKind(req.body.catalogKind);
+  if (!requestedKind.ok) { res.status(400).json({ error: requestedKind.error }); return; }
+  const catalogKind = resolveCatalogKind({
+    requested: requestedKind.value,
+    linkedProvided: linkedBody !== undefined,
+    hasComponents: linkedHasComponents,
+    existingHasComponents: false,
+  });
+  if (!catalogKind.ok) { res.status(400).json({ error: catalogKind.error }); return; }
   const commissionPctVal = reqCommissionPct != null ? parseSafeFloat(reqCommissionPct, 0) : null;
 
   // Validate supplierId belongs to this tenant
@@ -658,6 +680,7 @@ router.post("/inventory", requireInventoryMutate, async (req, res): Promise<void
     pricePerFoot: priceRead.value ?? null,
     vendorId: vendor.id,
     markupPct: explicitMarkup ? effectiveMarkupPct : null,
+    catalogKind: catalogKind.kind,
   }).returning();
 
   if (linkedBody !== undefined) {
@@ -710,6 +733,23 @@ router.post("/inventory/duplicate", requireInventoryMutate, async (req, res): Pr
     planned.copies.map(copy => ({ tenantId, ...copy })),
   ).returning();
 
+  const sourceLinks = await linkedPartsByParent(tenantId, ids);
+  for (let index = 0; index < inserted.length; index += 1) {
+    const linked = sourceLinks.get(ids[index]);
+    if (!linked || linked.components.length === 0) continue;
+    const saved = await writeLinkedParts(tenantId, inserted[index].id, {
+      quantity: linked.quantity,
+      components: linked.components.map(component => ({
+        inventoryItemId: component.inventoryItemId,
+        quantity: component.quantity,
+      })),
+      costOverride: linked.costOverride,
+    });
+    if (!saved.ok) { res.status(400).json({ error: saved.error }); return; }
+    inserted[index].catalogKind = "kit";
+  }
+  const copiedLinks = await linkedPartsByParent(tenantId, inserted.map(item => item.id));
+
   const ownerIds = [...new Set(inserted.map(item => item.stockItemId).filter((id): id is number => id != null))];
   const owners = ownerIds.length === 0 ? [] : await db.select({ id: inventoryItemsTable.id, quantity: inventoryItemsTable.quantity })
     .from(inventoryItemsTable)
@@ -731,6 +771,7 @@ router.post("/inventory/duplicate", requireInventoryMutate, async (req, res): Pr
       names.supplierName,
       grouping,
       names.vendorName,
+      copiedLinks.get(item.id) ?? null,
     ));
   }
   res.status(201).json({ items });
@@ -835,6 +876,7 @@ router.patch("/inventory/:id", requireInventoryMutate, async (req, res): Promise
     updates.reorderPoint = reorder;
   }
   const linkedBody = Object.prototype.hasOwnProperty.call(req.body, "linkedParts") ? req.body.linkedParts : undefined;
+  let linkedHasComponents = false;
   if (linkedBody !== undefined) {
     const parsed = parseLinkedPartsBody(linkedBody);
     if (!parsed.ok) { res.status(400).json({ error: parsed.error }); return; }
@@ -842,6 +884,7 @@ router.patch("/inventory/:id", requireInventoryMutate, async (req, res): Promise
       res.status(400).json({ error: "A part cannot be linked to itself." });
       return;
     }
+    linkedHasComponents = parsed.value != null;
   }
   if (unit !== undefined) updates.unit = String(unit) || "each";
   if (availableForBlueprint !== undefined) updates.availableForBlueprint = availableForBlueprint === true || availableForBlueprint === "true";
@@ -939,6 +982,20 @@ router.patch("/inventory/:id", requireInventoryMutate, async (req, res): Promise
       updates.isLowStock = stockNeedsReorder(qty, reorder, alerts);
     }
   }
+
+  const requestedKind = parseCatalogKind(req.body.catalogKind);
+  if (!requestedKind.ok) { res.status(400).json({ error: requestedKind.error }); return; }
+  const existingHasComponents = linkedBody === undefined
+    ? (await readKitRatio(db, tenantId, id)) != null
+    : false;
+  const catalogKind = resolveCatalogKind({
+    requested: requestedKind.value,
+    linkedProvided: linkedBody !== undefined,
+    hasComponents: linkedHasComponents,
+    existingHasComponents,
+  });
+  if (!catalogKind.ok) { res.status(400).json({ error: catalogKind.error }); return; }
+  updates.catalogKind = catalogKind.kind;
 
   let updated: typeof inventoryItemsTable.$inferSelect | undefined;
   if (Object.keys(updates).length === 0) {

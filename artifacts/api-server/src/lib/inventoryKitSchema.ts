@@ -37,7 +37,37 @@ export const INVENTORY_KIT_SQL = [
   )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS inventory_kit_uses_key
     ON inventory_kit_uses (tenant_id, use_key)`,
+  `ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS catalog_kind text NOT NULL DEFAULT 'part'`,
+  `CREATE INDEX IF NOT EXISTS inventory_items_catalog_kind_idx ON inventory_items (tenant_id, catalog_kind)`,
 ];
+
+/**
+ * Items that already have linked parts are kits. This does not change quantities
+ * or the link rows. Safe to run more than once.
+ */
+export const INVENTORY_KIT_CLASSIFY_SQL = `UPDATE inventory_items AS item
+SET catalog_kind = 'kit'
+WHERE item.catalog_kind = 'part'
+  AND EXISTS (
+    SELECT 1 FROM inventory_part_links AS link
+    WHERE link.parent_item_id = item.id
+      AND link.tenant_id = item.tenant_id
+  )`;
+
+let kitIdentityReady: Promise<void> | null = null;
+
+/** Adds the kit column if needed, then classifies existing linked items once per process. */
+export function ensureInventoryKitIdentity(): Promise<void> {
+  if (kitIdentityReady) return kitIdentityReady;
+  kitIdentityReady = (async () => {
+    await installInventoryKitSchema();
+    await db.execute(sql.raw(INVENTORY_KIT_CLASSIFY_SQL));
+  })().catch(error => {
+    kitIdentityReady = null;
+    throw error;
+  });
+  return kitIdentityReady;
+}
 
 /** Idempotent. Safe to run before a job use so linked parts exist even if startup skipped a step. */
 export async function installInventoryKitSchema(): Promise<void> {

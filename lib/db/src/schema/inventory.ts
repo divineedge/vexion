@@ -176,6 +176,12 @@ export const inventoryItemsTable = pgTable("inventory_items", {
   arcDegrees: doublePrecision("arc_degrees"),
   /** Stored spray or drip pattern name. Not calculated. */
   pattern: text("pattern"),
+  /**
+   * part is a stocked catalog item. kit is its own item: its name, price, and
+   * identity are the kit, and inventory_part_links holds the parts it uses.
+   * Existing rows stay parts. Rows that already have links are classified as kits.
+   */
+  catalogKind: text("catalog_kind").notNull().default("part"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 });

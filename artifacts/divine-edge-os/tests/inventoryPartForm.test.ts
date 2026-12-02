@@ -9,6 +9,7 @@ import {
   namedId,
   unitForChemicalSize,
   inventoryListFigures,
+  isInventoryKit,
   parseLinkedPartsDraft,
   parseReorderPoint,
   pipeSellPerFoot,
@@ -248,7 +249,12 @@ describe("linked part ratio", () => {
       value: { quantity: 1, components: [{ inventoryItemId: 2, quantity: 2 }], costOverride: 12.5 },
     });
     expect(parseLinkedPartsDraft("", [])).toEqual({ ok: true, value: null });
+    expect(isInventoryKit({ catalogKind: "kit", linkedParts: null })).toBe(true);
+    expect(isInventoryKit({ catalogKind: "part", linkedParts: { components: [{ inventoryItemId: 1 }] } })).toBe(true);
+    expect(isInventoryKit({ catalogKind: "part", linkedParts: null })).toBe(false);
     expect(inventoryPage).toContain("Linked parts");
+    expect(inventoryPage).toContain('data-testid="button-add-kit"');
+    expect(inventoryPage).toContain('data-testid="badge-kit"');
     expect(inventoryPage).toContain("parseLinkedPartsDraft");
     expect(inventoryPage).toContain("linkCostOverride");
     expect(inventoryPage).toContain('data-testid="text-combined-cost"');

@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { customFetch, useListInventoryItems, getListInventoryItemsQueryKey, type InventoryItem } from "@workspace/api-client-react";
 import { SearchableCombobox, type ComboOption } from "@/components/shared/SearchableCombobox";
 import { searchKindLabel, type CatalogHit } from "@/lib/lineEntry";
+import { isInventoryKit } from "@/lib/inventoryPartForm";
 import type { CatalogServiceLite } from "@/components/estimates/ServiceBundlePicker";
 
 interface PlanRow {
@@ -26,10 +27,6 @@ export interface PassThroughRow {
 interface ServiceRow extends CatalogServiceLite {
   description?: string | null;
   isActive?: boolean;
-}
-
-function isKit(item: InventoryItem): boolean {
-  return !!item.linkedParts && item.linkedParts.components.length > 0;
 }
 
 export function LineCatalogSearch({
@@ -82,7 +79,7 @@ export function LineCatalogSearch({
       }, service.name, service.description?.trim() || undefined);
     }
     for (const item of items) {
-      if (isKit(item)) {
+      if (isInventoryKit(item)) {
         add(`kit:${item.id}`, {
           kind: "kit",
           id: item.id,

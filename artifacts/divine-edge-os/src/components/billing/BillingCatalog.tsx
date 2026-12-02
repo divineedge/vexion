@@ -2,7 +2,9 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { toast } from "sonner";
-import { customFetch, useListInventoryItems, getListInventoryItemsQueryKey, type InventoryItem } from "@workspace/api-client-react";
+import { customFetch, useListInventoryItems, getListInventoryItemsQueryKey, useGetTenantSettings, getGetTenantSettingsQueryKey, type InventoryItem } from "@workspace/api-client-react";
+import { KitForm } from "@/components/inventory/KitForm";
+import { isInventoryKit } from "@/lib/inventoryPartForm";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -174,47 +176,81 @@ function PassThroughTab() {
 }
 
 function KitsTab() {
+  const qc = useQueryClient();
   const inventory = useListInventoryItems(undefined, { query: { queryKey: getListInventoryItemsQueryKey() } });
+  const settings = useGetTenantSettings({ query: { queryKey: getGetTenantSettingsQueryKey() } });
   const items = (inventory.data ?? []) as InventoryItem[];
-  const kits = items.filter(item => item.linkedParts && item.linkedParts.components.length > 0);
+  const kits = items.filter(item => isInventoryKit(item));
+  const parts = items.filter(item => !isInventoryKit(item));
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const editing = kits.find(kit => kit.id === editingId) ?? null;
+  const defaultMarkupPct = settings.data?.defaultMarkupPct ?? 20;
+
+  function refresh() {
+    setEditingId(null);
+    void qc.invalidateQueries({ queryKey: getListInventoryItemsQueryKey() });
+  }
+
   return (
-    <Card data-testid="kits-tab">
-      <CardHeader>
-        <CardTitle>Kits</CardTitle>
-        <CardDescription>
-          These are inventory kits. This list does not create a second kit. Putting a kit on an estimate or invoice shows one kit line.
-          Stock moves when that kit is used on a job or recorded in inventory, not when the estimate or invoice is saved.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {inventory.isLoading && <p className="text-sm text-muted-foreground">Loading inventory kits…</p>}
-        {inventory.isError && <p className="text-sm text-destructive">Could not load inventory.</p>}
-        {!inventory.isLoading && items.length === 0 && (
-          <p data-testid="kits-empty" className="text-sm">Add parts in Inventory before building a kit.</p>
-        )}
-        {!inventory.isLoading && items.length > 0 && kits.length === 0 && (
-          <p data-testid="kits-empty" className="text-sm">
-            No kits yet. Add parts in Inventory, then link the parts that belong in a kit. This tab only reads those kits.
-          </p>
-        )}
-        {kits.length > 0 && (
-          <ul className="divide-y" data-testid="kits-list">
-            {kits.map(kit => (
-              <li key={kit.id} className="py-3 text-sm" data-testid={`kit-row-${kit.id}`}>
-                <p className="font-medium">{kit.name} <span className="text-xs font-normal text-muted-foreground">Kit</span></p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  {kit.linkedParts!.quantity} {kit.unit || "units"} uses {kit.linkedParts!.components.map(component => `${component.quantity} ${component.unit || "units"} ${component.name}`).join(", ")}.
-                  {" "}Customer price ${Number(kit.unitPrice ?? 0).toFixed(2)}.
-                </p>
-              </li>
-            ))}
-          </ul>
-        )}
-        <Button variant="outline" size="sm" asChild>
-          <Link href="/inventory">Open Inventory</Link>
-        </Button>
-      </CardContent>
-    </Card>
+    <div className="space-y-4" data-testid="kits-tab">
+      <Card>
+        <CardHeader>
+          <CardTitle>{editing ? "Edit kit" : "New kit"}</CardTitle>
+          <CardDescription>
+            A kit is its own item, with its own name and price. The parts stay in inventory and are tied to the kit.
+            Putting a kit on an estimate or invoice shows one kit line and does not deduct stock.
+            Stock moves when that kit is used on a job, or when its quantity is reduced in Inventory.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {parts.length === 0 && !inventory.isLoading && (
+            <p data-testid="kits-empty" className="text-sm mb-3">Add parts in Inventory before building a kit.</p>
+          )}
+          <KitForm
+            key={editing?.id ?? "new"}
+            items={items}
+            kit={editing}
+            defaultMarkupPct={defaultMarkupPct}
+            onCancel={editing ? () => setEditingId(null) : undefined}
+            onSaved={refresh}
+          />
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Kits</CardTitle>
+          <CardDescription>Each row is a kit, not a normal part. The parts listed under it are what using the kit deducts.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {inventory.isLoading && <p className="text-sm text-muted-foreground">Loading kits…</p>}
+          {inventory.isError && <p className="text-sm text-destructive">Could not load inventory.</p>}
+          {!inventory.isLoading && kits.length === 0 && (
+            <p data-testid="kits-empty" className="text-sm">No kits yet. Add one above. It stays tied to the parts you pick.</p>
+          )}
+          {kits.length > 0 && (
+            <ul className="divide-y" data-testid="kits-list">
+              {kits.map(kit => (
+                <li key={kit.id} className="flex items-start gap-3 py-3 text-sm" data-testid={`kit-row-${kit.id}`}>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium">{kit.name} <span className="text-xs font-normal text-muted-foreground" data-testid={`kit-badge-${kit.id}`}>Kit</span></p>
+                    <p className="text-xs text-muted-foreground mt-1" data-testid={`kit-parts-${kit.id}`}>
+                      {kit.linkedParts && kit.linkedParts.components.length > 0
+                        ? `${kit.linkedParts.quantity} ${kit.unit || "units"} uses ${kit.linkedParts.components.map(component => `${component.quantity} ${component.unit || "units"} ${component.name}`).join(", ")}.`
+                        : "No parts attached yet."}
+                      {" "}Customer price ${Number(kit.unitPrice ?? 0).toFixed(2)}.
+                    </p>
+                  </div>
+                  <Button variant="outline" size="sm" data-testid={`button-edit-kit-${kit.id}`} onClick={() => setEditingId(kit.id)}>Edit</Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Button variant="outline" size="sm" asChild>
+            <Link href="/inventory">Open Inventory</Link>
+          </Button>
+        </CardContent>
+      </Card>
+    </div>
   );
 }
 

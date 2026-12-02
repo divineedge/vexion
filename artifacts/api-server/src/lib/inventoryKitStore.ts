@@ -128,20 +128,27 @@ export async function writeLinkedParts(
       eq(inventoryPartLinksTable.tenantId, tenantId),
       eq(inventoryPartLinksTable.parentItemId, parentItemId),
     ));
-    if (!linked) return;
-    const [link] = await tx.insert(inventoryPartLinksTable).values({
-      tenantId,
-      parentItemId,
-      parentQuantity: linked.quantity,
-      costOverride: linked.costOverride ?? null,
-    }).returning({ id: inventoryPartLinksTable.id });
-    await tx.insert(inventoryPartLinkComponentsTable).values(linked.components.map((component, index) => ({
-      tenantId,
-      linkId: link.id,
-      inventoryItemId: component.inventoryItemId,
-      quantity: component.quantity,
-      sortOrder: index,
-    })));
+    if (linked) {
+      const [link] = await tx.insert(inventoryPartLinksTable).values({
+        tenantId,
+        parentItemId,
+        parentQuantity: linked.quantity,
+        costOverride: linked.costOverride ?? null,
+      }).returning({ id: inventoryPartLinksTable.id });
+      await tx.insert(inventoryPartLinkComponentsTable).values(linked.components.map((component, index) => ({
+        tenantId,
+        linkId: link.id,
+        inventoryItemId: component.inventoryItemId,
+        quantity: component.quantity,
+        sortOrder: index,
+      })));
+    }
+    await tx.update(inventoryItemsTable).set({
+      catalogKind: linked ? "kit" : "part",
+    }).where(and(
+      eq(inventoryItemsTable.tenantId, tenantId),
+      eq(inventoryItemsTable.id, parentItemId),
+    ));
   });
   return { ok: true };
 }

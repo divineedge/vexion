@@ -21,6 +21,7 @@ export type DuplicableItem = {
   lengthReceived: number | null;
   pricePerFoot: number | null;
   vendorId: number | null;
+  catalogKind?: string | null;
 };
 
 export type DuplicateMode = "separate" | "shared";
@@ -47,6 +48,7 @@ export type DuplicateInsert = {
   lengthReceived: number | null;
   pricePerFoot: number | null;
   vendorId: number | null;
+  catalogKind: "part" | "kit";
 };
 
 /** The item that owns the single on-hand pile. A copy points at that item, never at another copy. */
@@ -129,6 +131,7 @@ export function planDuplicates(
       lengthReceived: source.lengthReceived,
       pricePerFoot: source.pricePerFoot,
       vendorId: source.vendorId,
+      catalogKind: source.catalogKind === "kit" ? "kit" : "part",
     });
   }
   return { ok: true, copies };

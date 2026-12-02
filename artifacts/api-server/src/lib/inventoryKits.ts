@@ -257,6 +257,33 @@ export function parseCostOverride(value: unknown): { ok: true; value: number | n
   return { ok: true, value: roundMoney(parsed) };
 }
 
+export type CatalogKind = "part" | "kit";
+
+export function parseCatalogKind(value: unknown): { ok: true; value: CatalogKind | undefined } | { ok: false; error: string } {
+  if (value == null || value === "") return { ok: true, value: undefined };
+  if (value === "part" || value === "kit") return { ok: true, value };
+  return { ok: false, error: "Catalog kind must be part or kit." };
+}
+
+/**
+ * A kit is its own catalog item. Linked parts are the parts it uses, so an item
+ * with components is a kit even when the caller still calls it a part.
+ * Clearing the parts makes it a part again. Asking for a kit with no parts is rejected.
+ */
+export function resolveCatalogKind(input: {
+  requested: CatalogKind | undefined;
+  linkedProvided: boolean;
+  hasComponents: boolean;
+  existingHasComponents: boolean;
+}): { ok: true; kind: CatalogKind } | { ok: false; error: string } {
+  const willHaveComponents = input.linkedProvided ? input.hasComponents : input.existingHasComponents;
+  if (input.requested === "kit" && !willHaveComponents) {
+    return { ok: false, error: "A kit needs the parts it uses." };
+  }
+  if (willHaveComponents || input.requested === "kit") return { ok: true, kind: "kit" };
+  return { ok: true, kind: "part" };
+}
+
 export function parseLinkedPartsBody(value: unknown):
   | { ok: true; value: { quantity: number; components: RatioComponent[]; costOverride: number | null } | null }
   | { ok: false; error: string } {

@@ -13395,6 +13395,9 @@ components:
       required: [title, scheduledAt]
       properties:
         capacityOverrideReason: { type: string }
+        acknowledgeNoCard:
+          type: boolean
+          description: "Schedule dialog acknowledgment that no card is on file. Records customers.no_card_alert_silenced when the customer has no saved payment method. Does not waive a bank account, an expired card, or deposit rules."
         title:
           type: string
         description:

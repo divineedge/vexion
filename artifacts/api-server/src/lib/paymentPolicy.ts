@@ -184,13 +184,28 @@ export async function ensureScheduledJobPayment(tx: Tx, job: typeof jobsTable.$i
   if (invoiceBalance(invoice) > 0) throw new SchedulingPaymentError("Prepayment changed during scheduling; no job was scheduled");
   return { ...job, invoiceId: invoice.id };
 }
+type GuardedJobInsertOptions = CapacityApproval & { acknowledgeNoCard?: boolean };
+
+/** Schedule Anyway is the no-card acknowledgment. A saved bank account or card is left unchanged. */
+export async function recordScheduleNoCardAcknowledgment(tx: Tx, tenantId: number, customerId: number) {
+  await tx.update(customersTable).set({ noCardAlertSilenced: true }).where(and(
+    eq(customersTable.id, customerId),
+    eq(customersTable.tenantId, tenantId),
+    sql`coalesce(${customersTable.stripeDefaultPaymentMethodId}, '') = ''`,
+  ));
+}
+
 /** Every production job insertion goes through the same transactional scheduling/payment boundary. */
-export function paymentGuardedJobInsert(handle: Tx | typeof db,capacity:CapacityApproval={}) {
+export function paymentGuardedJobInsert(handle: Tx | typeof db, options: GuardedJobInsertOptions = {}) {
   return { values(input: typeof jobsTable.$inferInsert) {
     const promise = handle.transaction(async tx => {
       // Historical completed/cancelled imports do not place work on the schedule.
       if (["completed","cancelled"].includes(input.status ?? "")) return tx.insert(jobsTable).values(input).returning();
-      const checked=await enforceCrewCapacity(tx,input,capacity);
+      const checked = await enforceCrewCapacity(tx, input, options);
+      // The schedule dialog posts this with the job. It is recorded before the card check, in the same transaction.
+      if (options.acknowledgeNoCard === true && checked.customerId) {
+        await recordScheduleNoCardAcknowledgment(tx, checked.tenantId, checked.customerId);
+      }
       await schedulingPaymentCheck(tx, checked);
       const [job] = await tx.insert(jobsTable).values(checked).returning();
       return [await ensureScheduledJobPayment(tx, job)];

@@ -181,6 +181,16 @@ export const jobsTable = pgTable("jobs", {
   /** Minutes actually worked, set when the stop is completed. */
   actualMinutes: integer("actual_minutes"),
 
+  /**
+   * Light schedule hold. While this is in the future the job occupies the time
+   * so the customer can pay a deposit or prepayment. Cleared when payment locks the time.
+   */
+  paymentHoldUntil: timestamp("payment_hold_until", { withTimezone: true }),
+  /** 'deposit' (to get on the schedule) or 'prepayment' (before the job is done). */
+  paymentHoldKind: text("payment_hold_kind"),
+  /** Set when the hold window passed without payment. The time is open for another job. */
+  paymentHoldReleasedAt: timestamp("payment_hold_released_at", { withTimezone: true }),
+
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 });

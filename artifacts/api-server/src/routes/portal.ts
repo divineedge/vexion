@@ -1,7 +1,7 @@
 import { acquisitionSettings, processAcquisitionRewards } from "../lib/acquisitionRewards";
 import { publicAppUrl } from "../lib/publicSite";
 import { createCustomerPushRouter } from "../lib/customerPush";
-import { readScheduleDeposit } from "../lib/companyDepositRules";
+import { readEstimateDepositSettings, schedulePaymentConfigured } from "../lib/companyDepositRules";
 import { estimatePaymentTerms } from "../lib/paymentPolicy";
 import { acceptanceAmount, lineExtendedPrice } from "../lib/customLineItems";
 import { paymentGuardedJobInsert } from "../lib/paymentPolicy";
@@ -1368,10 +1368,15 @@ router.get("/portal/service-requests", requirePortalAuth, async (req: any, res):
 router.get("/portal/schedule-deposit", requirePortalAuth, async (req: any, res): Promise<void> => {
   const { portalTenantId } = req.portalLocals as PortalLocals;
   const [tenant] = await db.select({ paymentPolicy: tenantsTable.paymentPolicy }).from(tenantsTable).where(eq(tenantsTable.id, portalTenantId));
-  const rule = readScheduleDeposit(tenant?.paymentPolicy);
-  const message = !rule.enabled || !(rule.value && rule.value > 0) ? null
-    : "Deposit Required Before Scheduling. Your request stays pending until the deposit invoice is paid.";
-  res.json({ enabled: rule.enabled, mode: rule.mode, value: rule.value, message });
+  const settings = readEstimateDepositSettings(tenant?.paymentPolicy);
+  const enabled = schedulePaymentConfigured(settings);
+  const requirement = settings.schedulePaymentRequirement === "prepayment" ? "prepayment before the work is done" : "deposit to get on the schedule";
+  const threshold = (settings.schedulePaymentThreshold ?? 0).toLocaleString("en-US", { style: "currency", currency: "USD" });
+  const message = !enabled ? null
+    : settings.schedulePaymentMode === "block"
+      ? `Jobs of ${threshold} or more are not scheduled until the ${requirement} is paid. Jobs under that amount are scheduled without it.`
+      : `Jobs of ${threshold} or more are held for ${settings.scheduleHoldHours} hours so the ${requirement} can be paid. Payment locks the time. If it is missed, the time reopens.`;
+  res.json({ enabled, mode: settings.schedulePaymentMode, requirement: settings.schedulePaymentRequirement, threshold: settings.schedulePaymentThreshold, holdHours: settings.scheduleHoldHours, message });
 });
 
 // POST /portal/service-requests

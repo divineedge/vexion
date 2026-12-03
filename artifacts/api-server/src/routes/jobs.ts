@@ -1,7 +1,7 @@
 import { formsGuardedJobUpdate,FormError,assertCompletedJobCreationAllowed } from "../lib/jobForms";
 import { scheduleRangeOmitsWaitlist } from "../lib/scheduleJobQuery";
 import { isJobBillableMinutesMissing, JOB_BILLABLE_MINUTES_SQL } from "../lib/jobBillableMinutes";
-import { paymentGuardedJobInsert, ensureScheduledJobPayment, jobScheduleDepositWarning } from "../lib/paymentPolicy";
+import { paymentGuardedJobInsert, ensureScheduledJobPayment, jobScheduleDepositWarning, settleSchedulePaymentHolds } from "../lib/paymentPolicy";
 import { capacityCheckedJobUpdate } from "../lib/crewCapacity";
 import { creditedInvoiceInsert } from "../lib/customerCredit";
 import { Router, type IRouter } from "express";
@@ -508,6 +508,9 @@ function formatJob(
     scheduleDepositWarning: extras?.scheduleDepositWarning ?? null,
     scheduleDepositInvoiceId: extras?.scheduleDepositInvoiceId ?? null,
     scheduleDepositAmount: extras?.scheduleDepositAmount ?? null,
+    paymentHoldUntil: j.paymentHoldUntil ? new Date(j.paymentHoldUntil).toISOString() : null,
+    paymentHoldKind: j.paymentHoldKind ?? null,
+    paymentHoldReleasedAt: j.paymentHoldReleasedAt ? new Date(j.paymentHoldReleasedAt).toISOString() : null,
     planId: j.planId ?? null,
     planName: extras?.planName ?? null,
     cancelReason: j.cancelReason ?? null,
@@ -585,6 +588,12 @@ router.get("/jobs", async (req, res): Promise<void> => {
   // endDate is exclusive, allowing callers to query local calendar ranges without
   // dropping jobs scheduled in the final millisecond of a day.
   if (end) where = and(where, sql`${jobsTable.scheduledAt} < ${end.toISOString()}::timestamptz`) as typeof where;
+
+  try {
+    await db.transaction(tx => settleSchedulePaymentHolds(tx, tenantId));
+  } catch (error) {
+    logger.error({ err: error, tenantId }, "Schedule payment holds could not be settled. The job list is unchanged.");
+  }
 
   const loadRows = () => db
     .select({
@@ -782,8 +791,8 @@ router.post("/jobs", requireVerifiedStaff, async (req, res): Promise<void> => {
     );
 
   // Schedule Anyway sends this. It records customers.no_card_alert_silenced before the card check.
-  // A missing acknowledgment, a bank account, an expired card, and deposit rules still block.
-  // A prepayment requirement does not.
+  // A missing acknowledgment, a bank account, or an expired card still blocks.
+  // A deposit or prepayment blocks or holds a job only when the company turned that option on and the job price is at or over the threshold.
   const acknowledgeNoCard = req.body.acknowledgeNoCard === true;
   const [job] = await paymentGuardedJobInsert(db,{actorId:getUserId(req),reason:req.body.capacityOverrideReason,acknowledgeNoCard}).values({
     tenantId,

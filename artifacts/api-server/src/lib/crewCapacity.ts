@@ -11,6 +11,12 @@ export class CrewCapacityError extends Error {
   status=409;
   constructor(message:string){super(message);this.name="CrewCapacityError";}
 }
+function occupiesScheduleSlot(job:{paymentHoldReleasedAt?:Date|string|null;paymentHoldUntil?:Date|string|null}){
+  if(job.paymentHoldReleasedAt)return false;
+  if(job.paymentHoldUntil&&new Date(job.paymentHoldUntil).getTime()<=Date.now())return false;
+  return true;
+}
+const openScheduleSlot=sql`${jobsTable.paymentHoldReleasedAt} IS NULL AND (${jobsTable.paymentHoldUntil} IS NULL OR ${jobsTable.paymentHoldUntil} > now())`;
 export function capacityDate(date:Date,zone:string){
   return new Intl.DateTimeFormat("en-CA",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit"}).format(date);
 }
@@ -30,8 +36,8 @@ export async function enforceCrewCapacity(tx:Tx,job:Job,approval:CapacityApprova
   const day=capacityDate(job.scheduledAt,company.zone);
   const rows=await tx.select().from(jobsTable).where(and(eq(jobsTable.tenantId,job.tenantId),
     sql`(${jobsTable.scheduledAt} AT TIME ZONE ${company.zone})::date=${day}::date`,
-    sql`${jobsTable.status} NOT IN ('cancelled','draft','rejected')`,sql`${jobsTable.archivedAt} IS NULL`));
-  const booked=[...rows,...(approval.virtualJobs??[])].filter(j=>j.id!==job.id && capacityDate(j.scheduledAt,company.zone)===day &&
+    sql`${jobsTable.status} NOT IN ('cancelled','draft','rejected')`,sql`${jobsTable.archivedAt} IS NULL`,openScheduleSlot));
+  const booked=[...rows,...(approval.virtualJobs??[])].filter(j=>j.id!==job.id && occupiesScheduleSlot(j) && capacityDate(j.scheduledAt,company.zone)===day &&
     ((j.crewId!=null&&crewIds.includes(j.crewId))||(j.assigneeId!=null&&userIds.includes(j.assigneeId))));
   const duration=Number(job.estimatedDuration??0),buffer=crew.travelBufferMinutes,requested=duration+buffer;
   const used=booked.reduce((sum,j)=>sum+Number(j.estimatedDuration??0)+buffer,0);
@@ -76,8 +82,8 @@ async function enforceIndividualCapacity(tx:Tx,job:Job,approval:CapacityApproval
   if(!employee)throw new CrewCapacityError("This employee is not available in this company.");
   const [company]=await tx.select({zone:tenantsTable.timezone}).from(tenantsTable).where(eq(tenantsTable.id,job.tenantId));
   const day=capacityDate(job.scheduledAt,company.zone);
-  const rows=await tx.select().from(jobsTable).where(and(eq(jobsTable.tenantId,job.tenantId),sql`(${jobsTable.scheduledAt} AT TIME ZONE ${company.zone})::date=${day}::date`,sql`${jobsTable.status} NOT IN ('cancelled','draft','rejected')`,sql`${jobsTable.archivedAt} IS NULL`));
-  const booked=[...rows,...(approval.virtualJobs??[])].filter(other=>other.id!==job.id&&capacityDate(other.scheduledAt,company.zone)===day&&(other.assigneeId===job.assigneeId||(other.crewId!=null&&crewIds.includes(other.crewId))));
+  const rows=await tx.select().from(jobsTable).where(and(eq(jobsTable.tenantId,job.tenantId),sql`(${jobsTable.scheduledAt} AT TIME ZONE ${company.zone})::date=${day}::date`,sql`${jobsTable.status} NOT IN ('cancelled','draft','rejected')`,sql`${jobsTable.archivedAt} IS NULL`,openScheduleSlot));
+  const booked=[...rows,...(approval.virtualJobs??[])].filter(other=>other.id!==job.id&&occupiesScheduleSlot(other)&&capacityDate(other.scheduledAt,company.zone)===day&&(other.assigneeId===job.assigneeId||(other.crewId!=null&&crewIds.includes(other.crewId))));
   const limit=crews.length?Math.max(...crews.map(crew=>crew.dailyCapacityMinutes)):480;
   const buffer=crews.length?Math.max(...crews.map(crew=>crew.travelBufferMinutes)):15;
   const duration=Number(job.estimatedDuration)||0;

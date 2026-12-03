@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayBudgetMinutes, dayScheduleHours, exclusiveScheduleRangeEnd, formatScheduleHours, jobOnCalendarDay } from '../src/lib/scheduleCalendar';
+import { dayBudgetMinutes, dayScheduleHours, exclusiveScheduleRangeEnd, formatScheduleHours, jobOnCalendarDay, paymentHoldView } from '../src/lib/scheduleCalendar';
 
 describe('schedule calendar placement', () => {
   const thursday = new Date(2026, 10, 26, 0, 0, 0, 0);
@@ -31,6 +31,16 @@ describe('schedule calendar placement', () => {
     expect(hours.openHours).toBe(6.5);
     expect(formatScheduleHours(hours.scheduledHours)).toBe('1.5');
     expect(formatScheduleHours(hours.openHours)).toBe('6.5');
+    const withHold = dayScheduleHours(
+      [
+        { status: 'scheduled', estimatedDuration: 60, paymentHoldUntil: new Date(Date.now() + 3_600_000).toISOString() },
+        { status: 'scheduled', estimatedDuration: 60, paymentHoldReleasedAt: new Date().toISOString() },
+      ],
+      480,
+    );
+    expect(withHold.scheduledHours).toBe(1);
+    expect(paymentHoldView({ paymentHoldUntil: new Date(Date.now() + 3_600_000).toISOString() })).toBe('active');
+    expect(paymentHoldView({ paymentHoldReleasedAt: new Date().toISOString() })).toBe('released');
   });
 
   it('uses each crew day as the budget and keeps the default when no crew is selected', () => {

@@ -97,7 +97,7 @@ import {
   startOfWeek, endOfWeek, startOfMonth, endOfMonth,
   eachDayOfInterval, format, isSameDay, addWeeks, subWeeks, addMonths, subMonths,
 } from 'date-fns';
-import { dayBudgetMinutes, dayScheduleHours, exclusiveScheduleRangeEnd, formatScheduleHours, isWaitlistJob, jobOnCalendarDay } from '@/lib/scheduleCalendar';
+import { dayBudgetMinutes, dayScheduleHours, exclusiveScheduleRangeEnd, formatScheduleHours, isWaitlistJob, jobOnCalendarDay, paymentHoldView } from '@/lib/scheduleCalendar';
 
 function PartLocationBadges({ inventoryItemId }: { inventoryItemId: number }) {
   const [, navTo] = useLocation();
@@ -1043,12 +1043,13 @@ export default function SchedulePage() {
         ...(acknowledgeNoCard ? { acknowledgeNoCard: true } : {}),
       } as any,
     }, {
-      onSuccess: () => {
+      onSuccess: (created) => {
         pendingJobDraft.current = null;
         scheduleAcknowledgesNoCard.current = false;
         if (acknowledgeNoCard) qc.invalidateQueries({ queryKey: getListCustomersQueryKey() });
         setCapConflict(null); setCapError(null);
-        toast.success(recurrenceRule ? 'Recurring job series created' : 'Job created');
+        const placedOnHold = !!(created as { paymentHoldUntil?: string | null }).paymentHoldUntil;
+        toast.success(recurrenceRule ? 'Recurring job series created' : placedOnHold ? 'Job placed on a payment hold' : 'Job created');
         setCurrentDate(scheduledDate);
         if (view === 'series') setView('week');
         qc.invalidateQueries({ queryKey: getListJobsQueryKey() });
@@ -1137,7 +1138,7 @@ export default function SchedulePage() {
       <Dialog open={!!depositScheduleBlock} onOpenChange={open => { if (!open) setDepositScheduleBlock(null); }}>
         <DialogContent data-testid="dialog-deposit-required">
           <DialogHeader>
-            <DialogTitle>Deposit Required Before Scheduling.</DialogTitle>
+            <DialogTitle>Payment required before scheduling</DialogTitle>
             <DialogDescription>{depositScheduleBlock}</DialogDescription>
           </DialogHeader>
           <div className="flex justify-end gap-2">
@@ -1714,7 +1715,9 @@ export default function SchedulePage() {
                     ) : (
                     <div className="flex-1 space-y-1.5 overflow-y-auto pr-1">
                       {/* Jobs */}
-                      {dayJobs.map(job => (
+                      {dayJobs.map(job => {
+                        const holdView = paymentHoldView(job as { paymentHoldUntil?: string | null; paymentHoldReleasedAt?: string | null });
+                        return (
                         <div
                           key={`job-${job.id}`}
                           onClick={() => setSelectedJobId(job.id)}
@@ -1722,9 +1725,12 @@ export default function SchedulePage() {
                           onDragStart={e => { e.dataTransfer.setData('text/x-job-id', String(job.id)); e.dataTransfer.effectAllowed = 'move'; setDragJobId(job.id); }}
                           onDragEnd={() => { setDragJobId(null); setDragOverDay(null); }}
                           aria-grabbed={dragJobId === job.id}
-                          className={`p-2 rounded border text-xs cursor-pointer hover:shadow-md hover:brightness-95 transition-all ${STATUS_COLORS[job.status] ?? STATUS_COLORS.scheduled}`}
+                          data-testid={holdView === 'active' ? `job-payment-hold-${job.id}` : holdView === 'released' ? `job-payment-hold-expired-${job.id}` : `job-scheduled-${job.id}`}
+                          className={`p-2 rounded border text-xs cursor-pointer hover:shadow-md hover:brightness-95 transition-all ${holdView === 'active' ? 'border-dashed border-amber-300 bg-amber-50/80 text-amber-950' : holdView === 'released' ? 'border-dashed border-muted-foreground/30 bg-muted/40 text-muted-foreground opacity-70' : (STATUS_COLORS[job.status] ?? STATUS_COLORS.scheduled)}`}
                         >
                           <div className="font-semibold truncate" title={job.title}>{job.title}</div>
+                          {holdView === 'active' && <div className="mt-0.5 text-[10px] font-medium" data-testid={`text-payment-hold-${job.id}`}>Payment hold</div>}
+                          {holdView === 'released' && <div className="mt-0.5 text-[10px] font-medium" data-testid={`text-payment-hold-expired-${job.id}`}>Hold expired — time reopened</div>}
                           {!isTechnician && (
                             <div className="mt-0.5 font-medium" data-testid={`job-price-${job.id}`} title={`Price, invoiced ${invoiceFrequencyLabel(job.invoiceFrequency).toLowerCase()}`}>
                               ${Number(job.totalAmount ?? 0).toFixed(2)}
@@ -1807,7 +1813,8 @@ export default function SchedulePage() {
                             </div>
                           )}
                         </div>
-                      ))}
+                        );
+                      })}
                       {/* Estimates */}
                       {dayEstimates.map(est => (
                         <div

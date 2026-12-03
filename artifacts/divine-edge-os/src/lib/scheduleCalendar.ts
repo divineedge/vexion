@@ -41,13 +41,26 @@ export function dayBudgetMinutes(
   }, 0);
 }
 
-/** Scheduled time is the jobs on that calendar day. Waitlist and cancelled work do not consume it. */
+/** An active payment hold still occupies the time. A released or expired hold does not. */
+export function paymentHoldOccupiesSchedule(job: { paymentHoldReleasedAt?: string | null; paymentHoldUntil?: string | null }): boolean {
+  if (job.paymentHoldReleasedAt) return false;
+  if (job.paymentHoldUntil && new Date(job.paymentHoldUntil).getTime() <= Date.now()) return false;
+  return true;
+}
+
+export function paymentHoldView(job: { paymentHoldReleasedAt?: string | null; paymentHoldUntil?: string | null }): 'active' | 'released' | null {
+  if (job.paymentHoldReleasedAt || (job.paymentHoldUntil && new Date(job.paymentHoldUntil).getTime() <= Date.now())) return 'released';
+  if (job.paymentHoldUntil && new Date(job.paymentHoldUntil).getTime() > Date.now()) return 'active';
+  return null;
+}
+
+/** Scheduled time is the jobs on that calendar day. Waitlist, cancelled, and released holds do not consume it. */
 export function dayScheduleHours(
-  jobs: { status?: string | null; estimatedDuration?: number | null }[],
+  jobs: { status?: string | null; estimatedDuration?: number | null; paymentHoldReleasedAt?: string | null; paymentHoldUntil?: string | null }[],
   budgetMinutes: number,
 ): { budgetHours: number; scheduledHours: number; openHours: number } {
   const scheduledMinutes = jobs.reduce((sum, job) => {
-    if (isWaitlistJob(job.status) || job.status === 'cancelled') return sum;
+    if (isWaitlistJob(job.status) || job.status === 'cancelled' || !paymentHoldOccupiesSchedule(job)) return sum;
     const minutes = Number(job.estimatedDuration);
     return sum + (Number.isFinite(minutes) && minutes > 0 ? minutes : 0);
   }, 0);

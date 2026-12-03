@@ -574,10 +574,23 @@ describe("rollback-only pricing, inventory and invoice recovery",()=>{
       expect(changed.status,JSON.stringify(changed.body)).toBe(200);
       expect((await db.select().from(invoicesTable).where(eq(invoicesTable.id,invoice.id)))[0]).toEqual(invoice);
     }
-    await expect(paymentGuardedJobInsert(db).values({tenantId:scope.tenant,customerId:customer,title:"Unfunded deposit service",scheduledAt:new Date(),totalAmount:100}).returning()).rejects.toThrow(/required prior to scheduling/i);
-    expect(await db.select().from(jobsTable).where(and(eq(jobsTable.tenantId,scope.tenant),eq(jobsTable.title,"Unfunded deposit service")))).toHaveLength(0);
+    const [unblocked]=await paymentGuardedJobInsert(db).values({tenantId:scope.tenant,customerId:customer,title:"Unfunded deposit service",scheduledAt:new Date(),totalAmount:100}).returning();
+    expect(unblocked.status).toBe("scheduled");
+    expect(unblocked.paymentHoldUntil).toBeNull();
+    const turnedOn=await request(app).patch("/billing/estimate-deposit-settings").send({settings:{
+      enabled:true,defaultType:"fixed",defaultAmount:25,requireBeforeScheduling:false,allowEstimateOverrides:false,
+      schedulingDepositType:"fixed",schedulingDepositValue:25,scheduling_deposit_type:"fixed",scheduling_deposit_value:25,
+      schedulePaymentEnabled:true,schedulePaymentThreshold:50,schedulePaymentRequirement:"deposit",schedulePaymentMode:"block",scheduleHoldHours:null,
+    }});
+    expect(turnedOn.status,JSON.stringify(turnedOn.body)).toBe(200);
+    await expect(paymentGuardedJobInsert(db).values({tenantId:scope.tenant,customerId:customer,title:"Over schedule threshold",scheduledAt:new Date(),totalAmount:100}).returning()).rejects.toThrow(/required prior to scheduling/i);
+    const [under]=await paymentGuardedJobInsert(db).values({tenantId:scope.tenant,customerId:customer,title:"Under schedule threshold",scheduledAt:new Date(),totalAmount:40}).returning();
+    expect(under.status).toBe("scheduled");
+    expect(under.paymentHoldUntil).toBeNull();
     const cleared=await request(app).patch(`/billing/payment-policy/customer/${customer}`).send({depositType:"none",depositValue:null,requirePrepay:true,requireCard:false});
     expect(cleared.status,JSON.stringify(cleared.body)).toBe(200);
+    const turnedOff=await request(app).patch("/billing/estimate-deposit-settings").send({settings:{schedulePaymentEnabled:false}});
+    expect(turnedOff.status,JSON.stringify(turnedOff.body)).toBe(200);
     const [job]=await paymentGuardedJobInsert(db).values({tenantId:scope.tenant,customerId:customer,title:"Unfunded future service",scheduledAt:new Date(),totalAmount:100}).returning();
     expect(job.status).toBe("scheduled");
     expect(job.totalAmount).toBe(100);

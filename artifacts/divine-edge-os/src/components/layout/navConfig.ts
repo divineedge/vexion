@@ -137,11 +137,11 @@ export const adminNavSections: NavSection[] = [
   {
     id: 'growth',
     label: 'Growth',
-    roles: ['canManageOffice'],
+    roles: ['canManageOffice', 'isCrewManager'],
     items: [
-      { name: 'Marketing', href: '/marketing', icon: Megaphone },
-      { name: 'Reviews',   href: '/reviews',   icon: Star },
-      { name: 'Website Forms', href: '/website-forms', icon: Globe },
+      { name: 'Marketing', href: '/marketing', icon: Megaphone, roles: ['canManageOffice', 'isCrewManager'] },
+      { name: 'Reviews',   href: '/reviews',   icon: Star, roles: ['canManageOffice'] },
+      { name: 'Website Forms', href: '/website-forms', icon: Globe, roles: ['canManageOffice'] },
     ],
   },
   {

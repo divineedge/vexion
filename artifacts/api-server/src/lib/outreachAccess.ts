@@ -3,7 +3,6 @@
  * Schedule notices are not sent by themselves. A person sends them.
  */
 
-export const OFFICE_SEND_ROLES = new Set(["company_owner", "office_manager", "department_manager"]);
 export const MANAGER_OR_ABOVE_ROLES = new Set([
   "company_owner",
   "office_manager",
@@ -19,14 +18,14 @@ const TECHNICIAN_BLOCK = "Technicians cannot send mass email, mass text, or sche
 
 export function decideOutreachSend(role: string, purpose: OutreachPurpose): { ok: true } | { ok: false; status: 403; error: string } {
   if (role === "technician") return { ok: false, status: 403, error: TECHNICIAN_BLOCK };
-  if (purpose === "schedule_change") {
-    if (!MANAGER_OR_ABOVE_ROLES.has(role)) {
-      return { ok: false, status: 403, error: "A manager or above must send schedule-change notices." };
-    }
-    return { ok: true };
-  }
-  if (!OFFICE_SEND_ROLES.has(role)) {
-    return { ok: false, status: 403, error: "Mass email and mass text are limited to office managers and above." };
+  if (!MANAGER_OR_ABOVE_ROLES.has(role)) {
+    return {
+      ok: false,
+      status: 403,
+      error: purpose === "schedule_change"
+        ? "A manager or above must send schedule-change notices."
+        : "A manager or above must send mass email and mass text.",
+    };
   }
   return { ok: true };
 }

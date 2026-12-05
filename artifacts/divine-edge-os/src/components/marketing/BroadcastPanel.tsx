@@ -6,6 +6,7 @@ import {
   useGetBroadcast, getGetBroadcastQueryKey,
   customFetch,
 } from '@workspace/api-client-react';
+import { BASE_URL } from '@/lib/apiBaseUrl';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -125,7 +126,7 @@ export default function BroadcastPanel({ campaigns }: { campaigns: Campaign[] })
         setScheduledFor('');
         setSendMode('now');
       },
-      onError: () => toast.error('Failed to send broadcast'),
+      onError: (error: unknown) => toast.error(error instanceof Error && error.message ? error.message : 'Failed to send broadcast'),
     },
   });
   const updateMutation = useUpdateBroadcast({
@@ -687,9 +688,14 @@ export default function BroadcastPanel({ campaigns }: { campaigns: Campaign[] })
                     {(detail.recipients ?? []).length > 0 && (
                       <div className="rounded-lg border divide-y max-h-64 overflow-y-auto">
                         {(detail.recipients ?? []).map(r => (
-                          <div key={r.id} className="flex items-center justify-between px-3 py-2 text-sm">
+                          <div key={r.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
                             <span>{r.customerName}</span>
-                            <Badge variant={r.status === 'failed' ? 'destructive' : 'secondary'} className="text-xs">{r.status === 'recorded' ? 'Recorded, not sent' : r.status}</Badge>
+                            <span className="flex items-center gap-2">
+                              {typeof (r as { note?: string | null }).note === 'string' && (r as { note?: string }).note?.startsWith('/api/public/outreach-preferences/') && (
+                                <a className="text-xs underline" href={`${BASE_URL}${(r as { note: string }).note}`} target="_blank" rel="noreferrer" data-testid={`link-unsubscribe-${r.id}`}>Unsubscribe</a>
+                              )}
+                              <Badge variant={r.status === 'failed' ? 'destructive' : 'secondary'} className="text-xs">{r.status === 'recorded' ? 'Recorded, not sent' : r.status}</Badge>
+                            </span>
                           </div>
                         ))}
                       </div>

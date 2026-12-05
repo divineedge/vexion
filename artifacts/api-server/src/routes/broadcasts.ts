@@ -5,7 +5,7 @@ import {
 } from "@workspace/db";
 import { eq, and, ilike, inArray, sql, desc, isNull } from "drizzle-orm";
 import { getTenantId, getUserId } from "../lib/tenantHelper";
-import { getCallerRole, isAdminRole } from "../lib/roles";
+import { getCallerRole } from "../lib/roles";
 import { logger } from "../lib/logger";
 import { notifyBroadcastFailed } from "../lib/broadcastScheduler";
 import { marketingEmailAllowed, validateCampaignDestination } from "../lib/campaignPreferences";
@@ -260,7 +260,7 @@ router.post("/broadcasts/send", async (req, res): Promise<void> => {
 router.get("/broadcasts", async (req, res): Promise<void> => {
   const tenantId = getTenantId(req);
   const userId = getUserId(req);
-  if (!(await isAdminRole(tenantId, userId))) { res.status(403).json({ error: "Restricted to owner/admin roles" }); return; }
+  if (await refuseSend(res, tenantId, userId, "marketing")) return;
 
   const rows = await db.select().from(broadcastsTable).where(eq(broadcastsTable.tenantId, tenantId)).orderBy(desc(broadcastsTable.createdAt));
   res.json(rows.map(formatBroadcast));
@@ -269,7 +269,7 @@ router.get("/broadcasts", async (req, res): Promise<void> => {
 router.delete("/broadcasts/:id", async (req, res): Promise<void> => {
   const tenantId = getTenantId(req);
   const userId = getUserId(req);
-  if (!(await isAdminRole(tenantId, userId))) { res.status(403).json({ error: "Restricted to owner/admin roles" }); return; }
+  if (await refuseSend(res, tenantId, userId, "marketing")) return;
 
   const id = parseInt(req.params.id, 10);
   const [row] = await db.select().from(broadcastsTable).where(and(eq(broadcastsTable.id, id), eq(broadcastsTable.tenantId, tenantId)));
@@ -288,7 +288,7 @@ router.delete("/broadcasts/:id", async (req, res): Promise<void> => {
 router.patch("/broadcasts/:id", async (req, res): Promise<void> => {
   const tenantId = getTenantId(req);
   const userId = getUserId(req);
-  if (!(await isAdminRole(tenantId, userId))) { res.status(403).json({ error: "Restricted to owner/admin roles" }); return; }
+  if (await refuseSend(res, tenantId, userId, "marketing")) return;
 
   const id = parseInt(req.params.id, 10);
   const [row] = await db.select().from(broadcastsTable).where(and(eq(broadcastsTable.id, id), eq(broadcastsTable.tenantId, tenantId)));
@@ -333,7 +333,7 @@ router.patch("/broadcasts/:id", async (req, res): Promise<void> => {
 router.get("/broadcasts/:id", async (req, res): Promise<void> => {
   const tenantId = getTenantId(req);
   const userId = getUserId(req);
-  if (!(await isAdminRole(tenantId, userId))) { res.status(403).json({ error: "Restricted to owner/admin roles" }); return; }
+  if (await refuseSend(res, tenantId, userId, "marketing")) return;
 
   const id = parseInt(req.params.id, 10);
   const [row] = await db.select().from(broadcastsTable).where(and(eq(broadcastsTable.id, id), eq(broadcastsTable.tenantId, tenantId)));

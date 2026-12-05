@@ -37,7 +37,9 @@ describe("who can send", () => {
     expect(decideOutreachSend("technician", "marketing").ok).toBe(false);
     expect(decideOutreachSend("technician", "schedule_change").ok).toBe(false);
     expect(decideOutreachSend("crew_manager", "schedule_change").ok).toBe(true);
-    expect(decideOutreachSend("crew_manager", "marketing").ok).toBe(false);
+    expect(decideOutreachSend("crew_manager", "marketing").ok).toBe(true);
+    expect(decideOutreachSend("department_manager", "marketing").ok).toBe(true);
     expect(decideOutreachSend("office_manager", "marketing").ok).toBe(true);
+    expect(decideOutreachSend("employee", "marketing").ok).toBe(false);
   });
 });

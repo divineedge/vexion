@@ -15,6 +15,7 @@ import { customerColumnsWithoutHidden, isHiddenColumnMissing } from "../lib/cust
 import { getTenantId, getUserId } from "../lib/tenantHelper";
 import { syncCustomerToMailchimp } from "../lib/mailchimpSync";
 import { isAdminRole } from "../lib/roles";
+import { customerAdSourceError } from "./ads";
 import { getStripeClient } from "../lib/stripe";
 import { authorizeSavedCard } from "../lib/cardAuthorization";
 import { sendSms, type SmsProviderConfig } from "../lib/smsProvider";
@@ -429,6 +430,8 @@ const customersImportExportConfig: ImportExportEntityConfig = {
     if (referringCustomerId && referralSource !== CUSTOMER_REFERRAL_SOURCE) {
       errors.push("Referral Source must be customer_referral when a referring customer is supplied");
     }
+    const adError = await customerAdSourceError(tenantId, referralSource);
+    if (adError) errors.push(adError);
     if (errors.length > 0) return { ok: false, errors };
     return {
       ok: true,
@@ -658,6 +661,8 @@ function formatCustomer(
     acquiredFromCampaignId: c.acquiredFromCampaignId ?? null,
     smsOptOut: c.smsOptOut ?? false,
     emailOptOut: c.emailOptOut ?? false,
+    receiveTexts: c.receiveTexts !== false,
+    receiveEmails: c.receiveEmails !== false,
     autoInvoiceOnCompletion: c.autoInvoiceOnCompletion ?? false,
     profilePhotoUrl: c.profilePhotoUrl ?? null,
     thisYearSpend: extras?.thisYearSpend ?? null,
@@ -926,6 +931,11 @@ router.post("/customers", async (req, res): Promise<void> => {
     res.status(400).json({ error: "Referral source must be customer_referral when a referring customer is selected" });
     return;
   }
+  const adSourceError = await customerAdSourceError(tenantId, typeof referralSource === "string" ? referralSource : null);
+  if (adSourceError) {
+    res.status(400).json({ error: adSourceError });
+    return;
+  }
 
   let physicalCoordinates: { lat: number; lng: number } | null = null;
   if (physicalAddress) {
@@ -949,6 +959,10 @@ router.post("/customers", async (req, res): Promise<void> => {
       physicalState: physicalState ?? null, physicalZip: physicalZip ?? null,
       notes: notes ?? null, tags: tags ?? [], customFieldValues: customFieldValues ?? {},
       acquiredFromCampaignId: acquiredFromCampaignId ? parseInt(acquiredFromCampaignId, 10) : null,
+      receiveTexts: req.body?.receiveTexts !== false,
+      receiveEmails: req.body?.receiveEmails !== false,
+      smsOptOut: req.body?.receiveTexts === false,
+      emailOptOut: req.body?.receiveEmails === false,
     }).returning();
     await saveAcquisitionAttribution(tenantId,createdCustomer.id,{acquiredByEmployeeId:req.body.acquiredByEmployeeId,doorHangerVisitId:req.body.doorHangerVisitId},tx);
     createdCustomer.acquiredByEmployeeId=req.body.acquiredByEmployeeId??null;
@@ -1038,6 +1052,13 @@ router.patch("/customers/:id", async (req, res): Promise<void> => {
   if (!existing) { res.status(404).json({ error: "Not found" }); return; }
   if(existing.mergedIntoCustomerId){res.status(409).json({error:'This duplicate has been merged. Edit the retained customer instead.',primaryId:existing.mergedIntoCustomerId});return;}
   const nextReferralSource = referralSource !== undefined ? referralSource : existing.referralSource;
+  if (referralSource !== undefined) {
+    const adSourceError = await customerAdSourceError(tenantId, typeof referralSource === "string" ? referralSource : null, existing.referralSource);
+    if (adSourceError) {
+      res.status(400).json({ error: adSourceError });
+      return;
+    }
+  }
   const nextReferringCustomerId = referringCustomerId !== undefined
     ? referringCustomerId
     : (referralSource !== undefined && referralSource !== CUSTOMER_REFERRAL_SOURCE ? null : existing.referringCustomerId);
@@ -1080,8 +1101,20 @@ router.patch("/customers/:id", async (req, res): Promise<void> => {
   if (acquiredFromCampaignId !== undefined) {
     updates.acquiredFromCampaignId = acquiredFromCampaignId ? parseInt(acquiredFromCampaignId, 10) : null;
   }
-  if (smsOptOut !== undefined) updates.smsOptOut = smsOptOut;
-  if (emailOptOut !== undefined) updates.emailOptOut = emailOptOut;
+  if (typeof req.body?.receiveTexts === "boolean") {
+    updates.receiveTexts = req.body.receiveTexts;
+    updates.smsOptOut = !req.body.receiveTexts;
+  } else if (smsOptOut !== undefined) {
+    updates.smsOptOut = smsOptOut === true;
+    updates.receiveTexts = smsOptOut !== true;
+  }
+  if (typeof req.body?.receiveEmails === "boolean") {
+    updates.receiveEmails = req.body.receiveEmails;
+    updates.emailOptOut = !req.body.receiveEmails;
+  } else if (emailOptOut !== undefined) {
+    updates.emailOptOut = emailOptOut === true;
+    updates.receiveEmails = emailOptOut !== true;
+  }
   const { autoInvoiceOnCompletion, noCardAlertSilenced } = req.body;
   if (autoInvoiceOnCompletion !== undefined) updates.autoInvoiceOnCompletion = autoInvoiceOnCompletion;
   if (noCardAlertSilenced !== undefined) updates.noCardAlertSilenced = noCardAlertSilenced;

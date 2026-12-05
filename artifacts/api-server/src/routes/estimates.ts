@@ -1527,6 +1527,10 @@ router.post("/public/estimates/:token/respond", async (req, res): Promise<void> 
   }
 
   const isApproved = action === "approve";
+  if (isApproved && estimate.customerId) {
+    const { applyCustomerMarketingChoices } = await import("../lib/marketingChoices");
+    await applyCustomerMarketingChoices(estimate.tenantId, estimate.customerId, req.body);
+  }
   const now = new Date();
 
   const [updated] = await db.update(estimatesTable)

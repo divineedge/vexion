@@ -25,7 +25,8 @@ export interface FlowRendererProps {
   preview?: boolean;
   submitting?: boolean;
   error?: string | null;
-  onSubmit?: (payload: { answers: Record<string, unknown>; measurements: Measurements; consent: boolean }) => void;
+  showMarketingChoices?: boolean;
+  onSubmit?: (payload: { answers: Record<string, unknown>; measurements: Measurements; consent: boolean; receiveTexts: boolean; receiveEmails: boolean }) => void;
 }
 
 const isAnswered = (v: unknown) => Array.isArray(v) ? v.length > 0 : typeof v === 'boolean' ? v : v != null && String(v).trim() !== '';
@@ -44,11 +45,13 @@ export function measureValue(m?: Measurement | null): number | null {
   return v > 0 ? Math.round(v) : null;
 }
 
-export default function FlowRenderer({ definition, services = [], postings = [], tenantId, allowProperty = true, preview, submitting, error, onSubmit }: FlowRendererProps) {
+export default function FlowRenderer({ definition, services = [], postings = [], tenantId, allowProperty = true, preview, submitting, error, showMarketingChoices = false, onSubmit }: FlowRendererProps) {
   const [answers, setAnswers] = useState<Record<string, unknown>>({});
   const [measurements, setMeasurements] = useState<Measurements>({});
   const [idx, setIdx] = useState(0);
   const [consent, setConsent] = useState(false);
+  const [receiveTexts, setReceiveTexts] = useState(false);
+  const [receiveEmails, setReceiveEmails] = useState(false);
   const [stepErr, setStepErr] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
   const [locateErr, setLocateErr] = useState<string | null>(null);
@@ -121,7 +124,7 @@ export default function FlowRenderer({ definition, services = [], postings = [],
     const ms: Measurements = {};
     for (const [k, m] of Object.entries(measurements)) if (visIds.has(k) && measureValue(m)) ms[k] = m;
     setStepErr(null);
-    onSubmit?.({ answers: flow.answers, measurements: ms, consent });
+    onSubmit?.({ answers: flow.answers, measurements: ms, consent, receiveTexts: showMarketingChoices ? receiveTexts : false, receiveEmails: showMarketingChoices ? receiveEmails : false });
   };
 
   const total = steps.length + 1;
@@ -191,9 +194,23 @@ export default function FlowRenderer({ definition, services = [], postings = [],
             })}
           </dl>
           {definition.privacyNotice && <p className="text-xs text-muted-foreground flex gap-1.5 whitespace-pre-wrap"><ShieldCheck className="w-3.5 h-3.5 shrink-0 mt-0.5" />{definition.privacyNotice}</p>}
+          {showMarketingChoices && (
+            <div className="space-y-2 rounded-lg border p-3" data-testid="website-marketing-choices">
+              <p className="text-sm font-medium">Marketing messages</p>
+              <p className="text-xs text-muted-foreground">Leave these off and we will not add you to marketing texts or emails. Schedule updates still use the contact details you provide.</p>
+              <label className="flex items-center justify-between gap-3 text-sm">
+                <span>Receive marketing texts</span>
+                <Checkbox checked={receiveTexts} onCheckedChange={v => setReceiveTexts(v === true)} data-testid="checkbox-receive-texts" />
+              </label>
+              <label className="flex items-center justify-between gap-3 text-sm">
+                <span>Receive marketing emails</span>
+                <Checkbox checked={receiveEmails} onCheckedChange={v => setReceiveEmails(v === true)} data-testid="checkbox-receive-emails" />
+              </label>
+            </div>
+          )}
           <label className="flex items-start gap-2 text-sm">
             <Checkbox checked={consent} onCheckedChange={v => setConsent(v === true)} data-testid="checkbox-consent" />
-            I agree my details may be stored and used to respond to this request. I will not be added to marketing lists.
+            I agree my details may be stored and used to respond to this request.
           </label>
           {preview && <p className="text-xs rounded-md bg-accent/40 text-accent-foreground p-2.5 flex gap-1.5"><Eye className="w-3.5 h-3.5 shrink-0 mt-0.5" />Preview mode. Submitting is disabled and nothing is saved.</p>}
         </div>

@@ -35,7 +35,7 @@ export async function campaignEmail(tenantId: number, broadcastId: number, custo
 
 export async function marketingEmailAllowed(tenantId: number, customerId: number, sourceCampaignId?: number) {
   const [customer] = await db.select().from(customersTable).where(and(eq(customersTable.id, customerId), eq(customersTable.tenantId, tenantId)));
-  if (!customer || customer.emailOptOut || customer.archivedAt) return false;
+  if (!customer || customer.emailOptOut || customer.receiveEmails === false || customer.archivedAt) return false;
   if (!sourceCampaignId) return true;
   const [suppression] = await db.select({ id: campaignResponsesTable.id }).from(campaignResponsesTable).where(and(
     eq(campaignResponsesTable.tenantId, tenantId), eq(campaignResponsesTable.customerId, customerId),
@@ -52,7 +52,7 @@ export async function applyCampaignPreference(token: string, action: string) {
     const [customer] = await tx.select().from(customersTable).where(and(eq(customersTable.id, link.customerId), eq(customersTable.tenantId, link.tenantId))).for("update");
     if (!customer) throw new Error("Customer no longer available");
     if (action === "unsubscribe") {
-      await tx.update(customersTable).set({ emailOptOut: true }).where(eq(customersTable.id, customer.id));
+      await tx.update(customersTable).set({ emailOptOut: true, receiveEmails: false }).where(eq(customersTable.id, customer.id));
       // Keep not-interested history for source suppression. Global opt-out always wins.
     } else if (!customer.emailOptOut && link.action !== "not_interested") {
       const [destination] = await tx.select().from(marketingCampaignsTable).where(and(eq(marketingCampaignsTable.id, link.destinationCampaignId!), eq(marketingCampaignsTable.tenantId, link.tenantId))).for("share");

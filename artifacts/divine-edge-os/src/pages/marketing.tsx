@@ -18,6 +18,7 @@ import { Plus, Trash2, TrendingUp, DollarSign, Users, Trophy, Target, UserPlus, 
 import { format } from 'date-fns';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 import BroadcastPanel from '@/components/marketing/BroadcastPanel';
+import AdsPanel from '@/components/marketing/AdsPanel';
 import DoorHangersPanel from '@/components/marketing/DoorHangersPanel';
 import AcquisitionRewardsPanel from '@/components/marketing/AcquisitionRewardsPanel';
 
@@ -100,9 +101,9 @@ export default function MarketingPage() {
   const [selectedCampaign, setSelectedCampaign] = useState<Campaign | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
-  const [editForm, setEditForm] = useState({ name: '', channel: 'google_ads', budget: '', startDate: '', endDate: '', notes: '' });
+  const [editForm, setEditForm] = useState({ name: '', channel: 'mailer', budget: '', startDate: '', endDate: '', notes: '' });
   const [addCustomerUserId, setAddCustomerUserId] = useState('');
-  const [form, setForm] = useState({ name: '', channel: 'google_ads', budget: '', startDate: '', endDate: '', notes: '' });
+  const [form, setForm] = useState({ name: '', channel: 'mailer', budget: '', startDate: '', endDate: '', notes: '' });
   const [deleteCampaignId, setDeleteCampaignId] = useState<number | null>(null);
   const [revenuePeriod, setRevenuePeriod] = useState<30 | 90 | 365>(30);
   const [customerRevenueData, setCustomerRevenueData] = useState<{
@@ -154,7 +155,7 @@ export default function MarketingPage() {
       qc.invalidateQueries({ queryKey: ['marketing-campaigns'] });
       qc.invalidateQueries({ queryKey: ['marketing-roas'] });
       setCreateOpen(false);
-      setForm({ name: '', channel: 'google_ads', budget: '', startDate: '', endDate: '', notes: '' });
+      setForm({ name: '', channel: 'mailer', budget: '', startDate: '', endDate: '', notes: '' });
     },
     onError: () => toast.error('Failed to create campaign'),
   });
@@ -247,6 +248,7 @@ export default function MarketingPage() {
       <Tabs defaultValue="campaigns">
         <TabsList>
           <TabsTrigger value="campaigns" className="gap-1.5" title="View and manage marketing campaigns"><Target className="w-3.5 h-3.5" /> Campaigns</TabsTrigger>
+          <TabsTrigger value="ads" className="gap-1.5" title="Google and Facebook ads, separate from email and text campaigns" data-testid="tab-ads"><Megaphone className="w-3.5 h-3.5" /> Ads</TabsTrigger>
           <TabsTrigger value="broadcast" className="gap-1.5" title="Send and schedule SMS/email broadcasts"><Send className="w-3.5 h-3.5" /> Broadcast</TabsTrigger>
           <TabsTrigger value="door-hangers" className="gap-1.5" data-testid="tab-door-hangers"><MapPin className="w-3.5 h-3.5" /> Door Hangers</TabsTrigger>
           {canManageOffice && <TabsTrigger value="rewards" className="gap-1.5" data-testid="tab-rewards"><Trophy className="w-3.5 h-3.5" /> Rewards</TabsTrigger>}
@@ -254,6 +256,7 @@ export default function MarketingPage() {
 
         <TabsContent value="door-hangers" className="mt-4"><DoorHangersPanel /></TabsContent>
         {canManageOffice && <TabsContent value="rewards" className="mt-4"><AcquisitionRewardsPanel /></TabsContent>}
+        <TabsContent value="ads" className="mt-4"><AdsPanel /></TabsContent>
         <TabsContent value="broadcast" className="mt-4">
           <BroadcastPanel campaigns={(campaigns ?? []).map(c => ({ id: c.id, name: c.name }))} />
         </TabsContent>
@@ -444,7 +447,7 @@ export default function MarketingPage() {
           <div className="space-y-4 pb-6">
             <div className="space-y-1.5">
               <label className="text-sm font-medium">Campaign Name <span className="text-destructive">*</span></label>
-              <Input title="Enter a descriptive campaign name" placeholder="e.g. Q2 Google Ads Push" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />
+              <Input title="Enter a descriptive campaign name" placeholder="e.g. Spring mailer" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
@@ -452,7 +455,7 @@ export default function MarketingPage() {
                 <Select value={form.channel} onValueChange={v => setForm(f => ({ ...f, channel: v }))}>
                   <SelectTrigger title="Primary channel used for this marketing campaign"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {Object.entries(CHANNEL_LABELS).map(([k, v]) => (
+                    {Object.entries(CHANNEL_LABELS).filter(([k]) => k !== 'google_ads' && k !== 'facebook').map(([k, v]) => (
                       <SelectItem key={k} value={k}>{v}</SelectItem>
                     ))}
                   </SelectContent>
@@ -669,7 +672,7 @@ export default function MarketingPage() {
           <div className="space-y-4 pb-6">
             <div className="space-y-1.5">
               <label className="text-sm font-medium">Campaign Name <span className="text-destructive">*</span></label>
-              <Input title="Campaign name" placeholder="e.g. Q2 Google Ads Push" value={editForm.name} onChange={e => setEditForm(f => ({ ...f, name: e.target.value }))} />
+              <Input title="Campaign name" placeholder="e.g. Spring mailer" value={editForm.name} onChange={e => setEditForm(f => ({ ...f, name: e.target.value }))} />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
@@ -677,7 +680,7 @@ export default function MarketingPage() {
                 <Select value={editForm.channel} onValueChange={v => setEditForm(f => ({ ...f, channel: v }))}>
                   <SelectTrigger title="Primary channel for this campaign"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {Object.entries(CHANNEL_LABELS).map(([k, v]) => (
+                    {Object.entries(CHANNEL_LABELS).filter(([k]) => (k !== 'google_ads' && k !== 'facebook') || k === editForm.channel).map(([k, v]) => (
                       <SelectItem key={k} value={k}>{v}</SelectItem>
                     ))}
                   </SelectContent>

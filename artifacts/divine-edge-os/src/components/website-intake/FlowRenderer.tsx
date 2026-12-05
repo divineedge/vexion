@@ -26,7 +26,8 @@ export interface FlowRendererProps {
   submitting?: boolean;
   error?: string | null;
   showMarketingChoices?: boolean;
-  onSubmit?: (payload: { answers: Record<string, unknown>; measurements: Measurements; consent: boolean; receiveTexts: boolean; receiveEmails: boolean }) => void;
+  methodOptions?: { deliveryMethods: { id: string; label: string; enabled?: boolean; feeKind?: string; feeAmount?: number }[]; contactMethods: { id: string; label: string; enabled?: boolean }[] };
+  onSubmit?: (payload: { answers: Record<string, unknown>; measurements: Measurements; consent: boolean; receiveTexts: boolean; receiveEmails: boolean; preferredInvoiceDelivery?: string; preferredEstimateDelivery?: string; preferredContactMethod?: string }) => void;
 }
 
 const isAnswered = (v: unknown) => Array.isArray(v) ? v.length > 0 : typeof v === 'boolean' ? v : v != null && String(v).trim() !== '';
@@ -45,13 +46,16 @@ export function measureValue(m?: Measurement | null): number | null {
   return v > 0 ? Math.round(v) : null;
 }
 
-export default function FlowRenderer({ definition, services = [], postings = [], tenantId, allowProperty = true, preview, submitting, error, showMarketingChoices = false, onSubmit }: FlowRendererProps) {
+export default function FlowRenderer({ definition, services = [], postings = [], tenantId, allowProperty = true, preview, submitting, error, showMarketingChoices = false, methodOptions, onSubmit }: FlowRendererProps) {
   const [answers, setAnswers] = useState<Record<string, unknown>>({});
   const [measurements, setMeasurements] = useState<Measurements>({});
   const [idx, setIdx] = useState(0);
   const [consent, setConsent] = useState(false);
   const [receiveTexts, setReceiveTexts] = useState(false);
   const [receiveEmails, setReceiveEmails] = useState(false);
+  const [preferredInvoiceDelivery, setPreferredInvoiceDelivery] = useState('');
+  const [preferredEstimateDelivery, setPreferredEstimateDelivery] = useState('');
+  const [preferredContactMethod, setPreferredContactMethod] = useState('');
   const [stepErr, setStepErr] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
   const [locateErr, setLocateErr] = useState<string | null>(null);
@@ -124,7 +128,7 @@ export default function FlowRenderer({ definition, services = [], postings = [],
     const ms: Measurements = {};
     for (const [k, m] of Object.entries(measurements)) if (visIds.has(k) && measureValue(m)) ms[k] = m;
     setStepErr(null);
-    onSubmit?.({ answers: flow.answers, measurements: ms, consent, receiveTexts: showMarketingChoices ? receiveTexts : false, receiveEmails: showMarketingChoices ? receiveEmails : false });
+    onSubmit?.({ answers: flow.answers, measurements: ms, consent, receiveTexts: showMarketingChoices ? receiveTexts : false, receiveEmails: showMarketingChoices ? receiveEmails : false, preferredInvoiceDelivery, preferredEstimateDelivery, preferredContactMethod });
   };
 
   const total = steps.length + 1;
@@ -205,6 +209,29 @@ export default function FlowRenderer({ definition, services = [], postings = [],
               <label className="flex items-center justify-between gap-3 text-sm">
                 <span>Receive marketing emails</span>
                 <Checkbox checked={receiveEmails} onCheckedChange={v => setReceiveEmails(v === true)} data-testid="checkbox-receive-emails" />
+              </label>
+            </div>
+          )}
+          {methodOptions && (
+            <div className="space-y-2 rounded-lg border p-3" data-testid="website-customer-methods">
+              <p className="text-sm font-medium">How should we send documents?</p>
+              <label className="block text-sm space-y-1"><span>Invoice delivery</span>
+                <select className="w-full rounded-md border bg-background px-2 py-1.5" value={preferredInvoiceDelivery} onChange={e => setPreferredInvoiceDelivery(e.target.value)} data-testid="select-website-invoice-delivery">
+                  <option value="">No preference</option>
+                  {methodOptions.deliveryMethods.filter(method => method.enabled !== false).map(method => <option key={method.id} value={method.id}>{method.label}{method.feeKind === 'percent' && method.feeAmount ? ` · ${method.feeAmount}% fee` : method.feeKind === 'flat' && method.feeAmount ? ` · $${Number(method.feeAmount).toFixed(2)} fee` : ''}</option>)}
+                </select>
+              </label>
+              <label className="block text-sm space-y-1"><span>Estimate delivery</span>
+                <select className="w-full rounded-md border bg-background px-2 py-1.5" value={preferredEstimateDelivery} onChange={e => setPreferredEstimateDelivery(e.target.value)} data-testid="select-website-estimate-delivery">
+                  <option value="">No preference</option>
+                  {methodOptions.deliveryMethods.filter(method => method.enabled !== false).map(method => <option key={method.id} value={method.id}>{method.label}</option>)}
+                </select>
+              </label>
+              <label className="block text-sm space-y-1"><span>Preferred contact</span>
+                <select className="w-full rounded-md border bg-background px-2 py-1.5" value={preferredContactMethod} onChange={e => setPreferredContactMethod(e.target.value)} data-testid="select-website-contact-method">
+                  <option value="">No preference</option>
+                  {methodOptions.contactMethods.filter(method => method.enabled !== false).map(method => <option key={method.id} value={method.id}>{method.label}</option>)}
+                </select>
               </label>
             </div>
           )}

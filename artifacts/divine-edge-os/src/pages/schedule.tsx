@@ -66,6 +66,7 @@ import { JobFormFields, EMPTY_JOB, buildRecurrenceRule, type NewJobForm } from '
 import { invoiceFrequencyLabel, jobCreatePricing, normalizeInvoiceFrequency, type InvoiceFrequency } from '@/lib/jobServicePrice';
 import { useAuth } from '@/contexts/AuthContext';
 import { ScheduleWeather } from '@/components/schedule/ScheduleWeather';
+import { ScheduleNoticeButton } from '@/components/schedule/ScheduleNoticeButton';
 import { useScheduleForecastView } from '@/lib/scheduleForecastView';
 import { RainRiskBanner } from '@/components/schedule/RainRiskBanner';
 import { TemplateSendButton } from '@/components/communications/TemplateMessaging';
@@ -1197,6 +1198,7 @@ export default function SchedulePage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 w-full rounded-lg border bg-muted/20 p-2">
+          {canManageJobs && !isTechnician && <ScheduleNoticeButton />}
           {canManageOffice && (
             <Button
               variant="outline"

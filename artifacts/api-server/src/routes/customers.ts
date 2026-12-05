@@ -16,6 +16,7 @@ import { getTenantId, getUserId } from "../lib/tenantHelper";
 import { syncCustomerToMailchimp } from "../lib/mailchimpSync";
 import { isAdminRole } from "../lib/roles";
 import { customerAdSourceError } from "./ads";
+import { customerPreferenceUpdates } from "../lib/deliveryFee";
 import { getStripeClient } from "../lib/stripe";
 import { authorizeSavedCard } from "../lib/cardAuthorization";
 import { sendSms, type SmsProviderConfig } from "../lib/smsProvider";
@@ -663,6 +664,9 @@ function formatCustomer(
     emailOptOut: c.emailOptOut ?? false,
     receiveTexts: c.receiveTexts !== false,
     receiveEmails: c.receiveEmails !== false,
+    preferredInvoiceDelivery: c.preferredInvoiceDelivery ?? null,
+    preferredEstimateDelivery: c.preferredEstimateDelivery ?? null,
+    preferredContactMethod: c.preferredContactMethod ?? null,
     autoInvoiceOnCompletion: c.autoInvoiceOnCompletion ?? false,
     profilePhotoUrl: c.profilePhotoUrl ?? null,
     thisYearSpend: extras?.thisYearSpend ?? null,
@@ -936,6 +940,13 @@ router.post("/customers", async (req, res): Promise<void> => {
     res.status(400).json({ error: adSourceError });
     return;
   }
+  let preferenceUpdates: Awaited<ReturnType<typeof customerPreferenceUpdates>> = {};
+  try {
+    preferenceUpdates = await customerPreferenceUpdates(tenantId, req.body);
+  } catch (error) {
+    res.status((error as { status?: number }).status ?? 400).json({ error: (error as Error).message });
+    return;
+  }
 
   let physicalCoordinates: { lat: number; lng: number } | null = null;
   if (physicalAddress) {
@@ -963,6 +974,7 @@ router.post("/customers", async (req, res): Promise<void> => {
       receiveEmails: req.body?.receiveEmails !== false,
       smsOptOut: req.body?.receiveTexts === false,
       emailOptOut: req.body?.receiveEmails === false,
+      ...preferenceUpdates,
     }).returning();
     await saveAcquisitionAttribution(tenantId,createdCustomer.id,{acquiredByEmployeeId:req.body.acquiredByEmployeeId,doorHangerVisitId:req.body.doorHangerVisitId},tx);
     createdCustomer.acquiredByEmployeeId=req.body.acquiredByEmployeeId??null;
@@ -1079,6 +1091,12 @@ router.patch("/customers/:id", async (req, res): Promise<void> => {
   }
 
   const updates: Partial<typeof customersTable.$inferInsert> = {};
+  try {
+    Object.assign(updates, await customerPreferenceUpdates(tenantId, req.body));
+  } catch (error) {
+    res.status((error as { status?: number }).status ?? 400).json({ error: (error as Error).message });
+    return;
+  }
   if (name) updates.name = name;
   if (email) updates.email = email;
   if (phone) updates.phone = phone;

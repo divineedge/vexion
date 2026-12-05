@@ -56,6 +56,7 @@ export const standaloneNavItems: NavItem[] = [
 /** HR nav — shown only when GET /api/hr/meta says hasHrAccess (owner + designated HR). */
 export const hrNavItems: NavItem[] = [
   { name: 'Employees', href: '/employees', icon: IdCard },
+  { name: 'Interested', href: '/interested-people', icon: UserPlus },
   { name: 'Hiring',    href: '/hiring',    icon: UserPlus },
 ];
 /** Shown instead of HR nav for everyone without HR access. */

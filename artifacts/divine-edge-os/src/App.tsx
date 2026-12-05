@@ -12,6 +12,7 @@ import SignupPage from '@/pages/signup';
 import DashboardPage from '@/pages/dashboard';
 import KpisPage from '@/pages/kpis';
 import CustomersPage from '@/pages/customers';
+import InterestedPeoplePage from '@/pages/interested-people';
 import CustomerDetailPage from '@/pages/customer-detail';
 import PropertiesPage from '@/pages/properties';
 import PropertyDetailPage from '@/pages/property-detail';
@@ -96,6 +97,7 @@ function ProtectedRoutes() {
         <Route path="/dashboard" component={DashboardPage} />
         <Route path="/customers/:id" component={CustomerDetailPage} />
         <Route path="/customers" component={CustomersPage} />
+        <Route path="/interested-people" component={InterestedPeoplePage} />
         <Route path="/properties/:id" component={PropertyDetailPage} />
         <Route path="/properties" component={PropertiesPage} />
         <Route path="/schedule" component={SchedulePage} />

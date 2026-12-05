@@ -39,6 +39,8 @@ import { AddressAutocomplete, type AddressSuggestion } from '@/components/shared
 import { CUSTOMER_REFERRAL_SOURCE, ReferringCustomerPicker } from '@/components/customer/ReferringCustomerPicker';
 import { AcquisitionAttributionFields } from '@/components/customer/AcquisitionAttributionFields';
 import { EMPLOYEE_ACQUISITION_SOURCE, DOOR_HANGER_SOURCE, sourceLabel } from '@/lib/acquisition';
+import { CustomerMethodChoices } from '@/components/customers/CustomerMethodChoices';
+import { methodsFromSettings } from '@/lib/customerMethods';
 
 /** A single address suggestion returned by the Photon geocoder (fallback). */
 interface PhotonFeature {
@@ -268,6 +270,7 @@ const BLANK: FormData = {
   physicalAddress: '', physicalCity: '', physicalState: '', physicalZip: '', physicalLat: '', physicalLng: '',
   notes: '', tags: [],
   receiveTexts: true, receiveEmails: true,
+  preferredInvoiceDelivery: '', preferredEstimateDelivery: '', preferredContactMethod: '',
 };
 
 export default function CustomersPage() {
@@ -1037,6 +1040,15 @@ export default function CustomersPage() {
                   <Switch checked={form.receiveEmails !== false} onCheckedChange={v => setField('receiveEmails', v)} data-testid="switch-receive-emails" />
                 </label>
               </div>
+              <CustomerMethodChoices
+                delivery={methodsFromSettings(settings).deliveryMethods}
+                contact={methodsFromSettings(settings).contactMethods}
+                invoice={String(form.preferredInvoiceDelivery ?? '')}
+                estimate={String(form.preferredEstimateDelivery ?? '')}
+                contactMethod={String(form.preferredContactMethod ?? '')}
+                onChange={(field, value) => setField(field, value)}
+                testId="new-customer-methods"
+              />
               {activeFields.filter(f => f.isBuiltIn && f.visible && f.key === 'secondaryPhone').map(f => (
                 <Field key={f.key} label={f.label} required={f.required}>
                   <Input title="Customer's secondary or alternate phone number" value={form.secondaryPhone as string} onChange={e => setField('secondaryPhone', e.target.value)} placeholder="(555) 000-0001" />

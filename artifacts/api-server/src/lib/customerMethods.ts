@@ -105,6 +105,30 @@ export function findDelivery(options: CustomerMethodOptions, id: string | null |
   return options.deliveryMethods.find(method => method.id === id && method.enabled) ?? null;
 }
 
+export function methodForSend(
+  options: CustomerMethodOptions,
+  channel: DeliveryChannel,
+  requestedId: string | null,
+  preferredId: string | null,
+): { method: DeliveryMethod | null; error: string | null } {
+  if (requestedId) {
+    const requested = options.deliveryMethods.find(method => method.id === requestedId);
+    if (!requested || !requested.enabled) return { method: null, error: "Choose an enabled delivery method" };
+    if (requested.channel !== channel) return { method: null, error: "That delivery method does not match this send" };
+    return { method: requested, error: null };
+  }
+  const preferred = findDelivery(options, preferredId);
+  if (preferred?.channel === channel) return { method: preferred, error: null };
+  return { method: options.deliveryMethods.find(method => method.enabled && method.channel === channel) ?? null, error: null };
+}
+
+export function preferenceError(options: CustomerMethodOptions, patch: ReturnType<typeof preferencePatch>): string | null {
+  if (patch.preferredInvoiceDelivery && !findDelivery(options, patch.preferredInvoiceDelivery)) return "Choose an enabled invoice delivery method";
+  if (patch.preferredEstimateDelivery && !findDelivery(options, patch.preferredEstimateDelivery)) return "Choose an enabled estimate delivery method";
+  if (patch.preferredContactMethod && !enabledContact(options).some(method => method.id === patch.preferredContactMethod)) return "Choose an enabled contact method";
+  return null;
+}
+
 export function deliveryFeeAmount(method: DeliveryMethod | null, base: number): number {
   if (!method || method.feeKind === "none") return 0;
   const basis = Math.max(0, base);

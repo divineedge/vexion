@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useAuth } from '@/contexts/AuthContext';
 import { cn } from '@/lib/utils';
-import { LogOut, Menu, X, LayoutDashboard, Settings, Bookmark, BookmarkCheck, Star, IdCard, LifeBuoy, KeyRound } from 'lucide-react';
+import { LogOut, Menu, X, LayoutDashboard, Settings, Bookmark, BookmarkCheck, Star, IdCard, LifeBuoy, KeyRound, UserPlus } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { adminNavSections, techNavItems as baseTechNavItems, hrNavItems, myRecordNavItem, type NavItem } from './navConfig';
@@ -175,7 +175,10 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     if (admin) admin.items = [
       ...admin.items,
       // Read-only staff accounts list; Hiring and HR records stay hidden.
-      ...(canManageOffice ? [{ name: 'Employees', href: '/employees', icon: IdCard } as NavItem] : []),
+      ...(canManageOffice ? [
+        { name: 'Employees', href: '/employees', icon: IdCard } as NavItem,
+        { name: 'Interested', href: '/interested-people', icon: UserPlus } as NavItem,
+      ] : []),
       myRecordNavItem,
     ];
   }

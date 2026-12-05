@@ -34,6 +34,8 @@ import { TimezoneSelect } from '@/components/settings/TimezoneSelect';
 import { WeatherLocationsSettings } from '@/components/settings/WeatherLocationsSettings';
 import { AutosaveIndicator } from '@/components/settings/AutosaveIndicator';
 import { useSettingsAutosave, useAutosaveFields } from '@/hooks/use-settings-autosave';
+import { CustomerMethodSettings } from '@/components/settings/CustomerMethodSettings';
+import { methodsFromSettings, type CustomerMethodOptions } from '@/lib/customerMethods';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -103,6 +105,7 @@ export default function SettingsPage() {
 
   // Customer fields
   const [customerFields, setCustomerFields] = useState<CustomerFieldConfig[]>([]);
+  const [customerMethodOptions, setCustomerMethodOptions] = useState<CustomerMethodOptions | null>(null);
   const [addFieldOpen, setAddFieldOpen] = useState(false);
   const [newField, setNewField] = useState<Partial<CustomerFieldConfig>>({ type: 'text', visible: true, required: false, isBuiltIn: false });
   const [newOptions, setNewOptions] = useState('');
@@ -348,6 +351,7 @@ export default function SettingsPage() {
         setZoneTypes(labels.map((name, i) => ({ id: String(i + 1), name, color: ZONE_COLORS[i % ZONE_COLORS.length], mode: 'area' as const })));
       }
       setCustomerFields(getActiveCustomerFields(settings));
+      setCustomerMethodOptions(methodsFromSettings(settings));
       // Branding
       setLogoUrl(settings.logoUrl ?? null);
       setBusinessPhone((settings as any).businessPhone ?? '');
@@ -560,8 +564,9 @@ export default function SettingsPage() {
     defaultGeofenceRadius: numOrSkip(defaultGeofenceRadius, true), defaultGeofenceUnit, autoCreateGeofence,
     preferredAreaUnit, satelliteMeasurementMode, measurementZoneTypes: zoneTypes.every(z => z.name.trim())
       ? zoneTypes.map(z => ({ ...z, mode: z.mode ?? 'area' as const })) : undefined,
-    // Customer fields
+    // Customer fields and the delivery/contact choices shown on the same settings page
     customerFields,
+    customerMethodOptions: customerMethodOptions ?? undefined,
   }).filter(([, v]) => v !== undefined));
   useAutosaveFields(autosaveFields, hydrated, autosave.queue);
   const followupValid = [followupConfig.sentEstimate?.delayDays, followupConfig.sentEstimate?.repeatDays,
@@ -898,6 +903,7 @@ export default function SettingsPage() {
 
         {/* ── Customer Fields ── */}
         <TabsContent value="customer-fields" className="space-y-6 focus-visible:outline-none">
+          {customerMethodOptions && <CustomerMethodSettings value={customerMethodOptions} onChange={setCustomerMethodOptions} />}
           <Card>
             <CardHeader className="flex flex-row items-start justify-between pb-2">
               <div>

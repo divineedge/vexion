@@ -61,6 +61,8 @@ function NotInterestedSelector({ campaigns, value, onChange, sourceCampaignId }:
 export default function BroadcastPanel({ campaigns }: { campaigns: Campaign[] }) {
   const qc = useQueryClient();
   const [channel, setChannel] = useState<'sms' | 'email'>('email');
+  const [audience, setAudience] = useState<'customers' | 'prospective'>('customers');
+  const [purpose, setPurpose] = useState<'marketing' | 'schedule_change'>('marketing');
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
   const [tag, setTag] = useState('');
@@ -111,6 +113,8 @@ export default function BroadcastPanel({ campaigns }: { campaigns: Campaign[] })
           toast.warning(`Broadcast partially failed — ${stats.sent} sent, ${stats.failed} failed. Check broadcast history for details.`);
         } else if (!isScheduled && stats && (stats.failed ?? 0) > 0 && (stats.sent ?? 0) === 0) {
           toast.error(`Broadcast failed to send. Check broadcast history for details.`);
+        } else if ((data as any).message) {
+          toast.success((data as any).message);
         } else {
           toast.success(isScheduled ? 'Broadcast scheduled' : 'Broadcast is sending');
         }
@@ -155,16 +159,18 @@ export default function BroadcastPanel({ campaigns }: { campaigns: Campaign[] })
   });
 
   const handlePreview = () => {
-    previewMutation.mutate({ data: { channel, filter } }, {
+    previewMutation.mutate({ data: { channel, filter, audience, purpose } as any }, {
       onSuccess: (data: any) => { if (typeof data?.count === 'number') setEstimatedCount(data.count); },
     });
   };
 
+  const needsNotInterested = channel === 'email' && purpose === 'marketing' && audience === 'customers' && Boolean(campaignId);
+
   const handleSendClick = () => {
     if (!body.trim()) { toast.error('Message body is required'); return; }
     if (channel === 'email' && !subject.trim()) { toast.error('Subject is required for email'); return; }
-    if (channel === 'email' && !notInterestedId) { toast.error('Choose a "Not interested right now" destination campaign'); return; }
-    if (channel === 'email' && campaignId && notInterestedId === campaignId) { toast.error('Destination campaign must differ from the source campaign'); return; }
+    if (needsNotInterested && !notInterestedId) { toast.error('Choose a "Not interested right now" destination campaign'); return; }
+    if (needsNotInterested && notInterestedId === campaignId) { toast.error('Destination campaign must differ from the source campaign'); return; }
     if (sendMode === 'later') {
       if (!scheduledFor) { toast.error('Please pick a date and time to schedule'); return; }
       if (new Date(scheduledFor) <= new Date()) { toast.error('Scheduled time must be in the future'); return; }
@@ -177,16 +183,17 @@ export default function BroadcastPanel({ campaigns }: { campaigns: Campaign[] })
     // Close before resetting composer state so the drawer never flashes
     // an immediate-send confirmation after scheduling successfully.
     setConfirmOpen(false);
-    sendMutation.mutate({
-      data: {
-        channel,
-        subject: channel === 'email' ? subject : undefined,
-        ...(channel === 'email' ? { notInterestedCampaignId: parseInt(notInterestedId, 10) } : {}),
-        body,
-        filter,
-        ...(sendMode === 'later' && scheduledFor ? { scheduledFor: new Date(scheduledFor).toISOString() } : {}),
-      },
-    });
+    const payload = {
+      channel,
+      subject: channel === 'email' ? subject : undefined,
+      ...(needsNotInterested ? { notInterestedCampaignId: parseInt(notInterestedId, 10) } : {}),
+      body,
+      filter: audience === 'prospective' ? {} : filter,
+      audience,
+      purpose: audience === 'prospective' ? 'marketing' : purpose,
+      ...(sendMode === 'later' && scheduledFor ? { scheduledFor: new Date(scheduledFor).toISOString() } : {}),
+    };
+    sendMutation.mutate({ data: payload as any });
   };
 
   // Min datetime for the picker = now + 5 min, formatted for datetime-local input (local time)
@@ -205,9 +212,26 @@ export default function BroadcastPanel({ campaigns }: { campaigns: Campaign[] })
             <CardTitle className="text-base flex items-center gap-2">
               <Send className="w-4 h-4" /> Compose Broadcast
             </CardTitle>
-            <CardDescription>Send a one-time SMS or email to a filtered customer segment. Opted-out customers are always excluded.</CardDescription>
+            <CardDescription>Send a one-time text or email to customers or interested people. Marketing skips anyone who turned that choice off. A schedule-change notice is sent from here and only needs a phone or email.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
+            <div className="grid gap-3 md:grid-cols-2" data-testid="broadcast-audience">
+              <label className="space-y-1 text-sm">
+                <span className="font-medium">Who receives it</span>
+                <select className="w-full rounded-md border bg-background px-2 py-1.5" value={audience} onChange={e => { const next = e.target.value as 'customers' | 'prospective'; setAudience(next); if (next === 'prospective') setPurpose('marketing'); }} data-testid="select-broadcast-audience">
+                  <option value="customers">Customers</option>
+                  <option value="prospective">Interested people</option>
+                </select>
+              </label>
+              <label className="space-y-1 text-sm">
+                <span className="font-medium">Why</span>
+                <select className="w-full rounded-md border bg-background px-2 py-1.5" value={audience === 'prospective' ? 'marketing' : purpose} disabled={audience === 'prospective'} onChange={e => setPurpose(e.target.value as 'marketing' | 'schedule_change')} data-testid="select-broadcast-purpose">
+                  <option value="marketing">Marketing</option>
+                  <option value="schedule_change">Schedule change</option>
+                </select>
+              </label>
+            </div>
+            <p className="text-xs text-muted-foreground">Schedule-change notices are sent from here or the schedule page. They are not sent when the schedule changes. Technicians cannot send either kind.</p>
             <div className="flex gap-2">
               <Button variant={channel === 'email' ? 'default' : 'outline'} size="sm" className="gap-1.5" onClick={() => setChannel('email')}>
                 <Mail className="w-3.5 h-3.5" /> Email
@@ -223,7 +247,7 @@ export default function BroadcastPanel({ campaigns }: { campaigns: Campaign[] })
                 <Input title="Email subject line for this broadcast" placeholder="e.g. Spring lawn care specials" value={subject} onChange={e => setSubject(e.target.value)} />
               </div>
             )}
-            {channel === 'email' && (
+            {needsNotInterested && (
               <NotInterestedSelector
                 campaigns={campaigns}
                 value={notInterestedId}
@@ -272,6 +296,10 @@ export default function BroadcastPanel({ campaigns }: { campaigns: Campaign[] })
 
             <Separator />
 
+            {audience === 'prospective' ? (
+              <p className="text-sm text-muted-foreground" data-testid="text-prospective-audience">This goes to interested people who still accept this kind of marketing message and have a phone or email.</p>
+            ) : (
+            <div className="space-y-3">
             <div className="space-y-1.5">
               <label className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Target Segment</label>
               <div className="flex items-center gap-2">
@@ -313,6 +341,8 @@ export default function BroadcastPanel({ campaigns }: { campaigns: Campaign[] })
                   </SelectContent>
                 </Select>
               </div>
+            )}
+            </div>
             )}
 
             <Separator />
@@ -650,6 +680,7 @@ export default function BroadcastPanel({ campaigns }: { campaigns: Campaign[] })
                       </div>
                     )}
 
+                    {(detail as any).message && <p className="text-sm rounded-md border border-amber-200 bg-amber-50 p-2" data-testid="text-broadcast-provider">{(detail as any).message}</p>}
                     {detail.subject && <p className="text-sm"><strong>Subject:</strong> {detail.subject}</p>}
                     <p className="text-sm whitespace-pre-wrap border rounded-lg p-3 bg-muted/20">{detail.body}</p>
 
@@ -658,7 +689,7 @@ export default function BroadcastPanel({ campaigns }: { campaigns: Campaign[] })
                         {(detail.recipients ?? []).map(r => (
                           <div key={r.id} className="flex items-center justify-between px-3 py-2 text-sm">
                             <span>{r.customerName}</span>
-                            <Badge variant={r.status === 'sent' ? 'secondary' : 'destructive'} className="text-xs">{r.status}</Badge>
+                            <Badge variant={r.status === 'failed' ? 'destructive' : 'secondary'} className="text-xs">{r.status === 'recorded' ? 'Recorded, not sent' : r.status}</Badge>
                           </div>
                         ))}
                       </div>

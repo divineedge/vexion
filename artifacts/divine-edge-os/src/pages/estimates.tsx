@@ -2051,6 +2051,7 @@ export default function EstimatesPage() {
           return details;
         }}
         onSendEmail={handleSendForDialog}
+        onUseDelivery={channel => customFetch(`/api/estimates/${sendDialogId}/delivery-fee`, { method: 'POST', body: JSON.stringify({ channel }) }).then(() => { invalidate(); })}
         isSendingEmail={sendEstimate.isPending || resendEstimate.isPending}
       >
         <div className="space-y-1.5">

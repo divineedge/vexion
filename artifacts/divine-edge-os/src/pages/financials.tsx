@@ -1168,6 +1168,7 @@ function EditInvoiceSheet({ invoiceId, onClose, onRestored, autoOpenSend }: { in
               loadPublicLink={() => customFetch<DocumentLinkDetails>(`/api/invoices/${invoiceId}/share-link`)}
               generatePublicLink={() => customFetch<DocumentLinkDetails>(`/api/invoices/${invoiceId}/share-link`, { method: 'POST' })}
               onSendEmail={handleSendInvoiceEmail}
+              onUseDelivery={channel => customFetch(`/api/invoices/${invoiceId}/delivery-fee`, { method: 'POST', body: JSON.stringify({ channel }) }).then(() => { qc.invalidateQueries({ queryKey: getGetInvoiceQueryKey(invoiceId ?? 0) }); })}
               isSendingEmail={isSendingEmail}
             />
 

@@ -62,6 +62,8 @@ import { CUSTOMER_REFERRAL_SOURCE, ReferringCustomerPicker } from '@/components/
 import { AcquisitionAttributionFields } from '@/components/customer/AcquisitionAttributionFields';
 import { EMPLOYEE_ACQUISITION_SOURCE, DOOR_HANGER_SOURCE, sourceLabel } from '@/lib/acquisition';
 import { sourceChoiceLabel, useAds } from '@/lib/ads';
+import { CustomerMethodChoices } from '@/components/customers/CustomerMethodChoices';
+import { methodName, methodsFromSettings } from '@/lib/customerMethods';
 
 interface CardSetupInlineHandle {
   setupCard: (customerId: number) => Promise<void>;
@@ -604,6 +606,9 @@ export default function CustomerDetailPage() {
       tags: customer.tags ?? [],
       receiveTexts: (customer as any).receiveTexts !== false && !(customer as any).smsOptOut,
       receiveEmails: (customer as any).receiveEmails !== false && !(customer as any).emailOptOut,
+      preferredInvoiceDelivery: (customer as any).preferredInvoiceDelivery ?? '',
+      preferredEstimateDelivery: (customer as any).preferredEstimateDelivery ?? '',
+      preferredContactMethod: (customer as any).preferredContactMethod ?? '',
       acquiredFromCampaignId: String((customer as any).acquiredFromCampaignId ?? ''),
       ...Object.fromEntries(Object.entries(cf).map(([k, v]) => [`cf_${k}`, v])),
     });
@@ -1129,6 +1134,9 @@ export default function CustomerDetailPage() {
                   : <Row label="Phone" value={customer.phone} />)}
                 {can('customerInfo.phone') && customer.secondaryPhone && <div className="flex justify-between"><span className="text-muted-foreground">Secondary Phone</span><a href={`tel:${customer.secondaryPhone}`} title={`Call ${customer.secondaryPhone}`} className="hover:underline text-primary">{customer.secondaryPhone}</a></div>}
                 {customer.company && <Row label="Company" value={customer.company} />}
+                <Row label="Invoice delivery" value={methodName(methodsFromSettings(settings).deliveryMethods, (customer as any).preferredInvoiceDelivery)} />
+                <Row label="Estimate delivery" value={methodName(methodsFromSettings(settings).deliveryMethods, (customer as any).preferredEstimateDelivery)} />
+                <Row label="Preferred contact" value={methodName(methodsFromSettings(settings).contactMethods, (customer as any).preferredContactMethod)} />
                 {customer.customerType && <Row label="Customer Type" value={customer.customerType} />}
                 {customer.referralSource && (
                   <Row
@@ -2636,6 +2644,15 @@ export default function CustomerDetailPage() {
                     onCheckedChange={v => setField('autoInvoiceOnCompletion', v as any)}
                   />
                 </div>
+                <CustomerMethodChoices
+                  delivery={methodsFromSettings(settings).deliveryMethods}
+                  contact={methodsFromSettings(settings).contactMethods}
+                  invoice={String(form.preferredInvoiceDelivery ?? '')}
+                  estimate={String(form.preferredEstimateDelivery ?? '')}
+                  contactMethod={String(form.preferredContactMethod ?? '')}
+                  onChange={(field, value) => setField(field, value as any)}
+                  testId="customer-methods"
+                />
               </div>
             </Section>
 

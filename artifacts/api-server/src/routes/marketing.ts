@@ -83,6 +83,10 @@ router.post("/marketing/campaigns", async (req, res): Promise<void> => {
     res.status(400).json({ error: "name and channel are required" });
     return;
   }
+  if (channel === "google_ads" || channel === "facebook") {
+    res.status(400).json({ error: "Google and Facebook ads are tracked in Ads, not as campaigns." });
+    return;
+  }
 
   const [campaign] = await db
     .insert(marketingCampaignsTable)
@@ -105,6 +109,16 @@ router.patch("/marketing/campaigns/:id", async (req, res): Promise<void> => {
   const tenantId = getTenantId(req);
   const id = parseInt(req.params.id, 10);
   const { name, channel, budget, startDate, endDate, notes } = req.body;
+
+  if ((channel === "google_ads" || channel === "facebook")) {
+    const [existing] = await db.select({ channel: marketingCampaignsTable.channel }).from(marketingCampaignsTable)
+      .where(and(eq(marketingCampaignsTable.id, id), eq(marketingCampaignsTable.tenantId, tenantId)));
+    if (!existing) { res.status(404).json({ error: "Campaign not found" }); return; }
+    if (existing.channel !== channel) {
+      res.status(400).json({ error: "Google and Facebook ads are tracked in Ads, not as campaigns." });
+      return;
+    }
+  }
 
   const updates: Partial<typeof marketingCampaignsTable.$inferInsert> = { updatedAt: new Date() };
   if (name !== undefined) updates.name = name;

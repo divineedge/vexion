@@ -16,6 +16,7 @@ import { requireVerifiedStaff } from "../lib/verifiedStaff";
 import { sendReviewRequest } from "../lib/reviewService";
 import { sendEmail, buildEstimateResponseNotificationHtml, type EmailProviderConfig } from "../lib/emailProvider";
 import { logger } from "../lib/logger";
+import { chargeDeliveryMethod } from "../lib/deliveryFee";
 import crypto from "crypto";
 import {
   importUpload,
@@ -699,6 +700,24 @@ router.delete("/estimates/:id", async (req, res): Promise<void> => {
   res.sendStatus(204);
 });
 
+router.post("/estimates/:id/delivery-fee", async (req, res): Promise<void> => {
+  const tenantId = getTenantId(req);
+  const id = parseInt(req.params.id, 10);
+  const channel = req.body?.channel;
+  if (channel !== "email" && channel !== "sms" && channel !== "mail" && channel !== "portal") {
+    res.status(400).json({ error: "channel must be email, sms, mail, or portal" });
+    return;
+  }
+  try {
+    const priced = await chargeDeliveryMethod(tenantId, "estimate", id, channel, typeof req.body?.deliveryMethodId === "string" ? req.body.deliveryMethodId : null);
+    res.json(priced);
+  } catch (error) {
+    const status = (error as { status?: number }).status;
+    if (status && status < 500) { res.status(status).json({ error: (error as Error).message }); return; }
+    throw error;
+  }
+});
+
 // ── SEND ──────────────────────────────────────────────────────────────────────
 router.post("/estimates/:id/send", async (req, res): Promise<void> => {
   const tenantId = getTenantId(req);
@@ -709,6 +728,13 @@ router.post("/estimates/:id/send", async (req, res): Promise<void> => {
   if (!["draft"].includes(current.status)) {
     res.status(409).json({ error: `Cannot send estimate in status: ${current.status}` });
     return;
+  }
+  try {
+    await chargeDeliveryMethod(tenantId, "estimate", id, "email", typeof req.body?.deliveryMethodId === "string" ? req.body.deliveryMethodId : null);
+  } catch (error) {
+    const status = (error as { status?: number }).status;
+    if (status && status < 500) { res.status(status).json({ error: (error as Error).message }); return; }
+    throw error;
   }
 
   const token = current.approvalToken ?? generateToken();
@@ -941,6 +967,13 @@ router.post("/estimates/:id/resend", async (req, res): Promise<void> => {
   if (current.status !== "sent") {
     res.status(409).json({ error: `Can only resend estimates in 'sent' status; current status: ${current.status}` });
     return;
+  }
+  try {
+    await chargeDeliveryMethod(tenantId, "estimate", id, "email", typeof req.body?.deliveryMethodId === "string" ? req.body.deliveryMethodId : null);
+  } catch (error) {
+    const status = (error as { status?: number }).status;
+    if (status && status < 500) { res.status(status).json({ error: (error as Error).message }); return; }
+    throw error;
   }
 
   // Reuse the existing token — no rotation so the customer's original link still works
@@ -1527,6 +1560,10 @@ router.post("/public/estimates/:token/respond", async (req, res): Promise<void> 
   }
 
   const isApproved = action === "approve";
+  if (isApproved && estimate.customerId) {
+    const { applyCustomerMarketingChoices } = await import("../lib/marketingChoices");
+    await applyCustomerMarketingChoices(estimate.tenantId, estimate.customerId, req.body);
+  }
   const now = new Date();
 
   const [updated] = await db.update(estimatesTable)

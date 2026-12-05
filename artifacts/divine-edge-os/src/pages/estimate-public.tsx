@@ -57,13 +57,14 @@ interface PaymentFormProps {
   requireCardOnAcceptance?: boolean;
   requirePrepaymentOnAcceptance?: boolean;
   onApproved: (charged: number) => void;
+  marketing?: { receiveTexts: boolean; receiveEmails: boolean };
 }
 
 function errMsg(e: any, fallback: string): string {
   return e?.data?.error ?? e?.data?.message ?? e?.message ?? fallback;
 }
 
-function PaymentForm({ token, acceptedOptionalItemIds, grandTotal, requiredPayment, requireCardOnAcceptance, requirePrepaymentOnAcceptance, onApproved }: PaymentFormProps) {
+function PaymentForm({ token, acceptedOptionalItemIds, grandTotal, requiredPayment, requireCardOnAcceptance, requirePrepaymentOnAcceptance, onApproved, marketing }: PaymentFormProps) {
   const stripe = useStripe();
   const elements = useElements();
   const respond = useRespondToEstimate();
@@ -86,7 +87,7 @@ function PaymentForm({ token, acceptedOptionalItemIds, grandTotal, requiredPayme
     setSubmitting(true);
     try {
       if (!needsCard) {
-        await respond.mutateAsync({ token, data: { action: 'approve', acceptedOptionalItemIds, ...choice } as any });
+        await respond.mutateAsync({ token, data: { action: 'approve', acceptedOptionalItemIds, ...choice, ...marketing } as any });
         onApproved(0);
         toast.success('Estimate approved!');
         return;
@@ -127,7 +128,7 @@ function PaymentForm({ token, acceptedOptionalItemIds, grandTotal, requiredPayme
       try {
         await respond.mutateAsync({
           token,
-          data: { action: 'approve', acceptedOptionalItemIds, paymentMethodId, setupIntentId: si.id, ...choice },
+          data: { action: 'approve', acceptedOptionalItemIds, paymentMethodId, setupIntentId: si.id, ...choice, ...marketing },
         });
       } catch (e) {
         toast.error(errMsg(e, charged > 0
@@ -208,6 +209,8 @@ export default function EstimatePublicPage() {
   const [declineReason, setDeclineReason] = useState('');
   const [declineChoice, setDeclineChoice] = useState('');
   const [responded, setResponded] = useState<'approved' | 'declined' | null>(null);
+  const [receiveTexts, setReceiveTexts] = useState(false);
+  const [receiveEmails, setReceiveEmails] = useState(false);
   const [chargedToday, setChargedToday] = useState(0);
   const [showDeclineForm, setShowDeclineForm] = useState(false);
   const [showBreakdown, setShowBreakdown] = useState(false);
@@ -302,7 +305,9 @@ export default function EstimatePublicPage() {
       data: {
         action: 'approve',
         acceptedOptionalItemIds: Array.from(accepted),
-      },
+        receiveTexts,
+        receiveEmails,
+      } as any,
     }, {
       onSuccess: () => { setResponded('approved'); toast.success('Estimate approved!'); },
       onError: () => toast.error('Failed to submit response. Please try again.'),
@@ -569,6 +574,12 @@ export default function EstimatePublicPage() {
         {/* Actions */}
         {estimate.status === 'sent' && (
           <div className="space-y-3">
+            <div className="space-y-2 rounded-lg border p-3" data-testid="estimate-marketing-choices">
+              <p className="text-sm font-medium">Marketing messages</p>
+              <p className="text-xs text-muted-foreground">Leave these off and you will not be added to marketing texts or emails.</p>
+              <label className="flex items-center justify-between text-sm"><span>Receive texts</span><input type="checkbox" checked={receiveTexts} onChange={e => setReceiveTexts(e.target.checked)} data-testid="checkbox-estimate-receive-texts" /></label>
+              <label className="flex items-center justify-between text-sm"><span>Receive emails</span><input type="checkbox" checked={receiveEmails} onChange={e => setReceiveEmails(e.target.checked)} data-testid="checkbox-estimate-receive-emails" /></label>
+            </div>
             {!showDeclineForm ? (
               <>
                 {stripeEnabled && stripePromise ? (
@@ -581,6 +592,7 @@ export default function EstimatePublicPage() {
                       requireCardOnAcceptance={requireCardOnAcceptance}
                       requirePrepaymentOnAcceptance={requirePrepaymentOnAcceptance}
                       onApproved={charged => { setChargedToday(charged); setResponded('approved'); }}
+                      marketing={{ receiveTexts, receiveEmails }}
                     />
                   </Elements>
                 ) : (

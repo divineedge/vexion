@@ -7,13 +7,12 @@
  * to claim each broadcast before dispatching, preventing duplicate sends in multi-instance deployments.
  */
 
-import { db, broadcastsTable, broadcastRecipientsTable, customersTable, tenantsTable, communicationsLogTable, usersTable } from "@workspace/db";
+import { db, broadcastsTable, tenantsTable, usersTable } from "@workspace/db";
 import { eq, and, lte } from "drizzle-orm";
-import { resolveRecipients } from "../routes/broadcasts";
+import { resolveProspectiveRecipients, resolveRecipients } from "../routes/broadcasts";
+import { deliverBroadcast, type OutreachPerson } from "./outreachDelivery";
 import { logger } from "./logger";
-import { sendSms, type SmsProviderConfig } from "./smsProvider";
 import { sendEmail, type EmailProviderConfig } from "./emailProvider";
-import { campaignEmail, marketingEmailAllowed } from "./campaignPreferences";
 
 /**
  * Sends an alert email to the tenant owner when a scheduled broadcast lands in 'failed' status.
@@ -98,76 +97,6 @@ async function claimScheduledBroadcast(broadcastId: number): Promise<boolean> {
   return result.length > 0;
 }
 
-async function dispatchBroadcast(
-  tenantId: number,
-  broadcastId: number,
-  channel: "sms" | "email",
-  subject: string | null,
-  body: string,
-  recipients: (typeof customersTable.$inferSelect)[],
-) {
-  const [tenant] = await db.select().from(tenantsTable).where(eq(tenantsTable.id, tenantId));
-  let sent = 0;
-  let optedOut = 0;
-  let failed = 0;
-
-  for (const customer of recipients) {
-    const personalized = body.replace(/\{\{\s*name\s*\}\}/gi, customer.name.split(" ")[0] ?? customer.name);
-    try {
-      if (channel === "sms") {
-        const smsConfig: SmsProviderConfig = {
-          platform: (tenant?.phonePlatform as "openphone" | "grasshopper" | "twilio" | "quo" | null) ?? null,
-          config: (tenant?.phonePlatformConfig as Record<string, string>) ?? {},
-          fromNumber: tenant?.marketingPhoneNumber ?? tenant?.mainPhoneNumber ?? null,
-        };
-        const result = await sendSms(smsConfig, customer.phone, personalized);
-        await db.insert(communicationsLogTable).values({
-          tenantId, customerId: customer.id, direction: "outbound", channel: "sms",
-          toAddress: customer.phone, body: personalized,
-          status: result.success ? "sent" : "failed", externalId: result.externalId ?? null, messageType: "broadcast",
-        });
-        await db.insert(broadcastRecipientsTable).values({ tenantId, broadcastId, customerId: customer.id, status: result.success ? "sent" : "failed", error: result.error ?? null });
-        result.success ? sent++ : failed++;
-      } else {
-        const emailConfig: EmailProviderConfig = {
-          provider: (tenant?.emailProvider as "smtp" | "sendgrid" | "mailgun" | "resend" | null) ?? null,
-          config: (tenant?.emailProviderConfig as Record<string, string>) ?? {},
-          fromAddress: (tenant?.emailProviderConfig as Record<string, string>)?.["fromAddress"] ?? null,
-        };
-        const [current] = await db.select().from(broadcastsTable).where(eq(broadcastsTable.id, broadcastId));
-        if (!(await marketingEmailAllowed(tenantId, customer.id, (current?.recipientFilter as { campaignId?: number })?.campaignId))) {
-          optedOut++;
-          await db.insert(broadcastRecipientsTable).values({ tenantId, broadcastId, customerId: customer.id, status: "skipped_opt_out" });
-          continue;
-        }
-        const email = await campaignEmail(tenantId, broadcastId, customer.id, personalized);
-        const result = await sendEmail(emailConfig, customer.email, subject ?? "", email.text, email.html);
-        await db.insert(communicationsLogTable).values({
-          tenantId, customerId: customer.id, direction: "outbound", channel: "email",
-          toAddress: customer.email, subject: subject ?? "", body: personalized,
-          status: result.success ? "sent" : "failed", externalId: result.externalId ?? null, messageType: "broadcast",
-        });
-        await db.insert(broadcastRecipientsTable).values({ tenantId, broadcastId, customerId: customer.id, status: result.success ? "sent" : "failed", error: result.error ?? null });
-        result.success ? sent++ : failed++;
-      }
-    } catch (err) {
-      failed++;
-      logger.warn({ err, customerId: customer.id, broadcastId }, "Scheduled broadcast recipient send failed");
-      await db.insert(broadcastRecipientsTable).values({ tenantId, broadcastId, customerId: customer.id, status: "failed", error: err instanceof Error ? err.message : "Unknown error" });
-    }
-  }
-
-  const finalStatus = failed > 0 && sent === 0 ? "failed" : "completed";
-  await db.update(broadcastsTable)
-    .set({ status: finalStatus, sentAt: new Date(), stats: { sent, failed, optedOut } })
-    .where(eq(broadcastsTable.id, broadcastId));
-
-  // Notify staff on full failure OR partial failure (some sent, some failed)
-  if (failed > 0) {
-    await notifyBroadcastFailed(tenantId, broadcastId, sent, failed);
-  }
-}
-
 async function processScheduledBroadcasts() {
   const now = new Date();
 
@@ -189,21 +118,28 @@ async function processScheduledBroadcasts() {
     logger.info({ broadcastId: broadcast.id, scheduledFor: broadcast.scheduledFor }, "Dispatching scheduled broadcast");
 
     try {
-      // Re-resolve recipients at send time to respect any new opt-outs
-      const recipients = await resolveRecipients(
-        broadcast.tenantId,
-        broadcast.channel as "sms" | "email",
-        (broadcast.recipientFilter as Record<string, unknown>) ?? {},
-      );
-
-      await dispatchBroadcast(
-        broadcast.tenantId,
-        broadcast.id,
-        broadcast.channel as "sms" | "email",
-        broadcast.subject ?? null,
-        broadcast.body,
-        recipients,
-      );
+      const channel = broadcast.channel === "sms" ? "sms" : "email";
+      const purpose = broadcast.purpose === "schedule_change" ? "schedule_change" : "marketing";
+      const audience = broadcast.audience === "prospective" ? "prospective" : "customers";
+      const filter = (broadcast.recipientFilter as { campaignId?: number }) ?? {};
+      const people: OutreachPerson[] = audience === "prospective"
+        ? (await resolveProspectiveRecipients(broadcast.tenantId, channel)).map(person => ({
+          kind: "prospective" as const, id: person.id, name: person.name, phone: person.phone, email: person.email,
+        }))
+        : (await resolveRecipients(broadcast.tenantId, channel, filter, { purpose })).map(customer => ({
+          kind: "customer" as const, id: customer.id, name: customer.name, phone: customer.phone, email: customer.email,
+        }));
+      const result = await deliverBroadcast({
+        tenantId: broadcast.tenantId,
+        broadcastId: broadcast.id,
+        channel,
+        subject: broadcast.subject ?? null,
+        body: broadcast.body,
+        purpose,
+        people,
+        campaignId: filter.campaignId,
+      });
+      if (result.failed > 0) await notifyBroadcastFailed(broadcast.tenantId, broadcast.id, result.sent, result.failed);
     } catch (err) {
       logger.error({ err, broadcastId: broadcast.id }, "Scheduled broadcast dispatch crashed");
       await db.update(broadcastsTable)

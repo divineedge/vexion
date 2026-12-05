@@ -18,6 +18,7 @@ import { normalizeChemicalRecordRequirements, parseChemicalRecordRequirements } 
 import { normalizeExcludedReminderServiceIds, normalizeServiceReminderMode } from "../lib/serviceReminderPolicy";
 import { defaultEstimateDepositSettings, readEstimateDepositSettings, withAcceptanceColumns } from "../lib/companyDepositRules";
 import { logger } from "../lib/logger";
+import { normalizeMethodOptions, readMethodOptions } from "../lib/customerMethods";
 import { selectTenantById } from "../lib/schemaSafety";
 import { isMissingColumnError } from "../lib/settingsFallback";
 import { coerceChemicalRecordConfig, legacyRequirementsFromConfig } from "../lib/chemicalRecordConfig";
@@ -82,6 +83,7 @@ function formatTenant(tenant: typeof tenantsTable.$inferSelect) {
     rolePermissions: rolePerms ?? {},
     planTier: tenant.planTier as "starter" | "professional" | "enterprise",
     customerFields: (cfJson?.customerFields as unknown[]) ?? [],
+    customerMethodOptions: readMethodOptions(cfJson),
     chemicalRecordRequirements: normalizeChemicalRecordRequirements(tenant.chemicalRecordRequirements),
     chemicalRecordConfig: coerceChemicalRecordConfig((tenant as { chemicalRecordConfig?: unknown }).chemicalRecordConfig, tenant.chemicalRecordRequirements),
     equipmentRepairThresholdPct: tenant.equipmentRepairThresholdPct ?? 50,
@@ -293,7 +295,7 @@ router.patch("/settings", async (req, res): Promise<void> => {
     stripeEnabled, quickbooksEnabled, taxRate,
     defaultMarkupPct, showCostPriceToTech, inventoryGroupBy, ownersSchedulable,
     durationUnit, autoInvoiceFrequency, nonRecurringInvoiceCadence, maxClockInHours, p4pMasterPercentage,
-    rolePermissions, customerFields, chemicalRecordRequirements,
+    rolePermissions, customerFields, customerMethodOptions, chemicalRecordRequirements,
     equipmentRepairThresholdPct, equipmentResaleThresholdPct,
     defaultGeofenceRadius, defaultGeofenceUnit, autoCreateGeofence, defaultOffSeasonStart, defaultOffSeasonEnd,
     measurementZoneLabels, measurementZoneTypes, preferredAreaUnit, satelliteMeasurementMode,
@@ -387,10 +389,13 @@ router.patch("/settings", async (req, res): Promise<void> => {
   }
   if (equipmentRepairThresholdPct !== undefined) updates.equipmentRepairThresholdPct = parseFloat(equipmentRepairThresholdPct);
   if (equipmentResaleThresholdPct !== undefined) updates.equipmentResaleThresholdPct = parseFloat(equipmentResaleThresholdPct);
-  if (customerFields !== undefined) {
+  if (customerFields !== undefined || customerMethodOptions !== undefined) {
     const [existing] = await db.select({ customFields: tenantsTable.customFields }).from(tenantsTable).where(eq(tenantsTable.id, tenantId));
     const prev = (existing?.customFields as Record<string, unknown>) ?? {};
-    updates.customFields = { ...prev, customerFields };
+    const next: Record<string, unknown> = { ...prev };
+    if (customerFields !== undefined) next.customerFields = customerFields;
+    if (customerMethodOptions !== undefined) next.customerMethodOptions = normalizeMethodOptions(customerMethodOptions);
+    updates.customFields = next;
   }
   if (chemicalRecordRequirements !== undefined) {
     if (!(await isAdminRole(tenantId, getUserId(req)))) {

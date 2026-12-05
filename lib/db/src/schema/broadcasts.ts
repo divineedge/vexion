@@ -22,8 +22,14 @@ export const broadcastsTable = pgTable("broadcasts", {
   /** When set, the broadcast is queued to send at this time instead of immediately */
   scheduledFor: timestamp("scheduled_for", { withTimezone: true }),
   sentAt: timestamp("sent_at", { withTimezone: true }),
-  /** { sent, failed, optedOut } */
-  stats: jsonb("stats").default('{"sent":0,"failed":0,"optedOut":0}'),
+  /** 'customers' | 'prospective' */
+  audience: text("audience").notNull().default("customers"),
+  /** 'marketing' | 'schedule_change' */
+  purpose: text("purpose").notNull().default("marketing"),
+  /** 'configured' | 'no_provider' */
+  providerState: text("provider_state"),
+  /** { sent, failed, optedOut, recorded } */
+  stats: jsonb("stats").default('{"sent":0,"failed":0,"optedOut":0,"recorded":0}'),
   createdBy: integer("created_by"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
@@ -34,10 +40,13 @@ export const broadcastRecipientsTable = pgTable("broadcast_recipients", {
   id: serial("id").primaryKey(),
   tenantId: integer("tenant_id").notNull().references(() => tenantsTable.id),
   broadcastId: integer("broadcast_id").notNull().references(() => broadcastsTable.id, { onDelete: "cascade" }),
-  customerId: integer("customer_id").notNull(),
-  /** 'sent' | 'failed' | 'skipped_opt_out' */
+  customerId: integer("customer_id"),
+  prospectivePersonId: integer("prospective_person_id"),
+  /** 'sent' | 'failed' | 'skipped_opt_out' | 'recorded' */
   status: text("status").notNull(),
   error: text("error"),
+  /** Staff-visible note, including the unsubscribe path for a recorded marketing send. */
+  note: text("note"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   index("idx_broadcast_recipients_broadcast").on(t.broadcastId),

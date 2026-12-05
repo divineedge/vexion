@@ -20,6 +20,7 @@ import { sendReviewRequest } from "../lib/reviewService";
 import { enqueueInvoiceEmail, processEmailQueue } from "../lib/billingScheduler";
 import { sendEmail } from "../lib/emailProvider";
 import { logger } from "../lib/logger";
+import { chargeDeliveryMethod } from "../lib/deliveryFee";
 import { sendPaymentReminder, type ReminderRule } from "../lib/paymentReminderScheduler";
 import { syncInvoicePaymentToQBO } from "../lib/quickbooksSync";
 import {
@@ -1013,6 +1014,25 @@ router.post("/invoices/:id/send-reminder", async (req, res): Promise<void> => {
   });
 });
 
+router.post("/invoices/:id/delivery-fee", async (req, res): Promise<void> => {
+  const tenantId = getTenantId(req);
+  const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const id = parseInt(rawId, 10);
+  const channel = req.body?.channel;
+  if (channel !== "email" && channel !== "sms" && channel !== "mail" && channel !== "portal") {
+    res.status(400).json({ error: "channel must be email, sms, mail, or portal" });
+    return;
+  }
+  try {
+    const priced = await chargeDeliveryMethod(tenantId, "invoice", id, channel, typeof req.body?.deliveryMethodId === "string" ? req.body.deliveryMethodId : null);
+    res.json(priced);
+  } catch (error) {
+    const status = (error as { status?: number }).status;
+    if (status && status < 500) { res.status(status).json({ error: (error as Error).message }); return; }
+    throw error;
+  }
+});
+
 // POST /invoices/:id/print-mail — send a physical copy of the invoice via Lob
 router.post("/invoices/:id/print-mail", async (req, res): Promise<void> => {
   const tenantId = getTenantId(req);
@@ -1030,6 +1050,17 @@ router.post("/invoices/:id/print-mail", async (req, res): Promise<void> => {
   if (!row.customer.billingAddress || !row.customer.billingCity || !row.customer.billingState || !row.customer.billingZip) {
     res.status(400).json({ error: "Customer is missing a complete billing address" });
     return;
+  }
+  try {
+    const priced = await chargeDeliveryMethod(tenantId, "invoice", id, "mail", typeof req.body?.deliveryMethodId === "string" ? req.body.deliveryMethodId : null);
+    row.invoice.lineItems = priced.lines;
+    row.invoice.subtotal = priced.subtotal;
+    row.invoice.tax = priced.tax;
+    row.invoice.total = priced.total;
+  } catch (error) {
+    const status = (error as { status?: number }).status;
+    if (status && status < 500) { res.status(status).json({ error: (error as Error).message }); return; }
+    throw error;
   }
 
   const states = (row.tenant.integrationsConfig as Record<string, { connected: boolean; encryptedConfig?: string }>) ?? {};
@@ -1107,6 +1138,13 @@ router.post("/invoices/:id/resend-email", async (req, res): Promise<void> => {
   if (!row) { res.status(404).json({ error: "Not found" }); return; }
   if (!row.customerEmail) { res.status(400).json({ error: "Customer has no email address on file" }); return; }
   if (row.invoice.status === "draft") { res.status(409).json({ error: "Review and send the draft invoice before using Resend Email." }); return; }
+  try {
+    await chargeDeliveryMethod(tenantId, "invoice", id, "email", typeof req.body?.deliveryMethodId === "string" ? req.body.deliveryMethodId : null);
+  } catch (error) {
+    const status = (error as { status?: number }).status;
+    if (status && status < 500) { res.status(status).json({ error: (error as Error).message }); return; }
+    throw error;
+  }
 
   try {
     await enqueueInvoiceEmail(tenantId, id);

@@ -61,6 +61,9 @@ import { AddressAutocomplete } from '@/components/shared/AddressAutocomplete';
 import { CUSTOMER_REFERRAL_SOURCE, ReferringCustomerPicker } from '@/components/customer/ReferringCustomerPicker';
 import { AcquisitionAttributionFields } from '@/components/customer/AcquisitionAttributionFields';
 import { EMPLOYEE_ACQUISITION_SOURCE, DOOR_HANGER_SOURCE, sourceLabel } from '@/lib/acquisition';
+import { sourceChoiceLabel, useAds } from '@/lib/ads';
+import { CustomerMethodChoices } from '@/components/customers/CustomerMethodChoices';
+import { methodName, methodsFromSettings } from '@/lib/customerMethods';
 
 interface CardSetupInlineHandle {
   setupCard: (customerId: number) => Promise<void>;
@@ -542,6 +545,7 @@ export default function CustomerDetailPage() {
     ...(customerTypeField?.options?.length ? customerTypeField.options : ['residential', 'commercial', 'hoa', 'government', 'other']),
     ...((customer as any)?.customerType ? [(customer as any).customerType] : []),
   ]));
+  const { data: ads = [] } = useAds();
   const referralSourceOptions = Array.from(new Set([
     ...(referralSourceField?.options?.length
       ? referralSourceField.options
@@ -549,6 +553,7 @@ export default function CustomerDetailPage() {
     CUSTOMER_REFERRAL_SOURCE,
     EMPLOYEE_ACQUISITION_SOURCE,
     DOOR_HANGER_SOURCE,
+    ...ads.filter(ad => ad.status === 'active').map(ad => ad.source),
     ...((customer as any)?.referralSource ? [(customer as any).referralSource] : []),
   ]));
   const { data: portalLink } = useGetCustomerPortalLink(id, {
@@ -599,6 +604,11 @@ export default function CustomerDetailPage() {
       physicalZip: (customer as any).physicalZip ?? '',
       notes: customer.notes ?? '',
       tags: customer.tags ?? [],
+      receiveTexts: (customer as any).receiveTexts !== false && !(customer as any).smsOptOut,
+      receiveEmails: (customer as any).receiveEmails !== false && !(customer as any).emailOptOut,
+      preferredInvoiceDelivery: (customer as any).preferredInvoiceDelivery ?? '',
+      preferredEstimateDelivery: (customer as any).preferredEstimateDelivery ?? '',
+      preferredContactMethod: (customer as any).preferredContactMethod ?? '',
       acquiredFromCampaignId: String((customer as any).acquiredFromCampaignId ?? ''),
       ...Object.fromEntries(Object.entries(cf).map(([k, v]) => [`cf_${k}`, v])),
     });
@@ -1124,11 +1134,14 @@ export default function CustomerDetailPage() {
                   : <Row label="Phone" value={customer.phone} />)}
                 {can('customerInfo.phone') && customer.secondaryPhone && <div className="flex justify-between"><span className="text-muted-foreground">Secondary Phone</span><a href={`tel:${customer.secondaryPhone}`} title={`Call ${customer.secondaryPhone}`} className="hover:underline text-primary">{customer.secondaryPhone}</a></div>}
                 {customer.company && <Row label="Company" value={customer.company} />}
+                <Row label="Invoice delivery" value={methodName(methodsFromSettings(settings).deliveryMethods, (customer as any).preferredInvoiceDelivery)} />
+                <Row label="Estimate delivery" value={methodName(methodsFromSettings(settings).deliveryMethods, (customer as any).preferredEstimateDelivery)} />
+                <Row label="Preferred contact" value={methodName(methodsFromSettings(settings).contactMethods, (customer as any).preferredContactMethod)} />
                 {customer.customerType && <Row label="Customer Type" value={customer.customerType} />}
                 {customer.referralSource && (
                   <Row
                     label="Referral Source"
-                    value={customer.referralSource === CUSTOMER_REFERRAL_SOURCE ? 'Customer Referral' : sourceLabel(customer.referralSource)}
+                    value={customer.referralSource === CUSTOMER_REFERRAL_SOURCE ? 'Customer Referral' : sourceChoiceLabel(customer.referralSource, ads, sourceLabel)}
                   />
                 )}
                 {(customer as any).acquiredByEmployeeId != null && <Row label="Acquired By Employee" value={`Employee #${(customer as any).acquiredByEmployeeId}`} />}
@@ -2416,11 +2429,14 @@ export default function CustomerDetailPage() {
                     <SelectContent>
                       {referralSourceOptions.map(source => (
                         <SelectItem key={source} value={source}>
-                          {source === CUSTOMER_REFERRAL_SOURCE ? 'Customer Referral' : sourceLabel(source)}
+                          {source === CUSTOMER_REFERRAL_SOURCE ? 'Customer Referral' : sourceChoiceLabel(source, ads, sourceLabel)}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
+                  {ads.some(ad => ad.source === form.referralSource && ad.status !== 'active') && (
+                    <p className="text-xs text-muted-foreground">This ad is archived. It stays on this customer and is not offered when adding someone new.</p>
+                  )}
               </Field>}
               {showReferralSource && form.referralSource === CUSTOMER_REFERRAL_SOURCE && (
                 <Field label="Referring Customer" required>
@@ -2592,31 +2608,26 @@ export default function CustomerDetailPage() {
               );
             })()}
 
-            {/* Opt-out preferences */}
             <Section title="Communication Preferences" icon={<MessageSquare className="w-4 h-4" />}>
               <div className="space-y-3">
-                <div className="flex items-center justify-between rounded-lg border p-3">
+                <div className="flex items-center justify-between rounded-lg border p-3" data-testid="customer-receive-texts">
                   <div>
-                    <p className="text-sm font-medium flex items-center gap-1.5">
-                      <PhoneOff className="w-3.5 h-3.5 text-muted-foreground" /> SMS Opt-Out
-                    </p>
-                    <p className="text-xs text-muted-foreground mt-0.5">Customer will not receive any SMS messages</p>
+                    <p className="text-sm font-medium">Receive texts</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">Marketing texts. Schedule-change notices still use a phone number on file.</p>
                   </div>
                   <Switch
-                    checked={!!(form.smsOptOut ?? (customer as any).smsOptOut)}
-                    onCheckedChange={v => setField('smsOptOut', v as any)}
+                    checked={form.receiveTexts !== undefined ? !!form.receiveTexts : (customer as any).receiveTexts !== false && !(customer as any).smsOptOut}
+                    onCheckedChange={v => { setField('receiveTexts', v as any); setField('smsOptOut', !v as any); }}
                   />
                 </div>
-                <div className="flex items-center justify-between rounded-lg border p-3">
+                <div className="flex items-center justify-between rounded-lg border p-3" data-testid="customer-receive-emails">
                   <div>
-                    <p className="text-sm font-medium flex items-center gap-1.5">
-                      <MailMinus className="w-3.5 h-3.5 text-muted-foreground" /> Email Opt-Out
-                    </p>
-                    <p className="text-xs text-muted-foreground mt-0.5">Customer will not receive any email messages</p>
+                    <p className="text-sm font-medium">Receive emails</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">Marketing emails. Schedule-change notices still use an email on file.</p>
                   </div>
                   <Switch
-                    checked={!!(form.emailOptOut ?? (customer as any).emailOptOut)}
-                    onCheckedChange={v => setField('emailOptOut', v as any)}
+                    checked={form.receiveEmails !== undefined ? !!form.receiveEmails : (customer as any).receiveEmails !== false && !(customer as any).emailOptOut}
+                    onCheckedChange={v => { setField('receiveEmails', v as any); setField('emailOptOut', !v as any); }}
                   />
                 </div>
                 <div className="flex items-center justify-between rounded-lg border p-3 bg-primary/5">
@@ -2633,6 +2644,15 @@ export default function CustomerDetailPage() {
                     onCheckedChange={v => setField('autoInvoiceOnCompletion', v as any)}
                   />
                 </div>
+                <CustomerMethodChoices
+                  delivery={methodsFromSettings(settings).deliveryMethods}
+                  contact={methodsFromSettings(settings).contactMethods}
+                  invoice={String(form.preferredInvoiceDelivery ?? '')}
+                  estimate={String(form.preferredEstimateDelivery ?? '')}
+                  contactMethod={String(form.preferredContactMethod ?? '')}
+                  onChange={(field, value) => setField(field, value as any)}
+                  testId="customer-methods"
+                />
               </div>
             </Section>
 

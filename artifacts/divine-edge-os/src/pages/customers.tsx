@@ -9,6 +9,7 @@ import {
   customFetch,
 } from '@workspace/api-client-react';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { sourceChoiceLabel, useAds } from '@/lib/ads';
 import { loadStripe, type Stripe as StripeInstance } from '@stripe/stripe-js';
 import { Elements, CardElement, useStripe, useElements } from '@stripe/react-stripe-js';
 import { Card, CardContent } from '@/components/ui/card';
@@ -18,6 +19,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { Switch } from '@/components/ui/switch';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -37,6 +39,8 @@ import { AddressAutocomplete, type AddressSuggestion } from '@/components/shared
 import { CUSTOMER_REFERRAL_SOURCE, ReferringCustomerPicker } from '@/components/customer/ReferringCustomerPicker';
 import { AcquisitionAttributionFields } from '@/components/customer/AcquisitionAttributionFields';
 import { EMPLOYEE_ACQUISITION_SOURCE, DOOR_HANGER_SOURCE, sourceLabel } from '@/lib/acquisition';
+import { CustomerMethodChoices } from '@/components/customers/CustomerMethodChoices';
+import { methodsFromSettings } from '@/lib/customerMethods';
 
 /** A single address suggestion returned by the Photon geocoder (fallback). */
 interface PhotonFeature {
@@ -185,7 +189,7 @@ function toStateAbbr(state: string): string {
   return match?.[1] ?? value;
 }
 
-type FormData = Record<string, string | string[]>;
+type FormData = Record<string, string | string[] | boolean>;
 
 function Field({ label, required, children }: { label: string; required?: boolean; children: React.ReactNode }) {
   return (
@@ -265,6 +269,8 @@ const BLANK: FormData = {
   billingAddress: '', billingCity: '', billingState: '', billingZip: '',
   physicalAddress: '', physicalCity: '', physicalState: '', physicalZip: '', physicalLat: '', physicalLng: '',
   notes: '', tags: [],
+  receiveTexts: true, receiveEmails: true,
+  preferredInvoiceDelivery: '', preferredEstimateDelivery: '', preferredContactMethod: '',
 };
 
 export default function CustomersPage() {
@@ -395,6 +401,7 @@ export default function CustomersPage() {
   const customerTypeOptions = customerTypeField?.options?.length
     ? customerTypeField.options
     : ['residential', 'commercial', 'hoa', 'government', 'other'];
+  const { data: ads = [] } = useAds();
   const referralSourceOptions = Array.from(new Set([
     ...(referralSourceField?.options?.length
       ? referralSourceField.options
@@ -402,6 +409,7 @@ export default function CustomersPage() {
     CUSTOMER_REFERRAL_SOURCE,
     EMPLOYEE_ACQUISITION_SOURCE,
     DOOR_HANGER_SOURCE,
+    ...ads.filter(ad => ad.status === 'active').map(ad => ad.source),
   ]));
 
   useEffect(() => {
@@ -471,7 +479,7 @@ export default function CustomersPage() {
     }
   };
 
-  const setField = (key: string, val: string) => setForm(f => ({ ...f, [key]: val }));
+  const setField = (key: string, val: string | boolean) => setForm(f => ({ ...f, [key]: val }));
 
   const addTag = () => {
     const t = tagInput.trim();
@@ -1020,6 +1028,27 @@ export default function CustomersPage() {
                   <Input title="Customer's primary phone number" value={form.phone as string} onChange={e => setField('phone', e.target.value)} placeholder="(555) 000-0000" />
                 </Field>
               </div>
+              <div className="space-y-2 rounded-lg border p-3" data-testid="new-customer-marketing-choices">
+                <p className="text-sm font-medium">Marketing messages</p>
+                <p className="text-xs text-muted-foreground">Schedule-change notices still use a phone or email on file. These choices are for marketing texts and emails.</p>
+                <label className="flex items-center justify-between gap-3 text-sm">
+                  <span>Receive texts</span>
+                  <Switch checked={form.receiveTexts !== false} onCheckedChange={v => setField('receiveTexts', v)} data-testid="switch-receive-texts" />
+                </label>
+                <label className="flex items-center justify-between gap-3 text-sm">
+                  <span>Receive emails</span>
+                  <Switch checked={form.receiveEmails !== false} onCheckedChange={v => setField('receiveEmails', v)} data-testid="switch-receive-emails" />
+                </label>
+              </div>
+              <CustomerMethodChoices
+                delivery={methodsFromSettings(settings).deliveryMethods}
+                contact={methodsFromSettings(settings).contactMethods}
+                invoice={String(form.preferredInvoiceDelivery ?? '')}
+                estimate={String(form.preferredEstimateDelivery ?? '')}
+                contactMethod={String(form.preferredContactMethod ?? '')}
+                onChange={(field, value) => setField(field, value)}
+                testId="new-customer-methods"
+              />
               {activeFields.filter(f => f.isBuiltIn && f.visible && f.key === 'secondaryPhone').map(f => (
                 <Field key={f.key} label={f.label} required={f.required}>
                   <Input title="Customer's secondary or alternate phone number" value={form.secondaryPhone as string} onChange={e => setField('secondaryPhone', e.target.value)} placeholder="(555) 000-0001" />
@@ -1053,7 +1082,7 @@ export default function CustomersPage() {
                     <SelectContent>
                       {referralSourceOptions.map(source => (
                         <SelectItem key={source} value={source}>
-                          {source === CUSTOMER_REFERRAL_SOURCE ? 'Customer Referral' : sourceLabel(source)}
+                          {source === CUSTOMER_REFERRAL_SOURCE ? 'Customer Referral' : sourceChoiceLabel(source, ads, sourceLabel)}
                         </SelectItem>
                       ))}
                     </SelectContent>

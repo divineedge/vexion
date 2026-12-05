@@ -23,6 +23,8 @@ export default function InvoicePublicPage() {
   const [pollUntil] = useState(() => Date.now() + 60_000);
   const qc = useQueryClient();
   const [saveCard, setSaveCard] = useState(true);
+  const [receiveTexts, setReceiveTexts] = useState(false);
+  const [receiveEmails, setReceiveEmails] = useState(false);
   const createPayment = useCreatePublicInvoicePayment();
 
   const { data: invoice, isLoading, error } = useGetPublicInvoice(token!, {
@@ -86,7 +88,7 @@ export default function InvoicePublicPage() {
   function pay() {
     if (options?.paymentStatus !== 'available' || !options.methods.length) return;
     createPayment.mutate(
-      { token: token!, data: { saveCard, authorizationAccepted: saveCard } },
+      { token: token!, data: { saveCard, authorizationAccepted: saveCard, receiveTexts, receiveEmails } as any },
       {
         onSuccess: res => {
           if (res?.checkoutUrl) openCheckout(res.checkoutUrl);
@@ -148,6 +150,11 @@ export default function InvoicePublicPage() {
                       {options.message && <p>{options.message}</p>}
                     </div>
                   )}
+                  <div className="space-y-2 rounded-lg border p-3" data-testid="invoice-marketing-choices">
+                    <p className="text-sm font-medium">Marketing messages</p>
+                    <label className="flex items-center justify-between text-sm"><span>Receive texts</span><input type="checkbox" checked={receiveTexts} onChange={e => setReceiveTexts(e.target.checked)} data-testid="checkbox-invoice-receive-texts" /></label>
+                    <label className="flex items-center justify-between text-sm"><span>Receive emails</span><input type="checkbox" checked={receiveEmails} onChange={e => setReceiveEmails(e.target.checked)} data-testid="checkbox-invoice-receive-emails" /></label>
+                  </div>
                   <SaveCardConsent checked={saveCard} onChange={setSaveCard} disabled={createPayment.isPending} id="public-invoice-save-card" bankPayments={hasBank} />
                   <Button size="lg" className="w-full gap-2" onClick={pay} disabled={createPayment.isPending} aria-label={text} data-testid="button-pay-invoice">
                     {createPayment.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Lock className="w-4 h-4" />}

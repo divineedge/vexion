@@ -20,6 +20,8 @@ router.post("/public/invoices/:token/pay-session",async(req,res):Promise<void>=>
   if(!parsed.success || !validCardChoice(parsed.data)){res.status(400).json({error:"Choose whether to save your card and accept the displayed authorization if saving it."});return;}
   const [invoice]=await db.select().from(invoicesTable).where(eq(invoicesTable.publicToken,req.params.token));
   if(!invoice){res.status(404).json({error:"Invoice not found"});return;}
+  const { applyCustomerMarketingChoices } = await import("../lib/marketingChoices");
+  await applyCustomerMarketingChoices(invoice.tenantId, invoice.customerId, req.body);
   try {res.json(await invoiceCheckout(invoice.tenantId,invoice.customerId,invoice.id,parsed.data.saveCard,`${publicAppUrl}/invoice/${encodeURIComponent(req.params.token)}`));}
   catch(error){res.status(409).json({error:(error as Error).message});}
 });

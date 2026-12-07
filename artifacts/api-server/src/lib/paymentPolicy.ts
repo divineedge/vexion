@@ -1,6 +1,6 @@
 import { db, tenantsTable, servicesTable, customersTable, jobsTable, estimatesTable, invoicesTable } from "@workspace/db";
 import { and, eq, sql, inArray } from "drizzle-orm";
-import { depositInvoiceSatisfied, depositRequiredBeforeSchedulingMessage, firstMatchingDepositRule, hasStoredEstimateDepositSettings, readEstimateDepositSettings, readScheduleDeposit, schedulingDepositTarget, unpaidScheduleDepositMessage, validateDepositRules, type DepositRule } from "./companyDepositRules";
+import { depositInvoiceSatisfied, depositRequiredBeforeSchedulingMessage, firstMatchingDepositRule, hasStoredEstimateDepositSettings, prepaymentRequiredBeforeSchedulingMessage, readEstimateDepositSettings, schedulePaymentDecision, validateDepositRules, type DepositRule, type SchedulePaymentDecision } from "./companyDepositRules";
 import { creditBalance, creditedInvoiceInsert, invoiceBalance } from "./customerCredit";
 import { enforceCrewCapacity,type CapacityApproval } from "./crewCapacity";
 import { invoiceDocumentDefaults } from "./invoiceDocumentDefaults";
@@ -70,17 +70,45 @@ export async function estimatePaymentTerms(tx: Tx | typeof db, estimate: typeof 
       : paymentRequirement === "deposit_pct" ? policy.depositValue : null };
 }
 export class SchedulingPaymentError extends Error { status = 422; }
-export async function schedulingPaymentCheck(tx: Tx, input: typeof jobsTable.$inferInsert) {
+export type SchedulingPaymentResult = {
+  reserveCredit: boolean;
+  total: number;
+  hold: { until: Date; kind: "deposit" | "prepayment"; amount: number } | null;
+};
+
+async function collectedDeposit(tx: Tx, tenantId: number, customerId: number, estimateId?: number | null) {
+  if (!estimateId) return 0;
+  const [estimate] = await tx.select().from(estimatesTable).where(and(eq(estimatesTable.id, estimateId), eq(estimatesTable.tenantId, tenantId), eq(estimatesTable.customerId, customerId)));
+  let received = estimate?.depositPaidAt ? estimate.depositChargedAmount ?? 0 : 0;
+  const depositInvoices = await tx.select().from(invoicesTable).where(and(eq(invoicesTable.tenantId, tenantId), eq(invoicesTable.depositEstimateId, estimateId), sql`${invoicesTable.status} NOT IN ('void','cancelled')`));
+  const paidOnInvoice = depositInvoices.filter(invoice => depositInvoiceSatisfied(invoice)).reduce((sum, invoice) => sum + (invoice.total ?? 0), 0);
+  return Math.max(received, paidOnInvoice);
+}
+
+/** Deposit uses estimate and deposit-invoice records. Prepayment uses the customer credit balance. */
+async function collectedSchedulePayment(tx: Tx | typeof db, job: { tenantId: number; customerId: number; estimateId?: number | null; invoiceId?: number | null }, requirement: SchedulePaymentDecision["requirement"], amount: number) {
+  const deposits = await collectedDeposit(tx, job.tenantId, job.customerId, job.estimateId);
+  if (job.invoiceId) {
+    const [invoice] = await tx.select().from(invoicesTable).where(and(eq(invoicesTable.id, job.invoiceId), eq(invoicesTable.tenantId, job.tenantId), eq(invoicesTable.customerId, job.customerId)));
+    if (invoice && (invoice.status === "paid" || invoiceBalance(invoice) === 0 && ((invoice.creditApplied ?? 0) > 0 || (invoice.depositApplied ?? 0) > 0))) {
+      return Math.max(deposits, invoice.total ?? 0);
+    }
+  }
+  if (requirement === "prepayment") {
+    const credits = await creditBalance(tx, job.tenantId, job.customerId);
+    return Math.max(credits, deposits >= amount ? deposits : 0);
+  }
+  return deposits;
+}
+
+export async function schedulingPaymentCheck(tx: Tx, input: typeof jobsTable.$inferInsert): Promise<SchedulingPaymentResult> {
   const { policy, customer, company } = await effectivePaymentPolicy(tx, input.tenantId, input.customerId, input.serviceId, { subtotal: input.totalAmount ?? 0 });
   const confirmingSchedule = !input.status || input.status === "scheduled" || input.status === "in_progress";
   const depositSettings = readEstimateDepositSettings(company?.paymentPolicy);
-  const storedDepositSettings = hasStoredEstimateDepositSettings(company?.paymentPolicy);
-  // Require Deposit Before Scheduling is tenants.payment_policy.estimate_deposit_settings.
-  const scheduleDeposit = readScheduleDeposit(company?.paymentPolicy);
-  const scheduleDepositApplies = confirmingSchedule && (storedDepositSettings
-    ? depositSettings.enabled && depositSettings.requireBeforeScheduling
-    : scheduleDeposit.enabled);
-  if (!policy.requirePrepay && !policy.requireCard && policy.depositType === "none" && !input.estimateId && !scheduleDepositApplies) return { reserveCredit: false, total: 0 };
+  const decision = schedulePaymentDecision(depositSettings, input.totalAmount ?? 0);
+  const gateApplies = confirmingSchedule && decision.applies;
+  const none: SchedulingPaymentResult = { reserveCredit: false, total: 0, hold: null };
+  if (!policy.requirePrepay && !policy.requireCard && policy.depositType === "none" && !input.estimateId && !gateApplies) return none;
   if (!customer) throw new SchedulingPaymentError("A customer is required before scheduling under this payment policy");
   await tx.select({ id: customersTable.id }).from(customersTable).where(eq(customersTable.id, customer.id)).for("update");
   const cardOnFile = !!customer.stripeDefaultPaymentMethodId;
@@ -93,81 +121,86 @@ export async function schedulingPaymentCheck(tx: Tx, input: typeof jobsTable.$in
     throw new SchedulingPaymentError("A valid saved credit card is required on this customer's account before scheduling");
   }
   const total = Math.round((input.totalAmount ?? 0) * (1 + (company?.taxRate ?? 0) / 100) * 100) / 100;
-  let depositRequired = policy.depositType === "full" ? total : policy.depositType === "percent" ? total * (policy.depositValue ?? 0) / 100 : policy.depositType === "fixed" ? policy.depositValue ?? 0 : 0;
-  let depositReceived = 0;
-  let estimateTotal = 0;
-  if (input.estimateId) {
-    const [estimate] = await tx.select().from(estimatesTable).where(and(eq(estimatesTable.id, input.estimateId), eq(estimatesTable.tenantId, input.tenantId), eq(estimatesTable.customerId, customer.id)));
-    if (estimate) {
-      estimateTotal = estimate.total ?? 0;
-      const estimateRequirement = estimate.paymentRequirement;
-      if (estimateRequirement === "full") depositRequired = Math.max(depositRequired, estimate.total);
-      if (estimateRequirement === "deposit_fixed") depositRequired = Math.max(depositRequired, estimate.depositValue ?? 0);
-      if (estimateRequirement === "deposit_pct") depositRequired = Math.max(depositRequired, estimate.total * (estimate.depositValue ?? 0) / 100);
-      const depositInvoices = await tx.select().from(invoicesTable).where(and(eq(invoicesTable.tenantId, input.tenantId), eq(invoicesTable.depositEstimateId, estimate.id), sql`${invoicesTable.status} NOT IN ('void','cancelled')`));
-      const paidOnInvoice = depositInvoices.filter(invoice => depositInvoiceSatisfied(invoice)).reduce((sum, invoice) => sum + (invoice.total ?? 0), 0);
-      if (estimate.depositPaidAt) depositReceived = Math.max(depositReceived, estimate.depositChargedAmount ?? 0);
-      if (paidOnInvoice > 0) depositReceived = Math.max(depositReceived, paidOnInvoice);
-    }
-  }
+  const depositReceived = await collectedDeposit(tx, input.tenantId, customer.id, input.estimateId);
   const invoices = await tx.select().from(invoicesTable).where(and(eq(invoicesTable.tenantId, input.tenantId),
     input.invoiceId ? eq(invoicesTable.id, input.invoiceId) : input.planId ? eq(invoicesTable.planId, input.planId) : sql`false`));
   if (invoices.some(invoice => invoice.customerId === customer.id &&
     (!input.planId || invoice.planPeriodStart && invoice.planPeriodEnd &&
       new Date(input.scheduledAt!) >= invoice.planPeriodStart && new Date(input.scheduledAt!) < invoice.planPeriodEnd) &&
     (input.planId || invoice.total >= total) &&
-    (invoice.status === "paid" || invoiceBalance(invoice) === 0 && (invoice.creditApplied > 0 || invoice.depositApplied > 0)))) return { reserveCredit: false, total };
-  if (input.planId && (policy.requirePrepay || depositRequired > 0 || ["percent","full"].includes(policy.depositType ?? ""))) {
+    (invoice.status === "paid" || invoiceBalance(invoice) === 0 && (invoice.creditApplied > 0 || invoice.depositApplied > 0)))) return { reserveCredit: false, total, hold: null };
+  if (input.planId && policy.requirePrepay) {
     throw new SchedulingPaymentError("The plan invoice covering this visit must be paid before scheduling. Older paid plan periods do not cover a new period");
   }
-  if (["percent","full"].includes(policy.depositType ?? "") && !(total > 0)) throw new SchedulingPaymentError("Set a positive job price or pay the plan invoice before scheduling under this deposit requirement");
-  // A prepayment requirement does not block creating or scheduling. When money already on the account covers the price, keep reserving it and recording the invoice. Anything still due stays on that record.
-  if (policy.requirePrepay && total > 0) {
+  // A prepayment flag on its own does not block. Money already on the account is reserved. Anything still due stays unpaid.
+  if (!gateApplies && policy.requirePrepay && total > 0) {
     const available = await creditBalance(tx, input.tenantId, customer.id);
-    if (Math.round((available + depositReceived) * 100) >= Math.round(total * 100)) return { reserveCredit: true, total };
+    if (Math.round((available + depositReceived) * 100) >= Math.round(total * 100)) return { reserveCredit: true, total, hold: null };
   }
-  const estimateDepositRequired = depositRequired;
-  if (scheduleDepositApplies) {
-    const basis = estimateTotal > 0 ? estimateTotal : total;
-    const target = schedulingDepositTarget(scheduleDeposit.mode, scheduleDeposit.value, basis);
-    const scheduleRequired = target.amount;
-    const scheduleMessage = target.needsPrice && Math.round(depositReceived * 100) <= 0
-      ? "Set a positive job or estimate total before scheduling. A percentage deposit is required."
-      : scheduleRequired > 0 && Math.round(depositReceived * 100) < Math.round(scheduleRequired * 100)
-        ? depositRequiredBeforeSchedulingMessage(scheduleRequired)
-        : null;
-    if (scheduleMessage && (scheduleRequired >= estimateDepositRequired || target.needsPrice)) throw new SchedulingPaymentError(scheduleMessage);
-    if (scheduleRequired > depositRequired) depositRequired = scheduleRequired;
+  if (!gateApplies) return { reserveCredit: false, total, hold: null };
+  if (decision.needsPrice) throw new SchedulingPaymentError("Set a positive job price before scheduling. A percentage deposit is required.");
+  const collected = await collectedSchedulePayment(tx, { tenantId: input.tenantId, customerId: customer.id, estimateId: input.estimateId, invoiceId: input.invoiceId }, decision.requirement, decision.amount);
+  if (Math.round(collected * 100) >= Math.round(decision.amount * 100)) {
+    return { reserveCredit: decision.requirement === "prepayment", total: decision.requirement === "prepayment" ? decision.amount : total, hold: null };
   }
-  const enforceDeposit = !storedDepositSettings || (depositSettings.enabled && depositSettings.requireBeforeScheduling);
-  if (enforceDeposit && depositRequired > 0 && Math.round(depositReceived * 100) < Math.round(depositRequired * 100)) throw new SchedulingPaymentError(depositRequiredBeforeSchedulingMessage(depositRequired));
-  return { reserveCredit: false, total };
+  if (decision.mode === "block") {
+    throw new SchedulingPaymentError(decision.requirement === "prepayment"
+      ? prepaymentRequiredBeforeSchedulingMessage(decision.amount)
+      : depositRequiredBeforeSchedulingMessage(decision.amount));
+  }
+  const hours = decision.holdHours ?? 1;
+  return { reserveCredit: false, total, hold: { until: new Date(Date.now() + hours * 3_600_000), kind: decision.requirement, amount: decision.amount } };
 }
 export type ScheduleDepositNotice = { message: string; amount: number; estimateId: number | null; invoiceId: number | null };
 
-export async function jobScheduleDepositWarning(tenantId: number, job: { status: string; totalAmount: number; estimateId: number | null }): Promise<ScheduleDepositNotice | null> {
+export async function jobScheduleDepositWarning(tenantId: number, job: { status: string; totalAmount: number; customerId?: number | null; estimateId: number | null; invoiceId?: number | null; paymentHoldUntil?: Date | null; paymentHoldReleasedAt?: Date | null }): Promise<ScheduleDepositNotice | null> {
   if (["completed", "cancelled"].includes(job.status)) return null;
   const [company] = await db.select({ paymentPolicy: tenantsTable.paymentPolicy, taxRate: tenantsTable.taxRate }).from(tenantsTable).where(eq(tenantsTable.id, tenantId));
-  const setting = readScheduleDeposit(company?.paymentPolicy);
-  if (!setting.enabled) return null;
-  let total = Math.round((job.totalAmount ?? 0) * (1 + (company?.taxRate ?? 0) / 100) * 100) / 100;
-  let received = 0;
-  let invoiceId: number | null = null;
-  if (job.estimateId) {
-    const [estimate] = await db.select({ total: estimatesTable.total, depositPaidAt: estimatesTable.depositPaidAt, depositChargedAmount: estimatesTable.depositChargedAmount }).from(estimatesTable).where(and(eq(estimatesTable.id, job.estimateId), eq(estimatesTable.tenantId, tenantId)));
-    if (estimate) {
-      total = Math.max(total, estimate.total ?? 0);
-      if (estimate.depositPaidAt) received = estimate.depositChargedAmount ?? 0;
-    }
-    const depositInvoices = await db.select().from(invoicesTable).where(and(eq(invoicesTable.tenantId, tenantId), eq(invoicesTable.depositEstimateId, job.estimateId), sql`${invoicesTable.status} NOT IN ('void','cancelled')`));
-    const paid = depositInvoices.filter(invoice => depositInvoiceSatisfied(invoice)).reduce((sum, invoice) => sum + (invoice.total ?? 0), 0);
-    received = Math.max(received, paid);
-    invoiceId = depositInvoices.find(invoice => !depositInvoiceSatisfied(invoice) && invoiceBalance(invoice) > 0)?.id ?? null;
+  const settings = readEstimateDepositSettings(company?.paymentPolicy);
+  const decision = schedulePaymentDecision(settings, job.totalAmount ?? 0);
+  if (!decision.applies || !job.customerId) return null;
+  if (job.paymentHoldReleasedAt) {
+    return { message: "The payment window passed. This time is open for another job.", amount: decision.amount, estimateId: job.estimateId, invoiceId: job.invoiceId ?? null };
   }
-  const message = unpaidScheduleDepositMessage(setting, total, received);
-  if (!message) return null;
-  const amount = schedulingDepositTarget(setting.mode, setting.value, total).amount;
-  return { message: depositRequiredBeforeSchedulingMessage(amount || total), amount: amount || total, estimateId: job.estimateId, invoiceId };
+  const received = await collectedSchedulePayment(db, { tenantId, customerId: job.customerId, estimateId: job.estimateId, invoiceId: job.invoiceId }, decision.requirement, decision.amount);
+  if (!decision.needsPrice && Math.round(received * 100) >= Math.round(decision.amount * 100)) return null;
+  const money = decision.amount.toLocaleString("en-US", { style: "currency", currency: "USD" });
+  const kind = decision.requirement === "prepayment" ? "Prepayment" : "Deposit";
+  let invoiceId: number | null = job.invoiceId ?? null;
+  if (job.estimateId) {
+    const depositInvoices = await db.select().from(invoicesTable).where(and(eq(invoicesTable.tenantId, tenantId), eq(invoicesTable.depositEstimateId, job.estimateId), sql`${invoicesTable.status} NOT IN ('void','cancelled')`));
+    invoiceId = depositInvoices.find(invoice => !depositInvoiceSatisfied(invoice) && invoiceBalance(invoice) > 0)?.id ?? invoiceId;
+  }
+  if (job.paymentHoldUntil && job.paymentHoldUntil.getTime() > Date.now()) {
+    const until = job.paymentHoldUntil.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    return { message: `${kind} of ${money} holds this time until ${until}. Payment locks it on the schedule. If it is missed, the time reopens.`, amount: decision.amount, estimateId: job.estimateId, invoiceId };
+  }
+  return { message: decision.requirement === "prepayment" ? prepaymentRequiredBeforeSchedulingMessage(decision.amount) : depositRequiredBeforeSchedulingMessage(decision.amount), amount: decision.amount, estimateId: job.estimateId, invoiceId };
+}
+
+/** Lock a hold once the existing deposit or prepayment record covers it, or reopen the time after the window. */
+export async function settleSchedulePaymentHolds(tx: Tx, tenantId: number, customerId?: number | null) {
+  const holds = await tx.select().from(jobsTable).where(and(
+    eq(jobsTable.tenantId, tenantId),
+    customerId ? eq(jobsTable.customerId, customerId) : sql`true`,
+    sql`${jobsTable.paymentHoldReleasedAt} IS NULL`,
+    sql`${jobsTable.paymentHoldUntil} IS NOT NULL`,
+    sql`${jobsTable.status} NOT IN ('completed','cancelled')`,
+  )).for("update");
+  if (!holds.length) return;
+  const [company] = await tx.select({ paymentPolicy: tenantsTable.paymentPolicy }).from(tenantsTable).where(eq(tenantsTable.id, tenantId));
+  const settings = readEstimateDepositSettings(company?.paymentPolicy);
+  for (const job of holds) {
+    const decision = schedulePaymentDecision(settings, job.totalAmount ?? 0);
+    const collected = job.customerId ? await collectedSchedulePayment(tx, job, decision.requirement, decision.amount) : 0;
+    const paid = decision.applies && !decision.needsPrice && Math.round(collected * 100) >= Math.round(decision.amount * 100);
+    const expired = !!job.paymentHoldUntil && job.paymentHoldUntil.getTime() <= Date.now();
+    if (!decision.applies || paid) {
+      await tx.update(jobsTable).set({ paymentHoldUntil: null, paymentHoldKind: null }).where(eq(jobsTable.id, job.id));
+    } else if (expired) {
+      await tx.update(jobsTable).set({ paymentHoldReleasedAt: new Date(), paymentHoldUntil: null }).where(eq(jobsTable.id, job.id));
+    }
+  }
 }
 export async function ensureScheduledJobPayment(tx: Tx, job: typeof jobsTable.$inferSelect) {
   const check = await schedulingPaymentCheck(tx, job);
@@ -199,13 +232,17 @@ export function paymentGuardedJobInsert(handle: Tx | typeof db, options: Guarded
     const promise = handle.transaction(async tx => {
       // Historical completed/cancelled imports do not place work on the schedule.
       if (["completed","cancelled"].includes(input.status ?? "")) return tx.insert(jobsTable).values(input).returning();
+      await settleSchedulePaymentHolds(tx, input.tenantId, input.customerId);
       const checked = await enforceCrewCapacity(tx, input, options);
       // The schedule dialog posts this with the job. It is recorded before the card check, in the same transaction.
       if (options.acknowledgeNoCard === true && checked.customerId) {
         await recordScheduleNoCardAcknowledgment(tx, checked.tenantId, checked.customerId);
       }
-      await schedulingPaymentCheck(tx, checked);
-      const [job] = await tx.insert(jobsTable).values(checked).returning();
+      const payment = await schedulingPaymentCheck(tx, checked);
+      const [job] = await tx.insert(jobsTable).values({
+        ...checked,
+        ...(payment.hold ? { paymentHoldUntil: payment.hold.until, paymentHoldKind: payment.hold.kind, paymentHoldReleasedAt: null } : {}),
+      }).returning();
       return [await ensureScheduledJobPayment(tx, job)];
     });
     return Object.assign(promise, { returning: (..._args: unknown[]) => promise });

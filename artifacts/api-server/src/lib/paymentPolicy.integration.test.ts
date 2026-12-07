@@ -7,7 +7,7 @@ vi.mock("@workspace/db",async original=>{
 });
 import { db, pool, tenantsTable, customersTable, jobsTable, invoicesTable, customerCreditsTable, estimatesTable } from "@workspace/db";
 import { eq, sql } from "drizzle-orm";
-import { paymentGuardedJobInsert, resolvePaymentPolicy, emptyPaymentPolicy } from "./paymentPolicy";
+import { paymentGuardedJobInsert, resolvePaymentPolicy, emptyPaymentPolicy, settleSchedulePaymentHolds } from "./paymentPolicy";
 import { creditedInvoiceInsert, invoiceBalance } from "./customerCredit";
 describe("payment requirements", () => {
   const connect=()=>pool.connect();
@@ -111,5 +111,39 @@ describe("payment requirements", () => {
     const [savedAck] = await db.select({ silenced: customersTable.noCardAlertSilenced }).from(customersTable).where(eq(customersTable.id, customer.id));
     expect(savedAck.silenced).toBe(true);
     expect(await db.select().from(jobsTable).where(eq(jobsTable.tenantId, tenant.id))).toHaveLength(2);
+  });
+  it("holds or blocks only jobs at or above the company threshold", async () => {
+    const [tenant] = await db.insert(tenantsTable).values({ name:"QA schedule threshold", taxRate:0 }).returning();
+    const [customer] = await db.insert(customersTable).values({ tenantId:tenant.id, name:"Threshold QA", email:"", phone:"" }).returning();
+    const input = { tenantId:tenant.id, customerId:customer.id, scheduledAt:new Date(), totalAmount:80, status:"scheduled" as const };
+    const [plain] = await paymentGuardedJobInsert(db).values({ ...input, title:"No company rule" }).returning();
+    expect(plain.paymentHoldUntil).toBeNull();
+    const gate = { enabled:false, defaultType:"fixed", defaultAmount:25, requireBeforeScheduling:true, allowEstimateOverrides:false, schedulingDepositType:"fixed", schedulingDepositValue:25, scheduling_deposit_type:"fixed", scheduling_deposit_value:25, schedulePaymentEnabled:true, schedulePaymentThreshold:100, schedulePaymentRequirement:"prepayment", schedulePaymentMode:"hold", scheduleHoldHours:2, rules:[] };
+    await db.execute(sql`UPDATE tenants SET payment_policy=${JSON.stringify({ estimate_deposit_settings: gate })}::jsonb WHERE id=${tenant.id}`);
+    const [under] = await paymentGuardedJobInsert(db).values({ ...input, title:"Under threshold", totalAmount:99 }).returning();
+    expect(under.status).toBe("scheduled");
+    expect(under.paymentHoldUntil).toBeNull();
+    const before = Date.now();
+    const [held] = await paymentGuardedJobInsert(db).values({ ...input, title:"Held for payment", totalAmount:100 }).returning();
+    expect(held.paymentHoldKind).toBe("prepayment");
+    expect(held.paymentHoldUntil).toBeInstanceOf(Date);
+    expect(held.paymentHoldUntil!.getTime()).toBeGreaterThan(before + 60 * 60 * 1000);
+    await db.insert(customerCreditsTable).values({ tenantId:tenant.id, customerId:customer.id, amount:100, kind:"prepayment", reference:"Hold payment", requestId:"hold-payment" });
+    await db.transaction(tx => settleSchedulePaymentHolds(tx, tenant.id, customer.id));
+    const [locked] = await db.select().from(jobsTable).where(eq(jobsTable.id, held.id));
+    expect(locked.paymentHoldUntil).toBeNull();
+    expect(locked.paymentHoldReleasedAt).toBeNull();
+    expect(locked.status).toBe("scheduled");
+    await db.execute(sql`UPDATE tenants SET payment_policy=${JSON.stringify({ estimate_deposit_settings: { ...gate, schedulePaymentMode:"block" } })}::jsonb WHERE id=${tenant.id}`);
+    await expect(paymentGuardedJobInsert(db).values({ ...input, title:"Blocked until paid", totalAmount:150 })).rejects.toThrow(/Prepayment of/);
+    const [stillUnder] = await paymentGuardedJobInsert(db).values({ ...input, title:"Still under", totalAmount:50 }).returning();
+    expect(stillUnder.paymentHoldUntil).toBeNull();
+    await db.execute(sql`UPDATE tenants SET payment_policy=${JSON.stringify({ estimate_deposit_settings: { ...gate, schedulePaymentMode:"hold" } })}::jsonb WHERE id=${tenant.id}`);
+    const [expiring] = await paymentGuardedJobInsert(db).values({ ...input, title:"Window passed", totalAmount:120, customerId: (await db.insert(customersTable).values({ tenantId:tenant.id, name:"Second QA", email:"", phone:"" }).returning())[0].id }).returning();
+    await db.execute(sql`UPDATE jobs SET payment_hold_until=${new Date(Date.now() - 60_000).toISOString()}::timestamptz WHERE id=${expiring.id}`);
+    await db.transaction(tx => settleSchedulePaymentHolds(tx, tenant.id));
+    const [released] = await db.select().from(jobsTable).where(eq(jobsTable.id, expiring.id));
+    expect(released.paymentHoldReleasedAt).toBeInstanceOf(Date);
+    expect(released.paymentHoldUntil).toBeNull();
   });
 });

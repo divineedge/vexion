@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acceptanceFlags, coerceEstimateDepositSettings, defaultEstimateDepositSettings, depositInvoiceSatisfied, estimateDepositSettingsDocument, firstMatchingDepositRule, mergeEstimateDepositSettings, readEstimateDepositSettings, readScheduleDeposit, schedulingDepositTarget, unpaidScheduleDepositMessage, validateDepositRules, validateScheduleDeposit, type DepositRule } from "./companyDepositRules";
+import { acceptanceFlags, coerceEstimateDepositSettings, defaultEstimateDepositSettings, depositInvoiceSatisfied, estimateDepositSettingsDocument, firstMatchingDepositRule, mergeEstimateDepositSettings, readEstimateDepositSettings, readScheduleDeposit, schedulePaymentDecision, schedulingDepositTarget, unpaidScheduleDepositMessage, validateDepositRules, validateEstimateDepositSettings, validateScheduleDeposit, type DepositRule } from "./companyDepositRules";
 import { propertyInvoiceGroups } from "./invoicePropertyGrouping";
 
 const rule: DepositRule = { id: "fixture", name: "Matching rule", enabled: true, minTotal: 500, maxTotal: 1000,
@@ -47,7 +47,7 @@ describe("configurable deposit matching and property grouping", () => {
     const merged = mergeEstimateDepositSettings({ depositType: "percent", depositValue: 25, depositRules: [rule] }, { requireBeforeScheduling: false, allowEstimateOverrides: false });
     expect(merged.requireBeforeScheduling).toBe(false);
     expect(estimateDepositSettingsDocument(merged).scheduleDeposit).toMatchObject({ enabled: false, mode: "percent", value: 25 });
-    expect(readEstimateDepositSettings({})).toMatchObject({ enabled: false, requireBeforeScheduling: false });
+    expect(readEstimateDepositSettings({})).toMatchObject({ enabled: false, requireBeforeScheduling: false, schedulePaymentEnabled: false, schedulePaymentThreshold: null });
     expect(coerceEstimateDepositSettings(undefined)).toEqual(defaultEstimateDepositSettings);
     expect(coerceEstimateDepositSettings({ enabled: true, defaultAmount: 25 }).defaultType).toBe("percent");
     expect(depositInvoiceSatisfied({ status: "paid", total: 40 })).toBe(true);
@@ -75,6 +75,18 @@ describe("configurable deposit matching and property grouping", () => {
     const kept = mergeEstimateDepositSettings({ estimate_deposit_settings: both }, { enabled: true });
     expect(kept.requireCardOnAcceptance).toBe(true);
     expect(kept.requirePrepaymentOnAcceptance).toBe(true);
+  });
+  it("requires a scheduling payment only at or above the company threshold", () => {
+    const off = { ...defaultEstimateDepositSettings };
+    expect(schedulePaymentDecision(off, 500).applies).toBe(false);
+    expect(validateEstimateDepositSettings({ ...off, schedulePaymentEnabled: true, schedulePaymentThreshold: null })).toMatch(/job amount/i);
+    const hold = { ...off, schedulePaymentEnabled: true, schedulePaymentThreshold: 100, schedulePaymentRequirement: "prepayment" as const, schedulePaymentMode: "hold" as const, scheduleHoldHours: 4 };
+    expect(validateEstimateDepositSettings(hold)).toBeNull();
+    expect(schedulePaymentDecision(hold, 99.99).applies).toBe(false);
+    expect(schedulePaymentDecision(hold, 100)).toMatchObject({ applies: true, requirement: "prepayment", mode: "hold", amount: 100, holdHours: 4 });
+    const block = { ...hold, schedulePaymentRequirement: "deposit" as const, schedulePaymentMode: "block" as const, schedulingDepositType: "fixed" as const, schedulingDepositValue: 25, scheduling_deposit_type: "fixed" as const, scheduling_deposit_value: 25 };
+    expect(schedulePaymentDecision(block, 100)).toMatchObject({ applies: true, requirement: "deposit", mode: "block", amount: 25 });
+    expect(schedulePaymentDecision(block, 40).applies).toBe(false);
   });
   it("combines by default and splits by property without losing unassigned charges", () => {
     const lines = [{propertyId:1,total:100},{propertyId:2,total:200},{propertyId:1,total:50},{propertyId:null,total:10}];

@@ -3132,6 +3132,12 @@ export interface Job {
   smsReminderEnabled?: boolean;
   /** When true, this job is excluded from the next automatic overnight billing run. Cleared automatically once the job is billed. */
   holdFromBilling?: boolean;
+  /** While this is in the future, the job is a light schedule hold. Null means the time is locked. */
+  paymentHoldUntil?: string | null;
+  /** deposit is payment to get on the schedule. prepayment is payment before the job is done. */
+  paymentHoldKind?: "deposit" | "prepayment" | null;
+  /** Set when the hold window passed without payment and the time reopened. */
+  paymentHoldReleasedAt?: string | null;
   /** @nullable */
   archivedAt?: string | null;
   /** Tag names applied to this job */

@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { AutosaveIndicator } from '@/components/settings/AutosaveIndicator';
 import { useAutosaveFields, useSettingsAutosave } from '@/hooks/use-settings-autosave';
 import { CompanyDepositRules } from '@/components/billing/CompanyDepositRules';
@@ -31,6 +32,11 @@ type EstimateDepositSettings = {
   requirePrepaymentOnAcceptance?: boolean;
   require_card_on_acceptance?: boolean;
   require_prepayment_on_acceptance?: boolean;
+  schedulePaymentEnabled?: boolean;
+  schedulePaymentThreshold?: number | null;
+  schedulePaymentRequirement?: 'deposit' | 'prepayment';
+  schedulePaymentMode?: 'hold' | 'block';
+  scheduleHoldHours?: number | null;
 };
 
 const EMPTY: EstimateDepositSettings = {
@@ -76,6 +82,11 @@ function coerceDepositSettings(value: unknown): EstimateDepositSettings {
     allowEstimateOverrides: raw.allowEstimateOverrides === true,
     requireCardOnAcceptance: raw.requireCardOnAcceptance === true || raw.require_card_on_acceptance === true,
     requirePrepaymentOnAcceptance: raw.requirePrepaymentOnAcceptance === true || raw.require_prepayment_on_acceptance === true,
+    schedulePaymentEnabled: raw.schedulePaymentEnabled === true,
+    schedulePaymentThreshold: numberOrNull(raw.schedulePaymentThreshold),
+    schedulePaymentRequirement: raw.schedulePaymentRequirement === 'prepayment' ? 'prepayment' : 'deposit',
+    schedulePaymentMode: raw.schedulePaymentMode === 'block' ? 'block' : 'hold',
+    scheduleHoldHours: typeof raw.scheduleHoldHours === 'number' && Number.isInteger(raw.scheduleHoldHours) ? raw.scheduleHoldHours : null,
   };
 }
 
@@ -131,6 +142,11 @@ function DepositPrepaymentRulesForm({ canEdit }: { canEdit: boolean }) {
   const [allowEstimateOverrides, setAllowEstimateOverrides] = useState(false);
   const [requireCardOnAcceptance, setRequireCardOnAcceptance] = useState(false);
   const [requirePrepaymentOnAcceptance, setRequirePrepaymentOnAcceptance] = useState(false);
+  const [schedulePaymentEnabled, setSchedulePaymentEnabled] = useState(false);
+  const [schedulePaymentThreshold, setSchedulePaymentThreshold] = useState('');
+  const [schedulePaymentRequirement, setSchedulePaymentRequirement] = useState<'deposit' | 'prepayment'>('deposit');
+  const [schedulePaymentMode, setSchedulePaymentMode] = useState<'hold' | 'block'>('hold');
+  const [scheduleHoldHours, setScheduleHoldHours] = useState('');
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -145,6 +161,11 @@ function DepositPrepaymentRulesForm({ canEdit }: { canEdit: boolean }) {
     setAllowEstimateOverrides(loaded.allowEstimateOverrides === true);
     setRequireCardOnAcceptance(loaded.requireCardOnAcceptance === true);
     setRequirePrepaymentOnAcceptance(loaded.requirePrepaymentOnAcceptance === true);
+    setSchedulePaymentEnabled(loaded.schedulePaymentEnabled === true);
+    setSchedulePaymentThreshold(loaded.schedulePaymentThreshold != null ? String(loaded.schedulePaymentThreshold) : '');
+    setSchedulePaymentRequirement(loaded.schedulePaymentRequirement === 'prepayment' ? 'prepayment' : 'deposit');
+    setSchedulePaymentMode(loaded.schedulePaymentMode === 'block' ? 'block' : 'hold');
+    setScheduleHoldHours(loaded.scheduleHoldHours != null ? String(loaded.scheduleHoldHours) : '');
     setReady(true);
   }, [tenantQuery.data, ready, loaded]);
 
@@ -159,7 +180,12 @@ function DepositPrepaymentRulesForm({ canEdit }: { canEdit: boolean }) {
   const parsed = Number(amount);
   const invalid = enabled && (!amount.trim() || !Number.isFinite(parsed) || parsed <= 0 || (defaultType === 'percent' && parsed > 100) || (defaultType === 'fixed' && !/^\d+(\.\d{1,2})?$/.test(amount.trim())));
   const scheduleRaw = scheduleType === 'fixed' ? scheduleFixed : schedulePercent;
-  const scheduleInvalid = enabled && requireBeforeScheduling ? amountProblem(scheduleRaw, scheduleType) : null;
+  const thresholdProblem = schedulePaymentEnabled ? amountProblem(schedulePaymentThreshold, 'fixed') : null;
+  const hoursValue = Number(scheduleHoldHours);
+  const hoursProblem = schedulePaymentEnabled && schedulePaymentMode === 'hold'
+    ? (!/^\d+$/.test(scheduleHoldHours.trim()) || !Number.isInteger(hoursValue) || hoursValue < 1 || hoursValue > 720 ? 'Enter whole hours from 1 to 720' : null)
+    : null;
+  const scheduleInvalid = schedulePaymentEnabled && schedulePaymentRequirement === 'deposit' ? amountProblem(scheduleRaw, scheduleType) : null;
   const schedulePercentValue = schedulePercent.trim() && /^\d+(\.\d{1,2})?$/.test(schedulePercent.trim()) ? Number(schedulePercent) : null;
   const scheduleFixedValue = scheduleFixed.trim() && /^\d+(\.\d{1,2})?$/.test(scheduleFixed.trim()) ? Number(scheduleFixed) : null;
   const scheduleValue = scheduleType === 'fixed' ? scheduleFixedValue : schedulePercentValue;
@@ -181,11 +207,17 @@ function DepositPrepaymentRulesForm({ canEdit }: { canEdit: boolean }) {
       requirePrepaymentOnAcceptance,
       require_card_on_acceptance: requireCardOnAcceptance,
       require_prepayment_on_acceptance: requirePrepaymentOnAcceptance,
+      schedulePaymentEnabled,
+      schedulePaymentThreshold: schedulePaymentThreshold.trim() && Number.isFinite(Number(schedulePaymentThreshold)) ? Number(schedulePaymentThreshold) : null,
+      schedulePaymentRequirement,
+      schedulePaymentMode,
+      scheduleHoldHours: scheduleHoldHours.trim() && /^\d+$/.test(scheduleHoldHours.trim()) ? Number(scheduleHoldHours) : null,
   };
   const saveRef = useRef(save.mutateAsync);
   saveRef.current = save.mutateAsync;
   const autosave = useSettingsAutosave((patch) => saveRef.current(patch.settings as Omit<EstimateDepositSettings, 'rules'>));
-  useAutosaveFields({ settings }, ready && !tenantQuery.isError, autosave.queue, canEdit && !invalid && !scheduleInvalid);
+  const gateInvalid = !!(thresholdProblem || hoursProblem || scheduleInvalid);
+  useAutosaveFields({ settings }, ready && !tenantQuery.isError, autosave.queue, canEdit && !invalid && !gateInvalid);
 
   if (!canEdit) return null;
   return (
@@ -252,22 +284,71 @@ function DepositPrepaymentRulesForm({ canEdit }: { canEdit: boolean }) {
                   </div>
                   {invalid && <p className="text-sm text-destructive" role="alert">Not saved — enter a deposit greater than zero{defaultType === 'percent' ? ' and at most 100%' : ''}.</p>}
                 </div>
-                <div className="space-y-3 rounded-lg border p-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <p className="text-sm font-medium">Require deposit before scheduling</p>
-                      <p className="text-xs text-muted-foreground">Jobs stay unscheduled until the collected deposit reaches this amount. A paid invoice or a collected estimate deposit counts.</p>
-                    </div>
-                    <Switch checked={requireBeforeScheduling === true} onCheckedChange={setRequireBeforeScheduling} data-testid="switch-require-deposit-before-scheduling" />
+                <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
+                  <div>
+                    <p className="text-sm font-medium">Deposit rules by estimate</p>
+                    <p className="text-xs text-muted-foreground">Override the default amount on an estimate. Matching rules apply automatically, and the estimate form can use a different amount.</p>
                   </div>
-                  {requireBeforeScheduling && (
+                  <Switch checked={allowEstimateOverrides === true} onCheckedChange={setAllowEstimateOverrides} data-testid="switch-estimate-deposit-overrides" />
+                </div>
+                {allowEstimateOverrides && <CompanyDepositRules embedded />}
+              </div>
+            )}
+            <div className="space-y-3 rounded-lg border p-3" data-testid="section-schedule-payment">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-medium">Payment to schedule</p>
+                  <p className="text-xs text-muted-foreground">Off by default. Nothing is required until you set a job amount and turn this on. Jobs under that amount schedule with no deposit.</p>
+                </div>
+                <Switch checked={schedulePaymentEnabled} onCheckedChange={setSchedulePaymentEnabled} data-testid="switch-schedule-payment" />
+              </div>
+              {schedulePaymentEnabled && (
+                <div className="space-y-4">
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium" htmlFor="input-schedule-payment-threshold">Job amount</label>
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm text-muted-foreground">$</span>
+                      <Input id="input-schedule-payment-threshold" className="w-32" type="number" min={0} step="0.01" value={schedulePaymentThreshold} onChange={(event) => setSchedulePaymentThreshold(event.target.value)} data-testid="input-schedule-payment-threshold" />
+                    </div>
+                    <p className="text-xs text-muted-foreground">Only jobs at or above this price follow the choice below.</p>
+                    {thresholdProblem && <p className="text-sm text-destructive" role="alert">{thresholdProblem}</p>}
+                  </div>
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div className="space-y-2">
+                      <p className="text-sm font-medium">What is required</p>
+                      <RadioGroup value={schedulePaymentRequirement} onValueChange={(value) => setSchedulePaymentRequirement(value === 'prepayment' ? 'prepayment' : 'deposit')} className="gap-2">
+                        <label className="flex items-start gap-2 text-sm" htmlFor="radio-schedule-payment-deposit">
+                          <RadioGroupItem value="deposit" id="radio-schedule-payment-deposit" data-testid="radio-schedule-payment-deposit" />
+                          <span>Deposit — to get on the schedule</span>
+                        </label>
+                        <label className="flex items-start gap-2 text-sm" htmlFor="radio-schedule-payment-prepayment">
+                          <RadioGroupItem value="prepayment" id="radio-schedule-payment-prepayment" data-testid="radio-schedule-payment-prepayment" />
+                          <span>Prepayment — before it gets done</span>
+                        </label>
+                      </RadioGroup>
+                    </div>
+                    <div className="space-y-2">
+                      <p className="text-sm font-medium">How scheduling works</p>
+                      <RadioGroup value={schedulePaymentMode} onValueChange={(value) => setSchedulePaymentMode(value === 'block' ? 'block' : 'hold')} className="gap-2">
+                        <label className="flex items-start gap-2 text-sm" htmlFor="radio-schedule-payment-hold">
+                          <RadioGroupItem value="hold" id="radio-schedule-payment-hold" data-testid="radio-schedule-payment-hold" />
+                          <span>Hold the time, then lock it when they pay</span>
+                        </label>
+                        <label className="flex items-start gap-2 text-sm" htmlFor="radio-schedule-payment-block">
+                          <RadioGroupItem value="block" id="radio-schedule-payment-block" data-testid="radio-schedule-payment-block" />
+                          <span>Do not schedule until it is paid</span>
+                        </label>
+                      </RadioGroup>
+                    </div>
+                  </div>
+                  {schedulePaymentRequirement === 'deposit' && (
                     <div className="space-y-1.5">
-                      <label className="text-sm font-medium" htmlFor="select-scheduling-deposit-type">Amount required before scheduling</label>
+                      <label className="text-sm font-medium" htmlFor="select-scheduling-deposit-type">Deposit amount</label>
                       <div className="flex flex-wrap items-center gap-2">
                         <Select value={scheduleType === 'fixed' ? 'fixed' : 'percent'} onValueChange={(value) => setScheduleType(value === 'fixed' ? 'fixed' : 'percent')}>
                           <SelectTrigger id="select-scheduling-deposit-type" className="w-64" data-testid="select-scheduling-deposit-type"><SelectValue /></SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="percent">Percentage (%) of estimate total</SelectItem>
+                            <SelectItem value="percent">Percentage (%) of the job price</SelectItem>
                             <SelectItem value="fixed">Fixed dollar amount ($)</SelectItem>
                           </SelectContent>
                         </Select>
@@ -288,25 +369,20 @@ function DepositPrepaymentRulesForm({ canEdit }: { canEdit: boolean }) {
                           {scheduleType === 'percent' && <span className="text-sm text-muted-foreground">%</span>}
                         </div>
                       </div>
-                      <p className="text-xs text-muted-foreground">
-                        {scheduleType === 'fixed'
-                          ? 'For example, $100.00 required before the job can be scheduled. If the estimate total is lower, the required amount is capped at that total.'
-                          : 'Required deposit is the estimate total multiplied by this percentage.'}
-                      </p>
                       {scheduleInvalid && <p className="text-sm text-destructive" role="alert">{scheduleInvalid}</p>}
                     </div>
                   )}
+                  {schedulePaymentMode === 'hold' && (
+                    <div className="space-y-1.5">
+                      <label className="text-sm font-medium" htmlFor="input-schedule-hold-hours">Hours the time stays open</label>
+                      <Input id="input-schedule-hold-hours" className="w-28" type="number" min={1} step={1} value={scheduleHoldHours} onChange={(event) => setScheduleHoldHours(event.target.value)} data-testid="input-schedule-hold-hours" />
+                      <p className="text-xs text-muted-foreground">The job sits lightly on the schedule. Payment locks the time. If the window is missed, the time reopens.</p>
+                      {hoursProblem && <p className="text-sm text-destructive" role="alert">{hoursProblem}</p>}
+                    </div>
+                  )}
                 </div>
-                <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
-                  <div>
-                    <p className="text-sm font-medium">Deposit rules by estimate</p>
-                    <p className="text-xs text-muted-foreground">Override the default amount on an estimate. Matching rules apply automatically, and the estimate form can use a different amount.</p>
-                  </div>
-                  <Switch checked={allowEstimateOverrides === true} onCheckedChange={setAllowEstimateOverrides} data-testid="switch-estimate-deposit-overrides" />
-                </div>
-                {allowEstimateOverrides && <CompanyDepositRules embedded />}
-              </div>
-            )}
+              )}
+            </div>
             <AutosaveIndicator label="Deposit rules" status={autosave.status} hasUnsaved={autosave.hasUnsaved} onRetry={() => { void autosave.retry(); }} />
           </>
         )}

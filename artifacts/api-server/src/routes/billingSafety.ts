@@ -4,6 +4,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { getTenantId, getUserId } from "../lib/tenantHelper";
 import { isAdminRole } from "../lib/roles";
 import { creditBalance } from "../lib/customerCredit";
+import { settleSchedulePaymentHolds } from "../lib/paymentPolicy";
 import { billingCoverage } from "../lib/billingCoverage";
 import { recoverJobInvoice } from "../lib/recoverJobInvoice";
 import { RecoverJobInvoiceBody } from "@workspace/api-zod";
@@ -36,6 +37,7 @@ router.post("/customers/:id/credits", async (req, res) => {
     const [existing] = await tx.select().from(customerCreditsTable).where(and(eq(customerCreditsTable.tenantId, tenantId), eq(customerCreditsTable.requestId, requestId)));
     if (existing && (existing.customerId !== customerId || existing.amount !== amount || existing.reference !== reference.trim())) return "conflict";
     if (!existing) await tx.insert(customerCreditsTable).values({ tenantId, customerId, amount, reference: reference.trim(), requestId, kind: "prepayment", createdBy: getUserId(req) });
+    await settleSchedulePaymentHolds(tx, tenantId, customerId);
     return { balance: await creditBalance(tx, tenantId, customerId) };
   });
   if (!result) { res.status(404).json({ error: "Customer not found" }); return; }

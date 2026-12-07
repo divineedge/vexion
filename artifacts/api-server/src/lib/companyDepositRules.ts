@@ -66,6 +66,16 @@ export type EstimateDepositSettings = {
   requirePrepaymentOnAcceptance: boolean;
   require_card_on_acceptance: boolean;
   require_prepayment_on_acceptance: boolean;
+  /** Off until the company turns it on and sets a job-amount threshold. */
+  schedulePaymentEnabled: boolean;
+  /** Job price at or above this amount follows the scheduling payment rule. */
+  schedulePaymentThreshold: number | null;
+  /** deposit = to get on the schedule. prepayment = before the job is done. */
+  schedulePaymentRequirement: "deposit" | "prepayment";
+  /** hold = place a light hold, then lock on payment. block = do not schedule until paid. */
+  schedulePaymentMode: "hold" | "block";
+  /** Hours the light hold keeps the time. Ignored in block mode. */
+  scheduleHoldHours: number | null;
 };
 
 export const defaultEstimateDepositSettings: EstimateDepositSettings = {
@@ -84,6 +94,11 @@ export const defaultEstimateDepositSettings: EstimateDepositSettings = {
   requirePrepaymentOnAcceptance: false,
   require_card_on_acceptance: false,
   require_prepayment_on_acceptance: false,
+  schedulePaymentEnabled: false,
+  schedulePaymentThreshold: null,
+  schedulePaymentRequirement: "deposit",
+  schedulePaymentMode: "hold",
+  scheduleHoldHours: null,
   rules: [],
 };
 
@@ -147,6 +162,23 @@ function depositMode(value: unknown): "fixed" | "percent" | null {
   return value === "fixed" || value === "percent" ? value : null;
 }
 
+function holdHours(value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > 720) return null;
+  return value;
+}
+
+function schedulePaymentFrom(raw: Record<string, unknown>) {
+  const requirement = raw.schedulePaymentRequirement === "prepayment" ? "prepayment" : "deposit";
+  const mode = raw.schedulePaymentMode === "block" ? "block" : "hold";
+  return {
+    schedulePaymentEnabled: raw.schedulePaymentEnabled === true,
+    schedulePaymentThreshold: depositAmount(raw.schedulePaymentThreshold, "fixed"),
+    schedulePaymentRequirement: requirement as "deposit" | "prepayment",
+    schedulePaymentMode: mode as "hold" | "block",
+    scheduleHoldHours: holdHours(raw.scheduleHoldHours),
+  };
+}
+
 function schedulingFields(raw: Record<string, unknown>, fallbackType: "fixed" | "percent", fallbackAmount: number | null) {
   const explicitType = depositMode(raw.scheduling_deposit_type) ?? depositMode(raw.schedulingDepositType);
   const explicitValue = raw.scheduling_deposit_value ?? raw.schedulingDepositValue;
@@ -186,6 +218,7 @@ export function normalizeEstimateDepositSettings(value: unknown): EstimateDeposi
     scheduling_deposit_type: scheduling.schedulingDepositType,
     scheduling_deposit_value: scheduling.schedulingDepositValue,
     allowEstimateOverrides: raw.allowEstimateOverrides === true,
+    ...schedulePaymentFrom(raw),
     rules: rulesFrom(raw.rules),
   };
 }
@@ -208,6 +241,11 @@ export function coerceEstimateDepositSettings(value: unknown): EstimateDepositSe
     requirePrepaymentOnAcceptance: settings.requirePrepaymentOnAcceptance === true,
     require_card_on_acceptance: settings.require_card_on_acceptance === true,
     require_prepayment_on_acceptance: settings.require_prepayment_on_acceptance === true,
+    schedulePaymentEnabled: settings.schedulePaymentEnabled === true,
+    schedulePaymentThreshold: typeof settings.schedulePaymentThreshold === "number" && Number.isFinite(settings.schedulePaymentThreshold) ? settings.schedulePaymentThreshold : null,
+    schedulePaymentRequirement: settings.schedulePaymentRequirement === "prepayment" ? "prepayment" : "deposit",
+    schedulePaymentMode: settings.schedulePaymentMode === "block" ? "block" : "hold",
+    scheduleHoldHours: holdHours(settings.scheduleHoldHours),
     rules: Array.isArray(settings.rules) ? settings.rules : [],
   };
 }
@@ -254,6 +292,11 @@ function legacyEstimateDepositSettings(policy: unknown): EstimateDepositSettings
     requirePrepaymentOnAcceptance: false,
     require_card_on_acceptance: false,
     require_prepayment_on_acceptance: false,
+    schedulePaymentEnabled: false,
+    schedulePaymentThreshold: null,
+    schedulePaymentRequirement: "deposit",
+    schedulePaymentMode: "hold",
+    scheduleHoldHours: null,
     rules,
   };
 }
@@ -292,12 +335,45 @@ export function validateEstimateDepositSettings(value: unknown): string | null {
       if (type === "fixed" && scheduleValue > 1_000_000) return "Amount is too large";
       if (Math.abs(scheduleValue * 100 - Math.round(scheduleValue * 100)) > 0.001) return "Use at most two decimal places";
     }
+    const paymentError = validateSchedulePayment(raw);
+    if (paymentError) return paymentError;
+  } else {
+    const paymentError = validateSchedulePayment(raw);
+    if (paymentError) return paymentError;
   }
   if ("rules" in raw) {
     const rulesError = validateDepositRules(raw.rules);
     if (rulesError) return rulesError;
   }
-  if (!hasToggle && !("rules" in raw)) return "Choose the deposit and prepayment rules";
+  if (!hasToggle && !("rules" in raw) && !("schedulePaymentEnabled" in raw)) return "Choose the deposit and prepayment rules";
+  return null;
+}
+
+function moneyFieldProblem(value: unknown, mode: "fixed" | "percent", missing: string): string | null {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return missing;
+  if (mode === "percent" && value > 100) return "Percentage cannot exceed 100";
+  if (mode === "fixed" && value > 1_000_000) return "Amount is too large";
+  if (Math.abs(value * 100 - Math.round(value * 100)) > 0.001) return "Use at most two decimal places";
+  return null;
+}
+
+/** The scheduling payment option stays off until the company turns it on and sets a threshold. */
+export function validateSchedulePayment(raw: Record<string, unknown>): string | null {
+  if (!("schedulePaymentEnabled" in raw)) return null;
+  if (typeof raw.schedulePaymentEnabled !== "boolean") return "Choose whether a payment is required to schedule";
+  if (raw.schedulePaymentEnabled !== true) return null;
+  const thresholdError = moneyFieldProblem(raw.schedulePaymentThreshold, "fixed", "Enter the job amount where a deposit or prepayment starts");
+  if (thresholdError) return thresholdError;
+  if (raw.schedulePaymentRequirement !== "deposit" && raw.schedulePaymentRequirement !== "prepayment") return "Choose a deposit to get on the schedule or a prepayment before the job is done";
+  if (raw.schedulePaymentMode !== "hold" && raw.schedulePaymentMode !== "block") return "Choose to hold the time or wait until the payment is made";
+  if (raw.schedulePaymentMode === "hold" && holdHours(raw.scheduleHoldHours) == null) return "Enter how many hours the time stays open for payment";
+  if (raw.schedulePaymentRequirement === "deposit") {
+    const type = raw.scheduling_deposit_type ?? raw.schedulingDepositType;
+    const value = raw.scheduling_deposit_value ?? raw.schedulingDepositValue;
+    if (type !== "fixed" && type !== "percent") return "Choose a percentage or a fixed dollar amount for the deposit";
+    const amountError = moneyFieldProblem(value, type, "Enter the deposit required to get on the schedule");
+    if (amountError) return amountError;
+  }
   return null;
 }
 
@@ -319,6 +395,11 @@ export function mergeEstimateDepositSettings(policy: unknown, patch: unknown): E
     allowEstimateOverrides: typeof raw.allowEstimateOverrides === "boolean" ? raw.allowEstimateOverrides : current.allowEstimateOverrides,
     require_card_on_acceptance: "require_card_on_acceptance" in raw ? raw.require_card_on_acceptance === true : "requireCardOnAcceptance" in raw ? raw.requireCardOnAcceptance === true : current.requireCardOnAcceptance === true,
     require_prepayment_on_acceptance: "require_prepayment_on_acceptance" in raw ? raw.require_prepayment_on_acceptance === true : "requirePrepaymentOnAcceptance" in raw ? raw.requirePrepaymentOnAcceptance === true : current.requirePrepaymentOnAcceptance === true,
+    schedulePaymentEnabled: "schedulePaymentEnabled" in raw ? raw.schedulePaymentEnabled === true : current.schedulePaymentEnabled,
+    schedulePaymentThreshold: "schedulePaymentThreshold" in raw ? raw.schedulePaymentThreshold : current.schedulePaymentThreshold,
+    schedulePaymentRequirement: raw.schedulePaymentRequirement === "prepayment" || raw.schedulePaymentRequirement === "deposit" ? raw.schedulePaymentRequirement : current.schedulePaymentRequirement,
+    schedulePaymentMode: raw.schedulePaymentMode === "hold" || raw.schedulePaymentMode === "block" ? raw.schedulePaymentMode : current.schedulePaymentMode,
+    scheduleHoldHours: "scheduleHoldHours" in raw ? raw.scheduleHoldHours : current.scheduleHoldHours,
     rules: "rules" in raw ? raw.rules : current.rules,
   });
 }
@@ -394,6 +475,45 @@ export function scheduleDepositAmount(setting: ScheduleDepositSetting, total: nu
 export function depositRequiredBeforeSchedulingMessage(amount: number): string {
   const money = (Number.isFinite(amount) ? amount : 0).toLocaleString("en-US", { style: "currency", currency: "USD" });
   return `Deposit of ${money} required prior to scheduling`;
+}
+
+export function prepaymentRequiredBeforeSchedulingMessage(amount: number): string {
+  const money = (Number.isFinite(amount) ? amount : 0).toLocaleString("en-US", { style: "currency", currency: "USD" });
+  return `Prepayment of ${money} required prior to scheduling`;
+}
+
+export type SchedulePaymentDecision = {
+  applies: boolean;
+  requirement: "deposit" | "prepayment";
+  mode: "hold" | "block";
+  threshold: number | null;
+  holdHours: number | null;
+  amount: number;
+  needsPrice: boolean;
+};
+
+/** Nothing is required until the company turns the option on and sets a threshold. Jobs under that amount do not apply. */
+export function schedulePaymentDecision(settings: EstimateDepositSettings, jobAmount: number): SchedulePaymentDecision {
+  const requirement = settings.schedulePaymentRequirement === "prepayment" ? "prepayment" : "deposit";
+  const mode = settings.schedulePaymentMode === "block" ? "block" : "hold";
+  const threshold = typeof settings.schedulePaymentThreshold === "number" && Number.isFinite(settings.schedulePaymentThreshold) ? settings.schedulePaymentThreshold : null;
+  const hours = holdHours(settings.scheduleHoldHours);
+  const idle: SchedulePaymentDecision = { applies: false, requirement, mode, threshold, holdHours: hours, amount: 0, needsPrice: false };
+  if (settings.schedulePaymentEnabled !== true || !(threshold != null && threshold > 0)) return idle;
+  if (mode === "hold" && hours == null) return idle;
+  const price = Number.isFinite(jobAmount) ? jobAmount : 0;
+  if (Math.round(price * 100) < Math.round(threshold * 100)) return idle;
+  if (requirement === "prepayment") {
+    if (!(price > 0)) return { ...idle, applies: true, needsPrice: true };
+    return { applies: true, requirement, mode, threshold, holdHours: hours, amount: Math.round(price * 100) / 100, needsPrice: false };
+  }
+  const target = schedulingDepositTarget(settings.schedulingDepositType, settings.schedulingDepositValue, price);
+  if (!target.needsPrice && !(target.amount > 0)) return idle;
+  return { applies: true, requirement, mode, threshold, holdHours: hours, amount: target.amount, needsPrice: target.needsPrice };
+}
+
+export function schedulePaymentConfigured(settings: EstimateDepositSettings): boolean {
+  return schedulePaymentDecision(settings, settings.schedulePaymentThreshold ?? 0).applies;
 }
 
 export function depositInvoiceSatisfied(invoice: { status?: string | null; total?: number | null; creditApplied?: number | null; depositApplied?: number | null }): boolean {

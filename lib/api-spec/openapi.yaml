@@ -13048,6 +13048,18 @@ components:
         holdFromBilling:
           type: boolean
           description: "When true, this job is excluded from the next automatic overnight billing run. Cleared automatically once the job is billed."
+        paymentHoldUntil:
+          type: ["string", "null"]
+          format: date-time
+          description: "While this is in the future, the job is a light schedule hold waiting for a deposit or prepayment. Null means the time is locked."
+        paymentHoldKind:
+          type: ["string", "null"]
+          enum: [deposit, prepayment, null]
+          description: "deposit is payment to get on the schedule. prepayment is payment before the job is done."
+        paymentHoldReleasedAt:
+          type: ["string", "null"]
+          format: date-time
+          description: "Set when the hold window passed without payment and the time reopened."
         archivedAt:
           type: ["string", "null"]
           format: date-time

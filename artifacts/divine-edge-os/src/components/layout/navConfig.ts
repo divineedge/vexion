@@ -56,6 +56,7 @@ export const standaloneNavItems: NavItem[] = [
 /** HR nav — shown only when GET /api/hr/meta says hasHrAccess (owner + designated HR). */
 export const hrNavItems: NavItem[] = [
   { name: 'Employees', href: '/employees', icon: IdCard },
+  { name: 'Interested', href: '/interested-people', icon: UserPlus },
   { name: 'Hiring',    href: '/hiring',    icon: UserPlus },
 ];
 /** Shown instead of HR nav for everyone without HR access. */
@@ -136,11 +137,11 @@ export const adminNavSections: NavSection[] = [
   {
     id: 'growth',
     label: 'Growth',
-    roles: ['canManageOffice'],
+    roles: ['canManageOffice', 'isCrewManager'],
     items: [
-      { name: 'Marketing', href: '/marketing', icon: Megaphone },
-      { name: 'Reviews',   href: '/reviews',   icon: Star },
-      { name: 'Website Forms', href: '/website-forms', icon: Globe },
+      { name: 'Marketing', href: '/marketing', icon: Megaphone, roles: ['canManageOffice', 'isCrewManager'] },
+      { name: 'Reviews',   href: '/reviews',   icon: Star, roles: ['canManageOffice'] },
+      { name: 'Website Forms', href: '/website-forms', icon: Globe, roles: ['canManageOffice'] },
     ],
   },
   {

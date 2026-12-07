@@ -43,6 +43,7 @@ import servicePlansRouter from "./servicePlans";
 import efficiencyRouter from "./efficiency";
 import callbacksRouter from "./callbacks";
 import marketingRouter from "./marketing";
+import adsRouter from "./ads";
 import p4pRouter from "./p4p";
 import servicesRouter from "./services";
 import chemicalsRouter from "./chemicals";
@@ -66,6 +67,8 @@ import vendorsRouter from "./vendors";
 import vendorDocumentsRouter from "./vendorDocuments";
 import expensesRouter from "./expenses";
 import broadcastsRouter from "./broadcasts";
+import prospectivePeopleRouter from "./prospectivePeople";
+import outreachPreferencesRouter from "./outreachPreferences";
 import campaignPreferencesRouter from "./campaignPreferences";
 import integrationsRouter from "./integrations";
 import devToolsRouter from "./devTools";
@@ -189,6 +192,7 @@ router.use(servicePlansRouter);
 router.use(efficiencyRouter);
 router.use(callbacksRouter);
 router.use(marketingRouter);
+router.use(adsRouter);
 router.use(p4pRouter);
 router.use(servicesRouter);
 router.use(chemicalsRouter);
@@ -201,9 +205,12 @@ router.use(chemicalDocumentsRouter);
 router.use(communicationsRouter);
 router.use(estimatesRouter);
 router.use(documentSharingRouter);
-// Daily routes stay ahead of the reviews router, whose middleware requires an
-// office role for every request that reaches it.
+// Daily routes and broadcasts stay ahead of the reviews router, whose middleware
+// requires an office role for every request that reaches it. Managers send mass
+// email, mass text, and schedule notices from broadcasts; technicians are refused there.
 router.use(dailyRoutesRouter);
+router.use(broadcastsRouter);
+router.use(outreachPreferencesRouter);
 router.use(reviewsRouter);
 router.use(equipmentRouter);
 router.use(quotesRouter);
@@ -215,7 +222,7 @@ router.use(reportsRouter);
 router.use(vendorsRouter);
 router.use(vendorDocumentsRouter);
 router.use(expensesRouter);
-router.use(broadcastsRouter);
+router.use(prospectivePeopleRouter);
 router.use(messageTemplateRouter);
 router.use(campaignPreferencesRouter);
 router.use(integrationsRouter);

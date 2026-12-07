@@ -89,7 +89,7 @@ export default function PublicSiteForm({ kind }: { kind: Kind }) {
   // No custom hiring form published yet: keep the existing careers page. Load failures show an error instead.
   if (kind === 'hiring' && data && data.enabled && !data.definition) return <CareersPage />;
 
-  const submit = async (p: { answers: Record<string, unknown>; measurements: Measurements; consent: boolean }) => {
+  const submit = async (p: { answers: Record<string, unknown>; measurements: Measurements; consent: boolean; receiveTexts: boolean; receiveEmails: boolean; preferredInvoiceDelivery?: string; preferredEstimateDelivery?: string; preferredContactMethod?: string }) => {
     if (!data?.definition) return;
     const up = data.definition.uploads;
     if (up?.enabled && up.required && files.length === 0) { setErr(`${up.label || 'An attachment'} is required.`); return; }
@@ -102,6 +102,8 @@ export default function PublicSiteForm({ kind }: { kind: Kind }) {
       const r = await submitPublicWebsiteForm({
         tenantId: data.tenantId, kind, requestId: requestId.current, revision: data.revision,
         answers: p.answers, measurements: p.measurements, consent: p.consent,
+        receiveTexts: p.receiveTexts, receiveEmails: p.receiveEmails,
+        preferredInvoiceDelivery: p.preferredInvoiceDelivery, preferredEstimateDelivery: p.preferredEstimateDelivery, preferredContactMethod: p.preferredContactMethod,
         referralCode: qs.get('ref') ?? undefined, doorHangerCode: qs.get('dh') ?? undefined,
       }, kind === 'hiring' ? resume ?? undefined : undefined, data.definition.uploads?.enabled ? files : undefined);
       setResult(r);
@@ -175,7 +177,7 @@ export default function PublicSiteForm({ kind }: { kind: Kind }) {
                 </div>
               )}
               <FlowRenderer definition={def} services={data.services} postings={data.postings} tenantId={data.tenantId}
-                allowProperty={kind === 'quote'} submitting={submitting} error={err} onSubmit={submit} />
+                allowProperty={kind === 'quote'} showMarketingChoices={kind === 'quote'} methodOptions={kind === 'quote' ? data.customerMethodOptions : undefined} submitting={submitting} error={err} onSubmit={submit} />
             </>)}
         </div>
       </div>

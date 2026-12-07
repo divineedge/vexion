@@ -29,6 +29,8 @@ export interface SendDocumentDialogProps {
   portalUrl?: string | null;
   /** Called when the user clicks "Send Email" */
   onSendEmail: () => Promise<void> | void;
+  /** Records a text or portal-link send so a delivery fee can be added. */
+  onUseDelivery?: (channel: 'sms' | 'portal') => Promise<void>;
   isSendingEmail?: boolean;
   /** Extra content rendered inside the dialog (e.g., expiry date for estimates) */
   children?: React.ReactNode;
@@ -38,7 +40,7 @@ export function SendDocumentDialog({
   open, onOpenChange,
   type, docNumber, customerName: initialName, customerPhone: initialPhone, publicLink: initialLink, portalUrl,
   loadPublicLink, generatePublicLink,
-  onSendEmail, isSendingEmail, children,
+  onSendEmail, onUseDelivery, isSendingEmail, children,
 }: SendDocumentDialogProps) {
   const [emailSent, setEmailSent] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
@@ -92,11 +94,19 @@ export function SendDocumentDialog({
 
   const handleCopyLink = () => {
     if (!publicLink) return;
-    navigator.clipboard.writeText(publicLink).then(() => {
+    const copy = () => navigator.clipboard.writeText(publicLink).then(() => {
       setLinkCopied(true);
       toast.success('Link copied to clipboard');
       setTimeout(() => setLinkCopied(false), 3000);
     }).catch(() => toast.error('Clipboard access was blocked. Select and copy the link below.'));
+    if (!onUseDelivery) { copy(); return; }
+    onUseDelivery('portal').then(copy).catch(error => toast.error(error instanceof Error ? error.message : 'The delivery fee was not added'));
+  };
+
+  const handleText = () => {
+    const open = () => { if (smsHref) window.location.href = smsHref; };
+    if (!onUseDelivery) { open(); return; }
+    onUseDelivery('sms').then(open).catch(error => toast.error(error instanceof Error ? error.message : 'The delivery fee was not added'));
   };
 
   const smsBody = publicLink
@@ -174,11 +184,9 @@ export function SendDocumentDialog({
               </div>
             </div>
             {smsHref || smsBody ? (
-              <a href={smsHref ?? `sms:?body=${smsBody}`} target="_blank" rel="noopener noreferrer">
-                <Button size="sm" variant="outline" className="shrink-0 gap-1.5" disabled={!publicLink}>
-                  <MessageSquare className="w-3.5 h-3.5" /> Open SMS
-                </Button>
-              </a>
+              <Button size="sm" variant="outline" className="shrink-0 gap-1.5" disabled={!publicLink} onClick={handleText}>
+                <MessageSquare className="w-3.5 h-3.5" /> Open SMS
+              </Button>
             ) : (
               <Button size="sm" variant="outline" className="shrink-0" disabled>
                 No link available

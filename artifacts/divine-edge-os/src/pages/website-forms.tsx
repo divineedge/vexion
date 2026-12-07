@@ -10,7 +10,8 @@ import { Globe, Lock, AlertTriangle, Save, Send, RotateCcw, Calculator, UserPlus
 import { Link } from 'wouter';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/contexts/AuthContext';
-import { useListServices, getListServicesQueryKey } from '@workspace/api-client-react';
+import { useListServices, getListServicesQueryKey, useGetTenantSettings, getGetTenantSettingsQueryKey } from '@workspace/api-client-react';
+import { methodsFromSettings } from '@/lib/customerMethods';
 import { useHrMeta } from '@/components/hr/hrApi';
 import FlowBuilder from '@/components/website-intake/FlowBuilder';
 import FlowRenderer from '@/components/website-intake/FlowRenderer';
@@ -67,6 +68,7 @@ export default function WebsiteFormsPage() {
 
 function Workspace({ kind }: { kind: Kind }) {
   const qc = useQueryClient();
+  const { data: settings } = useGetTenantSettings({ query: { queryKey: getGetTenantSettingsQueryKey(), enabled: kind === 'quote' } });
   const q = useQuery({ queryKey: ['website-form', kind], queryFn: () => loadWebsiteForm(kind) });
   const [draft, setDraft] = useState<FlowDefinition | null>(null);
   const [revision, setRevision] = useState(0);
@@ -174,7 +176,7 @@ function Workspace({ kind }: { kind: Kind }) {
                 <p className="text-[11px] text-muted-foreground">Preview only: file selection is disabled here and nothing is uploaded or checked.</p>
               </div>
             )}
-            {draft.steps.length ? <FlowRenderer key={JSON.stringify(draft)} definition={draft} services={previewServices} preview allowProperty={kind === 'quote'} />
+            {draft.steps.length ? <FlowRenderer key={JSON.stringify(draft)} definition={draft} services={previewServices} preview allowProperty={kind === 'quote'} showMarketingChoices={kind === 'quote'} methodOptions={kind === 'quote' ? methodsFromSettings(settings) : undefined} />
               : <p className="text-sm text-muted-foreground text-center py-6">Add a step to preview the form.</p>}
           </div>
         </div>

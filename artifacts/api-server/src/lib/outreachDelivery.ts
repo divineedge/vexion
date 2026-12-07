@@ -1,0 +1,282 @@
+import { randomBytes, createHash } from "node:crypto";
+import { and, eq, inArray } from "drizzle-orm";
+import {
+  db,
+  tenantsTable,
+  broadcastsTable,
+  broadcastRecipientsTable,
+  communicationsLogTable,
+  customersTable,
+  prospectivePeopleTable,
+  outreachPreferenceLinksTable,
+  propertiesTable,
+  servicesTable,
+} from "@workspace/db";
+import { sendSms, type SmsProviderConfig } from "./smsProvider";
+import { sendEmail, type EmailProviderConfig } from "./emailProvider";
+import { campaignEmail, marketingEmailAllowed } from "./campaignPreferences";
+import { renderMergeTags } from "./messageTemplates";
+import { messagingProviderReady, type OutreachChannel, type OutreachPurpose } from "./outreachAccess";
+import { logger } from "./logger";
+import { publicAppUrl } from "./publicSite";
+
+export type OutreachPerson = {
+  kind: "customer" | "prospective";
+  id: number;
+  name: string;
+  phone: string | null;
+  email: string | null;
+};
+
+const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
+
+export function emptyProviderMessage(channel: OutreachChannel): string {
+  const kind = channel === "sms" ? "text" : "email";
+  return `No ${kind} provider is configured. This campaign was recorded, including who would receive it. Nobody was sent a message.`;
+}
+
+async function preferencePath(
+  tenantId: number,
+  channel: OutreachChannel,
+  person: OutreachPerson,
+  broadcastId: number,
+): Promise<string> {
+  const token = randomBytes(32).toString("hex");
+  await db.insert(outreachPreferenceLinksTable).values({
+    tenantId,
+    tokenHash: hashToken(token),
+    channel,
+    customerId: person.kind === "customer" ? person.id : null,
+    prospectivePersonId: person.kind === "prospective" ? person.id : null,
+    broadcastId,
+  });
+  return `/api/public/outreach-preferences/${token}`;
+}
+
+function withUnsubscribe(body: string, path: string): string {
+  const url = `${publicAppUrl}${path}`;
+  return `${body}\n\nUnsubscribe: ${url}`;
+}
+
+export async function deliverBroadcast(input: {
+  tenantId: number;
+  broadcastId: number;
+  channel: OutreachChannel;
+  subject: string | null;
+  body: string;
+  purpose: OutreachPurpose;
+  people: OutreachPerson[];
+  campaignId?: number;
+}): Promise<{ status: string; providerState: "configured" | "no_provider"; sent: number; failed: number; optedOut: number; recorded: number; message?: string }> {
+  const [tenant] = await db.select().from(tenantsTable).where(eq(tenantsTable.id, input.tenantId));
+  const ready = messagingProviderReady(tenant, input.channel);
+  const peopleIds = input.people.filter(p => p.kind === "customer").map(p => p.id);
+  const allProperties = peopleIds.length
+    ? await db.select({ customerId: propertiesTable.customerId, address: propertiesTable.address }).from(propertiesTable).where(and(eq(propertiesTable.tenantId, input.tenantId), inArray(propertiesTable.customerId, peopleIds)))
+    : [];
+  const addressByCustomer = new Map(allProperties.map(p => [p.customerId, p.address]));
+  let serviceName = "";
+  const [stored] = await db.select({ recipientFilter: broadcastsTable.recipientFilter }).from(broadcastsTable).where(eq(broadcastsTable.id, input.broadcastId));
+  const serviceId = (stored?.recipientFilter as { serviceId?: number } | null)?.serviceId;
+  if (serviceId) {
+    const [service] = await db.select({ name: servicesTable.name }).from(servicesTable).where(and(eq(servicesTable.id, serviceId), eq(servicesTable.tenantId, input.tenantId)));
+    serviceName = service?.name ?? "";
+  }
+
+  let sent = 0;
+  let failed = 0;
+  let optedOut = 0;
+  let recorded = 0;
+
+  for (const person of input.people) {
+    const contact = input.channel === "sms" ? person.phone ?? "" : person.email ?? "";
+    const first = person.name.split(" ")[0] ?? person.name;
+    const address = person.kind === "customer" ? (addressByCustomer.get(person.id) ?? "") : "";
+    const personalized = renderMergeTags(input.body, {
+      customer_first_name: first,
+      property_address: address,
+      service_name: serviceName,
+      company_name: tenant?.name ?? "",
+    }).replace(/\{\{\s*name\s*\}\}/gi, first);
+
+    let note: string | null = null;
+    let outbound = personalized;
+    if (input.purpose === "marketing") {
+      const path = await preferencePath(input.tenantId, input.channel, person, input.broadcastId);
+      note = path;
+      outbound = withUnsubscribe(personalized, path);
+    }
+
+    if (!ready) {
+      recorded++;
+      await db.insert(broadcastRecipientsTable).values({
+        tenantId: input.tenantId,
+        broadcastId: input.broadcastId,
+        customerId: person.kind === "customer" ? person.id : null,
+        prospectivePersonId: person.kind === "prospective" ? person.id : null,
+        status: "recorded",
+        note,
+      });
+      await db.insert(communicationsLogTable).values({
+        tenantId: input.tenantId,
+        customerId: person.kind === "customer" ? person.id : null,
+        direction: "outbound",
+        channel: input.channel,
+        toAddress: contact,
+        subject: input.subject,
+        body: outbound,
+        status: "recorded",
+        errorNote: emptyProviderMessage(input.channel),
+        messageType: input.purpose === "schedule_change" ? "schedule_change" : "broadcast",
+      });
+      continue;
+    }
+
+    try {
+      if (input.channel === "sms") {
+        const smsConfig: SmsProviderConfig = {
+          platform: (tenant?.phonePlatform as SmsProviderConfig["platform"]) ?? null,
+          config: (tenant?.phonePlatformConfig as Record<string, string>) ?? {},
+          fromNumber: tenant?.marketingPhoneNumber ?? tenant?.mainPhoneNumber ?? null,
+        };
+        const result = await sendSms(smsConfig, contact, outbound);
+        if (result.externalId?.startsWith("dev-")) {
+          recorded++;
+          await db.insert(broadcastRecipientsTable).values({
+            tenantId: input.tenantId, broadcastId: input.broadcastId,
+            customerId: person.kind === "customer" ? person.id : null,
+            prospectivePersonId: person.kind === "prospective" ? person.id : null,
+            status: "recorded", note, error: "No text provider accepted this message.",
+          });
+          continue;
+        }
+        await db.insert(communicationsLogTable).values({
+          tenantId: input.tenantId, customerId: person.kind === "customer" ? person.id : null,
+          direction: "outbound", channel: "sms", toAddress: contact, body: outbound,
+          status: result.success ? "sent" : "failed", externalId: result.externalId ?? null,
+          errorNote: result.error ?? null, messageType: input.purpose === "schedule_change" ? "schedule_change" : "broadcast",
+        });
+        await db.insert(broadcastRecipientsTable).values({
+          tenantId: input.tenantId, broadcastId: input.broadcastId,
+          customerId: person.kind === "customer" ? person.id : null,
+          prospectivePersonId: person.kind === "prospective" ? person.id : null,
+          status: result.success ? "sent" : "failed", error: result.error ?? null, note,
+        });
+        result.success ? sent++ : failed++;
+      } else {
+        if (person.kind === "customer" && input.purpose === "marketing" && !(await marketingEmailAllowed(input.tenantId, person.id, input.campaignId))) {
+          optedOut++;
+          await db.insert(broadcastRecipientsTable).values({
+            tenantId: input.tenantId, broadcastId: input.broadcastId, customerId: person.id, status: "skipped_opt_out",
+          });
+          continue;
+        }
+        let text = outbound;
+        let html: string | undefined;
+        const [current] = await db.select().from(broadcastsTable).where(eq(broadcastsTable.id, input.broadcastId));
+        if (person.kind === "customer" && input.purpose === "marketing" && current?.notInterestedCampaignId) {
+          const email = await campaignEmail(input.tenantId, input.broadcastId, person.id, personalized);
+          text = `${email.text}\n\nUnsubscribe from this channel: ${publicAppUrl}${note}`;
+          html = email.html;
+        }
+        const emailConfig: EmailProviderConfig = {
+          provider: (tenant?.emailProvider as EmailProviderConfig["provider"]) ?? null,
+          config: (tenant?.emailProviderConfig as Record<string, string>) ?? {},
+          fromAddress: (tenant?.emailProviderConfig as Record<string, string>)?.fromAddress ?? tenant?.businessEmail ?? null,
+        };
+        const subject = renderMergeTags(input.subject ?? "", {
+          customer_first_name: first,
+          property_address: address,
+          service_name: serviceName,
+          company_name: tenant?.name ?? "",
+        });
+        const result = await sendEmail(emailConfig, contact, subject, text, html);
+        if (result.devOnly || result.externalId?.startsWith("dev-")) {
+          recorded++;
+          await db.insert(broadcastRecipientsTable).values({
+            tenantId: input.tenantId, broadcastId: input.broadcastId,
+            customerId: person.kind === "customer" ? person.id : null,
+            prospectivePersonId: person.kind === "prospective" ? person.id : null,
+            status: "recorded", note, error: emptyProviderMessage("email"),
+          });
+          continue;
+        }
+        await db.insert(communicationsLogTable).values({
+          tenantId: input.tenantId, customerId: person.kind === "customer" ? person.id : null,
+          direction: "outbound", channel: "email", toAddress: contact, subject, body: text,
+          status: result.success ? "sent" : "failed", externalId: result.externalId ?? null,
+          errorNote: result.error ?? null, messageType: input.purpose === "schedule_change" ? "schedule_change" : "broadcast",
+        });
+        await db.insert(broadcastRecipientsTable).values({
+          tenantId: input.tenantId, broadcastId: input.broadcastId,
+          customerId: person.kind === "customer" ? person.id : null,
+          prospectivePersonId: person.kind === "prospective" ? person.id : null,
+          status: result.success ? "sent" : "failed", error: result.error ?? null, note,
+        });
+        result.success ? sent++ : failed++;
+      }
+    } catch (err) {
+      failed++;
+      logger.warn({ err, personId: person.id, broadcastId: input.broadcastId }, "Outreach recipient failed");
+      await db.insert(broadcastRecipientsTable).values({
+        tenantId: input.tenantId, broadcastId: input.broadcastId,
+        customerId: person.kind === "customer" ? person.id : null,
+        prospectivePersonId: person.kind === "prospective" ? person.id : null,
+        status: "failed", error: err instanceof Error ? err.message : "Unknown error", note,
+      });
+    }
+  }
+
+  const providerState = ready && recorded === 0 ? "configured" : "no_provider";
+  const status = !ready || (recorded > 0 && sent === 0 && failed === 0)
+    ? "no_provider"
+    : failed > 0 && sent === 0 ? "failed" : "completed";
+  await db.update(broadcastsTable).set({
+    status,
+    providerState,
+    sentAt: new Date(),
+    stats: { sent, failed, optedOut, recorded },
+  }).where(eq(broadcastsTable.id, input.broadcastId));
+
+  return {
+    status,
+    providerState,
+    sent,
+    failed,
+    optedOut,
+    recorded,
+    message: providerState === "no_provider" ? emptyProviderMessage(input.channel) : undefined,
+  };
+}
+
+export async function applyOutreachPreference(token: string): Promise<string> {
+  return db.transaction(async tx => {
+    const [link] = await tx.select().from(outreachPreferenceLinksTable).where(eq(outreachPreferenceLinksTable.tokenHash, hashToken(token))).limit(1);
+    if (!link) throw new Error("This link is not valid.");
+    if (link.channel !== "sms" && link.channel !== "email") throw new Error("This link is not valid.");
+    if (link.customerId) {
+      const [customer] = await tx.select().from(customersTable).where(and(eq(customersTable.id, link.customerId), eq(customersTable.tenantId, link.tenantId)));
+      if (!customer) throw new Error("This person is no longer available.");
+      if (link.channel === "sms") {
+        await tx.update(customersTable).set({ receiveTexts: false, smsOptOut: true }).where(eq(customersTable.id, customer.id));
+        return "You will no longer receive marketing texts. Service messages, including schedule changes, can still use the phone number on file.";
+      }
+      await tx.update(customersTable).set({ receiveEmails: false, emailOptOut: true }).where(eq(customersTable.id, customer.id));
+      return "You will no longer receive marketing emails. Service messages, including schedule changes, can still use the email on file.";
+    }
+    if (link.prospectivePersonId) {
+      const [person] = await tx.select().from(prospectivePeopleTable).where(and(
+        eq(prospectivePeopleTable.id, link.prospectivePersonId),
+        eq(prospectivePeopleTable.tenantId, link.tenantId),
+      ));
+      if (!person) throw new Error("This person is no longer available.");
+      if (link.channel === "sms") {
+        await tx.update(prospectivePeopleTable).set({ receiveTexts: false, updatedAt: new Date() }).where(eq(prospectivePeopleTable.id, person.id));
+        return "You will no longer receive marketing texts.";
+      }
+      await tx.update(prospectivePeopleTable).set({ receiveEmails: false, updatedAt: new Date() }).where(eq(prospectivePeopleTable.id, person.id));
+      return "You will no longer receive marketing emails.";
+    }
+    throw new Error("This link is not valid.");
+  });
+}

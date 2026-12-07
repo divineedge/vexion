@@ -37,6 +37,16 @@ export const customersTable = pgTable("customers", {
   smsOptOut: boolean("sms_opt_out").notNull().default(false),
   /** Customer opted out of email communications */
   emailOptOut: boolean("email_opt_out").notNull().default(false),
+  /** Marketing texts. Schedule notices do not use this choice. */
+  receiveTexts: boolean("receive_texts").notNull().default(true),
+  /** Marketing emails. Schedule notices do not use this choice. */
+  receiveEmails: boolean("receive_emails").notNull().default(true),
+  /** Id of a delivery method the company turned on for invoices. */
+  preferredInvoiceDelivery: text("preferred_invoice_delivery"),
+  /** Id of a delivery method the company turned on for estimates. */
+  preferredEstimateDelivery: text("preferred_estimate_delivery"),
+  /** Id of a contact method the company turned on. */
+  preferredContactMethod: text("preferred_contact_method"),
   /** Automatically create and send invoice when a job is marked complete */
   autoInvoiceOnCompletion: boolean("auto_invoice_on_completion").notNull().default(false),
   /** Profile photo URL (stored objectPath) */

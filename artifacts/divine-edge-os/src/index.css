@@ -223,3 +223,8 @@
     animation: none !important;
   }
 }
+
+.property-measure-vertex {
+  background: transparent;
+  border: none;
+}

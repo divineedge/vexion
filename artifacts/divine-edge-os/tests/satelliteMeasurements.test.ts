@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closedPerimeterFt, measureSection, pathLengthFt, polygonAreaSqft } from "../src/lib/satelliteMeasurements";
+import { closedPerimeterFt, measureSection, pathLengthFt, polygonAreaSqft, replaceVertex, withoutLastVertex } from "../src/lib/satelliteMeasurements";
 
 const square: [number, number][] = [
   [39.0, -104.0],
@@ -23,5 +23,25 @@ describe("satellite section measurements", () => {
     expect(measured.area_sqft).toBe(0);
     expect(measured.perimeter_linear_feet).toBeGreaterThan(0);
     expect(polygonAreaSqft(square.slice(0, 2))).toBe(0);
+  });
+
+  it("moves one dot without changing the other dots", () => {
+    const moved = replaceVertex(square, 1, [39.0, -104.002]);
+    expect(moved).not.toBe(square);
+    expect(moved[1]).toEqual([39.0, -104.002]);
+    expect(moved[0]).toEqual(square[0]);
+    expect(moved[2]).toEqual(square[2]);
+    expect(square[1]).toEqual([39.0, -104.001]);
+    expect(polygonAreaSqft(moved)).toBeGreaterThan(polygonAreaSqft(square));
+    const remeasured = measureSection(moved, "both");
+    expect(remeasured.area_sqft).toBeCloseTo(polygonAreaSqft(moved), 5);
+    expect(remeasured.perimeter_linear_feet).toBeGreaterThan(0);
+  });
+
+  it("removes only the last placed dot", () => {
+    expect(withoutLastVertex(square)).toEqual(square.slice(0, 3));
+    expect(withoutLastVertex(square)).toHaveLength(3);
+    expect(square).toHaveLength(4);
+    expect(withoutLastVertex([])).toEqual([]);
   });
 });

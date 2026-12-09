@@ -297,7 +297,7 @@ export default function PropertiesPage() {
               {addressMatches.length > 0 && (
                 <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm">
                   <p className="font-medium">This address already exists</p>
-                  <p className="mt-1 text-muted-foreground">Transfer the existing property instead of creating a second record. Drawings and service dates move with the land. Billing stays with the current owner.</p>
+                  <p className="mt-1 text-muted-foreground">Transfer the existing property instead of creating a second record. Measurements, drawings, notes, and job history move with the land. Invoices stay with the current owner.</p>
                   {addressMatches.slice(0, 3).map(match => (
                     <p key={match.id} className="mt-1">{match.address}{match.customerName ? ` · ${match.customerName}` : ''}{(match.isArchived || match.archivedAt) ? ' · archived' : ''}</p>
                   ))}

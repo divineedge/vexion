@@ -1,8 +1,8 @@
 import { withSoftwareCapacity,assertSoftwareCapacity } from "../lib/experienceCore";
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
-import { db, propertiesTable, customersTable, propertyOwnershipHistoryTable, propertyServiceLogsTable, activityLogTable, jobsTable, estimatesTable, tenantsTable, usersTable, quotesTable, customerPlansTable, jobRequestsTable, websiteIntakeSubmissionsTable, servicesTable } from "@workspace/db";
-import { eq, and, ilike, sql, desc, isNull, isNotNull, or, inArray } from "drizzle-orm";
-import { propertyTransferPlan } from "../lib/propertyTransfer";
+import { db, propertiesTable, customersTable, propertyOwnershipHistoryTable, propertyServiceLogsTable, activityLogTable, jobsTable, estimatesTable, tenantsTable, usersTable, quotesTable, customerPlansTable, jobRequestsTable, websiteIntakeSubmissionsTable, servicesTable, visitsTable, invoicesTable, blueprintsTable } from "@workspace/db";
+import { eq, and, ilike, sql, desc, isNull, isNotNull, or } from "drizzle-orm";
+import { completedServiceLogDrafts } from "../lib/propertyTransfer";
 import { getTenantId, getUserId } from "../lib/tenantHelper";
 import { isAdminRole } from "../lib/roles";
 import { resolveStaffSession } from "./auth";
@@ -849,8 +849,8 @@ router.patch("/properties/:id/geofence", async (req, res): Promise<void> => {
   res.json(formatProperty(updated, row?.customerName));
 });
 
-// Transfer property to a new customer. Physical measurements and land service dates stay.
-// Billing, quotes, messages, and the previous owner's jobs stay with that customer.
+// Move the property row and every record scoped to it. The same property id is kept.
+// Invoices and the previous customer's own messages stay on that customer.
 router.post("/properties/:id/transfer", async (req, res): Promise<void> => {
   const tenantId = getTenantId(req);
   const userId = getUserId(req);
@@ -864,18 +864,21 @@ router.post("/properties/:id/transfer", async (req, res): Promise<void> => {
   const { newCustomerId, notes } = req.body;
   if (!newCustomerId) { res.status(400).json({ error: "newCustomerId is required" }); return; }
 
-  const [property] = await db.select().from(propertiesTable).where(and(eq(propertiesTable.id, id), eq(propertiesTable.tenantId, tenantId)));
-  if (!property) { res.status(404).json({ error: "Property not found" }); return; }
-
   const newCustId = parseInt(String(newCustomerId), 10);
   if (!Number.isInteger(newCustId)) { res.status(400).json({ error: "newCustomerId is required" }); return; }
-  if (newCustId === property.customerId) { res.status(400).json({ error: "Property already belongs to that customer" }); return; }
   const [newCustomer] = await db.select().from(customersTable).where(and(eq(customersTable.id, newCustId), eq(customersTable.tenantId, tenantId)));
   if (!newCustomer) { res.status(404).json({ error: "New customer not found" }); return; }
 
-  const previousCustomerId = property.customerId;
   const result = await db.transaction(async (tx) => {
+    const [property] = await tx.select().from(propertiesTable)
+      .where(and(eq(propertiesTable.id, id), eq(propertiesTable.tenantId, tenantId)))
+      .for("update");
+    if (!property) return { ok: false as const, status: 404 as const, error: "Property not found" };
+    if (newCustId === property.customerId) return { ok: false as const, status: 400 as const, error: "Property already belongs to that customer" };
     if (property.isArchived || property.archivedAt) await assertSoftwareCapacity(tx, tenantId, "properties");
+
+    const previousCustomerId = property.customerId;
+    const jobsOnProperty = and(eq(jobsTable.tenantId, tenantId), eq(jobsTable.propertyId, id));
     const jobs = await tx.select({
       id: jobsTable.id,
       status: jobsTable.status,
@@ -886,50 +889,61 @@ router.post("/properties/:id/transfer", async (req, res): Promise<void> => {
       title: jobsTable.title,
     }).from(jobsTable)
       .leftJoin(servicesTable, eq(jobsTable.serviceId, servicesTable.id))
-      .where(and(eq(jobsTable.propertyId, id), eq(jobsTable.tenantId, tenantId)));
-    const plan = propertyTransferPlan(jobs);
+      .where(jobsOnProperty);
+    const logs = completedServiceLogDrafts(jobs);
 
-    if (plan.logs.length > 0) {
-      await tx.insert(propertyServiceLogsTable).values(plan.logs.map(log => ({
-        tenantId,
-        propertyId: id,
-        serviceId: log.serviceId,
-        serviceName: log.serviceName,
-        performedAt: log.performedAt,
-        sourceJobId: log.sourceJobId,
-      }))).onConflictDoNothing();
-    }
-    if (plan.cancelJobIds.length > 0) {
-      await tx.update(jobsTable).set({
-        status: "cancelled",
-        cancelReason: "Property transferred to a new owner",
-        isRecurrencePaused: true,
-        propertyId: null,
-      }).where(and(eq(jobsTable.tenantId, tenantId), inArray(jobsTable.id, plan.cancelJobIds)));
-    }
-    if (plan.detachJobIds.length > 0) {
-      await tx.update(jobsTable).set({ propertyId: null, isRecurrencePaused: true })
-        .where(and(eq(jobsTable.tenantId, tenantId), inArray(jobsTable.id, plan.detachJobIds)));
-    }
+    const recordedLogs = logs.length === 0 ? [] : await tx.insert(propertyServiceLogsTable).values(logs.map(log => ({
+      tenantId,
+      propertyId: id,
+      serviceId: log.serviceId,
+      serviceName: log.serviceName,
+      performedAt: log.performedAt,
+      sourceJobId: log.sourceJobId,
+    }))).onConflictDoNothing().returning({ id: propertyServiceLogsTable.id });
 
-    const detachedEstimates = await tx.update(estimatesTable).set({ propertyId: null })
+    const movedJobs = await tx.update(jobsTable)
+      .set({ customerId: newCustId })
+      .where(and(eq(jobsTable.tenantId, tenantId), eq(jobsTable.propertyId, id)))
+      .returning({ id: jobsTable.id });
+    const movedEstimates = await tx.update(estimatesTable)
+      .set({ customerId: newCustId })
       .where(and(eq(estimatesTable.tenantId, tenantId), eq(estimatesTable.propertyId, id)))
       .returning({ id: estimatesTable.id });
-    const detachedQuotes = await tx.update(quotesTable).set({ detachedCustomerId: previousCustomerId })
-      .where(and(eq(quotesTable.tenantId, tenantId), eq(quotesTable.propertyId, id), isNull(quotesTable.detachedCustomerId)))
-      .returning({ id: quotesTable.id });
-    await tx.update(jobRequestsTable).set({ propertyId: null })
-      .where(and(eq(jobRequestsTable.tenantId, tenantId), eq(jobRequestsTable.propertyId, id)));
-    await tx.update(websiteIntakeSubmissionsTable).set({ propertyId: null })
-      .where(and(eq(websiteIntakeSubmissionsTable.tenantId, tenantId), eq(websiteIntakeSubmissionsTable.propertyId, id)));
-    const cancelledPlans = await tx.update(customerPlansTable).set({ status: "cancelled", autoRenew: false })
-      .where(and(
-        eq(customerPlansTable.tenantId, tenantId),
-        eq(customerPlansTable.propertyId, id),
-        eq(customerPlansTable.customerId, previousCustomerId),
-        sql`${customerPlansTable.status} <> 'cancelled'`,
-      ))
+    const movedVisits = await tx.update(visitsTable)
+      .set({ customerId: newCustId })
+      .where(and(eq(visitsTable.tenantId, tenantId), eq(visitsTable.propertyId, id)))
+      .returning({ id: visitsTable.id });
+    const movedRequests = await tx.update(jobRequestsTable)
+      .set({ customerId: newCustId })
+      .where(and(eq(jobRequestsTable.tenantId, tenantId), eq(jobRequestsTable.propertyId, id)))
+      .returning({ id: jobRequestsTable.id });
+    const movedPlans = await tx.update(customerPlansTable)
+      .set({ customerId: newCustId })
+      .where(and(eq(customerPlansTable.tenantId, tenantId), eq(customerPlansTable.propertyId, id)))
       .returning({ id: customerPlansTable.id });
+    const movedIntake = await tx.update(websiteIntakeSubmissionsTable)
+      .set({ customerId: newCustId })
+      .where(and(eq(websiteIntakeSubmissionsTable.tenantId, tenantId), eq(websiteIntakeSubmissionsTable.propertyId, id)))
+      .returning({ id: websiteIntakeSubmissionsTable.id });
+    await tx.update(quotesTable)
+      .set({ detachedCustomerId: null })
+      .where(and(eq(quotesTable.tenantId, tenantId), eq(quotesTable.propertyId, id), isNotNull(quotesTable.detachedCustomerId)));
+    const keptQuotes = await tx.select({ id: quotesTable.id }).from(quotesTable)
+      .where(and(eq(quotesTable.tenantId, tenantId), eq(quotesTable.propertyId, id)));
+    const keptBlueprints = await tx.select({ id: blueprintsTable.id }).from(blueprintsTable)
+      .where(and(eq(blueprintsTable.tenantId, tenantId), eq(blueprintsTable.propertyId, id)));
+
+    // Invoices are the original customer's bills. Leave customerId, jobId, and planId as they are.
+    const [invoiceCount] = await tx.select({ invoicesKept: sql<number>`count(*)::int` }).from(invoicesTable)
+      .where(and(
+        eq(invoicesTable.tenantId, tenantId),
+        eq(invoicesTable.customerId, previousCustomerId),
+        sql`(
+          ${invoicesTable.jobId} in (select id from jobs where tenant_id = ${tenantId} and property_id = ${id})
+          or ${invoicesTable.planId} in (select id from customer_plans where tenant_id = ${tenantId} and property_id = ${id})
+          or ${invoicesTable.id} in (select invoice_id from jobs where tenant_id = ${tenantId} and property_id = ${id} and invoice_id is not null)
+        )`,
+      ));
 
     await tx.insert(propertyOwnershipHistoryTable).values({
       tenantId,
@@ -944,26 +958,37 @@ router.post("/properties/:id/transfer", async (req, res): Promise<void> => {
       .set({ customerId: newCustId, isArchived: false, archivedAt: null })
       .where(and(eq(propertiesTable.id, id), eq(propertiesTable.tenantId, tenantId)))
       .returning();
+    if (!updated) throw new Error("Property disappeared during transfer");
 
     await tx.insert(activityLogTable).values({
       tenantId, userId,
       type: "property_transferred",
-      message: `Property "${updated.address}" transferred to ${newCustomer.name}. Measurements stayed with the property. Billing and messages stayed with the previous owner.`,
+      message: `Property "${updated.address}" transferred to ${newCustomer.name}. Measurements, notes, jobs, estimates, and blueprints stayed with the property. Invoices and messages stayed with the previous owner.`,
       entityId: id,
     });
 
     return {
+      ok: true as const,
       property: updated,
       summary: {
-        serviceLogsKept: plan.logs.length,
-        jobsDetached: plan.detachJobIds.length,
-        estimatesDetached: detachedEstimates.length,
-        quotesDetached: detachedQuotes.length,
-        plansCancelled: cancelledPlans.length,
+        serviceLogsRecorded: recordedLogs.length,
+        jobsMoved: movedJobs.length,
+        estimatesMoved: movedEstimates.length,
+        visitsMoved: movedVisits.length,
+        jobRequestsMoved: movedRequests.length,
+        plansMoved: movedPlans.length,
+        intakeMoved: movedIntake.length,
+        quotesKept: keptQuotes.length,
+        blueprintsKept: keptBlueprints.length,
+        invoicesKept: invoiceCount?.invoicesKept ?? 0,
       },
     };
   });
 
+  if (!result.ok) {
+    res.status(result.status).json({ error: result.error });
+    return;
+  }
   res.json({ ...formatProperty(result.property, newCustomer.name), transfer: result.summary });
 });
 

@@ -15,29 +15,19 @@ export interface PropertyServiceLogDraft {
   performedAt: Date;
 }
 
-/** Completed work stays as a land record. Open work is cancelled and every prior job leaves the property. */
-export function propertyTransferPlan(jobs: TransferJobInput[]): {
-  logs: PropertyServiceLogDraft[];
-  cancelJobIds: number[];
-  detachJobIds: number[];
-} {
+/** Completed visits are also stored as property service dates. The job row stays on the property. */
+export function completedServiceLogDrafts(jobs: TransferJobInput[]): PropertyServiceLogDraft[] {
   const logs: PropertyServiceLogDraft[] = [];
-  const cancelJobIds: number[] = [];
-  const detachJobIds: number[] = [];
   for (const job of jobs) {
     const completed = job.status === "completed" || job.completedAt != null;
-    if (completed) {
-      const serviceName = (job.serviceName || job.title || "Service").trim() || "Service";
-      logs.push({
-        sourceJobId: job.id,
-        serviceId: job.serviceId,
-        serviceName,
-        performedAt: job.completedAt ?? job.scheduledAt,
-      });
-    } else if (job.status !== "cancelled") {
-      cancelJobIds.push(job.id);
-    }
-    detachJobIds.push(job.id);
+    if (!completed) continue;
+    const serviceName = (job.serviceName || job.title || "Service").trim() || "Service";
+    logs.push({
+      sourceJobId: job.id,
+      serviceId: job.serviceId,
+      serviceName,
+      performedAt: job.completedAt ?? job.scheduledAt,
+    });
   }
-  return { logs, cancelJobIds, detachJobIds };
+  return logs;
 }

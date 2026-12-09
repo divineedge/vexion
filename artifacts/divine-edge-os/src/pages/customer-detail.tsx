@@ -2363,7 +2363,7 @@ export default function CustomerDetailPage() {
             <DialogDescription>
               This will move <strong>{transferTarget?.address}</strong> from{' '}
               <strong>{transferTarget?.customerName ?? 'its current owner'}</strong> to{' '}
-              <strong>{customer.name}</strong>. The property's job and invoice history will remain intact.
+              <strong>{customer.name}</strong>. Measurements, notes, and job history move with the address. Invoices stay with the previous customer.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

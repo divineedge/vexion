@@ -299,6 +299,12 @@ export default function PropertySatelliteMap({
       }).addTo(map);
       markersRef.current.geofenceCircle = circle;
 
+      // The frame is sized with CSS after this map is created. Measure it once
+      // so tiles fill the taller square instead of the old short strip.
+      requestAnimationFrame(() => {
+        if (isMounted) map.invalidateSize();
+      });
+
       setMapReady(true);
     });
 
@@ -768,7 +774,10 @@ export default function PropertySatelliteMap({
         </div>
       )}
 
-      <div className="relative rounded-lg overflow-hidden border" style={{ height: 420 }} data-testid="property-measure-map">
+      <div
+        className="relative aspect-square w-full max-h-[1040px] overflow-hidden rounded-lg border"
+        data-testid="property-measure-map"
+      >
         <div ref={mapContainerRef} style={{ height: '100%', width: '100%' }} />
 
         {drawingMode && (

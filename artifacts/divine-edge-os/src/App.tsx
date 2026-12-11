@@ -97,6 +97,7 @@ function ProtectedRoutes() {
         <Route path="/dashboard" component={DashboardPage} />
         <Route path="/customers/:id" component={CustomerDetailPage} />
         <Route path="/customers" component={CustomersPage} />
+        <Route path="/leads" component={CustomersPage} />
         <Route path="/interested-people" component={InterestedPeoplePage} />
         <Route path="/properties/:id" component={PropertyDetailPage} />
         <Route path="/properties" component={PropertiesPage} />

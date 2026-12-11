@@ -663,7 +663,7 @@ export default function CustomerDetailPage() {
         ? 'Customer, estimates, invoices, and jobs archived'
         : 'Customer and related records restored');
       setArchiveDialogOpen(false);
-      setLocation('/customers');
+      setLocation((customer as { recordKind?: string } | undefined)?.recordKind === 'lead' ? '/leads' : '/customers');
     } catch (error) {
       toast.error(backendError(error, 'Unable to update customer archive status'));
     } finally {
@@ -677,7 +677,7 @@ export default function CustomerDetailPage() {
       qc.invalidateQueries({ queryKey: ['customers'] });
       toast.success('Customer permanently deleted');
       setDeleteDialogOpen(false);
-      setLocation('/customers');
+      setLocation((customer as { recordKind?: string } | undefined)?.recordKind === 'lead' ? '/leads' : '/customers');
     } catch (error) {
       if (requestStatus(error) === 409) {
         setDeleteBlocked(backendError(error, 'This customer has history and cannot be deleted.'));
@@ -696,7 +696,7 @@ export default function CustomerDetailPage() {
       qc.invalidateQueries({ queryKey: ['customers'] });
       toast.success('Customer hidden from the list. Their jobs, invoices, and blueprints are unchanged.');
       setDeleteDialogOpen(false);
-      setLocation('/customers');
+      setLocation((customer as { recordKind?: string } | undefined)?.recordKind === 'lead' ? '/leads' : '/customers');
     } catch (error) {
       toast.error(backendError(error, 'Unable to hide customer'));
     } finally {
@@ -807,7 +807,7 @@ export default function CustomerDetailPage() {
       {/* Header: identity (left) + record actions (right on wide screens, below on narrow) */}
       <div className="rounded-xl border bg-card p-3 sm:p-4 flex flex-col xl:flex-row xl:items-start gap-3 xl:gap-4" data-testid="customer-header">
       <div className="flex items-start gap-3 flex-1 min-w-0">
-        <Button variant="ghost" size="icon" className="shrink-0 -ml-1" onClick={() => setLocation(recordKind === 'lead' ? '/customers?tab=leads' : '/customers')} title="Back to customers" data-testid="button-back-customers">
+        <Button variant="ghost" size="icon" className="shrink-0 -ml-1" onClick={() => setLocation(recordKind === 'lead' ? '/leads' : '/customers')} title={recordKind === 'lead' ? 'Back to leads' : 'Back to customers'} data-testid="button-back-customers">
           <ArrowLeft className="w-5 h-5" />
         </Button>
         <CustomerAvatar

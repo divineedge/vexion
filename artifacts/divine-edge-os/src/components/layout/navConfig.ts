@@ -70,6 +70,7 @@ export const adminNavSections: NavSection[] = [
     roles: ['canManageOffice', 'isCrewManager'],
     items: [
       { name: 'Customers',       href: '/customers',     icon: Users },
+      { name: 'Leads',           href: '/leads',         icon: UserPlus },
       { name: 'Properties',      href: '/properties',    icon: Building },
     ],
   },

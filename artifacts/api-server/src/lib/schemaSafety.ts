@@ -158,6 +158,9 @@ const ADDITIVE_SETTINGS_SQL = [
     created_at timestamptz NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS outreach_preference_links_tenant_idx ON outreach_preference_links (tenant_id)`,
+  `ALTER TABLE customers ADD COLUMN IF NOT EXISTS record_kind text NOT NULL DEFAULT 'customer'`,
+  `ALTER TABLE customers ADD COLUMN IF NOT EXISTS engagement text NOT NULL DEFAULT 'active'`,
+  `CREATE INDEX IF NOT EXISTS customers_tenant_record_kind_idx ON customers (tenant_id, record_kind, engagement)`,
   `CREATE TABLE IF NOT EXISTS ads (
     id serial PRIMARY KEY,
     tenant_id integer NOT NULL REFERENCES tenants(id),

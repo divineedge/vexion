@@ -161,7 +161,7 @@ export async function reviewWebsiteSubmission(tenantId:number,userId:number,id:n
    if(preferenceError(methodOptions,{preferredEstimateDelivery:preferences.preferredEstimateDelivery}))preferences.preferredEstimateDelivery=null;
    if(preferenceError(methodOptions,{preferredContactMethod:preferences.preferredContactMethod}))preferences.preferredContactMethod=null;
    const [customer]=await tx.insert(customersTable).values({tenantId,name:c.name.trim(),email:c.email?.trim().toLowerCase()??'',phone:c.phone?.trim()??'',physicalAddress:c.address??'',physicalCity:c.city??'',physicalState:c.state??'',physicalZip:c.zip??'',
-    receiveTexts,receiveEmails,smsOptOut:!receiveTexts,emailOptOut:!receiveEmails,...preferences,referralSource:referrer?'customer_referral':visitId?'door_hanger':'website_quote',referringCustomerId:referrer,acquiredByEmployeeId:employee,doorHangerVisitId:visitId,customFieldValues}).returning();
+    recordKind:'lead',engagement:'warm',receiveTexts,receiveEmails,smsOptOut:!receiveTexts,emailOptOut:!receiveEmails,...preferences,referralSource:referrer?'customer_referral':visitId?'door_hanger':'website_quote',referringCustomerId:referrer,acquiredByEmployeeId:employee,doorHangerVisitId:visitId,customFieldValues}).returning();
    customerId=customer.id;
    await tx.execute(sql`UPDATE customers SET acquisition_reward_snapshot=${JSON.stringify({...policy,assignedAt:new Date().toISOString()})}::jsonb WHERE id=${customerId}`);
    if(visitId)await tx.execute(sql`UPDATE door_hanger_visits SET converted_customer_id=${customerId} WHERE id=${visitId}`);

@@ -285,6 +285,10 @@ export default function CustomersPage() {
     stageParam === 'all' || stageParam === 'cold' || stageParam === 'warm' || stageParam === 'active'
       ? stageParam
       : 'active';
+  // A typed search has to show customers and leads in every stage. The Active
+  // tab is the default, and leaving it on would hide a warm or cold lead.
+  const searchingPeople = debouncedSearch.trim().length > 0;
+  const effectiveStage = searchingPeople ? 'all' : stageFilter;
   const stageOf = (person: { engagement?: string }) => person.engagement === 'cold' || person.engagement === 'warm' ? person.engagement : 'active';
   const selectStage = (stage: 'all' | 'cold' | 'warm' | 'active') => {
     const params = new URLSearchParams(routeSearch);
@@ -387,7 +391,7 @@ export default function CustomersPage() {
     activeOnly: archiveView === 'active' ? true : undefined,
     includeHidden: archiveView === 'hidden' ? true : undefined,
     hiddenOnly: archiveView === 'hidden' ? true : undefined,
-    recordKind: directory === 'leads' ? 'lead' : 'customer',
+    recordKind: debouncedSearch ? 'all' : directory === 'leads' ? 'lead' : 'customer',
   };
 
   const customerPages = useInfiniteQuery({
@@ -464,9 +468,9 @@ export default function CustomersPage() {
       else if (sortField === 'lastServiceDate') cmp = new Date((a as any).lastServiceDate ?? 0).getTime() - new Date((b as any).lastServiceDate ?? 0).getTime();
       return sortDir === 'asc' ? cmp : -cmp;
     });
-  const listedCustomers = stageFilter === 'all'
+  const listedCustomers = effectiveStage === 'all'
     ? visibleCustomers
-    : visibleCustomers.filter(customer => stageOf(customer as { engagement?: string }) === stageFilter);
+    : visibleCustomers.filter(customer => stageOf(customer as { engagement?: string }) === effectiveStage);
   const allVisibleSelected = listedCustomers.length > 0 && listedCustomers.every(customer => selectedCustomerIds.has(customer.id));
   const toggleCustomerSelection = (customerId: number, selected: boolean) => {
     setSelectedCustomerIds(current => {
@@ -706,16 +710,17 @@ export default function CustomersPage() {
   const stages = [
     { id: 'cold', label: 'Cold', hint: 'Kept on file. Staff can still contact them.' },
     { id: 'warm', label: 'Warm', hint: 'Interested, and not in an active job yet.' },
-    { id: 'active', label: 'Active', hint: directory === 'leads' ? 'Being worked now. Accepted work that is done or paid moves them to customers.' : 'Current customers.' },
+    { id: 'active', label: 'Active', hint: directory === 'leads' ? 'Being worked now. Accepting an estimate, scheduling or performing a job, or paying an invoice moves them to customers.' : 'Current customers.' },
   ] as const;
-  const stagesOnPage = stageFilter === 'all' ? stages : stages.filter(stage => stage.id === stageFilter);
+  const stagesOnPage = (effectiveStage === 'all' ? stages : stages.filter(stage => stage.id === effectiveStage))
+    .filter(stage => !searchingPeople || visibleCustomers.some(customer => stageOf(customer as { engagement?: string }) === stage.id));
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500" data-testid={directory === 'leads' ? 'page-leads' : 'page-customers'}>
       <div className="flex items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">{directory === 'leads' ? 'Leads' : 'Customers'}</h1>
-          <p className="text-muted-foreground mt-1">{directory === 'leads' ? 'People who contacted the company for work. They stay leads until they accept the work and it is done or paid.' : 'People who accepted work that is done or paid, plus customers added directly.'}</p>
+          <p className="text-muted-foreground mt-1">{directory === 'leads' ? 'People who contacted the company for work. They become active customers when they accept an estimate, a job is scheduled or performed, or an invoice is paid. Declined work stays a lead.' : 'People who accepted an estimate, have a scheduled or performed job, or paid an invoice, plus customers added directly.'}</p>
         </div>
         <div className="flex items-center gap-2">
           {directory === 'customers' && (
@@ -751,10 +756,12 @@ export default function CustomersPage() {
         ] as const).map(stage => (
           <Button
             key={stage.id}
-            variant={stageFilter === stage.id ? 'default' : 'outline'}
+            variant={(searchingPeople ? stage.id === 'all' : stageFilter === stage.id) ? 'default' : 'outline'}
             onClick={() => selectStage(stage.id)}
-            aria-pressed={stageFilter === stage.id}
-            title={stage.id === 'all'
+            aria-pressed={searchingPeople ? stage.id === 'all' : stageFilter === stage.id}
+            title={searchingPeople
+              ? 'Search includes customers and leads in every stage'
+              : stage.id === 'all'
               ? (directory === 'leads' ? 'Show all leads' : 'Show all customers')
               : `Show ${stage.label.toLowerCase()} ${directory === 'leads' ? 'leads' : 'customers'}`}
             data-testid={`stage-${stage.id}`}
@@ -766,12 +773,12 @@ export default function CustomersPage() {
 
       <Card>
         <CardContent className="p-0">
-          <div className="p-4 border-b flex items-center gap-4">
-            <div className="relative flex-1 max-w-md">
+          <div className="p-4 border-b flex flex-wrap items-center gap-4">
+            <div className="relative min-w-64 flex-1 max-w-md">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input
-                placeholder={directory === 'leads' ? 'Search leads...' : 'Search customers...'}
-                title="Search by name, company, email, or phone"
+                placeholder="Search customers and leads..."
+                title="Search customers and leads by name, company, email, or phone"
                 className="pl-9 pr-8"
                 value={search}
                 onChange={e => setSearch(e.target.value)}
@@ -779,7 +786,7 @@ export default function CustomersPage() {
               {search && <button title="Clear search" onClick={() => setSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"><X className="w-3.5 h-3.5" /></button>}
             </div>
             {data?.total != null && (
-              <span className="text-sm text-muted-foreground whitespace-nowrap" title="People matching current filters">{(stageFilter === 'all' ? data.total : listedCustomers.length).toLocaleString()} {stageFilter === 'all' ? '' : `${stageFilter} `}{directory === 'leads' ? 'lead' : 'customer'}{(stageFilter === 'all' ? data.total : listedCustomers.length) !== 1 ? 's' : ''}</span>
+              <span className="text-sm text-muted-foreground whitespace-nowrap" title="People matching current filters">{(effectiveStage === 'all' ? data.total : listedCustomers.length).toLocaleString()} {effectiveStage === 'all' ? '' : `${effectiveStage} `}{debouncedSearch ? 'result' : directory === 'leads' ? 'lead' : 'customer'}{(effectiveStage === 'all' ? data.total : listedCustomers.length) !== 1 ? 's' : ''}</span>
             )}
             {data?.customerLimit != null && data.activeCustomerCount >= data.customerLimit && (
               <span className="text-sm text-amber-700" title="New customers are blocked until the software plan is upgraded">Plan limit reached ({data.customerLimit.toLocaleString()} customers). Upgrade to add more.</span>
@@ -962,6 +969,11 @@ export default function CustomersPage() {
                       <TableCell>
                         <div className="flex items-center gap-2">
                           <div className="font-medium truncate max-w-[200px]" title={customer.name}>{customer.name}</div>
+                          {debouncedSearch && (
+                            <Badge variant="outline" className="text-[10px] px-1.5 py-0 shrink-0" data-testid={`badge-kind-${customer.id}`}>
+                              {(customer as { recordKind?: string }).recordKind === 'lead' ? 'Lead' : 'Customer'}
+                            </Badge>
+                          )}
                           {customer.autoInvoiceOnCompletion && (
                             <Badge variant="outline" className="gap-1 text-emerald-700 border-emerald-300 bg-emerald-50 text-[10px] px-1.5 py-0 shrink-0" title="Auto-invoice on job completion">
                               <Zap className="w-3 h-3" /> Auto-Invoice
@@ -1031,7 +1043,7 @@ export default function CustomersPage() {
                             <option value="warm">Warm</option>
                             <option value="active">Active</option>
                           </select>
-                          {directory === 'leads' && canManageOffice && (
+                          {(directory === 'leads' || (customer as { recordKind?: string }).recordKind === 'lead') && canManageOffice && (
                             <Button size="sm" variant="outline" data-testid={`button-promote-${customer.id}`} onClick={() => void promoteLead(customer.id, customer.name)}>Move to customers</Button>
                           )}
                         </div>
@@ -1068,10 +1080,10 @@ export default function CustomersPage() {
               )}
             </TableBody>
           </Table>
-          {data && (stageFilter === 'all' ? data.total > 0 : listedCustomers.length > 0) && (
+          {data && (effectiveStage === 'all' ? data.total > 0 : listedCustomers.length > 0) && (
             <div className="px-4 py-3 border-t flex items-center justify-between gap-4">
               <div className="text-sm text-muted-foreground" data-testid="text-customer-page-summary">
-                Showing {(stageFilter === 'all' ? Math.min(data.items.length, data.total) : listedCustomers.length).toLocaleString()} of {(stageFilter === 'all' ? data.total : listedCustomers.length).toLocaleString()} {stageFilter === 'all' ? '' : `${stageFilter} `}{directory === 'leads' ? 'leads' : 'customers'}
+                Showing {(effectiveStage === 'all' ? Math.min(data.items.length, data.total) : listedCustomers.length).toLocaleString()} of {(effectiveStage === 'all' ? data.total : listedCustomers.length).toLocaleString()} {effectiveStage === 'all' ? '' : `${effectiveStage} `}{searchingPeople ? 'people' : directory === 'leads' ? 'leads' : 'customers'}
                 {loadingMoreCustomers ? ' — loading the rest…' : ''}
               </div>
             </div>
@@ -1136,7 +1148,7 @@ export default function CustomersPage() {
       />
           <SheetHeader className="pb-4">
             <SheetTitle>{createKind === 'lead' ? 'New lead' : 'New customer'}</SheetTitle>
-            <SheetDescription>{createKind === 'lead' ? 'Someone who contacted the company for work. A phone number or email is enough. They stay a lead until accepted work is done or paid.' : 'Fill in the customer\'s details below.'}</SheetDescription>
+            <SheetDescription>{createKind === 'lead' ? 'Someone who contacted the company for work. A phone number or email is enough. They become an active customer when they accept an estimate, a job is scheduled or performed, or an invoice is paid.' : 'Fill in the customer\'s details below.'}</SheetDescription>
           </SheetHeader>
 
           <div className="space-y-6 pb-6">

@@ -1,4 +1,5 @@
 import React, { useState, lazy, Suspense } from 'react';
+import { useDebounce } from '@/hooks/use-debounce';
 import { directionsUrl } from '@/lib/directions';
 import {
   useGetProperty, getGetPropertyQueryKey,
@@ -120,10 +121,16 @@ export default function PropertyDetailPage() {
     { propertyId: id } as Parameters<typeof useListJobs>[0],
     { query: { enabled: !!id, queryKey: getListJobsQueryKey({ propertyId: id } as Parameters<typeof useListJobs>[0]) } },
   );
+  const ownerListParams = { limit: 200, recordKind: 'all' as const };
   const { data: allCustomers } = useListCustomers(
-    { limit: 200 },
-    { query: { queryKey: getListCustomersQueryKey({ limit: 200 }) } },
+    ownerListParams,
+    { query: { queryKey: getListCustomersQueryKey(ownerListParams) } },
   );
+  const transferQuery = useDebounce(transferForm.customerSearch, 250);
+  const transferParams = { q: transferQuery || undefined, limit: 50, recordKind: 'all' as const };
+  const { data: transferPeople } = useListCustomers(transferParams, {
+    query: { enabled: customerPickerOpen, queryKey: getListCustomersQueryKey(transferParams) },
+  });
   const { data: quotes } = useListPropertyQuotes(id, {
     query: { enabled: !!id, queryKey: getListPropertyQuotesQueryKey(id) },
   });
@@ -476,12 +483,8 @@ export default function PropertyDetailPage() {
     window.open(url, '_blank');
   };
 
-  const selectedCustomer = allCustomers?.items.find(c => String(c.id) === transferForm.newCustomerId);
-  const filteredCustomers = (allCustomers?.items ?? []).filter(c =>
-    String(c.id) !== String(property?.customerId) &&
-    (c.name.toLowerCase().includes(transferForm.customerSearch.toLowerCase()) ||
-      (c.company ?? '').toLowerCase().includes(transferForm.customerSearch.toLowerCase()))
-  );
+  const selectedCustomer = [...(transferPeople?.items ?? []), ...(allCustomers?.items ?? [])].find(c => String(c.id) === transferForm.newCustomerId);
+  const filteredCustomers = (transferPeople?.items ?? []).filter(c => String(c.id) !== String(property?.customerId));
 
   const currentZones = (property?.measurementPolygons ?? []) as MeasurementZone[];
 
@@ -1624,19 +1627,19 @@ export default function PropertyDetailPage() {
                         {selectedCustomer.company && <span className="text-muted-foreground ml-2">· {selectedCustomer.company}</span>}
                       </span>
                     ) : (
-                      <span className="text-muted-foreground">Search for a customer...</span>
+                      <span className="text-muted-foreground">Search for a customer or lead...</span>
                     )}
                     <ChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-full p-0" align="start">
-                  <Command>
+                  <Command shouldFilter={false}>
                     <CommandInput
-                      placeholder="Search customers..."
+                      placeholder="Search customers and leads..."
                       value={transferForm.customerSearch}
                       onValueChange={v => setTransferForm(f => ({ ...f, customerSearch: v }))}
                     />
-                    <CommandEmpty>No customers found.</CommandEmpty>
+                    <CommandEmpty>No customers or leads found.</CommandEmpty>
                     <CommandGroup className="max-h-60 overflow-y-auto">
                       {filteredCustomers.slice(0, 50).map(c => (
                         <CommandItem
@@ -1649,7 +1652,7 @@ export default function PropertyDetailPage() {
                         >
                           <Check className={cn("mr-2 h-4 w-4", transferForm.newCustomerId === String(c.id) ? 'opacity-100' : 'opacity-0')} />
                           <div>
-                            <div className="font-medium">{c.name}</div>
+                            <div className="font-medium">{(c as { recordKind?: string }).recordKind === 'lead' ? `${c.name} (Lead)` : c.name}</div>
                             {c.company && <div className="text-xs text-muted-foreground">{c.company}</div>}
                           </div>
                         </CommandItem>

@@ -105,7 +105,7 @@ interface ServiceOption { id: number; name: string; description?: string | null;
 interface CreateInvoiceSheetProps {
   open: boolean;
   onClose: () => void;
-  customers: Array<{ id: number; name: string }>;
+  customers: Array<{ id: number; name: string; recordKind?: string | null }>;
   invoiceDueDays?: number | null;
   onSaveAndSend?: (id: number) => void;
 }
@@ -423,7 +423,7 @@ function CreateInvoiceSheet({ open, onClose, customers, invoiceDueDays, onSaveAn
                   <input
                     title="Search for a customer by name"
                     className="w-full text-sm border-b border-border bg-transparent py-1 outline-none placeholder:text-muted-foreground"
-                    placeholder="Search…"
+                    placeholder="Search customers and leads…"
                     onChange={e => setCustomerSearch(e.target.value)}
                     onClick={e => e.stopPropagation()}
                     onKeyDown={e => e.stopPropagation()}
@@ -431,7 +431,7 @@ function CreateInvoiceSheet({ open, onClose, customers, invoiceDueDays, onSaveAn
                 </div>
                 {customers
                   .filter(c => !customerSearch || c.name.toLowerCase().includes(customerSearch.toLowerCase()))
-                  .map(c => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
+                  .map(c => <SelectItem key={c.id} value={String(c.id)}>{c.recordKind === 'lead' ? `${c.name} (Lead)` : c.name}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
@@ -1570,7 +1570,8 @@ export default function FinancialsPage() {
   const { data: summary } = useGetFinancialsSummary({ query: { queryKey: getGetFinancialsSummaryQueryKey() } });
   const { data: templates } = useListRecurringTemplates({ query: { queryKey: getListRecurringTemplatesQueryKey() } });
   const { data: automationStatus } = useGetBillingAutomationStatus({ query: { queryKey: getGetBillingAutomationStatusQueryKey() } });
-  const { data: customers } = useListCustomers({}, { query: { queryKey: getListCustomersQueryKey() } });
+  const customerListParams = { q: undefined, recordKind: 'all' as const };
+  const { data: customers } = useListCustomers(customerListParams, { query: { queryKey: getListCustomersQueryKey(customerListParams) } });
   const { data: stopFlags } = useListStopServiceFlags(undefined, { query: { queryKey: getListStopServiceFlagsQueryKey() } });
   const { data: cancelRequests } = useListPlanCancelRequests(undefined, { query: { queryKey: getListPlanCancelRequestsQueryKey() } });
   const { data: settings } = useGetTenantSettings({ query: { queryKey: getGetTenantSettingsQueryKey() } });
@@ -1583,7 +1584,7 @@ export default function FinancialsPage() {
   const approveCancelReq = useApprovePlanCancelRequest();
   const dismissCancelReq = useDismissPlanCancelRequest();
 
-  const customerOptions = (customers?.items ?? []).map(c => ({ id: c.id, name: c.name }));
+  const customerOptions = (customers?.items ?? []).map(c => ({ id: c.id, name: c.name, recordKind: (c as { recordKind?: string }).recordKind ?? null }));
 
   // Handle ?action=create&customerId= from other pages
   useEffect(() => {

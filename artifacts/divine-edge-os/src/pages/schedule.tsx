@@ -389,7 +389,7 @@ export default function SchedulePage() {
     query: { enabled: selectedJobId != null, queryKey: getGetJobQueryKey(selectedJobId!) },
   });
 
-  const customerQueryParams = { q: debouncedNewJobCustomerSearch || undefined, limit: 50 };
+  const customerQueryParams = { q: debouncedNewJobCustomerSearch || undefined, limit: 50, recordKind: 'all' as const };
   const { data: customers, isFetching: customerSearchPending } = useListCustomers(customerQueryParams, {
     query: { enabled: createOpen, queryKey: getListCustomersQueryKey(customerQueryParams) },
   });

@@ -7,10 +7,11 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useDebounce } from '@/hooks/use-debounce';
 import { cn } from '@/lib/utils';
+import { personPickerLabel } from '@/lib/personPickerLabel';
 
 export const CUSTOMER_REFERRAL_SOURCE = 'customer_referral';
 
-type CustomerChoice = { id: number; name: string; email: string };
+type CustomerChoice = { id: number; name: string; email: string; recordKind?: string | null };
 type CustomerListResponse = { items: CustomerChoice[] };
 
 export function ReferringCustomerPicker({
@@ -30,7 +31,7 @@ export function ReferringCustomerPicker({
   const { data, isFetching } = useQuery({
     queryKey: ['referring-customer-options', debouncedSearch],
     queryFn: () => customFetch<CustomerListResponse>(
-      `/api/customers?limit=100${debouncedSearch ? `&q=${encodeURIComponent(debouncedSearch)}` : ''}`,
+      `/api/customers?limit=100&recordKind=all${debouncedSearch ? `&q=${encodeURIComponent(debouncedSearch)}` : ''}`,
     ),
     enabled: open,
   });
@@ -41,16 +42,16 @@ export function ReferringCustomerPicker({
       <PopoverTrigger asChild>
         <Button type="button" variant="outline" role="combobox" aria-expanded={open} className="w-full justify-between font-normal">
           <span className={cn('truncate', !value && 'text-muted-foreground')}>
-            {value ? selectedName || `Customer #${value}` : 'Select referring customer...'}
+            {value ? selectedName || `Person #${value}` : 'Select a customer or lead...'}
           </span>
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-[360px] p-0" align="start">
         <Command shouldFilter={false}>
-          <CommandInput placeholder="Search customers..." value={search} onValueChange={setSearch} />
+          <CommandInput placeholder="Search customers and leads..." value={search} onValueChange={setSearch} />
           <CommandList>
-            <CommandEmpty>{isFetching ? 'Searching...' : 'No customers found.'}</CommandEmpty>
+            <CommandEmpty>{isFetching ? 'Searching...' : 'No customers or leads found.'}</CommandEmpty>
             <CommandGroup>
               {value && (
                 <CommandItem value="clear" onSelect={() => { onChange(null); setOpen(false); }}>
@@ -66,7 +67,7 @@ export function ReferringCustomerPicker({
                   <Check className={cn('h-4 w-4', value === customer.id ? 'opacity-100' : 'opacity-0')} />
                   <UserRound className="h-4 w-4 text-muted-foreground" />
                   <div className="min-w-0">
-                    <p className="truncate">{customer.name}</p>
+                    <p className="truncate">{personPickerLabel(customer)}</p>
                     <p className="truncate text-xs text-muted-foreground">{customer.email}</p>
                   </div>
                 </CommandItem>

@@ -152,7 +152,7 @@ export default function RoutesDashboardPage() {
 
   const [newJobCustomerSearch, setNewJobCustomerSearch] = useState('');
   const debouncedNewJobCustomerSearch = useDebounce(newJobCustomerSearch, 250);
-  const customerQueryParams = { q: debouncedNewJobCustomerSearch || undefined, limit: 50 };
+  const customerQueryParams = { q: debouncedNewJobCustomerSearch || undefined, limit: 50, recordKind: 'all' as const };
   const { data: customers, isFetching: customerSearchPending } = useListCustomers(customerQueryParams, {
     query: { enabled: newJobOpen, queryKey: getListCustomersQueryKey(customerQueryParams) },
   });

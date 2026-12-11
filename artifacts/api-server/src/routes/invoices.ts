@@ -14,6 +14,7 @@ import { invoiceDocumentDefaults } from "../lib/invoiceDocumentDefaults";
 import { customerInvoiceGrouping, propertyInvoiceGroups, labelPropertyLine, type PropertyInvoiceLine } from "../lib/invoicePropertyGrouping";
 import { LineItemError } from "../lib/customLineItems";
 import { prepareStoredLineItems } from "../lib/attachedParts";
+import { applyCatalogPrices, billableTemplateLines, callerSuppliedLines } from "../lib/templateLinePrice";
 import { isAdminRole, isOwnerRole } from "../lib/roles";
 import { decryptSecretConfig } from "../lib/secretsCrypto";
 import { sendLobLetter, type LobConfig } from "../lib/lobProvider";
@@ -405,11 +406,14 @@ router.post("/invoices", async (req, res): Promise<void> => {
     }
   }
 
-  // Caller-supplied line items override template line items; template line items are
-  // only used when the caller sends none.
-  let lineItems = (bodyLineItems !== undefined && bodyLineItems !== null)
+  // A real line from the caller wins. A blank row falls back to the template.
+  let lineItems = callerSuppliedLines(bodyLineItems)
     ? bodyLineItems
-    : templateFields.templateLineItems;
+    : billableTemplateLines(templateFields.templateLineItems).map(row => {
+      const quantity = Number(row.quantity ?? row.qty ?? 1) || 1;
+      const unitPrice = Number(row.unitPrice) || 0;
+      return { ...row, description: typeof row.description === "string" ? row.description : "", quantity, unitPrice, total: Math.round(quantity * unitPrice * 100) / 100 };
+    });
   try { lineItems = await prepareStoredLineItems(tenantId, lineItems, "invoice"); }
   catch (error) {
     res.status(error instanceof LineItemError ? error.status : 400).json({ error: error instanceof Error ? error.message : "Invalid line items" });
@@ -455,11 +459,7 @@ router.post("/invoices", async (req, res): Promise<void> => {
           description: job.title, quantity: 1, unitPrice: job.totalAmount, total: job.totalAmount, jobId: job.id, propertyId: job.propertyId,
         }, job.propertyId ? owned.get(job.propertyId)?.address : null));
       }
-      for (const job of sourceJobs) {
-        prepared = prepared.filter(line => !(line.kind === "job_parts" && line.jobId === job.id));
-        const partsLine = collapsedJobPartsLine(job.jobParts, { jobId: job.id, propertyId: job.propertyId });
-        if (partsLine) prepared.push(labelPropertyLine(partsLine, job.propertyId ? owned.get(job.propertyId)?.address ?? null : null));
-      }
+      prepared = await applyCatalogPrices(tenantId, prepared, line => (typeof line.propertyId === "number" ? line.propertyId : null));
       const mode = req.body.grouping ?? customerInvoiceGrouping(customer.paymentPolicy);
       const groups = propertyInvoiceGroups(prepared, mode);
       if (!groups.length) groups.push([]);

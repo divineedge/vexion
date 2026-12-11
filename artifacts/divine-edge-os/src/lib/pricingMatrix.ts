@@ -245,3 +245,31 @@ export function servicePriceForProperty(service: MeasuredService, property: Meas
   const { areaSqft, lengthFt } = propertyServiceMeasurements(property, service);
   return resolveServicePrice(service.pricingMode ?? "flat", service.basePrice ?? 0, readPricingTiers(service.pricingMatrix), areaSqft, lengthFt, service.linearRate ?? 0);
 }
+
+/** Catalog base until a property measurement can select a matrix tier. */
+export function catalogPriceForProperty(service: MeasuredService, property: MeasuredProperty | null | undefined): number {
+  const base = service.basePrice ?? 0;
+  if (!property) return base;
+  const measured = propertyServiceMeasurements(property, service);
+  if ((service.pricingMode ?? "flat") === "matrix" && measured.areaSqft <= 0 && measured.lengthFt <= 0) return base;
+  return servicePriceForProperty(service, property);
+}
+
+/** Sentence shown when a service line is priced from the same matrix as an estimate or job. */
+export function matrixPricingNote(service: MeasuredService, property: MeasuredProperty | null | undefined): string | null {
+  if (service.pricingMode !== "matrix") return null;
+  const price = catalogPriceForProperty(service, property);
+  const money = `$${price.toFixed(2)}`;
+  if (!property) return `Matrix pricing. Choose a property and this line uses that property's measurement, the same as an estimate or job. Catalog base is ${money} until then.`;
+  const measured = propertyServiceMeasurements(property, service);
+  if (measured.areaSqft <= 0 && measured.lengthFt <= 0) return `Matrix pricing. This property has no measurement yet, so the catalog base price ${money} is used.`;
+  const tiers = readPricingTiers(service.pricingMatrix);
+  const basis: PricingBasis = tiers.find(tier => tier.basis)?.basis ?? "area";
+  const quantity = basis === "linear" ? measured.lengthFt : measured.areaSqft;
+  const unit = basis === "linear" ? "linear ft" : "sq ft";
+  const sorted = [...tiers].sort((a, b) => a.minSqft - b.minSqft);
+  const matched = matchPricingTier(sorted, quantity);
+  if (!matched) return `Matrix pricing. No tier matches ${Math.round(quantity).toLocaleString()} ${unit}. Catalog base ${money} is used.`;
+  const max = matched.maxSqft == null ? "above" : Math.round(matched.maxSqft).toLocaleString();
+  return `Matrix pricing · ${Math.round(matched.minSqft).toLocaleString()}–${max} ${unit} · ${money}`;
+}

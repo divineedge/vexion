@@ -5272,6 +5272,11 @@ export interface TenantSettings {
      * @nullable
      */
   defaultInvoiceTemplateId?: number | null;
+  /**
+     * FK to estimate_templates — template applied when creating new estimates
+     * @nullable
+     */
+  defaultEstimateTemplateId?: number | null;
 }
 
 export interface PauseSeriesInput {
@@ -5727,6 +5732,11 @@ export interface TenantSettingsUpdate {
      * @nullable
      */
   defaultInvoiceTemplateId?: number | null;
+  /**
+     * FK to estimate_templates — template applied when creating new estimates
+     * @nullable
+     */
+  defaultEstimateTemplateId?: number | null;
 }
 
 export type ReviewRequestChannel = typeof ReviewRequestChannel[keyof typeof ReviewRequestChannel];

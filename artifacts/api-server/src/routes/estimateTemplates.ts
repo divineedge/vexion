@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { db, estimateTemplatesTable } from "@workspace/db";
+import { db, estimateTemplatesTable, tenantsTable } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 import { getTenantId } from "../lib/tenantHelper";
 import { z } from "zod";
@@ -108,6 +108,7 @@ router.patch("/estimate-templates/:id", async (req, res): Promise<void> => {
 router.delete("/estimate-templates/:id", async (req, res): Promise<void> => {
   const tenantId = getTenantId(req);
   const id = parseInt(req.params.id, 10);
+  await db.update(tenantsTable).set({ defaultEstimateTemplateId: null }).where(and(eq(tenantsTable.id, tenantId), eq(tenantsTable.defaultEstimateTemplateId, id)));
   await db.delete(estimateTemplatesTable).where(and(eq(estimateTemplatesTable.id, id), eq(estimateTemplatesTable.tenantId, tenantId)));
   res.sendStatus(204);
 });

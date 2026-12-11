@@ -11,6 +11,7 @@ import { eq, and, sql, inArray, ne, isNull } from "drizzle-orm";
 import crypto from "crypto";
 import { getTenantId, getUserId } from "../lib/tenantHelper";
 import { invoiceDocumentDefaults } from "../lib/invoiceDocumentDefaults";
+import { invoiceMeasurementNote } from "../lib/customerMeasurements";
 import { customerInvoiceGrouping, propertyInvoiceGroups, labelPropertyLine, type PropertyInvoiceLine } from "../lib/invoicePropertyGrouping";
 import { LineItemError } from "../lib/customLineItems";
 import { prepareStoredLineItems } from "../lib/attachedParts";
@@ -1195,6 +1196,7 @@ router.get("/public/invoices/:token", async (req, res): Promise<void> => {
   const body = {
     ...formatInvoice(row.invoice, row.customerName),
     publicToken: undefined, // don't expose token in response
+    measurementNote: note,
     businessProfile: {
       companyName: tenant?.name ?? null,
       logoUrl: tenant?.logoUrl ?? null,

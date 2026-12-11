@@ -21,6 +21,10 @@ export function MeasurementZonesView({ zones }: { zones: MeasurementZone[] }) {
         {usable.map((z, i) => z.mode === "linear"
           ? <polyline key={z.id} points={pts[i].map(proj).join(" ")} fill="none" stroke={z.color || "currentColor"} strokeWidth={3} />
           : <polygon key={z.id} points={pts[i].map(proj).join(" ")} fill={z.color || "currentColor"} fillOpacity={0.25} stroke={z.color || "currentColor"} strokeWidth={2} />)}
+        {usable.flatMap((z, i) => pts[i].map((point, index) => {
+          const [x, y] = proj(point).split(",").map(Number);
+          return <circle key={`${z.id}-dot-${index}`} cx={x} cy={y} r={4} fill="#fff" stroke={z.color || "currentColor"} strokeWidth={2} data-testid="measurement-dot" />;
+        }))}
       </svg>
       <ul className="divide-y rounded-xl border" data-testid="list-measurements">
         {usable.map(z => (

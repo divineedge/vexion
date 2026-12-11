@@ -63,9 +63,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (!token && location !== "/" && !location.startsWith("/business/")) {
       const tenant = rawSelector;
       const slug = tenant ? (!/^\d+$/.test(tenant) ? tenant : null) : localStorage.getItem("portal_business_slug");
-      setLocation(slug ? `/business/${encodeURIComponent(slug)}?next=${encodeURIComponent(location)}` : tenant ? `/?tenant=${encodeURIComponent(tenant)}&next=${encodeURIComponent(location)}` : "/");
+      const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+      const measurement = location.startsWith("/properties/") && params.get("measurement") === "1" ? "?measurement=1" : "";
+      const returnTo = `${location}${measurement}`;
+      const next = encodeURIComponent(returnTo);
+      setLocation(slug ? `/business/${encodeURIComponent(slug)}?next=${next}` : tenant ? `/?tenant=${encodeURIComponent(tenant)}&next=${next}` : `/?next=${next}`);
     }
-  }, [token, location, rawSelector, setLocation]);
+  }, [token, location, rawSelector, search, setLocation]);
 
   const handleLogout = () => {
     localStorage.removeItem("portal_token");

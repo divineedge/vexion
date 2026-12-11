@@ -653,7 +653,7 @@ router.get("/properties/:id", async (req, res): Promise<void> => {
   const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const id = parseInt(rawId, 10);
 
-  const [[row], lastJobRows, lastLogRows] = await Promise.all([
+  const [[row], lastJobRows, lastLogRows, reviewRows] = await Promise.all([
     db
       .select({ property: propertiesTable, customerName: customersTable.name, customerPhone: customersTable.phone, customerEmail: customersTable.email })
       .from(propertiesTable)
@@ -674,13 +674,35 @@ router.get("/properties/:id", async (req, res): Promise<void> => {
       .where(and(eq(propertyServiceLogsTable.propertyId, id), eq(propertyServiceLogsTable.tenantId, tenantId)))
       .orderBy(desc(propertyServiceLogsTable.performedAt))
       .limit(1),
+    db
+      .select({ message: activityLogTable.message, createdAt: activityLogTable.createdAt })
+      .from(activityLogTable)
+      .where(and(
+        eq(activityLogTable.tenantId, tenantId),
+        eq(activityLogTable.entityId, id),
+        eq(activityLogTable.type, "measurement_size_review"),
+      ))
+      .orderBy(desc(activityLogTable.createdAt))
+      .limit(1),
   ]);
 
   if (!row) { res.status(404).json({ error: "Not found" }); return; }
   const jobDate = lastJobRows[0]?.completedAt ?? null;
   const logDate = lastLogRows[0]?.performedAt ?? null;
   const lastServicedAt = [jobDate, logDate].filter((value): value is Date => value instanceof Date).sort((a, b) => b.getTime() - a.getTime())[0]?.toISOString() ?? null;
-  res.json({ ...formatProperty(row.property, row.customerName), lastServicedAt, customerPhone: row.customerPhone ?? null, customerEmail: row.customerEmail ?? null });
+  const latestReview = reviewRows[0];
+  const opinion = latestReview ? parseMeasurementSizeOpinion(latestReview.message) : null;
+  res.json({
+    ...formatProperty(row.property, row.customerName),
+    lastServicedAt,
+    customerPhone: row.customerPhone ?? null,
+    customerEmail: row.customerEmail ?? null,
+    measurementSizeReview: opinion && latestReview ? {
+      opinion,
+      message: latestReview.message,
+      createdAt: latestReview.createdAt.toISOString(),
+    } : null,
+  });
 });
 
 router.patch("/properties/:id", async (req, res): Promise<void> => {

@@ -633,7 +633,7 @@ export default function PropertyDetailPage() {
                     <Satellite className="w-5 h-5 text-primary" /> Satellite View & Measurements
                   </CardTitle>
                   <CardDescription>
-                    Draw labeled zones on the satellite map. Drag a dot to move it, including after it is saved. Back removes the last dot. Drag the pin to set the property location.
+                    Draw labeled zones on the satellite map. Street names stay on the imagery so you can confirm the pin is on the right house. Drag a dot to move it, including after it is saved. Back removes the last dot. Drag the pin to set the property location.
                     {savingMeasurements && <span className="ml-2 text-primary animate-pulse">Saving...</span>}
                   </CardDescription>
                 </div>
@@ -644,7 +644,17 @@ export default function PropertyDetailPage() {
                 )}
               </div>
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-3">
+              {(property as { measurementSizeReview?: { opinion?: string } | null }).measurementSizeReview && (
+                <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950" data-testid="banner-measurement-size-review">
+                  <p className="font-medium">
+                    {(property as { measurementSizeReview?: { opinion?: string } | null }).measurementSizeReview?.opinion === 'too_large'
+                      ? 'The customer says this measurement looks too large.'
+                      : 'The customer says this measurement looks too small.'}
+                  </p>
+                  <p>Drag a dot on the outline to adjust it, then save.</p>
+                </div>
+              )}
               <Suspense fallback={<div className="h-80 flex items-center justify-center text-muted-foreground">Loading map...</div>}>
                 <PropertySatelliteMap
                   lat={property.lat}

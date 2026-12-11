@@ -525,8 +525,15 @@ router.get("/invoices/:id", async (req, res): Promise<void> => {
     .where(and(eq(invoicesTable.id, id), eq(invoicesTable.tenantId, tenantId)));
 
   if (!row) { res.status(404).json({ error: "Not found" }); return; }
-  const chemicalApplications = await chemicalRecordsForInvoice(tenantId, row.invoice);
-  res.json({ ...formatInvoice(row.invoice, row.customerName, row.propertyAddress), chemicalApplications });
+  const [note, chemicalApplications] = await Promise.all([
+    invoiceMeasurementNote(row.invoice),
+    chemicalRecordsForInvoice(tenantId, row.invoice),
+  ]);
+  res.json({
+    ...formatInvoice(row.invoice, row.customerName, row.propertyAddress),
+    chemicalApplications,
+    measurementNote: note,
+  });
 });
 
 router.patch("/invoices/:id", async (req, res): Promise<void> => {
@@ -1193,6 +1200,7 @@ router.get("/public/invoices/:token", async (req, res): Promise<void> => {
     : [tenant?.businessMailingAddress, tenant?.businessMailingCity, tenant?.businessMailingState, tenant?.businessMailingZip]
         .filter(Boolean).join(", ") || physicalAddress;
 
+  const note = await invoiceMeasurementNote(row.invoice);
   const body = {
     ...formatInvoice(row.invoice, row.customerName),
     publicToken: undefined, // don't expose token in response

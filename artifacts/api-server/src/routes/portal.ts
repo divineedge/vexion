@@ -956,8 +956,15 @@ router.get("/portal/invoices/:id", requirePortalAuth, async (req: any, res): Pro
     return;
   }
 
-  const chemicalApplications = await chemicalRecordsForInvoice(portalTenantId, invoice);
-  res.json({ ...formatPortalInvoice(invoice), chemicalApplications });
+  const [note, chemicalApplications] = await Promise.all([
+    invoiceMeasurementNote(invoice),
+    chemicalRecordsForInvoice(portalTenantId, invoice),
+  ]);
+  res.set("Cache-Control", "private, no-store").json({
+    ...formatPortalInvoice(invoice),
+    chemicalApplications,
+    measurementNote: note,
+  });
 });
 
 // ---------------------------------------------------------------------------

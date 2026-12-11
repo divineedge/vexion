@@ -2,6 +2,7 @@ import { assertSoftwareCapacity, withSoftwareCapacity } from "../lib/experienceC
 import { customerListPage } from "../lib/customerListPage";
 import { listedPropertyCount, listedPropertyCounts } from "../lib/listedProperties";
 import { assertCustomerPlanLimit, CustomerPlanLimitError, readCustomerPlanUsage } from "../lib/customerCapacity";
+import { parseEngagement } from "../lib/leadRelationship";
 import { importedCustomerAddresses, importedServiceProperty } from "../lib/customerImportAddress";
 import { saveAcquisitionAttribution } from "../lib/acquisitionRewards";
 import {customerMergePreview,mergeCustomers} from '../lib/customerMerge';
@@ -365,7 +366,10 @@ const customersImportExportConfig: ImportExportEntityConfig = {
     { key: "createdAt", header: "Created At" },
   ],
   buildExportRows: async (tenantId, query) => {
-    const baseWhere = eq(customersTable.tenantId, tenantId);
+    const requestedKind = query.recordKind === "lead" ? "lead" : query.recordKind === "all" ? null : "customer";
+    const baseWhere = requestedKind
+      ? and(eq(customersTable.tenantId, tenantId), eq(customersTable.recordKind, requestedKind))
+      : eq(customersTable.tenantId, tenantId);
     const where = query.q ? and(baseWhere, ilike(customersTable.name, `%${query.q}%`)) : baseWhere;
     const rows = await db.select().from(customersTable).where(where).orderBy(customersTable.createdAt);
     const referrerIds = rows.map((customer) => customer.referringCustomerId).filter((value): value is number => value !== null);
@@ -694,6 +698,8 @@ function formatCustomer(
     archivedAt: c.archivedAt?.toISOString() ?? null,
     hiddenAt: c.hiddenAt?.toISOString() ?? null,
     mergedIntoCustomerId:c.mergedIntoCustomerId??null,
+    recordKind: c.recordKind === "lead" ? "lead" : "customer",
+    engagement: c.engagement === "cold" || c.engagement === "warm" ? c.engagement : "active",
     createdAt: c.createdAt.toISOString(),
   };
 }
@@ -755,7 +761,11 @@ async function readCustomerListRows(req: Request, tenantId: number, applyHiddenF
       ? eq(customersTable.tenantId, tenantId)
       : and(eq(customersTable.tenantId, tenantId), isNull(customersTable.archivedAt));
   const hiddenWhere = applyHiddenFilter && hiddenOnly !== "true" && includeHidden !== "true" ? isNull(customersTable.hiddenAt) : undefined;
-  const baseWhere=and(archiveWhere,isNull(customersTable.mergedIntoCustomerId),hiddenWhere);
+  const requestedKind = typeof req.query.recordKind === "string" ? req.query.recordKind : "";
+  const kindWhere = requestedKind === "lead" || requestedKind === "customer"
+    ? eq(customersTable.recordKind, requestedKind)
+    : undefined;
+  const baseWhere=and(archiveWhere,isNull(customersTable.mergedIntoCustomerId),hiddenWhere,kindWhere);
   let where = q
     ? and(baseWhere, or(
         ilike(customersTable.name, `%${q}%`),
@@ -907,19 +917,30 @@ router.post("/customers", async (req, res): Promise<void> => {
     acquiredFromCampaignId,
   } = req.body;
   const forceSeparate = explicitDuplicateOverride(req.body);
+  const creatingLead = req.body?.recordKind === "lead";
   const emailValue = typeof email === "string" ? email.trim() : "";
   const phoneValue = typeof phone === "string" ? phone.trim() : "";
-  if (typeof name !== "string" || !name.trim() || (!forceSeparate && (!emailValue || !phoneValue))) {
+  if (typeof name !== "string" || !name.trim()) {
+    res.status(400).json({ error: "name is required" });
+    return;
+  }
+  if (creatingLead && !emailValue && !phoneValue) {
+    res.status(400).json({ error: "Add a phone number or an email address" });
+    return;
+  }
+  if (!creatingLead && !forceSeparate && (!emailValue || !phoneValue)) {
     res.status(400).json({ error: "name, email, and phone are required" });
     return;
   }
+  const engagement = parseEngagement(req.body?.engagement) ?? (creatingLead ? "warm" : "active");
+  const serviceAddress = typeof physicalAddress === "string" ? physicalAddress.trim() : "";
 
-  if (physicalAddress !== undefined && (typeof physicalAddress !== "string" || !physicalAddress.trim())) {
+  if (!creatingLead && physicalAddress !== undefined && !serviceAddress) {
     res.status(400).json({ error: "physicalAddress must be a non-empty string when provided" });
     return;
   }
   const hasPhysicalCoordinates = physicalLat !== undefined || physicalLng !== undefined;
-  if (hasPhysicalCoordinates && !physicalAddress) {
+  if (hasPhysicalCoordinates && !serviceAddress) {
     res.status(400).json({ error: "physicalLat and physicalLng require physicalAddress" });
     return;
   }
@@ -932,7 +953,7 @@ router.post("/customers", async (req, res): Promise<void> => {
     res.status(400).json({ error: "physicalPropertyType must be a non-empty string when provided" });
     return;
   }
-  const duplicate = await findLikelyDuplicateCustomer(tenantId, { name, email: emailValue, phone: phoneValue, physicalAddress });
+  const duplicate = await findLikelyDuplicateCustomer(tenantId, { name, email: emailValue, phone: phoneValue, physicalAddress: serviceAddress || undefined });
   if (duplicate && !forceSeparate) {
     res.status(409).json(duplicateCustomerConflict(duplicate));
     return;
@@ -966,24 +987,26 @@ router.post("/customers", async (req, res): Promise<void> => {
   }
 
   let physicalCoordinates: { lat: number; lng: number } | null = null;
-  if (physicalAddress) {
+  if (serviceAddress) {
     physicalCoordinates = hasPhysicalCoordinates
       ? { lat: Number(physicalLat), lng: Number(physicalLng) }
-      : await geocodeAddress(physicalAddress, physicalCity, physicalState, physicalZip);
+      : await geocodeAddress(serviceAddress, physicalCity, physicalState, physicalZip);
   }
 
   let customer: typeof customersTable.$inferSelect;
   let createdPropertyId: number | undefined;
   try {
   ({ customer, createdPropertyId } = await db.transaction(async (tx) => {
-    await assertCustomerPlanLimit(tenantId, 1, tx);
+    if (!creatingLead) await assertCustomerPlanLimit(tenantId, 1, tx);
     const [createdCustomer] = await tx.insert(customersTable).values({
       tenantId, name: name.trim(), email: emailValue, phone: phoneValue,
+      recordKind: creatingLead ? "lead" : "customer",
+      engagement,
       secondaryPhone: secondaryPhone ?? null, company: company ?? null, customerType: customerType ?? null,
       referralSource: referralSource ?? null, billingAddress: billingAddress ?? null, billingCity: billingCity ?? null,
       referringCustomerId: referrer?.id ?? null,
       billingState: billingState ?? null, billingZip: billingZip ?? null,
-      physicalAddress: physicalAddress ?? null, physicalCity: physicalCity ?? null,
+      physicalAddress: serviceAddress || null, physicalCity: physicalCity ?? null,
       physicalState: physicalState ?? null, physicalZip: physicalZip ?? null,
       notes: notes ?? null, tags: tags ?? [], customFieldValues: customFieldValues ?? {},
       acquiredFromCampaignId: acquiredFromCampaignId ? parseInt(acquiredFromCampaignId, 10) : null,
@@ -996,10 +1019,10 @@ router.post("/customers", async (req, res): Promise<void> => {
     await saveAcquisitionAttribution(tenantId,createdCustomer.id,{acquiredByEmployeeId:req.body.acquiredByEmployeeId,doorHangerVisitId:req.body.doorHangerVisitId},tx);
     createdCustomer.acquiredByEmployeeId=req.body.acquiredByEmployeeId??null;
     createdCustomer.doorHangerVisitId=req.body.doorHangerVisitId??null;
-    if (!physicalAddress) return { customer: createdCustomer, createdPropertyId: undefined };
+    if (!serviceAddress) return { customer: createdCustomer, createdPropertyId: undefined };
     await assertSoftwareCapacity(tx,tenantId,"properties");
     const [property] = await tx.insert(propertiesTable).values({
-      tenantId, customerId: createdCustomer.id, address: physicalAddress.trim(),
+      tenantId, customerId: createdCustomer.id, address: serviceAddress,
       city: physicalCity ?? null, state: physicalState ?? null, zip: physicalZip ?? null,
       lat: physicalCoordinates?.lat ?? null, lng: physicalCoordinates?.lng ?? null,
       type: physicalPropertyType?.trim() || "residential",
@@ -1014,7 +1037,7 @@ router.post("/customers", async (req, res): Promise<void> => {
     throw error;
   }
 
-  await db.insert(activityLogTable).values({ tenantId, userId, type: "customer_added", message: `New customer "${name}" added${duplicate ? ` as a separate account after duplicate warning (matching record ${duplicate.id})` : ""}`, entityId: customer.id });
+  await db.insert(activityLogTable).values({ tenantId, userId, type: "customer_added", message: `New ${creatingLead ? "lead" : "customer"} "${name}" added${duplicate ? ` as a separate account after duplicate warning (matching record ${duplicate.id})` : ""}`, entityId: customer.id });
   void syncCustomerToMailchimp(tenantId, customer);
 
   res.status(201).json(formatCustomer(customer, { propertyCount: createdPropertyId ? 1 : 0, createdPropertyId, referringCustomerName: referrer?.name ?? null }));
@@ -1064,6 +1087,36 @@ router.get("/customers/:id", async (req, res): Promise<void> => {
   }));
 });
 
+router.post("/customers/:id/promote", async (req, res): Promise<void> => {
+  const tenantId = getTenantId(req);
+  const userId = getUserId(req);
+  if (!(await isAdminRole(tenantId, userId))) {
+    res.status(403).json({ error: "Restricted to office managers and above" });
+    return;
+  }
+  const id = parseInt(String(req.params.id), 10);
+  const [existing] = await db.select().from(customersTable)
+    .where(and(eq(customersTable.id, id), eq(customersTable.tenantId, tenantId))).limit(1);
+  if (!existing) { res.status(404).json({ error: "Not found" }); return; }
+  if (existing.mergedIntoCustomerId) {
+    res.status(409).json({ error: "This duplicate has been merged. Use the retained customer record.", primaryId: existing.mergedIntoCustomerId });
+    return;
+  }
+  if (existing.recordKind !== "lead") {
+    res.status(409).json({ error: "This person is already a customer" });
+    return;
+  }
+  const [updated] = await db.update(customersTable).set({
+    recordKind: "customer",
+    updatedAt: new Date(),
+  }).where(and(eq(customersTable.id, id), eq(customersTable.tenantId, tenantId), eq(customersTable.recordKind, "lead"))).returning();
+  if (!updated) { res.status(409).json({ error: "This person is already a customer" }); return; }
+  await db.insert(activityLogTable).values({
+    tenantId, userId, type: "lead_promoted", message: `Lead "${updated.name}" moved to customers`, entityId: id,
+  });
+  res.json(formatCustomer(updated));
+});
+
 router.patch("/customers/:id", async (req, res): Promise<void> => {
   const tenantId = getTenantId(req);
   const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
@@ -1078,6 +1131,11 @@ router.patch("/customers/:id", async (req, res): Promise<void> => {
   const [existing] = await db.select().from(customersTable)
     .where(and(eq(customersTable.id, id), eq(customersTable.tenantId, tenantId))).limit(1);
   if (!existing) { res.status(404).json({ error: "Not found" }); return; }
+  const nextEngagement = req.body?.engagement === undefined ? undefined : parseEngagement(req.body.engagement);
+  if (req.body?.engagement !== undefined && !nextEngagement) {
+    res.status(400).json({ error: "engagement must be cold, warm, or active" });
+    return;
+  }
   if(existing.mergedIntoCustomerId){res.status(409).json({error:'This duplicate has been merged. Edit the retained customer instead.',primaryId:existing.mergedIntoCustomerId});return;}
   const nextReferralSource = referralSource !== undefined ? referralSource : existing.referralSource;
   if (referralSource !== undefined) {
@@ -1150,6 +1208,7 @@ router.patch("/customers/:id", async (req, res): Promise<void> => {
     updates.receiveEmails = emailOptOut !== true;
   }
   const { autoInvoiceOnCompletion, noCardAlertSilenced } = req.body;
+  if (nextEngagement) updates.engagement = nextEngagement;
   if (autoInvoiceOnCompletion !== undefined) updates.autoInvoiceOnCompletion = autoInvoiceOnCompletion;
   if (noCardAlertSilenced !== undefined) updates.noCardAlertSilenced = noCardAlertSilenced;
   if (archivedAt !== undefined) {

@@ -23,6 +23,7 @@ import { logger } from "../lib/logger";
 import { chargeDeliveryMethod } from "../lib/deliveryFee";
 import { sendPaymentReminder, type ReminderRule } from "../lib/paymentReminderScheduler";
 import { syncInvoicePaymentToQBO } from "../lib/quickbooksSync";
+import { promoteLeadAfterAcceptedWork } from "../lib/leadRelationship";
 import {
   importUpload,
   handleExportRequest,
@@ -611,6 +612,7 @@ router.patch("/invoices/:id", async (req, res): Promise<void> => {
     void processEmailQueue().catch(err => logger.error({ err }, "Invoice email delivery failed"));
     await chargeInvoiceCard(tenantId,id,"when_sent");
     const [sentInvoice]=await db.select().from(invoicesTable).where(and(eq(invoicesTable.id,id),eq(invoicesTable.tenantId,tenantId)));
+    if (sentInvoice?.status === "paid") await promoteLeadAfterAcceptedWork(tenantId, sentInvoice.customerId);
     res.json(formatInvoice(sentInvoice!, result.name!));
     return;
   }
@@ -853,6 +855,7 @@ router.post("/invoices/:id/mark-paid", async (req, res): Promise<void> => {
     message: `Invoice ${updated.invoiceNumber} marked as paid (${snapshot.paymentMethod})`,
     entityId: id,
   });
+  await promoteLeadAfterAcceptedWork(tenantId, updated.customerId);
   syncInvoicePaymentToQBO(tenantId, id).catch(err => logger.error({ err, invoiceId: id }, "QB sync fire-and-forget error"));
 
   const [tenant] = await db.select().from(tenantsTable).where(eq(tenantsTable.id, tenantId));

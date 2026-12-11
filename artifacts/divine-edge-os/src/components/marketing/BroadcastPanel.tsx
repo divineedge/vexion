@@ -62,7 +62,7 @@ function NotInterestedSelector({ campaigns, value, onChange, sourceCampaignId }:
 export default function BroadcastPanel({ campaigns }: { campaigns: Campaign[] }) {
   const qc = useQueryClient();
   const [channel, setChannel] = useState<'sms' | 'email'>('email');
-  const [audience, setAudience] = useState<'customers' | 'prospective'>('customers');
+  const [audience, setAudience] = useState<'customers' | 'leads' | 'customers_and_leads' | 'prospective'>('customers');
   const [purpose, setPurpose] = useState<'marketing' | 'schedule_change'>('marketing');
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
@@ -191,7 +191,7 @@ export default function BroadcastPanel({ campaigns }: { campaigns: Campaign[] })
       body,
       filter: audience === 'prospective' ? {} : filter,
       audience,
-      purpose: audience === 'prospective' ? 'marketing' : purpose,
+      purpose: audience === 'customers' ? purpose : 'marketing',
       ...(sendMode === 'later' && scheduledFor ? { scheduledFor: new Date(scheduledFor).toISOString() } : {}),
     };
     sendMutation.mutate({ data: payload as any });
@@ -213,20 +213,22 @@ export default function BroadcastPanel({ campaigns }: { campaigns: Campaign[] })
             <CardTitle className="text-base flex items-center gap-2">
               <Send className="w-4 h-4" /> Compose Broadcast
             </CardTitle>
-            <CardDescription>Send a one-time text or email to customers or interested people. Marketing skips anyone who turned that choice off. A schedule-change notice is sent from here and only needs a phone or email.</CardDescription>
+            <CardDescription>Send a one-time text or email to customers, leads, or interested people. Marketing skips anyone who turned that choice off. A schedule-change notice goes to customers and only needs a phone or email.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid gap-3 md:grid-cols-2" data-testid="broadcast-audience">
               <label className="space-y-1 text-sm">
                 <span className="font-medium">Who receives it</span>
-                <select className="w-full rounded-md border bg-background px-2 py-1.5" value={audience} onChange={e => { const next = e.target.value as 'customers' | 'prospective'; setAudience(next); if (next === 'prospective') setPurpose('marketing'); }} data-testid="select-broadcast-audience">
+                <select className="w-full rounded-md border bg-background px-2 py-1.5" value={audience} onChange={e => { const next = e.target.value as 'customers' | 'leads' | 'customers_and_leads' | 'prospective'; setAudience(next); if (next !== 'customers') setPurpose('marketing'); }} data-testid="select-broadcast-audience">
                   <option value="customers">Customers</option>
+                  <option value="leads">Leads</option>
+                  <option value="customers_and_leads">Customers and leads</option>
                   <option value="prospective">Interested people</option>
                 </select>
               </label>
               <label className="space-y-1 text-sm">
                 <span className="font-medium">Why</span>
-                <select className="w-full rounded-md border bg-background px-2 py-1.5" value={audience === 'prospective' ? 'marketing' : purpose} disabled={audience === 'prospective'} onChange={e => setPurpose(e.target.value as 'marketing' | 'schedule_change')} data-testid="select-broadcast-purpose">
+                <select className="w-full rounded-md border bg-background px-2 py-1.5" value={audience === 'customers' ? purpose : 'marketing'} disabled={audience !== 'customers'} onChange={e => setPurpose(e.target.value as 'marketing' | 'schedule_change')} data-testid="select-broadcast-purpose">
                   <option value="marketing">Marketing</option>
                   <option value="schedule_change">Schedule change</option>
                 </select>
@@ -301,11 +303,13 @@ export default function BroadcastPanel({ campaigns }: { campaigns: Campaign[] })
               <p className="text-sm text-muted-foreground" data-testid="text-prospective-audience">This goes to interested people who still accept this kind of marketing message and have a phone or email.</p>
             ) : (
             <div className="space-y-3">
+            {audience === 'leads' && <p className="text-sm text-muted-foreground" data-testid="text-leads-audience">This goes only to leads who still accept this kind of marketing message. Customers are left out. Unsubscribed leads are skipped on later sends.</p>}
+            {audience === 'customers_and_leads' && <p className="text-sm text-muted-foreground" data-testid="text-both-audience">This goes to customers and leads who still accept this kind of marketing message. Unsubscribed people are skipped on later sends.</p>}
             <div className="space-y-1.5">
               <label className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Target Segment</label>
               <div className="flex items-center gap-2">
                 <input type="checkbox" id="all-customers" checked={allCustomers} onChange={e => setAllCustomers(e.target.checked)} className="accent-primary" />
-                <label htmlFor="all-customers" className="text-sm">Send to all customers (skip filters)</label>
+                <label htmlFor="all-customers" className="text-sm">Send to all {audience === 'leads' ? 'leads' : audience === 'customers_and_leads' ? 'customers and leads' : 'customers'} (skip filters)</label>
               </div>
             </div>
 

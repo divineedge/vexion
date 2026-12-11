@@ -5,6 +5,7 @@ import { getStripeClient } from "./stripe";
 import { invoiceBalance } from "./customerCredit";
 import { authorizeSavedCard, CARD_AUTHORIZATION_VERSION } from "./cardAuthorization";
 import { PAYMENT_AUTHORIZATION_VERSION } from "./achPolicy";
+import { promoteLeadAfterAcceptedWork } from "./leadRelationship";
 
 /** Only call with a signature-verified provider event. Browser return URLs never settle money. */
 export async function settleInvoiceCheckout(session:Pick<Stripe.Checkout.Session,"id"|"payment_status"|"payment_intent"|"customer"|"amount_total"|"metadata">){
@@ -45,6 +46,7 @@ export async function settleInvoiceCheckout(session:Pick<Stripe.Checkout.Session
     await tx.insert(activityLogTable).values({tenantId,type:"payment_received",entityId:invoiceId,message:`Invoice ${current.invoiceNumber}: payment of $${(intent.amount_received/100).toFixed(2)} processed successfully.`});
     return true;
   });
+  if (settled) await promoteLeadAfterAcceptedWork(tenantId, invoice.customerId);
   const method=typeof intent.payment_method==="string"?intent.payment_method:intent.payment_method?.id;
   if(settled && method && session.metadata?.saveCard==="true" &&
     (session.metadata.authorizationVersion===PAYMENT_AUTHORIZATION_VERSION ||

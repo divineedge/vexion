@@ -798,13 +798,16 @@ export default function CustomerDetailPage() {
   const totalJobValue = (jobs ?? []).reduce((s, j) => s + (j.totalAmount ?? 0), 0);
   const completedJobs = (jobs ?? []).filter(j => j.status === 'completed').length;
   const linkedCampaign = campaigns?.find(c => c.id === (customer as any).acquiredFromCampaignId);
+  const recordKind = (customer as { recordKind?: string }).recordKind === 'lead' ? 'lead' : 'customer';
+  const storedStage = (customer as { engagement?: string }).engagement;
+  const stage = storedStage === 'cold' || storedStage === 'warm' || storedStage === 'active' ? storedStage : 'active';
 
   return (
     <div className="space-y-4 animate-in fade-in duration-500 min-w-0 max-w-full overflow-x-hidden">
       {/* Header: identity (left) + record actions (right on wide screens, below on narrow) */}
       <div className="rounded-xl border bg-card p-3 sm:p-4 flex flex-col xl:flex-row xl:items-start gap-3 xl:gap-4" data-testid="customer-header">
       <div className="flex items-start gap-3 flex-1 min-w-0">
-        <Button variant="ghost" size="icon" className="shrink-0 -ml-1" onClick={() => setLocation('/customers')} title="Back to customers" data-testid="button-back-customers">
+        <Button variant="ghost" size="icon" className="shrink-0 -ml-1" onClick={() => setLocation(recordKind === 'lead' ? '/customers?tab=leads' : '/customers')} title="Back to customers" data-testid="button-back-customers">
           <ArrowLeft className="w-5 h-5" />
         </Button>
         <CustomerAvatar
@@ -817,6 +820,37 @@ export default function CustomerDetailPage() {
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight break-words min-w-0">{customer.name}</h1>
+            <Badge variant="outline" data-testid="badge-record-kind">{recordKind === 'lead' ? 'Lead' : 'Customer'}</Badge>
+            <select
+              className="h-8 rounded-md border bg-background px-2 text-sm"
+              value={stage}
+              aria-label="Stage"
+              data-testid="select-record-engagement"
+              onChange={async event => {
+                try {
+                  await customFetch(`/api/customers/${id}`, { method: 'PATCH', body: JSON.stringify({ engagement: event.target.value }) });
+                  await qc.invalidateQueries({ queryKey: getGetCustomerQueryKey(id) });
+                  toast.success(`Moved to ${event.target.value}`);
+                } catch (error) {
+                  toast.error(error instanceof Error ? error.message : 'Could not change this group');
+                }
+              }}
+            >
+              <option value="cold">Cold</option>
+              <option value="warm">Warm</option>
+              <option value="active">Active</option>
+            </select>
+            {recordKind === 'lead' && canManageOffice && (
+              <Button size="sm" variant="outline" data-testid="button-promote-lead" onClick={async () => {
+                try {
+                  await customFetch(`/api/customers/${id}/promote`, { method: 'POST' });
+                  await qc.invalidateQueries({ queryKey: getGetCustomerQueryKey(id) });
+                  toast.success(`${customer.name} is now a customer`);
+                } catch (error) {
+                  toast.error(error instanceof Error ? error.message : 'Could not move this lead to customers');
+                }
+              }}>Move to customers</Button>
+            )}
             {customer.customerType && (
               <Badge variant="secondary" className="capitalize">{customer.customerType}</Badge>
             )}

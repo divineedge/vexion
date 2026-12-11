@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { useRoute, Link } from "wouter";
+import { useEffect, useRef, useState } from "react";
+import { useRoute, useSearch, Link } from "wouter";
 import {
   usePortalListPropertyMedia,
   usePortalAddPropertyMedia,
@@ -12,6 +12,7 @@ import { customFetch, type MeasurementZone } from "@workspace/api-client-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { usePortalTenantInfo } from "@/lib/tenantInfo";
 import { MeasurementZonesView } from "@/components/MeasurementZonesView";
+import { SatelliteMeasurementMap } from "@/components/SatelliteMeasurementMap";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -34,6 +35,17 @@ import {
 import { getPortalListPropertyMediaQueryKey } from "@workspace/api-client-react";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
+
+function sharedZones(zones: MeasurementZone[] | null | undefined) {
+  return (zones ?? []).filter(zone =>
+    zone
+    && zone.id !== "boundary"
+    && zone.label !== "Suggested Boundary"
+    && zone.enabled !== false
+    && Array.isArray(zone.vertices)
+    && zone.vertices.length >= 2,
+  );
+}
 
 function getPropertyIcon(type?: string | null) {
   switch (type?.toLowerCase()) {
@@ -255,6 +267,55 @@ function UploadSection({ propertyId }: { propertyId: number }) {
   );
 }
 
+function MeasurementOutline({
+  property,
+  zones,
+  pin,
+  reviewMessage,
+  reviewPending,
+  onReview,
+}: {
+  property: { address: string };
+  zones: MeasurementZone[];
+  pin: { lat: number | null; lng: number | null };
+  reviewMessage: string | null;
+  reviewPending: "too_small" | "too_large" | null;
+  onReview: (opinion: "too_small" | "too_large") => void;
+}) {
+  const lat = typeof pin.lat === "number" && Number.isFinite(pin.lat) ? pin.lat : null;
+  const lng = typeof pin.lng === "number" && Number.isFinite(pin.lng) ? pin.lng : null;
+  if (!zones.length) {
+    return <p className="text-sm text-muted-foreground">No measurements have been recorded for this property yet.</p>;
+  }
+  return (
+    <div className="space-y-3" data-testid="view-measurement">
+      {lat != null && lng != null ? (
+        <SatelliteMeasurementMap lat={lat} lng={lng} zones={zones} address={property.address} />
+      ) : (
+        <>
+          <p className="text-sm text-muted-foreground">This property does not have a saved map pin yet.</p>
+          <MeasurementZonesView zones={zones} />
+        </>
+      )}
+      <p className="text-sm text-muted-foreground">
+        These dots are the same points the office uses. If the outline looks too small or too large, tell us and they can drag the dots.
+      </p>
+      {reviewMessage ? (
+        <p className="text-sm text-foreground" data-testid="text-measurement-review-sent">{reviewMessage}</p>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" disabled={reviewPending !== null} onClick={() => onReview("too_small")} data-testid="button-measurement-too-small">
+            {reviewPending === "too_small" ? "Sending..." : "This looks too small"}
+          </Button>
+          <Button type="button" variant="outline" disabled={reviewPending !== null} onClick={() => onReview("too_large")} data-testid="button-measurement-too-large">
+            {reviewPending === "too_large" ? "Sending..." : "This looks too large"}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function PropertyDetail() {
   const [, params] = useRoute("/properties/:id");
   const propertyId = params?.id ? parseInt(params.id, 10) : null;
@@ -264,16 +325,45 @@ export default function PropertyDetail() {
 
   const tenantInfo = usePortalTenantInfo();
   const measurementsAllowed = tenantInfo.data?.portalShowMeasurements === true;
-  const [showMeasurements, setShowMeasurements] = useState(false);
+  const search = useSearch();
+  const wantsMeasurement = new URLSearchParams(search).get("measurement") === "1";
+  const [showMeasurements, setShowMeasurements] = useState(wantsMeasurement);
+  const measurementRef = useRef<HTMLDivElement>(null);
+  const [reviewMessage, setReviewMessage] = useState<string | null>(null);
+  const [reviewPending, setReviewPending] = useState<"too_small" | "too_large" | null>(null);
   const zonesQ = useQuery({
     queryKey: ["portal-property-measurements", propertyId],
     enabled: !!propertyId && measurementsAllowed && showMeasurements,
-    queryFn: () => customFetch<{ id: number; portalShowMeasurements?: boolean; measurementZones?: MeasurementZone[] | null }>(`/api/portal/property/${propertyId}`),
+    queryFn: () => customFetch<{ id: number; portalShowMeasurements?: boolean; lat?: number | null; lng?: number | null; measurementZones?: MeasurementZone[] | null }>(`/api/portal/property/${propertyId}`),
   });
 
   const { data: media, isLoading: mediaLoading } = usePortalListPropertyMedia(
     propertyId ?? 0,
   );
+
+  useEffect(() => {
+    if (wantsMeasurement && measurementsAllowed) setShowMeasurements(true);
+  }, [wantsMeasurement, measurementsAllowed]);
+  useEffect(() => {
+    if (showMeasurements) measurementRef.current?.scrollIntoView({ block: "start" });
+  }, [showMeasurements]);
+
+  async function sendSizeReview(opinion: "too_small" | "too_large") {
+    if (!propertyId) return;
+    setReviewPending(opinion);
+    try {
+      const result = await customFetch<{ message: string }>(`/api/portal/property/${propertyId}/measurement-review`, {
+        method: "POST",
+        body: JSON.stringify({ opinion }),
+      });
+      setReviewMessage(result.message);
+      toast.success(result.message);
+    } catch {
+      toast.error("Could not send that to the office. Try again.");
+    } finally {
+      setReviewPending(null);
+    }
+  }
 
   if (!propertyId) {
     return (
@@ -378,7 +468,13 @@ export default function PropertyDetail() {
       )}
 
       {property && measurementsAllowed && (
-        <div className="space-y-3" data-testid="section-portal-measurements">
+        <div className="space-y-3" ref={measurementRef} data-testid="section-portal-measurements">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-semibold tracking-tight">What we measured</h2>
+            <Button type="button" variant="outline" onClick={() => setShowMeasurements(true)} data-testid="button-view-measurement">
+              View measurement
+            </Button>
+          </div>
           <label className="flex items-center gap-2 text-sm font-medium cursor-pointer">
             <Checkbox checked={showMeasurements} onCheckedChange={v => setShowMeasurements(v === true)} data-testid="checkbox-show-measurements" />
             Show measurements
@@ -387,7 +483,19 @@ export default function PropertyDetail() {
             : zonesQ.isError ? (
               <div className="text-sm text-destructive flex items-center gap-2">Couldn't load measurements.
                 <Button size="sm" variant="outline" onClick={() => zonesQ.refetch()} data-testid="button-retry-measurements">Retry</Button></div>
-            ) : zonesQ.data?.portalShowMeasurements === false ? <p className="text-sm text-muted-foreground">Measurements aren't shared for this property.</p> : <MeasurementZonesView zones={zonesQ.data?.measurementZones ?? []} />)}
+            ) : zonesQ.data?.portalShowMeasurements === false ? <p className="text-sm text-muted-foreground">Measurements aren't shared for this property.</p> : (
+              <MeasurementOutline
+                property={property}
+                zones={sharedZones(zonesQ.data?.measurementZones ?? [])}
+                pin={{
+                  lat: typeof zonesQ.data?.lat === "number" ? zonesQ.data.lat : null,
+                  lng: typeof zonesQ.data?.lng === "number" ? zonesQ.data.lng : null,
+                }}
+                reviewMessage={reviewMessage}
+                reviewPending={reviewPending}
+                onReview={sendSizeReview}
+              />
+            ))}
         </div>
       )}
 

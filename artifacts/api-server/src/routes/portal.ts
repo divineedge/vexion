@@ -12,7 +12,8 @@ import { recordInvoiceBankEvent, recordInvoiceBankReturn } from "../lib/invoiceB
 import { invoicePaymentOptions } from "../lib/invoicePaymentOptions";
 import { validCardChoice, authorizeSavedCard, CARD_AUTHORIZATION_VERSION } from "../lib/cardAuthorization";
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
-import { db, customersTable, propertiesTable, jobsTable, invoicesTable, customerOtpSessionsTable, customerAlertsTable, mediaAttachmentsTable, tenantsTable, communicationsLogTable, customerPlansTable, usersTable, planCancelRequestsTable, estimatesTable, taskNotificationsTable, portalMessagesTable, internalTasksTable, chemicalApplicationsTable } from "@workspace/db";
+import { db, customersTable, propertiesTable, jobsTable, invoicesTable, customerOtpSessionsTable, customerAlertsTable, mediaAttachmentsTable, tenantsTable, communicationsLogTable, customerPlansTable, usersTable, planCancelRequestsTable, estimatesTable, taskNotificationsTable, portalMessagesTable, internalTasksTable, chemicalApplicationsTable, activityLogTable } from "@workspace/db";
+import { invoiceMeasurementNote, measuredPropertiesForInvoice, measurementNote, usableMeasuredZones } from "../lib/customerMeasurements";
 import { eq, and, gt, desc, lte, isNotNull, ne, sql, isNull, inArray, or } from "drizzle-orm";
 import { objectStorageService } from "./storage";
 import crypto from "crypto";
@@ -954,7 +955,8 @@ router.get("/portal/invoices/:id", requirePortalAuth, async (req: any, res): Pro
     return;
   }
 
-  res.json(formatPortalInvoice(invoice));
+  const note = await invoiceMeasurementNote(invoice);
+  res.set("Cache-Control", "private, no-store").json({ ...formatPortalInvoice(invoice), measurementNote: note });
 });
 
 // ---------------------------------------------------------------------------
@@ -985,6 +987,7 @@ router.get("/portal/invoices/:id/pdf", requirePortalAuth, async (req: any, res):
     return;
   }
 
+  const measured = await measuredPropertiesForInvoice(invoice);
   const companyName = tenant?.name ?? "Your Service Provider";
   const safeInvoiceNumber = invoice.invoiceNumber.replace(/[^a-zA-Z0-9_-]/g, "_");
 
@@ -1162,6 +1165,16 @@ router.get("/portal/invoices/:id/pdf", requirePortalAuth, async (req: any, res):
     doc.fontSize(9).fillColor("#888888").font("Helvetica-Bold").text("Notes", 50, rowY);
     rowY += 14;
     doc.fontSize(9).fillColor("#444444").font("Helvetica").text(invoice.notes, 50, rowY, { width: 512 });
+    rowY = doc.y;
+  }
+
+  if (measured.length > 0) {
+    rowY += 16;
+    if (rowY > 680) { doc.addPage(); rowY = 50; }
+    doc.fontSize(9).fillColor("#888888").font("Helvetica-Bold").text("What we measured", 50, rowY);
+    rowY += 14;
+    const measuredNote = `${measurementNote(measured)?.text ?? ""} ${measured.map(property => property.address).join("; ")}.`;
+    doc.fontSize(9).fillColor("#444444").font("Helvetica").text(measuredNote, 50, rowY, { width: 512 });
   }
 
   // ── Footer ────────────────────────────────────────────────────────────────
@@ -1186,7 +1199,70 @@ router.get('/portal/property/:id',requirePortalAuth,async(req:any,res)=>{
  if(!property){res.status(404).json({error:'Property not found'});return;}
  const [tenant]=await db.select().from(tenantsTable).where(eq(tenantsTable.id,portalTenantId));
  const show=tenant?.portalShowMeasurements!==false;
- res.set('Cache-Control','private, no-store').json({id:property.id,portalShowMeasurements:show,measurementZones:show?property.measurementPolygons??[]:[]});
+ res.set('Cache-Control','private, no-store').json({
+  id:property.id,
+  portalShowMeasurements:show,
+  lat:property.lat??null,
+  lng:property.lng??null,
+  measurementZones:show?property.measurementPolygons??[]:[],
+ });
+});
+
+router.post("/portal/property/:id/measurement-review", requirePortalAuth, async (req: any, res): Promise<void> => {
+  res.set("Cache-Control", "private, no-store");
+  const opinion = req.body?.opinion;
+  if (opinion !== "too_small" && opinion !== "too_large") {
+    res.status(400).json({ error: "Say whether the measurement looks too small or too large" });
+    return;
+  }
+  const { portalCustomerId, portalTenantId } = req.portalLocals as PortalLocals;
+  const propertyId = Number(req.params.id);
+  if (!Number.isInteger(propertyId) || propertyId <= 0) {
+    res.status(404).json({ error: "Property not found" });
+    return;
+  }
+  const [property] = await db.select().from(propertiesTable).where(and(
+    eq(propertiesTable.id, propertyId),
+    eq(propertiesTable.tenantId, portalTenantId),
+    eq(propertiesTable.customerId, portalCustomerId),
+  ));
+  if (!property) {
+    res.status(404).json({ error: "Property not found" });
+    return;
+  }
+  const [tenant] = await db.select().from(tenantsTable).where(eq(tenantsTable.id, portalTenantId));
+  if (tenant?.portalShowMeasurements === false || usableMeasuredZones(property.measurementPolygons).length === 0) {
+    res.status(404).json({ error: "No shared measurement to review" });
+    return;
+  }
+  const phrase = opinion === "too_small" ? "too small" : "too large";
+  const address = [property.address, property.city, property.state, property.zip].filter(Boolean).join(", ");
+  const body = `The measurement at ${address} looks ${phrase}. Please adjust the dots on the property map.`;
+  await db.insert(portalMessagesTable).values({
+    tenantId: portalTenantId, customerId: portalCustomerId, direction: "inbound", body,
+  });
+  await db.insert(activityLogTable).values({
+    tenantId: portalTenantId,
+    type: "measurement_size_review",
+    message: `Customer says the measurement at ${address} looks ${phrase}.`,
+    entityId: property.id,
+  });
+  const adminUsers = await db.select({ id: usersTable.id }).from(usersTable).where(and(
+    eq(usersTable.tenantId, portalTenantId),
+    eq(usersTable.isActive, true),
+    inArray(usersTable.role, ["company_owner", "office_manager", "department_manager"]),
+  ));
+  const [customer] = await db.select({ name: customersTable.name }).from(customersTable).where(eq(customersTable.id, portalCustomerId));
+  await Promise.all(adminUsers.map(user => db.insert(taskNotificationsTable).values({
+    tenantId: portalTenantId,
+    recipientUserId: user.id,
+    taskId: null,
+    type: "portal_message",
+    message: `${customer?.name ?? "A customer"} says the measurement looks ${phrase}`,
+    linkPath: `/properties/${property.id}`,
+    isRead: false,
+  }).catch(() => { /* best-effort */ })));
+  res.status(201).json({ ok: true, message: "We sent that to the office. They can adjust the dots." });
 });
 router.get("/portal/properties", requirePortalAuth, async (req: any, res): Promise<void> => {
   const { portalCustomerId, portalTenantId } = req.portalLocals as PortalLocals;

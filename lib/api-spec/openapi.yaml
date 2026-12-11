@@ -215,8 +215,34 @@ paths:
                 properties:
                   id: {type: integer}
                   portalShowMeasurements: {type: boolean}
+                  lat: {type: number, nullable: true, description: "Saved property pin latitude. Same pin the office map shows."}
+                  lng: {type: number, nullable: true, description: "Saved property pin longitude. Same pin the office map shows."}
                   measurementZones: {type: array, items: {$ref: "#/components/schemas/MeasurementZone"}}
         "404": {description: Property not found for this customer and company}
+  /portal/property/{id}/measurement-review:
+    post:
+      operationId: reviewPortalPropertyMeasurement
+      summary: Signed-in customer says the shared measurement looks too small or too large
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [opinion]
+              properties:
+                opinion: {type: string, enum: [too_small, too_large]}
+      responses:
+        "201":
+          description: Office was asked to adjust the measurement dots
+        "400":
+          description: Opinion was not too small or too large
+        "401":
+          description: Portal sign-in required
+        "404":
+          description: Property is not this customer's or no shared measurement exists
   /customers/{id}/merge-preview:
     $ref: "./customer-merge.yaml#/preview"
   /customers/{id}/merge:
@@ -17831,6 +17857,21 @@ components:
             $ref: "#/components/schemas/JobPart"
         createdAt:
           type: string
+        measurementNote:
+          type: ["object", "null"]
+          description: Address-only link to the signed-in measurement. Never includes map coordinates.
+          properties:
+            text:
+              type: string
+            properties:
+              type: array
+              items:
+                type: object
+                required: [id, address, href]
+                properties:
+                  id: {type: integer}
+                  address: {type: string}
+                  href: {type: string}
 
     PortalPaySessionInput:
       type: object

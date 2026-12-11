@@ -16,6 +16,23 @@ export interface InvoiceBusinessProfile {
   invoiceFooterText?: string | null;
 }
 
+function customerMeasurementHref(href: unknown, id: number, preview: boolean): string {
+  if (preview && Number.isInteger(id) && id > 0) return `/properties/${id}`;
+  const fallback = `/portal/properties/${id}?measurement=1`;
+  if (typeof href !== 'string' || !href.startsWith('/portal/properties/')) return fallback;
+  try {
+    const url = new URL(href, 'https://portal.invalid');
+    if (url.origin !== 'https://portal.invalid' || !/^\/portal\/properties\/\d+$/.test(url.pathname)) return fallback;
+    if (url.searchParams.get('measurement') !== '1') return fallback;
+    const tenant = url.searchParams.get('tenant');
+    if (tenant && !/^[A-Za-z0-9-]{1,80}$/.test(tenant)) return fallback;
+    if ([...url.searchParams.keys()].some(key => key !== 'measurement' && key !== 'tenant')) return fallback;
+    return `${url.pathname}?${url.searchParams.toString()}`;
+  } catch {
+    return fallback;
+  }
+}
+
 const STATUS_COLORS: Record<string, string> = {
   paid:      'bg-emerald-100 text-emerald-800 border-transparent',
   sent:      'bg-blue-100 text-blue-800 border-transparent',
@@ -403,6 +420,29 @@ export function InvoiceDocument({ invoice, businessProfile, preview = false, hid
             <CardContent className="pt-5">
               <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide mb-1">Notes</p>
               <p className="text-sm">{inv.notes}</p>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* What was measured — coordinates stay off this page. Opening them requires portal sign-in. */}
+        {Array.isArray(inv.measurementNote?.properties) && inv.measurementNote.properties.length > 0 && (
+          <Card data-testid="invoice-measurement-note">
+            <CardContent className="pt-5 pb-5">
+              <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide mb-1">What we measured</p>
+              <p className="text-sm">{inv.measurementNote.text}</p>
+              <ul className="mt-3 space-y-1">
+                {inv.measurementNote.properties.map((property: { id: number; address?: string; href?: string }) => (
+                  <li key={property.id}>
+                    <a
+                      href={customerMeasurementHref(property.href, property.id, preview)}
+                      className="text-sm font-medium text-primary underline"
+                      data-testid={`link-invoice-measurement-${property.id}`}
+                    >
+                      View measurement{property.address ? ` for ${property.address}` : ''}
+                    </a>
+                  </li>
+                ))}
+              </ul>
             </CardContent>
           </Card>
         )}

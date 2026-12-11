@@ -242,6 +242,31 @@ export default function InvoiceDetail() {
         </CardContent>
       </Card>
 
+      {Array.isArray((invoice as { measurementNote?: { properties?: Array<{ id: number; address?: string }> } | null }).measurementNote?.properties)
+        && (invoice as { measurementNote?: { text?: string; properties: Array<{ id: number; address?: string }> } }).measurementNote!.properties.length > 0 && (
+        <Card className="shadow-sm" data-testid="invoice-measurement-note">
+          <CardContent className="p-6 space-y-3">
+            <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">What we measured</p>
+            <p className="text-sm text-foreground">
+              {(invoice as { measurementNote?: { text?: string } }).measurementNote?.text}
+            </p>
+            <ul className="space-y-2">
+              {(invoice as { measurementNote: { properties: Array<{ id: number; address?: string }> } }).measurementNote.properties.map(property => (
+                <li key={property.id}>
+                  <Link
+                    href={`/properties/${property.id}?measurement=1`}
+                    className="text-sm font-medium text-primary underline"
+                    data-testid={`link-invoice-measurement-${property.id}`}
+                  >
+                    View measurement{property.address ? ` for ${property.address}` : ""}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Action */}
       {isPending && (
         <Card className={`shadow-sm ${invoice.status === "overdue" ? "border-destructive/50 bg-destructive/5" : ""}`}>

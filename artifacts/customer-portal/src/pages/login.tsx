@@ -11,6 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { toast } from "sonner";
 import { Mail, Phone, ArrowRight, Loader2 } from "lucide-react";
+import { safePortalNext } from "@/lib/portalNext";
 
 const loginSchema = z.object({
   email: z.string().email("Please enter a valid email address"),
@@ -137,7 +138,7 @@ export default function Login() {
       });
       toast.success(`Welcome back${data.customer?.name ? `, ${data.customer.name.split(" ")[0]}` : ""}!`);
       const next = new URLSearchParams(window.location.search).get("next");
-      setLocation(next && /^\/(estimates|invoices)(\/\d+)?(?:\?|$)/.test(next) ? next : "/home");
+      setLocation(safePortalNext(next) ?? "/home");
     } catch {
       toast.error("Connection error. Please try again.");
     } finally {

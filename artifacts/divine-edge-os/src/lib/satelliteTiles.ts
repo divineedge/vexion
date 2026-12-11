@@ -9,6 +9,8 @@
  * (native zoom capped at 19) shows through, so a 404 never becomes the map.
  */
 export const GOOGLE_SATELLITE_TILE_URL = 'https://mt{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}';
+/** Transparent road and street-name overlay. Same imagery contract as the satellite tiles, with no Maps key. */
+export const GOOGLE_STREET_LABEL_TILE_URL = 'https://mt{s}.google.com/vt/lyrs=h&x={x}&y={y}&z={z}';
 export const GOOGLE_SATELLITE_MAX_NATIVE_ZOOM = 21;
 
 export const ESRI_SATELLITE_TILE_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
@@ -77,4 +79,25 @@ export function addSatelliteTileLayer(
   });
   google.addTo(map);
   return google;
+}
+
+/** Street names sit above the imagery and below the pin and measurement dots. They do not take clicks. */
+export function addStreetNameLayer(
+  L: typeof import('leaflet'),
+  map: import('leaflet').Map,
+) {
+  if (!map.getPane('street-names')) {
+    const pane = map.createPane('street-names');
+    pane.style.zIndex = '450';
+    pane.style.pointerEvents = 'none';
+  }
+  const labels = L.tileLayer(GOOGLE_STREET_LABEL_TILE_URL, {
+    attribution: 'Street names &copy; Google',
+    subdomains: '0123',
+    maxZoom: 22,
+    maxNativeZoom: GOOGLE_SATELLITE_MAX_NATIVE_ZOOM,
+    pane: 'street-names',
+  });
+  labels.addTo(map);
+  return labels;
 }

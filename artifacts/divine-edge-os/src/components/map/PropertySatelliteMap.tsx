@@ -7,7 +7,7 @@ import React, { useEffect, useRef, useCallback, useState } from 'react';
 import 'leaflet/dist/leaflet.css';
 import { geofenceRadiusForDisplay, geofenceRadiusToMeters } from '@/lib/geofenceUnits';
 import { formatArea, formatLinearFeet, measureSection, replaceVertex, withoutLastVertex, type MeasurementCapture } from '@/lib/satelliteMeasurements';
-import { addSatelliteTileLayer, type SatelliteStatus } from '@/lib/satelliteTiles';
+import { addSatelliteTileLayer, addStreetNameLayer, type SatelliteStatus } from '@/lib/satelliteTiles';
 
 export interface MeasurementZone {
   id: string;
@@ -262,12 +262,15 @@ export default function PropertySatelliteMap({
       mapRef.current = map;
 
       addSatelliteTileLayer(L, map, setSatelliteStatus);
+      addStreetNameLayer(L, map);
 
-      // Property pin
+      // Property pin stays draggable. Street names are a non-interactive overlay.
       const pin = L.marker([initLat, initLng], { draggable: !readonly })
         .addTo(map)
         .bindPopup(address ?? 'Property');
       markersRef.current.pin = pin;
+      const pinElement = pin.getElement();
+      if (pinElement) pinElement.dataset.testid = 'property-pin';
 
       if (!readonly) {
         pin.on('drag', () => {

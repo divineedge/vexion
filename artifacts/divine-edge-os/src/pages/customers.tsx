@@ -277,9 +277,25 @@ export default function CustomersPage() {
   const { canManageOffice } = useAuth();
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search, 300);
-  const [, setLocation] = useLocation();
+  const [location, setLocation] = useLocation();
   const routeSearch = useSearch();
-  const directory = new URLSearchParams(routeSearch).get('tab') === 'leads' ? 'leads' : 'customers';
+  const directory = location === '/leads' || new URLSearchParams(routeSearch).get('tab') === 'leads' ? 'leads' : 'customers';
+  const stageParam = new URLSearchParams(routeSearch).get('stage');
+  const stageFilter: 'all' | 'cold' | 'warm' | 'active' =
+    stageParam === 'all' || stageParam === 'cold' || stageParam === 'warm' || stageParam === 'active'
+      ? stageParam
+      : 'active';
+  const stageOf = (person: { engagement?: string }) => person.engagement === 'cold' || person.engagement === 'warm' ? person.engagement : 'active';
+  const selectStage = (stage: 'all' | 'cold' | 'warm' | 'active') => {
+    const params = new URLSearchParams(routeSearch);
+    params.delete('tab');
+    params.delete('action');
+    if (stage === 'active') params.delete('stage');
+    else params.set('stage', stage);
+    const qs = params.toString();
+    const base = directory === 'leads' ? '/leads' : '/customers';
+    setLocation(qs ? `${base}?${qs}` : base);
+  };
   const [createKind, setCreateKind] = useState<'customer' | 'lead'>('customer');
   const qc = useQueryClient();
   const [reminderFailureFilter, setReminderFailureFilter] = useState(false);
@@ -341,17 +357,26 @@ export default function CustomersPage() {
       .catch(() => {});
   }, [addPaymentMethod, stripePromise]);
 
-  // Open create sheet when arriving via quick-add shortcut (?action=create)
+  // Open create sheet from ?action=create, and send the old Leads tab to /leads.
   useEffect(() => {
     const params = new URLSearchParams(routeSearch);
+    if (params.get('tab') === 'leads' && location !== '/leads') {
+      params.delete('tab');
+      const qs = params.toString();
+      setLocation(`/leads${qs ? `?${qs}` : ''}`, { replace: true });
+      return;
+    }
     if (params.get('action') === 'create') {
+      setCreateKind(location === '/leads' ? 'lead' : 'customer');
       setCreating(true);
       setForm(BLANK);
       setUseMailingAsService(true);
-      // Clean the URL without triggering a re-render loop
-      setLocation(window.location.pathname, { replace: true });
+      params.delete('action');
+      const qs = params.toString();
+      const base = location === '/leads' ? '/leads' : '/customers';
+      setLocation(qs ? `${base}?${qs}` : base, { replace: true });
     }
-  }, [routeSearch, setLocation]);
+  }, [routeSearch, location, setLocation]);
 
   const queryParams = {
     q: debouncedSearch || undefined,
@@ -417,7 +442,7 @@ export default function CustomersPage() {
 
   useEffect(() => {
     setSelectedCustomerIds(new Set());
-  }, [debouncedSearch, reminderFailureFilter, openBalanceFilter, noCardFilter, typeFilter, tagFilter, archiveView]);
+  }, [debouncedSearch, reminderFailureFilter, openBalanceFilter, noCardFilter, typeFilter, tagFilter, archiveView, stageFilter, directory]);
 
   const visibleCustomers = (data?.items ?? [])
     // Defensive: never show archived or merged rows in the Active view, even from stale cache.
@@ -439,7 +464,10 @@ export default function CustomersPage() {
       else if (sortField === 'lastServiceDate') cmp = new Date((a as any).lastServiceDate ?? 0).getTime() - new Date((b as any).lastServiceDate ?? 0).getTime();
       return sortDir === 'asc' ? cmp : -cmp;
     });
-  const allVisibleSelected = visibleCustomers.length > 0 && visibleCustomers.every(customer => selectedCustomerIds.has(customer.id));
+  const listedCustomers = stageFilter === 'all'
+    ? visibleCustomers
+    : visibleCustomers.filter(customer => stageOf(customer as { engagement?: string }) === stageFilter);
+  const allVisibleSelected = listedCustomers.length > 0 && listedCustomers.every(customer => selectedCustomerIds.has(customer.id));
   const toggleCustomerSelection = (customerId: number, selected: boolean) => {
     setSelectedCustomerIds(current => {
       const next = new Set(current);
@@ -452,7 +480,7 @@ export default function CustomersPage() {
   const toggleVisibleCustomers = (selected: boolean) => {
     setSelectedCustomerIds(current => {
       const next = new Set(current);
-      for (const customer of visibleCustomers) {
+      for (const customer of listedCustomers) {
         if (selected) next.add(customer.id);
         else next.delete(customer.id);
       }
@@ -680,7 +708,7 @@ export default function CustomersPage() {
     { id: 'warm', label: 'Warm', hint: 'Interested, and not in an active job yet.' },
     { id: 'active', label: 'Active', hint: directory === 'leads' ? 'Being worked now. Accepted work that is done or paid moves them to customers.' : 'Current customers.' },
   ] as const;
-  const stageOf = (person: { engagement?: string }) => person.engagement === 'cold' || person.engagement === 'warm' ? person.engagement : 'active';
+  const stagesOnPage = stageFilter === 'all' ? stages : stages.filter(stage => stage.id === stageFilter);
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500" data-testid={directory === 'leads' ? 'page-leads' : 'page-customers'}>
@@ -705,18 +733,35 @@ export default function CustomersPage() {
           )}
           {directory === 'leads' ? (
             <Button title="Add someone who contacted the company for work" onClick={() => { setCreateKind('lead'); setForm(f => ({ ...f, name: search.trim() || f.name })); setUseMailingAsService(true); setCreating(true); }} className="gap-2" data-testid="button-add-lead">
-              <Plus className="w-4 h-4" /> Add Lead
+              <Plus className="w-4 h-4" /> New lead
             </Button>
           ) : (
             <Button title="Create a new customer" onClick={() => { setCreateKind('customer'); setForm(f => ({ ...f, name: search.trim() || f.name })); setUseMailingAsService(true); setCreating(true); }} className="gap-2" data-testid="button-add-customer">
-              <Plus className="w-4 h-4" /> Add Customer
+              <Plus className="w-4 h-4" /> New customer
             </Button>
           )}
         </div>
       </div>
-      <div className="flex gap-2" data-testid="customer-directory-tabs">
-        <Button variant={directory === 'customers' ? 'default' : 'outline'} onClick={() => setLocation('/customers')} data-testid="tab-customers">Customers</Button>
-        <Button variant={directory === 'leads' ? 'default' : 'outline'} onClick={() => setLocation('/customers?tab=leads')} data-testid="tab-leads">Leads</Button>
+      <div className="flex flex-wrap gap-2" data-testid="stage-filters">
+        {([
+          { id: 'all', label: 'All' },
+          { id: 'cold', label: 'Cold' },
+          { id: 'warm', label: 'Warm' },
+          { id: 'active', label: 'Active' },
+        ] as const).map(stage => (
+          <Button
+            key={stage.id}
+            variant={stageFilter === stage.id ? 'default' : 'outline'}
+            onClick={() => selectStage(stage.id)}
+            aria-pressed={stageFilter === stage.id}
+            title={stage.id === 'all'
+              ? (directory === 'leads' ? 'Show all leads' : 'Show all customers')
+              : `Show ${stage.label.toLowerCase()} ${directory === 'leads' ? 'leads' : 'customers'}`}
+            data-testid={`stage-${stage.id}`}
+          >
+            {stage.label}
+          </Button>
+        ))}
       </div>
 
       <Card>
@@ -734,7 +779,7 @@ export default function CustomersPage() {
               {search && <button title="Clear search" onClick={() => setSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"><X className="w-3.5 h-3.5" /></button>}
             </div>
             {data?.total != null && (
-              <span className="text-sm text-muted-foreground whitespace-nowrap" title="People matching current filters">{data.total.toLocaleString()} {directory === 'leads' ? 'lead' : 'customer'}{data.total !== 1 ? 's' : ''}</span>
+              <span className="text-sm text-muted-foreground whitespace-nowrap" title="People matching current filters">{(stageFilter === 'all' ? data.total : listedCustomers.length).toLocaleString()} {stageFilter === 'all' ? '' : `${stageFilter} `}{directory === 'leads' ? 'lead' : 'customer'}{(stageFilter === 'all' ? data.total : listedCustomers.length) !== 1 ? 's' : ''}</span>
             )}
             {data?.customerLimit != null && data.activeCustomerCount >= data.customerLimit && (
               <span className="text-sm text-amber-700" title="New customers are blocked until the software plan is upgraded">Plan limit reached ({data.customerLimit.toLocaleString()} customers). Upgrade to add more.</span>
@@ -886,7 +931,7 @@ export default function CustomersPage() {
                   The customer list could not be loaded. <button className="text-primary hover:underline" onClick={() => void customerPages.refetch()}>Try again</button>
                 </TableCell></TableRow>
               ) : (
-                stages.map(stage => {
+                stagesOnPage.map(stage => {
                   const people = visibleCustomers.filter(customer => stageOf(customer as { engagement?: string }) === stage.id);
                   return (
                   <React.Fragment key={stage.id}>
@@ -1023,10 +1068,10 @@ export default function CustomersPage() {
               )}
             </TableBody>
           </Table>
-          {data && data.total > 0 && (
+          {data && (stageFilter === 'all' ? data.total > 0 : listedCustomers.length > 0) && (
             <div className="px-4 py-3 border-t flex items-center justify-between gap-4">
               <div className="text-sm text-muted-foreground" data-testid="text-customer-page-summary">
-                Showing {Math.min(data.items.length, data.total).toLocaleString()} of {data.total.toLocaleString()} {directory === 'leads' ? 'leads' : 'customers'}
+                Showing {(stageFilter === 'all' ? Math.min(data.items.length, data.total) : listedCustomers.length).toLocaleString()} of {(stageFilter === 'all' ? data.total : listedCustomers.length).toLocaleString()} {stageFilter === 'all' ? '' : `${stageFilter} `}{directory === 'leads' ? 'leads' : 'customers'}
                 {loadingMoreCustomers ? ' — loading the rest…' : ''}
               </div>
             </div>
@@ -1090,7 +1135,7 @@ export default function CustomersPage() {
         onMerge={() => void handleMergeDuplicate()}
       />
           <SheetHeader className="pb-4">
-            <SheetTitle>{createKind === 'lead' ? 'Add lead' : 'Add New Customer'}</SheetTitle>
+            <SheetTitle>{createKind === 'lead' ? 'New lead' : 'New customer'}</SheetTitle>
             <SheetDescription>{createKind === 'lead' ? 'Someone who contacted the company for work. A phone number or email is enough. They stay a lead until accepted work is done or paid.' : 'Fill in the customer\'s details below.'}</SheetDescription>
           </SheetHeader>
 

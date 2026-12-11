@@ -845,7 +845,7 @@ export default function PropertyDetailPage() {
               {serviceLogs.length > 0 && (
                 <div className="border-b px-4 py-3">
                   <p className="text-sm font-medium">Service dates kept with this land</p>
-                  <p className="text-xs text-muted-foreground mb-2">Completed visits from previous owners. Prices, invoices, and their messages are not included.</p>
+                  <p className="text-xs text-muted-foreground mb-2">Completed service dates recorded on this property. Invoices and messages stay with the customer who received them.</p>
                   <ul className="space-y-1 text-sm">
                     {serviceLogs.map(log => (
                       <li key={log.id} className="flex justify-between gap-3">
@@ -1588,7 +1588,7 @@ export default function PropertyDetailPage() {
               <GitMerge className="w-5 h-5" /> Transfer Property
             </SheetTitle>
             <SheetDescription>
-              The land keeps its drawings, area, perimeter, and property notes. Invoices, estimates, quotes, and the previous owner’s messages stay on their account. Completed service dates stay so the next crew can see what was done.
+              Measurements, drawings, notes, jobs, and estimates move with this property. Invoices and the previous customer’s messages stay on their account.
             </SheetDescription>
           </SheetHeader>
           <div className="space-y-5 pb-6">
@@ -1663,7 +1663,7 @@ export default function PropertyDetailPage() {
             <div className="flex gap-3 rounded-lg border border-amber-200 bg-amber-50 dark:bg-amber-950/20 dark:border-amber-800 p-3">
               <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
               <p className="text-xs text-amber-700 dark:text-amber-400">
-                Open visits for the previous owner are cancelled. Their invoices and messages are not copied to the new customer.
+                Scheduled visits move with the property. Invoices and messages stay with the previous customer.
               </p>
             </div>
 

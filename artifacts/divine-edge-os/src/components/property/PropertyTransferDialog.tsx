@@ -86,7 +86,7 @@ export default function PropertyTransferDialog({
         method: 'POST',
         body: JSON.stringify({ newCustomerId: nextCustomerId, notes: notes || undefined }),
       });
-      toast.success(`Transferred ${selected.address}. Measurements and service dates stayed with the property.`);
+      toast.success(`Transferred ${selected.address}. Measurements and job history moved with the property. Invoices stayed with the previous customer.`);
       onTransferred?.(selected.id);
       onOpenChange(false);
       setAddress('');
@@ -106,7 +106,7 @@ export default function PropertyTransferDialog({
         <DialogHeader>
           <DialogTitle>Transfer Property</DialogTitle>
           <DialogDescription>
-            Search by address, including archived properties. Satellite drawings, area, perimeter, and property notes stay with the land. Invoices, estimates, and the previous owner’s messages stay on their account. Completed service dates remain for the crew.
+            Search by address, including archived properties. Measurements, drawings, notes, and job history move with the land. Invoices and the previous customer’s messages stay on their account.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">

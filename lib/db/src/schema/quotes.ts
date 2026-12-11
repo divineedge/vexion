@@ -34,7 +34,7 @@ export const quotesTable = pgTable("quotes", {
   respondedAt: timestamp("responded_at", { withTimezone: true }),
   /** Customer notes on respond */
   customerNote: text("customer_note"),
-  /** Previous owner when this quote was detached during a property transfer. */
+  /** Set by older transfers that hid the quote from the property. Current transfers clear it so the quote stays with the land. */
   detachedCustomerId: integer("detached_customer_id"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),

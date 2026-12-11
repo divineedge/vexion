@@ -243,12 +243,12 @@ export default function InvoiceDetail() {
       </Card>
 
       {Array.isArray((invoice as { measurementNote?: { properties?: Array<{ id: number; address?: string }> } | null }).measurementNote?.properties)
-        && (invoice as { measurementNote?: { text?: string; properties: Array<{ id: number; address?: string }> } }).measurementNote!.properties.length > 0 && (
+        && (invoice as { measurementNote?: { properties: Array<{ id: number; address?: string }> } }).measurementNote!.properties.length > 0 && (
         <Card className="shadow-sm" data-testid="invoice-measurement-note">
           <CardContent className="p-6 space-y-3">
             <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">What we measured</p>
             <p className="text-sm text-foreground">
-              {(invoice as { measurementNote?: { text?: string } }).measurementNote?.text}
+              View what we measured. This is the same outline the office uses. If it looks too small or too large, tell us and we will adjust the dots.
             </p>
             <ul className="space-y-2">
               {(invoice as { measurementNote: { properties: Array<{ id: number; address?: string }> } }).measurementNote.properties.map(property => (

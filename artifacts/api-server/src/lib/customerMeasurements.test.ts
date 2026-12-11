@@ -18,6 +18,7 @@ describe("measurement note shape", () => {
       text: expect.stringContaining("too small or too large"),
       properties: [{ id: 9, address: "12 Oak", href: "/portal/properties/9?measurement=1&tenant=acme-lawn" }],
     });
+    expect(note?.text).toContain("Sign in to your customer portal");
     expect(JSON.stringify(note)).not.toContain("41.23451");
     expect(JSON.stringify(note)).not.toContain("vertices");
   });

@@ -1,4 +1,5 @@
 import { formsGuardedJobUpdate,FormError,assertCompletedJobCreationAllowed } from "../lib/jobForms";
+import { promoteLeadAfterAcceptedWork } from "../lib/leadRelationship";
 import { scheduleRangeOmitsWaitlist } from "../lib/scheduleJobQuery";
 import { isJobBillableMinutesMissing, JOB_BILLABLE_MINUTES_SQL } from "../lib/jobBillableMinutes";
 import { paymentGuardedJobInsert, ensureScheduledJobPayment, jobScheduleDepositWarning, settleSchedulePaymentHolds } from "../lib/paymentPolicy";
@@ -1109,6 +1110,9 @@ router.patch("/jobs/:id", async (req, res): Promise<void> => {
 
     const [updated] = await db.select().from(jobsTable).where(and(eq(jobsTable.id, id), eq(jobsTable.tenantId, tenantId)));
     if (!updated) { res.status(404).json({ error: "Not found" }); return; }
+    if (status === "completed" && currentJob.status !== "completed") {
+      await promoteLeadAfterAcceptedWork(tenantId, updated.customerId);
+    }
     if (didChangeAssignment) {
       // A scope edit changes one dispatch decision; send one recipient-deduplicated
       // event rather than one noisy event per generated recurrence instance.
@@ -1141,6 +1145,7 @@ router.patch("/jobs/:id", async (req, res): Promise<void> => {
       const [refreshed] = await db.select().from(jobsTable).where(and(eq(jobsTable.id, id), eq(jobsTable.tenantId, tenantId)));
       if (refreshed) completedJob = refreshed;
     }
+    await promoteLeadAfterAcceptedWork(tenantId, completedJob.customerId);
   }
   if (didChangeAssignment) {
     notifyJobAssignment(
@@ -1556,6 +1561,7 @@ router.post("/jobs/:id/complete", async (req, res): Promise<void> => {
   // Run chemical timer expiry, rainfast weather alert (fire-and-forget), and blueprint archival
   // via the shared helper so every completion path has identical side effects.
   await runJobCompletionSideEffects({ id, tenantId, userId, jobTitle: billedJob.title, propertyId: billedJob.propertyId, blueprintId: (billedJob as any).blueprintId ?? null, completedAt: now });
+  await promoteLeadAfterAcceptedWork(tenantId, billedJob.customerId);
   inventoryReconciliation = await openJobReservations(tenantId, id);
 
   // If this job was converted from an estimate with "Invoice after job" chosen, auto-create a draft invoice now.
@@ -1792,6 +1798,7 @@ router.post("/jobs/:id/complete-and-invoice", async (req, res): Promise<void> =>
   // safety or archival logic is skipped when invoicing in one step.
   if (!wasAlreadyCompleted) {
     await runJobCompletionSideEffects({ id, tenantId, userId, jobTitle: job.title, propertyId: job.propertyId, blueprintId: (job as any).blueprintId ?? null, completedAt: now });
+    await promoteLeadAfterAcceptedWork(tenantId, job.customerId);
   }
   const inventoryReconciliation = await openJobReservations(tenantId, id);
 

@@ -223,6 +223,9 @@ export default function SettingsPage() {
   const [businessMailingZip, setBusinessMailingZip] = useState('');
   const [businessLicenseNumber, setBusinessLicenseNumber] = useState('');
   const [businessTagline, setBusinessTagline] = useState('');
+  const [engagementQuietEnabled, setEngagementQuietEnabled] = useState(false);
+  const [engagementQuietAmount, setEngagementQuietAmount] = useState('');
+  const [engagementQuietUnit, setEngagementQuietUnit] = useState<'days' | 'years'>('days');
   const [invoiceFooterText, setInvoiceFooterText] = useState('');
 
   // Payment Reminders
@@ -371,6 +374,10 @@ export default function SettingsPage() {
       setBusinessLicenseNumber((settings as any).businessLicenseNumber ?? '');
       setBusinessTagline((settings as any).businessTagline ?? '');
       setInvoiceFooterText((settings as any).invoiceFooterText ?? '');
+      const quietAmount = (settings as { engagementQuietAmount?: number | null }).engagementQuietAmount;
+      setEngagementQuietEnabled(typeof quietAmount === 'number' && quietAmount >= 1);
+      setEngagementQuietAmount(typeof quietAmount === 'number' && quietAmount >= 1 ? String(quietAmount) : '');
+      setEngagementQuietUnit((settings as { engagementQuietUnit?: string }).engagementQuietUnit === 'years' ? 'years' : 'days');
 
       // Payment Reminders
       setPaymentRemindersEnabled((settings as any).paymentRemindersEnabled ?? false);
@@ -526,11 +533,16 @@ export default function SettingsPage() {
     ...numericDrafts.filter(([v, , integer]) => numOrSkip(v, integer) === undefined || Number(v) < 0).map(([, label]) => label),
     ...(maxClockInHours.trim() && (numOrSkip(maxClockInHours) === undefined || Number(maxClockInHours) <= 0) ? ['maximum clock-in hours'] : []),
     ...(zoneTypes.some(zone => !zone.name.trim()) ? ['measurement zone names'] : []),
+    ...(engagementQuietEnabled && !(Number.isInteger(Number(engagementQuietAmount)) && Number(engagementQuietAmount) >= 1) ? ['stage quiet period'] : []),
   ];
   const mailingSame = businessMailingSameAsPhysical;
   const autosaveFields: Record<string, unknown> = Object.fromEntries(Object.entries({
     // General
     companyName: companyName.trim() ? companyName : undefined, timezone: timezone || undefined,
+    engagementQuietAmount: engagementQuietEnabled
+      ? (Number.isInteger(Number(engagementQuietAmount)) && Number(engagementQuietAmount) >= 1 ? Number(engagementQuietAmount) : undefined)
+      : null,
+    engagementQuietUnit,
     taxRate: numOrSkip(taxRate), overageMaterialBuffer: numOrSkip(buffer), taxEnabled,
     callbackDueHoursHigh: numOrSkip(callbackDueHoursHigh, true), callbackDueHoursNormal: numOrSkip(callbackDueHoursNormal, true),
     callbackDueHoursLow: numOrSkip(callbackDueHoursLow, true), renewalWarningDays: numOrSkip(renewalWarningDays, true),
@@ -675,6 +687,55 @@ export default function SettingsPage() {
                   <TimezoneSelect value={timezone} onChange={setTimezone} />
                 </div>
               </div>
+            </CardContent>
+          </Card>
+
+          <Card data-testid="card-stage-quiet">
+            <CardHeader>
+              <CardTitle>Lead and customer stages</CardTitle>
+              <CardDescription>
+                After the time you set with no update, an active lead or customer becomes warm, and a warm one becomes cold. Cold stays cold. Someone updated inside that window stays in their current stage.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-sm font-medium">Move people down a stage</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">One setting for leads and customers. Leave this off until you choose a number of days or years.</p>
+                </div>
+                <Switch
+                  checked={engagementQuietEnabled}
+                  onCheckedChange={setEngagementQuietEnabled}
+                  aria-label="Move leads and customers down a stage after a quiet period"
+                  data-testid="switch-stage-quiet"
+                />
+              </div>
+              {engagementQuietEnabled && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="text-sm" htmlFor="stage-quiet-amount">After</label>
+                  <Input
+                    id="stage-quiet-amount"
+                    type="number"
+                    min={1}
+                    step={1}
+                    value={engagementQuietAmount}
+                    onChange={e => setEngagementQuietAmount(e.target.value)}
+                    className="w-24"
+                    title="How long a lead or customer stays in a stage before moving down"
+                    data-testid="input-stage-quiet-amount"
+                  />
+                  <Select value={engagementQuietUnit} onValueChange={value => setEngagementQuietUnit(value === 'years' ? 'years' : 'days')}>
+                    <SelectTrigger className="w-28" data-testid="select-stage-quiet-unit" aria-label="Quiet period unit">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="days">days</SelectItem>
+                      <SelectItem value="years">years</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <span className="text-sm text-muted-foreground">with no update</span>
+                </div>
+              )}
             </CardContent>
           </Card>
 

@@ -252,10 +252,12 @@ export const tenantsTable = pgTable("tenants", {
    */
   defaultInvoiceTemplateId: integer("default_invoice_template_id"),
   /**
-   * FK to estimate_templates — applied when creating a new estimate.
-   * No .references() here to avoid a circular import with estimateTemplates.ts.
+   * Days or years with no update before an active lead or customer becomes warm,
+   * and a warm one becomes cold. Null leaves every stage where it is.
    */
-  defaultEstimateTemplateId: integer("default_estimate_template_id"),
+  engagementQuietAmount: integer("engagement_quiet_amount"),
+  /** 'days' | 'years' */
+  engagementQuietUnit: text("engagement_quiet_unit").notNull().default("days"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

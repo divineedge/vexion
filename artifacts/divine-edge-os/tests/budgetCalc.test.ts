@@ -80,7 +80,8 @@ describe("budget man-hour rate", () => {
     expect(result.requiredHourlyRate).toBe(40);
   });
 
-  it("does not count the manager when explicitly marked office-only", () => {
+  it("leaves the owner's pay out of the rate when they are not in the field", () => {
+    const on = computeDivision(budgetWithWorkers(1));
     const division = budgetWithWorkers(1);
     division.ownerWorksInField = false;
 
@@ -88,7 +89,59 @@ describe("budget man-hour rate", () => {
 
     expect(result.productiveWorkers).toBe(1);
     expect(result.manHoursYear).toBe(2_000);
-    expect(result.requiredHourlyRate).toBe(75);
+    expect(result.totalLaborCost).toBe(150_000);
+    expect(result.laborCostInRate).toBe(50_000);
+    expect(result.requiredHourlyRate).toBe(25);
+    expect(result.breakEvenRate).toBe(25);
+    expect(result.requiredHourlyRate).toBeLessThan(on.requiredHourlyRate);
+    expect(result.jobFloorCalculated).toBeCloseTo(150_000 / 2_000, 5);
+    expect(result.recommendedMarkup).toBe(on.recommendedMarkup);
+  });
+
+  it("counts the owner as the worker when no field employees exist and the toggle is on", () => {
+    const year = defaultBudgetYear(2026);
+    const solo = { ...year.divisions[0], crewCount: 1, employeesPerCrew: 0 };
+    const on = computeDivision({ ...solo, ownerWorksInField: true }, year.annualWorkingWeeks);
+    const off = computeDivision({ ...solo, ownerWorksInField: false }, year.annualWorkingWeeks);
+
+    expect(on.totalEmployees).toBe(0);
+    expect(on.productiveWorkers).toBe(1);
+    expect(on.manHoursYear).toBe(1_536);
+    expect(on.laborCostInRate).toBe(on.totalLaborCost);
+    expect(on.requiredHourlyRate).toBeCloseTo(112.69, 2);
+    expect(on.breakEvenRate).toBeCloseTo(78.88, 2);
+    expect(off.productiveWorkers).toBe(0);
+    expect(off.manHoursYear).toBe(0);
+    expect(off.laborCostInRate).toBe(0);
+    expect(off.requiredHourlyRate).toBe(0);
+    expect(on.requiredHourlyRate).toBeGreaterThan(off.requiredHourlyRate);
+    expect(on.totalLaborCost).toBe(off.totalLaborCost);
+    expect(on.jobFloorCalculated).toBeCloseTo((on.totalLaborCost + on.annualOverhead) / on.manHoursYear, 5);
+    expect(off.recommendedMarkup).toBe(on.recommendedMarkup);
+  });
+
+  it("still includes the owner when field employees exist and raises the rate while the toggle is on", () => {
+    const year = defaultBudgetYear(2026);
+    const division = year.divisions[0];
+    const on = computeDivision({ ...division, ownerWorksInField: true }, year.annualWorkingWeeks);
+    const off = computeDivision({ ...division, ownerWorksInField: false }, year.annualWorkingWeeks);
+
+    expect(on.totalEmployees).toBe(4);
+    expect(on.productiveWorkers).toBe(5);
+    expect(off.productiveWorkers).toBe(4);
+    expect(on.manHoursYear).toBe(7_680);
+    expect(off.manHoursYear).toBe(6_144);
+    expect(on.laborCostInRate).toBe(on.totalLaborCost);
+    expect(off.laborCostInRate).toBe(on.totalLaborCost - division.ownerSalaryAnnual);
+    expect(on.requiredHourlyRate).toBeCloseTo(53.91, 2);
+    expect(off.requiredHourlyRate).toBeCloseTo(52.27, 2);
+    expect(on.breakEvenRate).toBeCloseTo(37.74, 2);
+    expect(off.breakEvenRate).toBeCloseTo(36.59, 2);
+    expect(on.requiredHourlyRate).toBeGreaterThan(off.requiredHourlyRate);
+    expect(on.jobFloorCalculated).toBeCloseTo((on.totalLaborCost + on.annualOverhead) / on.manHoursYear, 5);
+    expect(off.jobFloorCalculated).toBeCloseTo((off.totalLaborCost + off.annualOverhead) / off.manHoursYear, 5);
+    expect(off.totalLaborCost).toBe(on.totalLaborCost);
+    expect(off.recommendedMarkup).toBe(on.recommendedMarkup);
   });
 
   it("rolls multiple divisions up using all productive man-hours", () => {
@@ -106,6 +159,16 @@ describe("budget man-hour rate", () => {
     expect(result.combinedManHours).toBe(10_000);
     expect(result.combinedTotalAnnualCosts).toBe(350_000);
     expect(result.combinedRequiredHourlyRate).toBe(35);
+
+    oneEmployee.ownerWorksInField = false;
+    twoEmployees.ownerWorksInField = false;
+    const officeOnly = computeCompanyTotal(year);
+    expect(officeOnly.combinedProductiveWorkers).toBe(3);
+    expect(officeOnly.combinedManHours).toBe(6_000);
+    expect(officeOnly.combinedLaborCost).toBe(350_000);
+    expect(officeOnly.combinedBreakEvenRate).toBe(150_000 / 6_000);
+    expect(officeOnly.combinedRequiredHourlyRate).toBe(25);
+    expect(officeOnly.companyJobFloorCalculated).toBeCloseTo(350_000 / 6_000, 5);
     expect(result.monthlyOverheadExpense).toBe(result.combinedAnnualOverhead / 12);
   });
 

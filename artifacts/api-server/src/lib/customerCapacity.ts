@@ -20,6 +20,7 @@ export async function readCustomerPlanUsage(tenantId: number, tx: CapacityTx = d
   const limit = resolveCustomerLimit(plan ?? null, account?.planPolicy ?? null);
   const [countRow] = await tx.select({ count: sql<number>`count(*)::int` }).from(customersTable).where(and(
     eq(customersTable.tenantId, tenantId),
+    eq(customersTable.recordKind, "customer"),
     isNull(customersTable.archivedAt),
     isNull(customersTable.mergedIntoCustomerId),
   ));

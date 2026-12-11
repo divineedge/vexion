@@ -5,6 +5,7 @@ import { creditedInvoiceInsert, invoiceBalance, voidCreditedInvoice } from "../l
 import { Router, type IRouter } from "express";
 import { db, invoicesTable, customersTable, jobsTable, activityLogTable, tenantsTable, integrationSyncLogsTable, customerPlansTable, stopServiceFlagsTable, invoiceTemplatesTable, propertiesTable, servicesTable, billingEmailQueueTable } from "@workspace/db";
 import { invoiceServiceDate } from "../lib/invoiceServiceDate";
+import { chemicalRecordsForInvoice } from "../lib/invoiceChemicalApplications";
 import { saveHourlyJobCharge } from "../lib/hourlyBilling";
 import { eq, and, sql, inArray, ne, isNull } from "drizzle-orm";
 import crypto from "crypto";
@@ -24,6 +25,7 @@ import { logger } from "../lib/logger";
 import { chargeDeliveryMethod } from "../lib/deliveryFee";
 import { sendPaymentReminder, type ReminderRule } from "../lib/paymentReminderScheduler";
 import { syncInvoicePaymentToQBO } from "../lib/quickbooksSync";
+import { promoteLeadAfterAcceptedWork } from "../lib/leadRelationship";
 import {
   importUpload,
   handleExportRequest,
@@ -526,7 +528,8 @@ router.get("/invoices/:id", async (req, res): Promise<void> => {
     .where(and(eq(invoicesTable.id, id), eq(invoicesTable.tenantId, tenantId)));
 
   if (!row) { res.status(404).json({ error: "Not found" }); return; }
-  res.json(formatInvoice(row.invoice, row.customerName, row.propertyAddress));
+  const chemicalApplications = await chemicalRecordsForInvoice(tenantId, row.invoice);
+  res.json({ ...formatInvoice(row.invoice, row.customerName, row.propertyAddress), chemicalApplications });
 });
 
 router.patch("/invoices/:id", async (req, res): Promise<void> => {
@@ -616,6 +619,7 @@ router.patch("/invoices/:id", async (req, res): Promise<void> => {
     void processEmailQueue().catch(err => logger.error({ err }, "Invoice email delivery failed"));
     await chargeInvoiceCard(tenantId,id,"when_sent");
     const [sentInvoice]=await db.select().from(invoicesTable).where(and(eq(invoicesTable.id,id),eq(invoicesTable.tenantId,tenantId)));
+    if (sentInvoice?.status === "paid") await promoteLeadAfterAcceptedWork(tenantId, sentInvoice.customerId);
     res.json(formatInvoice(sentInvoice!, result.name!));
     return;
   }
@@ -858,6 +862,7 @@ router.post("/invoices/:id/mark-paid", async (req, res): Promise<void> => {
     message: `Invoice ${updated.invoiceNumber} marked as paid (${snapshot.paymentMethod})`,
     entityId: id,
   });
+  await promoteLeadAfterAcceptedWork(tenantId, updated.customerId);
   syncInvoicePaymentToQBO(tenantId, id).catch(err => logger.error({ err, invoiceId: id }, "QB sync fire-and-forget error"));
 
   const [tenant] = await db.select().from(tenantsTable).where(eq(tenantsTable.id, tenantId));
@@ -1191,7 +1196,7 @@ router.get("/public/invoices/:token", async (req, res): Promise<void> => {
     : [tenant?.businessMailingAddress, tenant?.businessMailingCity, tenant?.businessMailingState, tenant?.businessMailingZip]
         .filter(Boolean).join(", ") || physicalAddress;
 
-  res.json({
+  const body = {
     ...formatInvoice(row.invoice, row.customerName),
     publicToken: undefined, // don't expose token in response
     businessProfile: {
@@ -1204,7 +1209,10 @@ router.get("/public/invoices/:token", async (req, res): Promise<void> => {
       address: contactAddress,
       invoiceFooterText: tenant?.invoiceFooterText ?? null,
     },
-  });
+  };
+  // A public token is not a customer sign-in. Chemical records stay off this response.
+  delete (body as { chemicalApplications?: unknown }).chemicalApplications;
+  res.json(body);
 });
 
 export default router;

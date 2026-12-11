@@ -22,7 +22,7 @@ export const broadcastsTable = pgTable("broadcasts", {
   /** When set, the broadcast is queued to send at this time instead of immediately */
   scheduledFor: timestamp("scheduled_for", { withTimezone: true }),
   sentAt: timestamp("sent_at", { withTimezone: true }),
-  /** 'customers' | 'prospective' */
+  /** 'customers' | 'leads' | 'customers_and_leads' | 'prospective' */
   audience: text("audience").notNull().default("customers"),
   /** 'marketing' | 'schedule_change' */
   purpose: text("purpose").notNull().default("marketing"),

@@ -299,6 +299,12 @@ export default function PropertySatelliteMap({
       }).addTo(map);
       markersRef.current.geofenceCircle = circle;
 
+      // The frame is sized with CSS after this map is created. Measure it once
+      // so tiles fill the taller square instead of the old short strip.
+      requestAnimationFrame(() => {
+        if (isMounted) map.invalidateSize();
+      });
+
       setMapReady(true);
     });
 
@@ -684,87 +690,94 @@ export default function PropertySatelliteMap({
   const totalEnabledSqft = enabledTotals.area;
   const totalEnabledLengthFt = enabledTotals.perimeter;
   const liveMeasurement = drawingPoints.length > 0 ? measureSection(drawingPoints, drawMode) : null;
+  const selectedZoneType = effectiveZoneTypes.find(z => z.id === selectedZoneTypeId);
 
   return (
     <div className="flex flex-col gap-3">
       {!readonly && (
-        <div className="flex flex-wrap gap-2 items-center" data-testid="measurement-controls">
-              <div className="flex items-center gap-2 flex-1">
-                {/* Zone type selector with color swatch */}
-                <div className="flex items-center gap-1.5 flex-1 max-w-[220px]">
-                  {(() => {
-                    const sel = effectiveZoneTypes.find(z => z.id === selectedZoneTypeId);
-                    return sel ? (
-                      <div className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: sel.color }} />
-                    ) : null;
-                  })()}
-                  <select
-                    aria-label="Measurement type"
-                    title="Zone type to assign when drawing a new zone — its mode (area or linear) determines how the zone is drawn"
-                    className="text-sm border rounded px-2 py-1.5 bg-background flex-1"
-                    value={selectedZoneTypeId}
-                    onChange={e => {
-                      startDrawing(e.target.value);
-                    }}
-                  >
-                    {effectiveZoneTypes.map(zt => (
-                      <option key={zt.id} value={zt.id}>{zt.name}{zt.mode === 'linear' ? ' (linear)' : zt.mode === 'both' ? ' (both)' : ''}</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="flex items-center rounded-md border overflow-hidden" title="Capture area, linear perimeter, or both for this section">
-                  {(['area', 'linear', 'both'] as const).map(mode => (
-                    <button
-                      key={mode}
-                      type="button"
-                      className={`px-2 py-1.5 text-xs font-medium ${drawMode === mode ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'}`}
-                      onClick={() => setCaptureMode(mode)}
-                    >
-                      {mode === 'area' ? 'Area' : mode === 'linear' ? 'Linear' : 'Both'}
-                    </button>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  disabled={!mapReady || !selectedZoneTypeId}
-                  className="text-sm px-3 py-1.5 rounded bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition"
-                  onClick={() => startDrawing()}
-                >
-                  {drawMode === 'linear' ? 'Measure Line' : 'Measure Area'}
-                </button>
-                {drawingMode && (
-                  <button
-                    type="button"
-                    data-testid="measurement-back"
-                    title="Remove the last dot"
-                    disabled={drawingPoints.length === 0}
-                    className="text-sm px-3 py-1.5 rounded border hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed"
-                    onClick={undoLastPoint}
-                  >
-                    Back
-                  </button>
-                )}
-              </div>
-              {zones.length > 0 && (
-                <button
-                  className="text-sm px-3 py-1.5 border rounded hover:bg-destructive/10 hover:border-destructive hover:text-destructive transition"
-                  title="Clear all drawn zones and start fresh"
-                  onClick={startOver}
-                >
-                  Start Over
-                </button>
-              )}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2" data-testid="measurement-controls">
+          {/* Long zone names stay inside this box. A native select's min content
+              width would otherwise paint over Area, Linear, Both, and Measure. */}
+          <div className="flex min-w-[9rem] max-w-[22rem] flex-1 basis-[22rem] items-center gap-1.5 overflow-hidden">
+            {selectedZoneType ? (
+              <div className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: selectedZoneType.color }} />
+            ) : null}
+            <select
+              aria-label="Measurement type"
+              title={selectedZoneType
+                ? `${selectedZoneType.name}. Zone type for the next section.`
+                : 'Zone type to assign when drawing a new zone — its mode (area or linear) determines how the zone is drawn'}
+              className="min-w-0 flex-1 truncate rounded border bg-background px-2 py-1.5 text-sm"
+              value={selectedZoneTypeId}
+              onChange={e => {
+                startDrawing(e.target.value);
+              }}
+            >
+              {effectiveZoneTypes.map(zt => (
+                <option key={zt.id} value={zt.id}>{zt.name}{zt.mode === 'linear' ? ' (linear)' : zt.mode === 'both' ? ' (both)' : ''}</option>
+              ))}
+            </select>
+          </div>
+          <div
+            className="flex max-w-full flex-wrap items-center gap-2"
+            role="group"
+            aria-label="Measurement mode"
+            title="Capture area, linear perimeter, or both for this section"
+          >
+            {(['area', 'linear', 'both'] as const).map(mode => (
               <button
-                className="text-sm px-3 py-1.5 border rounded hover:bg-muted transition"
-                title={editingGeofence ? 'Cancel geofence editing' : 'Edit the property geofence radius'}
-                onClick={() => { cancelDrawing(); setEditingGeofence(v => !v); }}
+                key={mode}
+                type="button"
+                className={`shrink-0 whitespace-nowrap rounded-md border px-3 py-1.5 text-xs font-medium ${drawMode === mode ? 'bg-primary text-primary-foreground' : 'bg-background hover:bg-muted'}`}
+                onClick={() => setCaptureMode(mode)}
               >
-                {editingGeofence ? 'Cancel Geofence' : 'Edit Geofence'}
+                {mode === 'area' ? 'Area' : mode === 'linear' ? 'Linear' : 'Both'}
               </button>
+            ))}
+            <button
+              type="button"
+              disabled={!mapReady || !selectedZoneTypeId}
+              className="shrink-0 whitespace-nowrap rounded bg-primary px-3 py-1.5 text-sm text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+              onClick={() => startDrawing()}
+            >
+              {drawMode === 'linear' ? 'Measure Line' : 'Measure Area'}
+            </button>
+            {drawingMode && (
+              <button
+                type="button"
+                data-testid="measurement-back"
+                title="Remove the last dot"
+                disabled={drawingPoints.length === 0}
+                className="shrink-0 whitespace-nowrap rounded border px-3 py-1.5 text-sm hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+                onClick={undoLastPoint}
+              >
+                Back
+              </button>
+            )}
+          </div>
+          {zones.length > 0 && (
+            <button
+              className="shrink-0 whitespace-nowrap rounded border px-3 py-1.5 text-sm transition hover:border-destructive hover:bg-destructive/10 hover:text-destructive"
+              title="Clear all drawn zones and start fresh"
+              onClick={startOver}
+            >
+              Start Over
+            </button>
+          )}
+          <button
+            className="ml-auto shrink-0 whitespace-nowrap rounded border px-3 py-1.5 text-sm transition hover:bg-muted"
+            title={editingGeofence ? 'Cancel geofence editing' : 'Edit the property geofence radius'}
+            onClick={() => { cancelDrawing(); setEditingGeofence(v => !v); }}
+          >
+            {editingGeofence ? 'Cancel Geofence' : 'Edit Geofence'}
+          </button>
         </div>
       )}
 
-      <div className="relative rounded-lg overflow-hidden border" style={{ height: 420 }} data-testid="property-measure-map">
+      <div
+        className="relative aspect-square w-full max-h-[1040px] overflow-hidden rounded-lg border"
+        data-testid="property-measure-map"
+      >
         <div ref={mapContainerRef} style={{ height: '100%', width: '100%' }} />
 
         {drawingMode && (

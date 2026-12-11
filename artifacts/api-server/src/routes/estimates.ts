@@ -4,7 +4,7 @@ import { companyDocumentLink } from "../lib/documentLinks";
 import { validCardChoice, authorizeSavedCard, CARD_AUTHORIZATION_VERSION } from "../lib/cardAuthorization";
 import { payEstimateDeposit } from "./portal";
 import { paymentGuardedJobInsert, effectivePaymentPolicy, estimatePaymentTerms } from "../lib/paymentPolicy";
-import { acceptanceFlags, readEstimateDepositSettings } from "../lib/companyDepositRules";
+import { acceptanceFlags, acceptancePaymentRequired, readEstimateDepositSettings } from "../lib/companyDepositRules";
 import { creditedInvoiceInsert } from "../lib/customerCredit";
 import { Router, type IRouter } from "express";
 import { db, estimatesTable, visitsTable, jobsTable, customersTable, propertiesTable, usersTable, tenantsTable, blueprintsTable, communicationsLogTable, estimateTemplatesTable, invoicesTable } from "@workspace/db";

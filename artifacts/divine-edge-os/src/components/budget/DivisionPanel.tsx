@@ -96,7 +96,7 @@ export function DivisionPanel({
             <div>
               <p className="text-sm font-medium">Owner / manager also works in the field</p>
               <p className="text-xs text-muted-foreground">
-                Counts the owner as one productive worker in addition to field employees.
+                On counts them as a productive worker, including when field employees are already on the crew, and includes their pay in the man-hour rate. Off leaves their pay out of that rate.
               </p>
             </div>
             <Switch
@@ -120,7 +120,7 @@ export function DivisionPanel({
         {/* Labor */}
         <Section title="Labor & Payroll" icon={Users}>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 pt-2">
-            <NumField label="Owner / Operator Salary" value={division.ownerSalaryAnnual} onChange={v => set('ownerSalaryAnnual', v)} hint="Annual salary allocated across all productive man-hours" />
+            <NumField label="Owner / Operator Salary" value={division.ownerSalaryAnnual} onChange={v => set('ownerSalaryAnnual', v)} hint="Included in the man-hour rate when they work in the field" />
             <NumField label="Employees per Crew" value={division.employeesPerCrew} onChange={v => set('employeesPerCrew', v)} prefix="" hint="Field workers per crew (excl. owner)" />
             <NumField label="Avg. Employee Hourly Rate" value={division.avgEmployeeHourlyRate} onChange={v => set('avgEmployeeHourlyRate', v)} hint="Base wage rate" />
             <NumField label="Avg. Hrs / Week" value={division.avgEmployeeHoursPerWeek} onChange={v => set('avgEmployeeHoursPerWeek', v)} prefix="" hint="Including drive time, meetings" />
@@ -373,7 +373,7 @@ export function DivisionPanel({
           </CardHeader>
           <CardContent className="space-y-2 text-sm">
             <div className="flex justify-between gap-4">
-              <span className="text-muted-foreground inline-flex items-center gap-1">Owner salary + overhead <BudgetInfoButton id="division-fixed-cost" label="owner salary and overhead per man-hour" title="Owner salary and overhead"><FixedCostPerHourInfo /></BudgetInfoButton></span>
+              <span className="text-muted-foreground inline-flex items-center gap-1">{results.ownerIsProducing ? 'Owner salary + overhead' : 'Overhead'} <BudgetInfoButton id="division-fixed-cost" label="owner salary and overhead per man-hour" title="Owner salary and overhead"><FixedCostPerHourInfo /></BudgetInfoButton></span>
               <span className="font-medium">{$(results.fixedCostPerManHour, 2)}/man-hr</span>
             </div>
             <div className="flex justify-between gap-4">
@@ -386,7 +386,7 @@ export function DivisionPanel({
               <span>{$(results.breakEvenRate, 2)}/man-hr</span>
             </div>
             <p className="text-xs text-muted-foreground">
-              {$(results.requiredRevenue)} required revenue ÷ {results.manHoursYear.toLocaleString()} total productive man-hours
+              {$(results.hourlyRateRevenue)} required revenue ÷ {results.manHoursYear.toLocaleString()} total productive man-hours
               {' '}= {$(results.requiredHourlyRate, 2)} per man-hour at the {division.targetNetMarginPct}% margin goal.
             </p>
             {results.staffingRaisesRate && (

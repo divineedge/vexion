@@ -17,12 +17,14 @@ Budget data is `BudgetYear[]` (one per fiscal year), each holding `divisions: Di
 
 **How to apply:** any new capacity/labor field must flow into `manHoursYear` if it represents additional billable capacity, or it will reintroduce this bug.
 
-## Zero employees means owner-led production
-Treat the salaried owner/manager as a productive worker whenever the budget says they also work in the field, including after employees are added. Keep the salary included exactly once.
+## Owner/manager field toggle
+When the toggle is on, count the salaried owner/manager as a productive worker. That includes the case with no field employees (they are the only worker) and the case where field employees already exist (they are added on top of those employees). When the toggle is off, do not count them as a worker.
 
-**Why:** replacing the manager's productive hours with the first employee's hours kept the denominator at one worker while adding employee payroll, causing the displayed man-hour rate to jump instead of spreading costs across both workers.
+Include their salary in the man-hour rate only while the toggle is on. Off leaves that pay out of the rate, so the rate is lower. On includes it, so the rate is higher. Keep the salary in total labor, the job floor, and material markup either way, exactly once.
 
-**How to apply:** count every person who produces field work in total man-hours. Exclude the owner/manager only when they are explicitly marked as office-only.
+**Why:** counting their hours while their salary stayed in the rate either way made turning the toggle on add hours and drop the rate. The rate should rise when their pay is recovered on field hours and fall when it is not.
+
+**How to apply:** gate owner hours and the rate's owner-salary numerator on `ownerWorksInField`. Do not remove the salary from `totalLaborCost`, `calculatedJobFloor`, or the material markup base.
 
 ## P4P pay is `max(base, revenue share)`, never `base + bonus`
 `employeeTotalPayPerHour = Math.max(employeeBaseHourlyRate, requiredHourlyRate * p4pPercentage / 100)`.

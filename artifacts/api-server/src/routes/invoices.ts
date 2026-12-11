@@ -3,8 +3,9 @@ import { sendDocumentEmail } from "../lib/documentDelivery";
 import { chargeInvoiceCard } from "../lib/invoiceCardPayments";
 import { creditedInvoiceInsert, invoiceBalance, voidCreditedInvoice } from "../lib/customerCredit";
 import { Router, type IRouter } from "express";
-import { db, invoicesTable, customersTable, jobsTable, activityLogTable, tenantsTable, integrationSyncLogsTable, customerPlansTable, stopServiceFlagsTable, invoiceTemplatesTable, propertiesTable, servicesTable, billingEmailQueueTable } from "@workspace/db";
-import { invoiceServiceDate } from "../lib/invoiceServiceDate";
+import { db, invoicesTable, customersTable, jobsTable, activityLogTable, tenantsTable, integrationSyncLogsTable, customerPlansTable, stopServiceFlagsTable, invoiceTemplatesTable, propertiesTable, billingEmailQueueTable } from "@workspace/db";
+import { datedJobInvoiceItems } from "../lib/invoiceServiceDate";
+import { collapsedJobPartsLine, subtotalWithUsedParts } from "../lib/jobPartsInvoice";
 import { saveHourlyJobCharge } from "../lib/hourlyBilling";
 import { eq, and, sql, inArray, ne, isNull } from "drizzle-orm";
 import crypto from "crypto";
@@ -313,12 +314,8 @@ router.post("/invoices/from-job/:jobId", async (req, res): Promise<void> => {
   const invoiceNum = `INV-${Date.now().toString().slice(-6)}`;
   const hourly = await saveHourlyJobCharge(tenantId, job.id, job.completedAt ?? new Date());
   const pricedJob = hourly ? { ...job, lineItems: hourly.lineItems, totalAmount: hourly.totalAmount } : job;
-  const [service] = pricedJob.serviceId ? await db.select().from(servicesTable).where(and(eq(servicesTable.id, pricedJob.serviceId), eq(servicesTable.tenantId, tenantId))) : [];
-  const serviceDate = invoiceServiceDate(pricedJob, service?.fieldRequirements, tenant?.timezone ?? "America/New_York");
-  const sourceItems = (pricedJob.lineItems as Array<Record<string, unknown>>) ?? [];
-  const lineItems = (sourceItems.length ? sourceItems : [{ description: pricedJob.title, quantity: 1, unitPrice: pricedJob.totalAmount, total: pricedJob.totalAmount }])
-    .map(item => ({ ...item, description: `${item.description || pricedJob.title}${serviceDate ? ` — ${serviceDate}` : ""}` }));
-  const subtotal = pricedJob.totalAmount;
+  const lineItems = await datedJobInvoiceItems(tenantId, pricedJob);
+  const subtotal = subtotalWithUsedParts(pricedJob.totalAmount, pricedJob.jobParts);
   const tax = subtotal * 0.085;
   const total = subtotal + tax;
 
@@ -439,7 +436,7 @@ router.post("/invoices", async (req, res): Promise<void> => {
       const owned = new Map(properties.map(property => [property.id, property]));
       const defaultProperty = req.body.propertyId ?? null;
       if (defaultProperty !== null && (!Number.isInteger(defaultProperty) || !owned.has(defaultProperty))) throw new Error("Choose a property belonging to this customer");
-      let prepared = (lineItems as PropertyInvoiceLine[]).map(line => {
+      let prepared: PropertyInvoiceLine[] = (lineItems as PropertyInvoiceLine[]).map(line => {
         if (!line || typeof line.description !== "string" || !Number.isFinite(line.unitPrice) || !Number.isFinite(line.quantity) || line.quantity < 0) throw new Error("Every line needs a description and valid quantity and price");
         const linked = line.jobId ? sourceJobs.find(job => job.id === line.jobId)
           : req.body.jobIds === undefined && sourceJobs.length === 1 ? sourceJobs[0] : undefined;
@@ -453,9 +450,14 @@ router.post("/invoices", async (req, res): Promise<void> => {
           total: Math.round(line.unitPrice * line.quantity * 100) / 100 }, propertyId ? owned.get(propertyId)?.address : null);
       });
       for (const job of sourceJobs) {
-        if (!prepared.some(line => line.jobId === job.id)) prepared.push(labelPropertyLine({
+        if (!prepared.some(line => line.jobId === job.id && line.kind !== "job_parts")) prepared.push(labelPropertyLine({
           description: job.title, quantity: 1, unitPrice: job.totalAmount, total: job.totalAmount, jobId: job.id, propertyId: job.propertyId,
         }, job.propertyId ? owned.get(job.propertyId)?.address : null));
+      }
+      for (const job of sourceJobs) {
+        prepared = prepared.filter(line => !(line.kind === "job_parts" && line.jobId === job.id));
+        const partsLine = collapsedJobPartsLine(job.jobParts, { jobId: job.id, propertyId: job.propertyId });
+        if (partsLine) prepared.push(labelPropertyLine(partsLine, job.propertyId ? owned.get(job.propertyId)?.address ?? null : null));
       }
       const mode = req.body.grouping ?? customerInvoiceGrouping(customer.paymentPolicy);
       const groups = propertyInvoiceGroups(prepared, mode);

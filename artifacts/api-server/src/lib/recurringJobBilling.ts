@@ -6,6 +6,7 @@ import { randomBytes } from "node:crypto";
 import { recurringBillingDue } from "./billingAutomation";
 import { invoiceDocumentDefaults } from "./invoiceDocumentDefaults";
 import { invoiceServiceDate } from "./invoiceServiceDate";
+import { collapsedJobPartsLine } from "./jobPartsInvoice";
 
 /** Templates run first and own their scopes; standalone recurring visits are batched here. */
 export async function processRecurringJobBatches(now = new Date(), onlyTenantId?: number) {
@@ -30,12 +31,17 @@ export async function processRecurringJobBatches(now = new Date(), onlyTenantId?
       const requirements = new Map(services.map(service => [service.id, service.fieldRequirements]));
       const properties = await tx.select().from(propertiesTable).where(and(eq(propertiesTable.tenantId, tenant.id), eq(propertiesTable.customerId, customer.id)));
       const addresses = new Map(properties.map(property => [property.id, property.address]));
-      const lineItems = jobs.map(job => labelPropertyLine({
-        description: `${job.title} — ${invoiceServiceDate(job, requirements.get(job.serviceId ?? 0), tenant.timezone)}`,
-        quantity: 1, unitPrice: job.totalAmount, total: job.totalAmount, propertyId: job.propertyId, jobId: job.id,
-      }, job.propertyId ? addresses.get(job.propertyId) : null));
+      const lineItems = jobs.flatMap(job => {
+        const address = job.propertyId ? addresses.get(job.propertyId) : null;
+        const service = labelPropertyLine({
+          description: `${job.title} — ${invoiceServiceDate(job, requirements.get(job.serviceId ?? 0), tenant.timezone)}`,
+          quantity: 1, unitPrice: job.totalAmount, total: job.totalAmount, propertyId: job.propertyId, jobId: job.id,
+        }, address);
+        const partsLine = collapsedJobPartsLine(job.jobParts, { jobId: job.id, propertyId: job.propertyId });
+        return partsLine ? [service, labelPropertyLine(partsLine, address)] : [service];
+      });
       for (const lines of propertyInvoiceGroups(lineItems, customerInvoiceGrouping(customer.paymentPolicy))) {
-      const groupJobIds = lines.map(line => line.jobId);
+      const groupJobIds = [...new Set(lines.flatMap(line => typeof line.jobId === "number" ? [line.jobId] : []))];
       const subtotal = lines.reduce((sum, line) => sum + line.total, 0);
       const tax = Math.round(subtotal * (tenant.taxRate / 100) * 100) / 100;
       const send = tenant.invoiceDeliveryMode === "automatic" && !!customer.email;

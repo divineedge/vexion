@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { JobFormPanel, useMissingRequiredForms } from '@/components/forms/JobFormPanel';
 import { directionsUrl } from '@/lib/directions';
 import { formatInventoryQuantity } from '@/lib/inventoryPartForm';
+import { collapsedJobPartsLine, type UsedPartCost } from '@/lib/jobPartsInvoice';
+import { PartsInvoiceLine } from '@/components/documents/PartsInvoiceLine';
 import { serverErrorMessage } from '@/lib/serverError';
 import { CapacityOverrideDialog, isCapacityConflict, capacityConflictMessage, capacityConflictWarnings } from '@/components/schedule/CapacityOverrideDialog';
 import { RescheduleFeeDialog, defaultRescheduleFee, moveToDay, apiErrorMessage, type RescheduleFeeChoice } from '@/components/schedule/RescheduleFeeDialog';
@@ -698,6 +700,7 @@ export default function SchedulePage() {
   const [onSitePaymentMethod, setOnSitePaymentMethod] = useState('cash');
   const [createdInvoiceId, setCreatedInvoiceId] = useState<number | null>(null);
   const [createdInvoiceTotal, setCreatedInvoiceTotal] = useState(0);
+  const [createdInvoiceLines, setCreatedInvoiceLines] = useState<Array<{ kind?: string | null; description?: string; total?: number; parts?: unknown }>>([]);
   const [pauseResumeAt, setPauseResumeAt] = useState('');
 
   // ── Job messages ─────────────────────────────────────────────────────────
@@ -2756,6 +2759,7 @@ export default function SchedulePage() {
                           setCompleteInvoiceStep('review');
                           setCreatedInvoiceId(null);
                           setCreatedInvoiceTotal(0);
+                          setCreatedInvoiceLines([]);
                           setOnSitePaymentMethod('cash');
                           setCompleteInvoiceOpen(true);
                         }}
@@ -4442,40 +4446,60 @@ export default function SchedulePage() {
                 </div>
               )}
               {/* Line items preview */}
-              {Array.isArray((selectedJob as any).lineItems) && (selectedJob as any).lineItems.length > 0 ? (
-                <div className="space-y-1.5 text-sm">
+              {(() => {
+                const partsLine = collapsedJobPartsLine(selectedJob.jobParts, { jobId: selectedJob.id, propertyId: selectedJob.propertyId ?? null });
+                const reviewTotal = Number(selectedJob.totalAmount ?? 0) + (partsLine?.total ?? 0);
+                const serviceLines = selectedJob.lineItems ?? [];
+                return (
+                <div className="space-y-1.5 text-sm" data-testid="invoice-review-lines">
                   <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Line items</p>
-                  {(selectedJob as any).lineItems.map((li: any, i: number) => (
+                  {serviceLines.length > 0 ? serviceLines.map((li, i) => {
+                    const stored = li as typeof li & { description?: string; unit_price?: number };
+                    const label = stored.name || stored.description || selectedJob.title;
+                    const quantity = Number(stored.quantity ?? 1);
+                    const unitPrice = Number(stored.unitPrice ?? stored.unit_price ?? 0);
+                    return (
                     <div key={i} className="flex items-center justify-between">
-                      <span className="text-muted-foreground truncate mr-2">{li.name || li.description} × {li.quantity}</span>
-                      <span className="tabular-nums shrink-0">${(((li.unitPrice ?? li.unit_price ?? 0) * (li.quantity ?? 1))).toFixed(2)}</span>
+                      <span className="text-muted-foreground truncate mr-2">{label} × {quantity}</span>
+                      <span className="tabular-nums shrink-0">${(unitPrice * quantity).toFixed(2)}</span>
                     </div>
-                  ))}
+                    );
+                  }) : (
+                    <div className="flex items-center justify-between">
+                      <span className="text-muted-foreground truncate mr-2">{selectedJob.title}</span>
+                      <span className="tabular-nums shrink-0">${Number(selectedJob.totalAmount ?? 0).toFixed(2)}</span>
+                    </div>
+                  )}
+                  {partsLine && (
+                    <div className="flex items-start justify-between gap-3">
+                      <PartsInvoiceLine description={partsLine.description} parts={partsLine.parts} />
+                      <span className="tabular-nums shrink-0 font-medium" data-testid="invoice-parts-line-total">${partsLine.total.toFixed(2)}</span>
+                    </div>
+                  )}
                   <Separator />
                   <div className="flex items-center justify-between font-semibold">
-                    <span>Total</span>
-                    <span>${((selectedJob as any).totalAmount ?? 0).toFixed(2)}</span>
+                    <span>Subtotal</span>
+                    <span data-testid="invoice-review-total">${reviewTotal.toFixed(2)}</span>
                   </div>
                 </div>
-              ) : (
-                <div className="rounded-md bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
-                  Total: <strong className="text-foreground">${((selectedJob as any).totalAmount ?? 0).toFixed(2)}</strong>
-                </div>
-              )}
+                );
+              })()}
               <div className="flex gap-2 justify-end pt-1">
                 <Button variant="outline" size="sm" onClick={() => setCompleteInvoiceOpen(false)}>Cancel</Button>
-                {!(((selectedJob as any)?.totalAmount ?? 0) > 0) && (
+                {!(Number(selectedJob.totalAmount ?? 0) + (collapsedJobPartsLine(selectedJob.jobParts)?.total ?? 0) > 0) && (
                   <p className="text-xs text-amber-700 mr-auto self-center">Add a price before invoicing. $0 jobs cannot be invoiced.</p>
                 )}
                 <Button
                   size="sm"
-                  disabled={completeAndInvoiceJob.isPending || !(((selectedJob as any)?.totalAmount ?? 0) > 0)}
+                  data-testid="button-create-invoice"
+                  disabled={completeAndInvoiceJob.isPending || !(Number(selectedJob.totalAmount ?? 0) + (collapsedJobPartsLine(selectedJob.jobParts)?.total ?? 0) > 0)}
                   onClick={async () => {
                     if (!selectedJobId) return;
                     try {
                       const inv = await completeAndInvoiceJob.mutateAsync({ id: selectedJobId });
                       setCreatedInvoiceId(inv.id);
                       setCreatedInvoiceTotal(inv.total ?? 0);
+                      setCreatedInvoiceLines(Array.isArray(inv.lineItems) ? inv.lineItems : []);
                       setCompleteInvoiceStep('pay');
                       qc.invalidateQueries({ queryKey: getListJobsQueryKey() });
                       qc.invalidateQueries({ queryKey: getGetJobQueryKey(selectedJobId) });
@@ -4504,6 +4528,12 @@ export default function SchedulePage() {
                   Invoice created · Total: <strong>${createdInvoiceTotal.toFixed(2)}</strong>
                 </div>
               </div>
+              {createdInvoiceLines.filter(line => line.kind === 'job_parts' && Array.isArray(line.parts)).map((line, index) => (
+                <div key={index} className="flex items-start justify-between gap-3" data-testid="created-invoice-parts-line">
+                  <PartsInvoiceLine description={line.description || 'Parts'} parts={line.parts as UsedPartCost[]} />
+                  <span className="tabular-nums font-medium">${Number(line.total ?? 0).toFixed(2)}</span>
+                </div>
+              ))}
               <div className="space-y-2">
                 <label className="text-sm font-medium">Mark as paid now?</label>
                 <Select value={onSitePaymentMethod} onValueChange={setOnSitePaymentMethod}>

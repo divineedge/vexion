@@ -14,7 +14,8 @@ import { creditedInvoiceInsert } from "./customerCredit";
  */
 
 import { db, recurringInvoiceTemplatesTable, billingEmailQueueTable, invoicesTable, customersTable, tenantsTable, jobsTable, activityLogTable, invoiceTemplatesTable, servicesTable, propertiesTable } from "@workspace/db";
-import { customerInvoiceGrouping, propertyInvoiceGroups, labelPropertyLine } from "./invoicePropertyGrouping";
+import { customerInvoiceGrouping, propertyInvoiceGroups, labelPropertyLine, type PropertyInvoiceLine } from "./invoicePropertyGrouping";
+import { collapsedJobPartsLine, subtotalWithUsedParts } from "./jobPartsInvoice";
 import { invoiceServiceDate, datedJobInvoiceItems } from "./invoiceServiceDate";
 import { automaticInvoiceSending, holdUnpricedJobs, recurringBillingDue } from "./billingAutomation";
 import { processRecurringJobBatches } from "./recurringJobBilling";
@@ -330,11 +331,18 @@ async function generateInvoiceForCustomer(
   const sourceJobs = jobIds.length ? await tx.select().from(jobsTable).where(inArray(jobsTable.id, jobIds)) : [];
   const properties = await tx.select().from(propertiesTable).where(and(eq(propertiesTable.customerId, customerId), eq(propertiesTable.tenantId, template.tenantId)));
   const addresses = new Map(properties.map(property => [property.id, property.address]));
-  const labelled = lineItems.map((line, index) => {
-    const job = sourceJobs.find(job => job.id === jobIds[index]);
-    const propertyId = job?.propertyId ?? line.propertyId ?? null;
-    return labelPropertyLine({ ...line, propertyId, jobId: job?.id ?? line.jobId ?? null }, propertyId ? addresses.get(propertyId) : null);
-  });
+  const labelled: PropertyInvoiceLine[] = [
+    ...lineItems.map((line, index) => {
+      const job = sourceJobs.find(job => job.id === jobIds[index]);
+      const propertyId = job?.propertyId ?? line.propertyId ?? null;
+      return labelPropertyLine({ ...line, propertyId, jobId: job?.id ?? line.jobId ?? null }, propertyId ? addresses.get(propertyId) : null);
+    }),
+    ...sourceJobs.flatMap(job => {
+      if (!jobIds.includes(job.id)) return [];
+      const partsLine = collapsedJobPartsLine(job.jobParts, { jobId: job.id, propertyId: job.propertyId });
+      return partsLine ? [labelPropertyLine(partsLine, job.propertyId ? addresses.get(job.propertyId) ?? null : null)] : [];
+    }),
+  ];
   const groups = propertyInvoiceGroups(labelled, customerInvoiceGrouping(customer?.paymentPolicy));
   const createdIds: number[] = [];
   for (const [index, lines] of groups.entries()) {
@@ -549,14 +557,14 @@ async function processWeeklyNonRecurringInvoices() {
   let generated = 0;
 
   for (const { job, customerEmail } of flaggedJobs) {
-    if (!job.customerId || job.holdFromBilling || job.totalAmount <= 0 || job.recurrenceRule || job.recurrenceParentId) continue;
+    if (!job.customerId || job.holdFromBilling || subtotalWithUsedParts(job.totalAmount ?? 0, job.jobParts) <= 0 || job.recurrenceRule || job.recurrenceParentId) continue;
     const sendAutomatically = await automaticInvoiceSending(job.tenantId);
     try {
       const [tenant] = await db.select({ taxRate: tenantsTable.taxRate, timezone: tenantsTable.timezone }).from(tenantsTable).where(eq(tenantsTable.id, job.tenantId));
       if (!tenant || !recurringBillingDue("weekly", tenant.timezone)) continue;
       const taxRate = tenant?.taxRate ?? 0;
       const lineItems = await datedJobInvoiceItems(job.tenantId, job);
-      const subtotal = job.totalAmount ?? 0;
+      const subtotal = subtotalWithUsedParts(job.totalAmount ?? 0, job.jobParts);
       const tax = subtotal * (taxRate / 100);
       const total = subtotal + tax;
       const invoiceNum = generateInvoiceNumber();

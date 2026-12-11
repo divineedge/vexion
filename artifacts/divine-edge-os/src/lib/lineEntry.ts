@@ -1,5 +1,7 @@
 /** Shared estimate and invoice line shapes. Markup on a pass-through is a percent of internal cost. */
 
+import type { UsedPartCost } from "./jobPartsInvoice";
+
 export interface LineComponent {
   inventoryItemId: number;
   name: string;
@@ -212,6 +214,7 @@ type PayloadLine = {
   jobId?: number | null;
   propertyId?: number | null;
   costPrice?: number | null;
+  parts?: UsedPartCost[] | null;
 };
 
 function storedKind(line: PayloadLine): "custom" | "part" | "plan" | "kit" | "service" {
@@ -371,6 +374,22 @@ export function estimateLinePayload(line: PayloadLine) {
 }
 
 export function invoiceLinePayload(line: PayloadLine & { quantity?: number }) {
+  if (line.kind === "job_parts") {
+    const unitPrice = Number(line.unitPrice) || 0;
+    return {
+      kind: "job_parts" as const,
+      description: (line.description ?? "").trim() || "Parts",
+      quantity: 1,
+      qty: 1,
+      unitPrice,
+      total: Math.round(unitPrice * 100) / 100,
+      parts: Array.isArray(line.parts) ? line.parts : [],
+      jobId: line.jobId ?? null,
+      propertyId: line.propertyId ?? null,
+      markup: 0,
+      discount: 0,
+    };
+  }
   const quantity = line.quantity ?? line.qty ?? 1;
   const stored = estimateLinePayload({ ...line, qty: quantity, quantity });
   return {

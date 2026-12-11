@@ -1,4 +1,5 @@
 import { normalizeFieldRequirements } from "./serviceFieldRequirements";
+import { withCollapsedJobParts } from "./jobPartsInvoice";
 import { db, servicesTable, tenantsTable, type Job } from "@workspace/db";
 import { and, eq } from "drizzle-orm";
 
@@ -7,8 +8,9 @@ export async function datedJobInvoiceItems(tenantId: number, job: Job) {
   const [service] = job.serviceId ? await db.select({ requirements: servicesTable.fieldRequirements }).from(servicesTable).where(and(eq(servicesTable.id, job.serviceId), eq(servicesTable.tenantId, tenantId))) : [];
   const date = invoiceServiceDate(job, service?.requirements, tenant?.timezone ?? "America/New_York");
   const items = (job.lineItems as Array<Record<string, unknown>>) ?? [];
-  return (items.length ? items : [{ description: job.title, quantity: 1, unitPrice: job.totalAmount, total: job.totalAmount }])
+  const dated = (items.length ? items : [{ description: job.title, quantity: 1, unitPrice: job.totalAmount, total: job.totalAmount }])
     .map(item => ({ ...item, description: `${item.description || job.title}${date ? ` — ${date}` : ""}` }));
+  return withCollapsedJobParts(dated, job.jobParts, { jobId: job.id, propertyId: job.propertyId });
 }
 
 export function invoiceServiceDate(job: { scheduledAt: Date; completedAt: Date | null }, requirements: unknown, timezone: string): string | null {

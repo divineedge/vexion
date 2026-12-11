@@ -43,6 +43,7 @@ import { sendEmail, type EmailProviderConfig } from "../lib/emailProvider";
 import { sendSms, type SmsProviderConfig } from "../lib/smsProvider";
 import { checkRainBeforeWindow } from "../lib/weatherCheck";
 import { datedJobInvoiceItems } from "../lib/invoiceServiceDate";
+import { subtotalWithUsedParts } from "../lib/jobPartsInvoice";
 import { hourlyChargeForJob, saveHourlyJobCharge } from "../lib/hourlyBilling";
 import { automaticInvoiceSending, holdUnpricedJobs } from "../lib/billingAutomation";
 import { chemicalCompletionError, normalizeFieldRequirements } from "../lib/serviceFieldRequirements";
@@ -1564,7 +1565,7 @@ router.post("/jobs/:id/complete", async (req, res): Promise<void> => {
     finish(formatJob(billedJob));
     return;
   }
-  if (billedJob.totalAmount <= 0 || billedJob.holdFromBilling) {
+  if (subtotalWithUsedParts(billedJob.totalAmount ?? 0, billedJob.jobParts) <= 0 || billedJob.holdFromBilling) {
     finish(formatJob({ ...billedJob, holdFromBilling: true }));
     return;
   }
@@ -1581,7 +1582,7 @@ router.post("/jobs/:id/complete", async (req, res): Promise<void> => {
       const [tenant] = await db.select({ taxRate: tenantsTable.taxRate }).from(tenantsTable).where(eq(tenantsTable.id, tenantId));
       const taxRate = tenant?.taxRate ?? 0;
       const lineItems = await datedJobInvoiceItems(tenantId, billedJob);
-      const subtotal = billedJob.totalAmount ?? 0;
+      const subtotal = subtotalWithUsedParts(billedJob.totalAmount ?? 0, billedJob.jobParts);
       const tax = Math.round(subtotal * (taxRate / 100) * 100) / 100;
       const total = subtotal + tax;
       const invoiceNum = `INV-${Date.now().toString().slice(-8)}`;
@@ -1646,7 +1647,7 @@ router.post("/jobs/:id/complete", async (req, res): Promise<void> => {
         const [tenant] = await db.select({ taxRate: tenantsTable.taxRate }).from(tenantsTable).where(eq(tenantsTable.id, tenantId));
         const taxRate = tenant?.taxRate ?? 0;
         const lineItems = await datedJobInvoiceItems(tenantId, billedJob);
-        const subtotal = billedJob.totalAmount ?? 0;
+        const subtotal = subtotalWithUsedParts(billedJob.totalAmount ?? 0, billedJob.jobParts);
         const tax = subtotal * (taxRate / 100);
         const total = subtotal + tax;
         const invoiceNum = `INV-${Date.now().toString().slice(-8)}`;
@@ -1714,7 +1715,7 @@ router.post("/jobs/:id/complete-and-invoice", async (req, res): Promise<void> =>
   if (job.status === "cancelled") { res.status(422).json({ error: "Cannot invoice a cancelled job" }); return; }
   const hourlyInvoice = await saveHourlyJobCharge(tenantId, id, job.completedAt ?? new Date());
   const pricedJob = hourlyInvoice ? { ...job, lineItems: hourlyInvoice.lineItems, totalAmount: hourlyInvoice.totalAmount, billableMinutes: hourlyInvoice.billableMinutes } : job;
-  if (!(pricedJob.totalAmount > 0)) {
+  if (!(subtotalWithUsedParts(pricedJob.totalAmount ?? 0, pricedJob.jobParts) > 0)) {
     res.status(422).json({ error: hourlyInvoice ? "Clock crew time on this hourly job before creating an invoice." : "Add a customer price before creating an invoice. Free or plan-covered work can be completed without invoicing." });
     return;
   }
@@ -1727,8 +1728,9 @@ router.post("/jobs/:id/complete-and-invoice", async (req, res): Promise<void> =>
 
   const taxRate = tenantRow?.taxRate ?? 0;
   const completionTime = job.completedAt ?? new Date();
+  // Parts were already taken from inventory when they were used on the job. This line matches that use.
   const lineItems = await datedJobInvoiceItems(tenantId, { ...pricedJob, completedAt: completionTime });
-  const subtotal = pricedJob.totalAmount ?? 0;
+  const subtotal = subtotalWithUsedParts(pricedJob.totalAmount ?? 0, pricedJob.jobParts);
   const tax = Math.round(subtotal * (taxRate / 100) * 100) / 100;
   const total = subtotal + tax;
   const invoiceNum = `INV-${Date.now().toString().slice(-8)}`;
@@ -1749,8 +1751,9 @@ router.post("/jobs/:id/complete-and-invoice", async (req, res): Promise<void> =>
           .where(and(eq(jobsTable.id, id), eq(jobsTable.tenantId, tenantId)));
       }
 
-      // Create the invoice
-      const [created] = await creditedInvoiceInsert(tx, true).values({
+      // Create the invoice. Do not claim the job inside the insert: this transaction
+      // links it below, and only while invoice_id is still empty.
+      const [created] = await creditedInvoiceInsert(tx, false).values({
         ...await invoiceDocumentDefaults(tenantId),
         tenantId,
         invoiceNumber: invoiceNum,

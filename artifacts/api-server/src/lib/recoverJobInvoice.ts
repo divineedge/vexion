@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { creditedInvoiceInsert } from "./customerCredit";
 import { datedJobInvoiceItems } from "./invoiceServiceDate";
+import { subtotalWithUsedParts } from "./jobPartsInvoice";
 import { invoiceDocumentDefaults } from "./invoiceDocumentDefaults";
 
 const reject = (message: string, status=422): never => {throw Object.assign(new Error(message),{status});};
@@ -19,7 +20,9 @@ export async function recoverJobInvoice(tenantId: number, jobId: number, actorId
     if (!customerId) throw Object.assign(new Error("Add a customer to this job first"),{status:422});
     if (job.holdFromBilling) reject("Review and release this job's billing hold first");
     if (job.planId) reject("Review this visit's plan billing first. Creating a separate invoice could double bill the customer.");
-    if (!Number.isFinite(job.totalAmount) || !(job.totalAmount>0)) reject("Set the job's price first, or record it as intentionally no-charge");
+    if (!Number.isFinite(job.totalAmount)) reject("Set the job's price first, or record it as intentionally no-charge");
+    const subtotal = subtotalWithUsedParts(job.totalAmount, job.jobParts);
+    if (!(subtotal>0)) reject("Set the job's price first, or record it as intentionally no-charge");
     if (!job.completedAt) reject("Record the job's actual completion date first");
     const [customer] = await tx.select().from(customersTable).where(and(eq(customersTable.tenantId,tenantId),eq(customersTable.id,customerId)));
     if (!customer || customer.archivedAt) reject("Restore or correct the customer before invoicing");
@@ -27,7 +30,6 @@ export async function recoverJobInvoice(tenantId: number, jobId: number, actorId
     const recurring = job.recurrenceRule || job.recurrenceParentId || job.pendingWeeklyInvoice || templates.some(t=>t.billingMode==="completed_work" && (t.customerId==null || t.customerId===job.customerId) && (t.serviceId==null || t.serviceId===job.serviceId));
     if (recurring && !reason?.trim()) reject("Provide a reason for billing recurring work before its normal cycle",400);
     const [tenant] = await tx.select().from(tenantsTable).where(eq(tenantsTable.id,tenantId));
-    const subtotal = Math.round(job.totalAmount*100)/100;
     const tax = Math.round(subtotal*tenant.taxRate)/100;
     const [invoice] = await creditedInvoiceInsert(tx).values({
       ...await invoiceDocumentDefaults(tenantId),tenantId,customerId,jobId:job.id,

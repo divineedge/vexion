@@ -117,7 +117,7 @@ export function buildEstimatePrintDocument(estimate: Record<string, unknown>, se
 
 export function buildInvoicePrintDocument(invoice: Record<string, unknown>, settings: Record<string, unknown>): string {
   const apiBase = (import.meta.env.BASE_URL ?? '/').replace(/\/$/, '');
-  const lineItems = (invoice.lineItems ?? []) as Array<{ id: string | number; description: string; quantity: number; unitPrice: number; total: number; kind?: string | null; unit?: string | null }>;
+  const lineItems = (invoice.lineItems ?? []) as Array<{ id: string | number; description: string; quantity: number; unitPrice: number; total: number; kind?: string | null; unit?: string | null; parts?: Array<{ name?: string; quantity?: number; unit?: string | null; total?: number }> }>;
   const subtotal = (invoice.subtotal as number) ?? 0;
   const tax = (invoice.tax as number) ?? 0;
   const total = (invoice.total as number) ?? 0;
@@ -127,13 +127,22 @@ export function buildInvoicePrintDocument(invoice: Record<string, unknown>, sett
   const fmt$ = (n: number) => `$${n.toFixed(2)}`;
   const fmtDate = (d: string) => new Date(d).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 
-  const liRows = lineItems.map(li => `
+  const liRows = lineItems.map(li => {
+    const parts = li.kind === 'job_parts' && Array.isArray(li.parts) ? li.parts : [];
+    const details = parts.map(part => `
     <tr>
-      <td>${li.description || '—'}</td>
-      <td class="center">${li.quantity}${li.kind === 'custom' && li.unit ? ` ${li.unit}` : ''}</td>
+      <td style="padding-left:18px;color:#4b5563;">${escapeHtml(part.name || 'Part')} · ${part.quantity ?? 0}${part.unit ? ` ${escapeHtml(part.unit)}` : ''}</td>
+      <td></td><td></td>
+      <td class="right">${fmt$(Number(part.total) || 0)}</td>
+    </tr>`).join('');
+    return `
+    <tr>
+      <td>${escapeHtml(li.description || '—')}</td>
+      <td class="center">${li.quantity}${li.kind === 'custom' && li.unit ? ` ${escapeHtml(li.unit)}` : ''}</td>
       <td class="right">${fmt$(li.unitPrice)}</td>
       <td class="right">${fmt$(li.total)}</td>
-    </tr>`).join('');
+    </tr>${details}`;
+  }).join('');
 
   const meta: string[] = [];
   if (invoice.customerName) meta.push(`<div class="meta-item"><label>Customer</label><p>${invoice.customerName}</p></div>`);

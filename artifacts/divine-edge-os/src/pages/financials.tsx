@@ -61,6 +61,8 @@ import { AttachedPartsField } from '@/components/billing/AttachedPartsField';
 import { BillingCatalog, PassThroughListButton } from '@/components/billing/BillingCatalog';
 import { LineBundlePicker } from '@/components/billing/LineBundlePicker';
 import { bundledAddOnTotal, invoiceLinePayload, linePatchFromHit, lineSaveError, type BundledCharge, type BundledPart, type LineComponent } from '@/lib/lineEntry';
+import { collapsedJobPartsLine, type UsedPartCost } from '@/lib/jobPartsInvoice';
+import { PartsInvoiceLine, partsOnInvoiceLine } from '@/components/documents/PartsInvoiceLine';
 import { qtyWithUnit } from '@/lib/customLinePrice';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -217,13 +219,15 @@ function CreateInvoiceSheet({ open, onClose, customers, invoiceDueDays, onSaveAn
     }
     setSelectedJobIds(ids => [...ids, jobId]);
     const price = Number(job.totalAmount ?? 0);
-    const hourly = (Array.isArray((job as { lineItems?: unknown }).lineItems) ? (job as { lineItems: Array<Record<string, unknown>> }).lineItems : []).find(item => item.billingType === 'hourly');
+    const hourly = (Array.isArray(job.lineItems) ? job.lineItems as unknown as Array<Record<string, unknown>> : []).find(item => item.billingType === 'hourly');
     const line: LineItemRow = hourly
       ? { description: String(hourly.description ?? job.title), quantity: Number(hourly.quantity ?? 1), unitPrice: Number(hourly.unitPrice ?? 0), total: Number(hourly.total ?? price), jobId, propertyId: job.propertyId ?? null }
       : { description: job.title, quantity: 1, unitPrice: price, total: price, jobId, propertyId: job.propertyId ?? null };
+    const partsLine = collapsedJobPartsLine(job.jobParts, { jobId, propertyId: job.propertyId ?? null });
     setLineItems(prev => {
-      if (prev.some(li => li.jobId === jobId)) return prev.map(li => (li.jobId === jobId ? line : li));
-      return [...prev.filter(li => !isBlankRow(li)), line];
+      const kept = prev.filter(li => li.jobId !== jobId && !isBlankRow(li));
+      const service = price > 0 || !partsLine ? [line] : [];
+      return [...kept, ...service, ...(partsLine ? [partsLine] : [])];
     });
   };
 
@@ -460,10 +464,13 @@ function CreateInvoiceSheet({ open, onClose, customers, invoiceDueDays, onSaveAn
                 })}
               </div>
             )}
-            {selectedJobIds.some(id => Number(unbilledJobs.find(j => j.id === id)?.totalAmount ?? 0) === 0) && (
+            {selectedJobIds.some(id => {
+              const job = unbilledJobs.find(j => j.id === id);
+              return Number(job?.totalAmount ?? 0) === 0 && !collapsedJobPartsLine(job?.jobParts);
+            }) && (
               <p className="text-xs text-amber-700">A selected job has no price. Set a price on the line or the job if it should be billed.</p>
             )}
-            {selectedJobIds.length > 0 && <p className="text-xs text-muted-foreground">Each selected job adds one line at its own property. Lines you typed are kept. The server checks jobs are not already invoiced.</p>}
+            {selectedJobIds.length > 0 && <p className="text-xs text-muted-foreground">Each selected job adds its service line. Parts used on that job are one more line. Lines you typed are kept. The server checks jobs are not already invoiced.</p>}
           </fieldset>
 
           {/* Property defaults and grouping */}
@@ -562,7 +569,7 @@ function CreateInvoiceSheet({ open, onClose, customers, invoiceDueDays, onSaveAn
                     <LineCatalogSearch
                       testId={`invoice-line-${i}`}
                       onSelect={(hit, extras) => setLineItems(prev => prev.map((row, index) => {
-                        if (index !== i) return row;
+                        if (index !== i || row.kind === 'job_parts') return row;
                         const patch = linePatchFromHit(hit) as Partial<LineItemRow>;
                         if (hit.kind === 'service' && extras?.service) patch.unitPrice = pricedService(extras.service, propertyForLine(row));
                         const updated = { ...row, ...patch };
@@ -577,7 +584,7 @@ function CreateInvoiceSheet({ open, onClose, customers, invoiceDueDays, onSaveAn
                       bundledParts={li.bundledParts}
                       bundledCharges={li.bundledCharges}
                       onChange={patch => setLineItems(prev => prev.map((row, index) => {
-                        if (index !== i) return row;
+                        if (index !== i || row.kind === 'job_parts') return row;
                         const updated = { ...row, ...patch };
                         updated.total = updated.quantity * updated.unitPrice;
                         return updated;
@@ -604,6 +611,7 @@ function CreateInvoiceSheet({ open, onClose, customers, invoiceDueDays, onSaveAn
                   {li.kind === 'custom' && (
                     <p className="text-[10px] text-muted-foreground">Pass-through charge. No service catalog entry and no inventory deduction.</p>
                   )}
+                  {partsOnInvoiceLine(li) && <PartsInvoiceLine description={li.description} parts={partsOnInvoiceLine(li)!} />}
 
                   {/* Property */}
                   {customerId && (
@@ -652,6 +660,7 @@ function CreateInvoiceSheet({ open, onClose, customers, invoiceDueDays, onSaveAn
                       }))}
                     />
                   )}
+                  {li.kind !== 'job_parts' && (
                   <AttachedPartsField
                     testId={`invoice-line-${i}`}
                     lineQty={li.quantity}
@@ -666,6 +675,7 @@ function CreateInvoiceSheet({ open, onClose, customers, invoiceDueDays, onSaveAn
                       return updated;
                     }))}
                   />
+                  )}
 
                   {/* Qty / Unit Price / Total */}
                   <div className="grid grid-cols-3 gap-2 items-center">
@@ -1232,7 +1242,7 @@ function EditInvoiceSheet({ invoiceId, onClose, onRestored, autoOpenSend }: { in
                       <LineCatalogSearch
                         testId={`invoice-edit-line-${i}`}
                         onSelect={(hit, extras) => setLineItems(prev => prev.map((row, index) => {
-                          if (index !== i) return row;
+                          if (index !== i || row.kind === 'job_parts') return row;
                           const patch = linePatchFromHit(hit) as Partial<LineItemRow>;
                           if (hit.kind === 'service' && extras?.service) patch.unitPrice = extras.service.basePrice;
                           const updated = { ...row, ...patch };
@@ -1247,7 +1257,7 @@ function EditInvoiceSheet({ invoiceId, onClose, onRestored, autoOpenSend }: { in
                         bundledParts={li.bundledParts}
                         bundledCharges={li.bundledCharges}
                         onChange={patch => setLineItems(prev => prev.map((row, index) => {
-                          if (index !== i) return row;
+                          if (index !== i || row.kind === 'job_parts') return row;
                           const updated = { ...row, ...patch };
                           updated.total = updated.quantity * updated.unitPrice;
                           return updated;
@@ -1256,6 +1266,7 @@ function EditInvoiceSheet({ invoiceId, onClose, onRestored, autoOpenSend }: { in
                       {li.kind === 'custom' && <p className="text-[10px] text-muted-foreground">Pass-through charge. No service catalog entry and no inventory deduction.</p>}
                       {li.kind === 'kit' && <p className="text-[10px] text-muted-foreground">Kit line. Stock moves when this kit is used on a job, not when this invoice is saved.</p>}
                       {li.kind === 'part' && <p className="text-[10px] text-muted-foreground">Invoice lines bill the customer. Record stock usage on the job.</p>}
+                      {partsOnInvoiceLine(li) && <PartsInvoiceLine description={li.description} parts={partsOnInvoiceLine(li)!} />}
                       <div className="grid grid-cols-12 gap-1.5 items-center text-sm">
                         <Input className="col-span-5 h-8 text-xs" placeholder={li.kind === 'custom' ? 'Dump Truck Load, Equipment Rental' : 'Description'} value={li.description} onChange={e => updateLineItem(i, 'description', e.target.value)} />
                         <Input className="col-span-2 h-8 text-xs" type="number" min={1} placeholder="Quantity" value={li.quantity} onChange={e => updateLineItem(i, 'quantity', parseFloat(e.target.value) || 0)} />
@@ -1279,6 +1290,7 @@ function EditInvoiceSheet({ invoiceId, onClose, onRestored, autoOpenSend }: { in
                           }))}
                         />
                       )}
+                      {li.kind !== 'job_parts' && (
                       <AttachedPartsField
                         testId={`invoice-edit-line-${i}`}
                         lineQty={li.quantity}
@@ -1293,6 +1305,7 @@ function EditInvoiceSheet({ invoiceId, onClose, onRestored, autoOpenSend }: { in
                           return updated;
                         }))}
                       />
+                      )}
                     </div>
                   ))}
                   <Button variant="ghost" size="sm" className="text-xs gap-1" onClick={() => setLineItems(p => [...p, { description: '', quantity: 1, unitPrice: 0, total: 0 }])}>
@@ -1317,7 +1330,7 @@ function EditInvoiceSheet({ invoiceId, onClose, onRestored, autoOpenSend }: { in
                   <TableBody>
                     {((invoice as any).lineItems ?? []).map((li: LineItemRow, i: number) => (
                       <TableRow key={i}>
-                        <TableCell className="text-sm">{li.description}</TableCell>
+                        <TableCell className="text-sm">{partsOnInvoiceLine(li) ? <PartsInvoiceLine description={li.description} parts={partsOnInvoiceLine(li)!} /> : li.description}</TableCell>
                         <TableCell className="text-right text-sm">{qtyWithUnit(li.quantity, li.unit)}</TableCell>
                         <TableCell className="text-right text-sm">${li.unitPrice?.toFixed(2)}</TableCell>
                         <TableCell className="text-right text-sm font-medium">${(li.quantity * li.unitPrice)?.toFixed(2)}</TableCell>

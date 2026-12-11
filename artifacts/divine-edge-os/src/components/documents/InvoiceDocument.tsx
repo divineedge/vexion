@@ -4,6 +4,7 @@ import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Phone, Mail, Globe, Building2, Download, FileText, AlertCircle, ScrollText } from 'lucide-react';
+import { PartsInvoiceLine, partsOnInvoiceLine } from '@/components/documents/PartsInvoiceLine';
 import { format, differenceInDays, parseISO } from 'date-fns';
 
 export interface InvoiceBusinessProfile {
@@ -32,6 +33,13 @@ interface InvoiceLineItem {
   total: number;
   unit?: string | null;
   kind?: string | null;
+  parts?: unknown;
+}
+
+function LineDescription({ item, className }: { item: InvoiceLineItem; className?: string }) {
+  const parts = partsOnInvoiceLine(item);
+  if (!parts) return <p className={className}>{item.description}</p>;
+  return <PartsInvoiceLine description={item.description} parts={parts} />;
 }
 
 // ── Layout: Clean ─────────────────────────────────────────────────────────────
@@ -52,7 +60,7 @@ function CleanLineItems({ items, subtotal, tax, total }: {
           <p className="text-sm text-muted-foreground">No line items.</p>
         ) : items.map((item, idx) => (
           <div key={item.id ?? idx} className="flex items-center justify-between gap-4">
-            <p className="text-sm">{item.description}</p>
+            <LineDescription item={item} className="text-sm" />
             <span className="font-medium text-sm shrink-0">
               ${(item.total ?? item.quantity * item.unitPrice).toFixed(2)}
             </span>
@@ -97,7 +105,7 @@ function DetailedLineItems({ items, subtotal, tax, total }: {
         ) : items.map((item, idx) => (
           <div key={item.id ?? idx} className="flex items-start justify-between gap-4">
             <div className="flex-1">
-              <p className="font-medium text-sm">{item.description}</p>
+              <LineDescription item={item} className="font-medium text-sm" />
               <p className="text-xs text-muted-foreground">
                 Qty {item.quantity}{item.kind === 'custom' && item.unit?.trim() ? ` ${item.unit.trim()}` : ''} × ${(item.unitPrice ?? 0).toFixed(2)}
               </p>
@@ -139,7 +147,7 @@ function CompactLineItems({ items, subtotal, tax, total }: {
     <div className="rounded-lg border divide-y text-sm">
       {items.map((item, idx) => (
         <div key={item.id ?? idx} className="flex justify-between px-4 py-2 gap-3">
-          <span className="text-muted-foreground">{item.description}</span>
+          {partsOnInvoiceLine(item) ? <PartsInvoiceLine description={item.description} parts={partsOnInvoiceLine(item)!} /> : <span className="text-muted-foreground">{item.description}</span>}
           <span className="font-medium shrink-0">
             ${(item.total ?? item.quantity * item.unitPrice).toFixed(2)}
           </span>

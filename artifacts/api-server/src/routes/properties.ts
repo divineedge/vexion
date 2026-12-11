@@ -3,6 +3,7 @@ import { Router, type IRouter, type Request, type Response, type NextFunction } 
 import { db, propertiesTable, customersTable, propertyOwnershipHistoryTable, propertyServiceLogsTable, activityLogTable, jobsTable, estimatesTable, tenantsTable, usersTable, quotesTable, customerPlansTable, jobRequestsTable, websiteIntakeSubmissionsTable, servicesTable, visitsTable, invoicesTable, blueprintsTable } from "@workspace/db";
 import { eq, and, ilike, sql, desc, isNull, isNotNull, or } from "drizzle-orm";
 import { completedServiceLogDrafts } from "../lib/propertyTransfer";
+import { uniqueById } from "../lib/listedProperties";
 import { getTenantId, getUserId } from "../lib/tenantHelper";
 import { isAdminRole } from "../lib/roles";
 import { resolveStaffSession } from "./auth";
@@ -567,7 +568,7 @@ router.get("/properties", async (req, res): Promise<void> => {
       propertiesTable.createdAt,
     );
 
-  res.json(rows.map(r => formatProperty(r.property, r.customerName)));
+  res.json(uniqueById(rows.map(r => formatProperty(r.property, r.customerName))));
 });
 
 router.post("/properties", async (req, res): Promise<void> => {

@@ -1,6 +1,7 @@
 import { StaffAuthorizationCheckbox } from '@/components/payments/CardAuthorization';
 import React, { useState, useRef, useCallback, useEffect, forwardRef, useImperativeHandle } from 'react';
 import { usePermissions } from '@/hooks/usePermissions';
+import { listedProperties } from '@/lib/listedProperties';
 import { loadStripe, type Stripe as StripeInstance } from '@stripe/stripe-js';
 import { Elements, CardElement, useStripe, useElements } from '@stripe/react-stripe-js';
 import {
@@ -395,10 +396,11 @@ export default function CustomerDetailPage() {
     enabled: Number.isFinite(id) && id > 0,
     queryFn: () => customFetch<{ id: number; name: string; address: string | null; planningLocked: boolean; planningLockedReason: string | null }[]>(`/api/blueprint-planning/customers/${id}/blueprints`),
   });
-  const { data: properties } = useListProperties(
+  const { data: propertyRows } = useListProperties(
     { customerId: id },
     { query: { enabled: !!id, queryKey: getListPropertiesQueryKey({ customerId: id }) } },
   );
+  const properties = listedProperties(propertyRows);
   const { data: jobs } = useListJobs(
     { customerId: id },
     { query: { enabled: !!id, queryKey: getListJobsQueryKey({ customerId: id }) } },

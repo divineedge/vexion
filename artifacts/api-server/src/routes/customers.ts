@@ -1,5 +1,6 @@
 import { assertSoftwareCapacity, withSoftwareCapacity } from "../lib/experienceCore";
 import { customerListPage } from "../lib/customerListPage";
+import { listedPropertyCount, listedPropertyCounts } from "../lib/listedProperties";
 import { assertCustomerPlanLimit, CustomerPlanLimitError, readCustomerPlanUsage } from "../lib/customerCapacity";
 import { importedCustomerAddresses, importedServiceProperty } from "../lib/customerImportAddress";
 import { saveAcquisitionAttribution } from "../lib/acquisitionRewards";
@@ -563,6 +564,16 @@ type PaymentStanding = {
   isServicePaused: boolean;
 };
 
+async function countListedProperties(tenantId: number, customerId: number): Promise<number> {
+  const rows = await db.select({
+    id: propertiesTable.id,
+    customerId: propertiesTable.customerId,
+    isArchived: propertiesTable.isArchived,
+    archivedAt: propertiesTable.archivedAt,
+  }).from(propertiesTable).where(and(eq(propertiesTable.tenantId, tenantId), eq(propertiesTable.customerId, customerId)));
+  return listedPropertyCount(rows, customerId);
+}
+
 async function lookupOrEmpty<T>(label: string, query: Promise<T>, fallback: T): Promise<T> {
   try {
     return await query;
@@ -822,12 +833,16 @@ router.get("/customers", async (req, res): Promise<void> => {
   const { rows, count, pageNum, limitNum } = loaded;
 
   const referrerIds = rows.map((row) => row.referringCustomerId).filter((value): value is number => value !== null);
-  const [propCounts, primaryProperties, failureMap, lastServiceRows, referrers] = await Promise.all([
+  const [propertyRows, primaryProperties, failureMap, lastServiceRows, referrers] = await Promise.all([
     db
-      .select({ customerId: propertiesTable.customerId, count: sql<number>`count(*)::int` })
+      .select({
+        id: propertiesTable.id,
+        customerId: propertiesTable.customerId,
+        isArchived: propertiesTable.isArchived,
+        archivedAt: propertiesTable.archivedAt,
+      })
       .from(propertiesTable)
-      .where(eq(propertiesTable.tenantId, tenantId))
-      .groupBy(propertiesTable.customerId),
+      .where(eq(propertiesTable.tenantId, tenantId)),
     rows.length > 0
       ? db.execute(sql`
           SELECT DISTINCT ON (p.customer_id)
@@ -839,6 +854,7 @@ router.get("/customers", async (req, res): Promise<void> => {
             AND j.tenant_id = ${tenantId}
             AND j.archived_at IS NULL
           WHERE p.tenant_id = ${tenantId}
+            AND p.is_archived = false
             AND p.archived_at IS NULL
             AND p.customer_id = ANY(${sql.raw(`ARRAY[${rows.map(row => row.id).join(",")}]`)}::int[])
           GROUP BY p.id, p.customer_id, p.address, p.created_at
@@ -859,7 +875,7 @@ router.get("/customers", async (req, res): Promise<void> => {
       : Promise.resolve([]),
   ]);
 
-  const propMap = Object.fromEntries(propCounts.map(p => [p.customerId, p.count]));
+  const propMap = listedPropertyCounts(propertyRows);
   const primaryPropertyMap = Object.fromEntries(primaryProperties.rows.map(property => [property.customer_id, property.address]));
   const lastServiceMap = Object.fromEntries(lastServiceRows.map(r => [r.customerId, r.lastDate]));
   const referrerMap = Object.fromEntries(referrers.map(r => [r.id, r.name]));
@@ -867,7 +883,7 @@ router.get("/customers", async (req, res): Promise<void> => {
   const planUsage = await readCustomerPlanUsage(tenantId);
   res.json({
     items: rows.map(c => ({ ...formatCustomer(c, {
-      propertyCount: propMap[c.id] ?? 0,
+      propertyCount: propMap.get(c.id) ?? 0,
       primaryPropertyAddress: primaryPropertyMap[c.id] ?? null,
       lastReminderFailure: failureMap.get(c.id) ?? null,
       referringCustomerName: c.referringCustomerId ? referrerMap[c.referringCustomerId] ?? null : null,
@@ -1025,8 +1041,7 @@ router.get("/customers/:id", async (req, res): Promise<void> => {
     failureMap,
     referrer,
   ] = await Promise.all([
-    lookupOrEmpty("property count", db.select({ count: sql<number>`count(*)::int` }).from(propertiesTable)
-      .where(and(eq(propertiesTable.customerId, id), eq(propertiesTable.tenantId, tenantId))), [{ count: 0 }]),
+    lookupOrEmpty("property count", countListedProperties(tenantId, id).then(count => [{ count }]), [{ count: 0 }]),
     lookupOrEmpty("this year spend", db.select({ total: sql<number>`COALESCE(sum(total),0)::float` }).from(invoicesTable)
       .where(and(eq(invoicesTable.tenantId, tenantId), eq(invoicesTable.customerId, id), eq(invoicesTable.status, "paid"), sql`created_at >= ${thisYearStart}::timestamptz`)), [{ total: 0 }]),
     lookupOrEmpty("last year spend", db.select({ total: sql<number>`COALESCE(sum(total),0)::float` }).from(invoicesTable)
@@ -1238,8 +1253,7 @@ router.patch("/customers/:id", async (req, res): Promise<void> => {
   if (archivedAt !== undefined) invalidateTenantReportCache(tenantId);
   if (tags !== undefined) void syncCustomerToMailchimp(tenantId, updated);
 
-  const [{ count }] = await db.select({ count: sql<number>`count(*)::int` }).from(propertiesTable)
-    .where(and(eq(propertiesTable.customerId, id), eq(propertiesTable.tenantId, tenantId)));
+  const count = await countListedProperties(tenantId, id);
   res.json(formatCustomer(updated, { propertyCount: count, referringCustomerName: referrer?.name ?? null }));
 });
 
@@ -1416,8 +1430,7 @@ router.post("/customers/:id/attach-payment-method", async (req, res): Promise<vo
     .returning();
 
   if(req.body.authorizationAccepted===true)await authorizeSavedCard(tenantId,id,paymentMethodId,"staff-confirmed-customer-authorization");
-  const [{ count }] = await db.select({ count: sql<number>`count(*)::int` }).from(propertiesTable)
-    .where(and(eq(propertiesTable.customerId, id), eq(propertiesTable.tenantId, tenantId)));
+  const count = await countListedProperties(tenantId, id);
   res.json(formatCustomer(updated, { propertyCount: count }));
 });
 
@@ -1686,8 +1699,7 @@ router.post("/customers/:id/resume-service", async (req, res): Promise<void> => 
 
   await db.insert(activityLogTable).values({ tenantId, userId, type: "service_resumed", message: `Recurring service resumed for ${customer.name}`, entityId: id });
 
-  const [{ count: propCount }] = await db.select({ count: sql<number>`count(*)::int` }).from(propertiesTable)
-    .where(and(eq(propertiesTable.customerId, id), eq(propertiesTable.tenantId, tenantId)));
+  const propCount = await countListedProperties(tenantId, id);
   const paymentStanding = await computePaymentStanding(tenantId, id);
   res.json(formatCustomer(customer, { propertyCount: propCount, paymentStanding }));
 });

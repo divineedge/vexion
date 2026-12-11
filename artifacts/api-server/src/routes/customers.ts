@@ -1,6 +1,6 @@
 import { assertSoftwareCapacity, withSoftwareCapacity } from "../lib/experienceCore";
 import { customerListPage } from "../lib/customerListPage";
-import { listedPropertyCount, listedPropertyCounts } from "../lib/listedProperties";
+import { listedPropertyCount, listedPropertyCounts, matchingImportedPropertyId, normalizeServiceStreet } from "../lib/listedProperties";
 import { assertCustomerPlanLimit, CustomerPlanLimitError, readCustomerPlanUsage } from "../lib/customerCapacity";
 import { importedCustomerAddresses, importedServiceProperty } from "../lib/customerImportAddress";
 import { saveAcquisitionAttribution } from "../lib/acquisitionRewards";
@@ -80,7 +80,7 @@ router.post('/customers/merge', async (req, res): Promise<void> => {
         res.status(400).json({ error: 'duplicateCustomerId or incoming customer details are required' });
         return;
       }
-      duplicateCustomerId = await insertIncomingCustomer(tenantId, body.incoming);
+      duplicateCustomerId = await insertIncomingCustomer(tenantId, body.incoming, body.primaryCustomerId);
     }
     try {
       const merged = await mergeCustomers(tenantId, actorId, body.primaryCustomerId, duplicateCustomerId);
@@ -109,16 +109,7 @@ function normalizeIdentityPhone(value: unknown): string {
 }
 
 function normalizeIdentityAddress(value: unknown): string {
-  return normalizeIdentityText(value)
-    .replace(/[.,#]/g, " ")
-    .replace(/\b(street)\b/g, "st")
-    .replace(/\b(avenue)\b/g, "ave")
-    .replace(/\b(road)\b/g, "rd")
-    .replace(/\b(drive)\b/g, "dr")
-    .replace(/\b(lane)\b/g, "ln")
-    .replace(/\b(boulevard)\b/g, "blvd")
-    .replace(/\s+/g, " ")
-    .trim();
+  return normalizeServiceStreet(value);
 }
 
 async function findLikelyDuplicateCustomer(
@@ -183,7 +174,7 @@ function textOrNull(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
-async function insertIncomingCustomer(tenantId: number, values: Record<string, unknown>): Promise<number> {
+async function insertIncomingCustomer(tenantId: number, values: Record<string, unknown>, primaryCustomerId?: number): Promise<number> {
   const name = textOrNull(values.name);
   if (!name) throw new HrError("Customer name is required");
   return db.transaction(async (tx) => {
@@ -212,16 +203,42 @@ async function insertIncomingCustomer(tenantId: number, values: Record<string, u
     }).returning({ id: customersTable.id });
     const address = textOrNull(values.physicalAddress);
     if (address) {
-      await assertSoftwareCapacity(tx, tenantId, "properties");
-      await tx.insert(propertiesTable).values({
-        tenantId,
-        customerId: created.id,
+      const incoming = {
         address,
         city: textOrNull(values.physicalCity),
         state: textOrNull(values.physicalState),
         zip: textOrNull(values.physicalZip),
-        type: textOrNull(values.physicalPropertyType) ?? "residential",
-      });
+      };
+      let alreadyListed = false;
+      if (primaryCustomerId != null) {
+        const existing = await tx.select({
+          id: propertiesTable.id,
+          customerId: propertiesTable.customerId,
+          isArchived: propertiesTable.isArchived,
+          archivedAt: propertiesTable.archivedAt,
+          address: propertiesTable.address,
+          city: propertiesTable.city,
+          state: propertiesTable.state,
+          zip: propertiesTable.zip,
+        }).from(propertiesTable).where(and(
+          eq(propertiesTable.tenantId, tenantId),
+          eq(propertiesTable.customerId, primaryCustomerId),
+        ));
+        alreadyListed = matchingImportedPropertyId(existing, incoming) != null;
+      }
+      if (!alreadyListed) {
+        await assertSoftwareCapacity(tx, tenantId, "properties");
+        await tx.insert(propertiesTable).values({
+          tenantId,
+          customerId: created.id,
+          address,
+          city: incoming.city,
+          state: incoming.state,
+          zip: incoming.zip,
+          type: textOrNull(values.physicalPropertyType) ?? "residential",
+          isArchived: false,
+        });
+      }
     }
     return created.id;
   });
@@ -280,6 +297,7 @@ async function ensureImportedServiceProperty(tenantId: number, customerId: numbe
       state: property.state,
       zip: property.zip,
       type: "residential",
+      isArchived: false,
     });
   });
 }
@@ -570,6 +588,10 @@ async function countListedProperties(tenantId: number, customerId: number): Prom
     customerId: propertiesTable.customerId,
     isArchived: propertiesTable.isArchived,
     archivedAt: propertiesTable.archivedAt,
+    address: propertiesTable.address,
+    city: propertiesTable.city,
+    state: propertiesTable.state,
+    zip: propertiesTable.zip,
   }).from(propertiesTable).where(and(eq(propertiesTable.tenantId, tenantId), eq(propertiesTable.customerId, customerId)));
   return listedPropertyCount(rows, customerId);
 }
@@ -840,6 +862,10 @@ router.get("/customers", async (req, res): Promise<void> => {
         customerId: propertiesTable.customerId,
         isArchived: propertiesTable.isArchived,
         archivedAt: propertiesTable.archivedAt,
+        address: propertiesTable.address,
+        city: propertiesTable.city,
+        state: propertiesTable.state,
+        zip: propertiesTable.zip,
       })
       .from(propertiesTable)
       .where(eq(propertiesTable.tenantId, tenantId)),

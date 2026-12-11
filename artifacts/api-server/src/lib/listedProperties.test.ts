@@ -1,11 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { listedPropertyCount, listedPropertyCounts, uniqueById } from "./listedProperties";
+import {
+  listedPropertyCount,
+  listedPropertyCounts,
+  matchingImportedPropertyId,
+  uniqueById,
+  uniqueListedServiceProperties,
+} from "./listedProperties";
 
-const active = (id: number, customerId = 7) => ({
+const active = (
+  id: number,
+  customerId = 7,
+  address = "",
+  extra: { city?: string | null; state?: string | null; zip?: string | null } = {},
+) => ({
   id,
   customerId,
-  isArchived: false,
-  archivedAt: null,
+  isArchived: false as boolean | null,
+  archivedAt: null as Date | string | null,
+  address,
+  city: extra.city ?? null,
+  state: extra.state ?? null,
+  zip: extra.zip ?? null,
 });
 
 describe("listedPropertyCount", () => {
@@ -23,7 +38,32 @@ describe("listedPropertyCount", () => {
   });
 
   it("still counts two different active properties", () => {
-    expect(listedPropertyCount([active(1), active(2)])).toBe(2);
+    expect(listedPropertyCount([
+      active(1, 7, "42 Transfer Lane"),
+      active(2, 7, "9 Other Street"),
+    ])).toBe(2);
+  });
+
+  it("counts one imported property once when the address was stored twice", () => {
+    expect(listedPropertyCount([
+      active(1, 7, "123 Main Street", { city: "Boise", state: "ID", zip: "83702" }),
+      active(2, 7, "123 Main St", { city: "Boise", state: "ID", zip: "83702-1234" }),
+      active(3, 7, "123 Main St."),
+    ])).toBe(1);
+  });
+
+  it("does not count a property whose archive flag is missing", () => {
+    expect(listedPropertyCount([
+      active(1, 7, "42 Transfer Lane"),
+      { id: 5, customerId: 7, isArchived: null, archivedAt: null, address: "9 Hidden Lane" },
+    ])).toBe(1);
+  });
+
+  it("keeps a second property when the city is different", () => {
+    expect(listedPropertyCount([
+      active(1, 7, "123 Main St", { city: "Boise" }),
+      active(2, 7, "123 Main St", { city: "Meridian" }),
+    ])).toBe(2);
   });
 
   it("counts a repeated property id once", () => {
@@ -40,6 +80,34 @@ describe("listedPropertyCount", () => {
     expect(counts.get(7)).toBe(1);
     expect(counts.get(8)).toBe(2);
     expect(counts.get(9)).toBeUndefined();
+  });
+});
+
+describe("matchingImportedPropertyId", () => {
+  it("reuses the active property for the same imported address and ignores an archived copy", () => {
+    const rows = [
+      { id: 4, customerId: 7, isArchived: true, archivedAt: null, address: "123 Main Street", city: "Boise", state: "ID", zip: "83702" },
+      active(8, 7, "123 Main St", { city: "Boise", state: "ID", zip: "83702" }),
+    ];
+    expect(matchingImportedPropertyId(rows, { address: "123 Main Street", city: null, state: "ID", zip: "83702" })).toBe(8);
+  });
+
+  it("does not reuse a property at a different address", () => {
+    expect(matchingImportedPropertyId(
+      [active(8, 7, "9 Other Street")],
+      { address: "123 Main St" },
+    )).toBeNull();
+  });
+});
+
+describe("uniqueListedServiceProperties", () => {
+  it("keeps the first imported address and a real second property", () => {
+    const rows = uniqueListedServiceProperties([
+      active(11, 7, "123 Main Street", { city: "Boise" }),
+      active(12, 7, "123 Main St", { city: "Boise" }),
+      active(13, 7, "9 Other Street"),
+    ]);
+    expect(rows.map(row => row.id)).toEqual([11, 13]);
   });
 });
 

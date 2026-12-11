@@ -676,7 +676,7 @@ export default function SettingsPage() {
           <Card>
             <CardHeader>
               <CardTitle>Company Profile</CardTitle>
-              <CardDescription>Your public company information shown on invoices.</CardDescription>
+              <CardDescription>Your company name, timezone, and how long quiet leads and customers stay in a stage.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
@@ -689,55 +689,52 @@ export default function SettingsPage() {
                   <TimezoneSelect value={timezone} onChange={setTimezone} />
                 </div>
               </div>
-            </CardContent>
-          </Card>
-
-          <Card data-testid="card-stage-quiet">
-            <CardHeader>
-              <CardTitle>Lead and customer stages</CardTitle>
-              <CardDescription>
-                After the time you set with no update, an active lead or customer becomes warm, and a warm one becomes cold. Cold stays cold. Someone updated inside that window stays in their current stage.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex items-center justify-between gap-4">
+              <div className="space-y-4 border-t pt-4" data-testid="card-stage-quiet">
                 <div>
-                  <p className="text-sm font-medium">Move people down a stage</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">One setting for leads and customers. Leave this off until you choose a number of days or years.</p>
+                  <p className="text-sm font-medium">Move quiet leads and customers down a stage</p>
+                  <p className="text-sm text-muted-foreground mt-1">
+                    After the number of days or years you set with no update, an active lead or customer becomes warm, and a warm one becomes cold. Cold stays cold. Someone updated inside that window stays in their current stage. This stays off until you set a number.
+                  </p>
                 </div>
-                <Switch
-                  checked={engagementQuietEnabled}
-                  onCheckedChange={setEngagementQuietEnabled}
-                  aria-label="Move leads and customers down a stage after a quiet period"
-                  data-testid="switch-stage-quiet"
-                />
-              </div>
-              {engagementQuietEnabled && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <label className="text-sm" htmlFor="stage-quiet-amount">After</label>
-                  <Input
-                    id="stage-quiet-amount"
-                    type="number"
-                    min={1}
-                    step={1}
-                    value={engagementQuietAmount}
-                    onChange={e => setEngagementQuietAmount(e.target.value)}
-                    className="w-24"
-                    title="How long a lead or customer stays in a stage before moving down"
-                    data-testid="input-stage-quiet-amount"
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <p className="text-sm font-medium">Turn on the quiet period</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">One setting for leads and customers. Choose days or years.</p>
+                  </div>
+                  <Switch
+                    checked={engagementQuietEnabled}
+                    onCheckedChange={setEngagementQuietEnabled}
+                    aria-label="After a quiet period, move an active lead or customer to warm and a warm one to cold"
+                    data-testid="switch-stage-quiet"
                   />
-                  <Select value={engagementQuietUnit} onValueChange={value => setEngagementQuietUnit(value === 'years' ? 'years' : 'days')}>
-                    <SelectTrigger className="w-28" data-testid="select-stage-quiet-unit" aria-label="Quiet period unit">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="days">days</SelectItem>
-                      <SelectItem value="years">years</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <span className="text-sm text-muted-foreground">with no update</span>
                 </div>
-              )}
+                {engagementQuietEnabled && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="text-sm" htmlFor="stage-quiet-amount">After</label>
+                    <Input
+                      id="stage-quiet-amount"
+                      type="number"
+                      min={1}
+                      step={1}
+                      value={engagementQuietAmount}
+                      onChange={e => setEngagementQuietAmount(e.target.value)}
+                      className="w-24"
+                      title="How long with no update before an active lead or customer becomes warm, and a warm one becomes cold"
+                      data-testid="input-stage-quiet-amount"
+                    />
+                    <Select value={engagementQuietUnit} onValueChange={value => setEngagementQuietUnit(value === 'years' ? 'years' : 'days')}>
+                      <SelectTrigger className="w-28" data-testid="select-stage-quiet-unit" aria-label="Quiet period unit, days or years">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="days">days</SelectItem>
+                        <SelectItem value="years">years</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <span className="text-sm text-muted-foreground">with no update, an active person becomes warm and a warm person becomes cold</span>
+                  </div>
+                )}
+              </div>
             </CardContent>
           </Card>
 

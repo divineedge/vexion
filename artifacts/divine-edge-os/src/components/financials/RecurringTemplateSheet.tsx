@@ -37,7 +37,7 @@ export function RecurringTemplateSheet({ open, onClose, editing, customers }: {
   open: boolean;
   onClose: () => void;
   editing: RecurringInvoiceTemplate | null;
-  customers: Array<{ id: number; name: string }>;
+  customers: Array<{ id: number; name: string; recordKind?: string | null }>;
 }) {
   const qc = useQueryClient();
   const createTmpl = useCreateRecurringTemplate();
@@ -200,10 +200,10 @@ export function RecurringTemplateSheet({ open, onClose, editing, customers }: {
               <Select value={customerId} onValueChange={setCustomerId}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <div className="px-2 pb-1"><input className="w-full text-sm border-b border-border bg-transparent py-1 outline-none placeholder:text-muted-foreground" placeholder="Search…" onChange={e => setCustomerSearch(e.target.value)} onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()} /></div>
+                  <div className="px-2 pb-1"><input className="w-full text-sm border-b border-border bg-transparent py-1 outline-none placeholder:text-muted-foreground" placeholder="Search customers and leads…" aria-label="Search customers and leads" onChange={e => setCustomerSearch(e.target.value)} onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()} /></div>
                   {!isStatic && <SelectItem value={ALL}>All customers</SelectItem>}
                   {isStatic && customerId === ALL && <SelectItem value={ALL} disabled>Select a customer</SelectItem>}
-                  {customers.filter(c => !customerSearch || c.name.toLowerCase().includes(customerSearch.toLowerCase())).map(c => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
+                  {customers.filter(c => !customerSearch || c.name.toLowerCase().includes(customerSearch.toLowerCase())).map(c => <SelectItem key={c.id} value={String(c.id)}>{c.recordKind === 'lead' ? `${c.name} (Lead)` : c.name}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>

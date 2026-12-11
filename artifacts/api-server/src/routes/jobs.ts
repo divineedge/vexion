@@ -1113,6 +1113,8 @@ router.patch("/jobs/:id", async (req, res): Promise<void> => {
     if (!updated) { res.status(404).json({ error: "Not found" }); return; }
     if (status === "completed" && currentJob.status !== "completed") {
       await promoteLeadAfterAcceptedWork(tenantId, updated.customerId);
+    } else if ((status === "scheduled" || status === "in_progress") && status !== currentJob.status) {
+      await promoteLeadAfterAcceptedWork(tenantId, updated.customerId);
     }
     if (didChangeAssignment) {
       // A scope edit changes one dispatch decision; send one recipient-deduplicated
@@ -1146,6 +1148,8 @@ router.patch("/jobs/:id", async (req, res): Promise<void> => {
       const [refreshed] = await db.select().from(jobsTable).where(and(eq(jobsTable.id, id), eq(jobsTable.tenantId, tenantId)));
       if (refreshed) completedJob = refreshed;
     }
+    await promoteLeadAfterAcceptedWork(tenantId, completedJob.customerId);
+  } else if ((status === "scheduled" || status === "in_progress") && status !== currentJob.status) {
     await promoteLeadAfterAcceptedWork(tenantId, completedJob.customerId);
   }
   if (didChangeAssignment) {

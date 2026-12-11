@@ -103,6 +103,7 @@ export default function MarketingPage() {
   const [editOpen, setEditOpen] = useState(false);
   const [editForm, setEditForm] = useState({ name: '', channel: 'mailer', budget: '', startDate: '', endDate: '', notes: '' });
   const [addCustomerUserId, setAddCustomerUserId] = useState('');
+  const [linkSearch, setLinkSearch] = useState('');
   const [form, setForm] = useState({ name: '', channel: 'mailer', budget: '', startDate: '', endDate: '', notes: '' });
   const [deleteCampaignId, setDeleteCampaignId] = useState<number | null>(null);
   const [revenuePeriod, setRevenuePeriod] = useState<30 | 90 | 365>(30);
@@ -139,8 +140,9 @@ export default function MarketingPage() {
       .catch(() => {});
   }, [selectedCampaign?.id, revenuePeriod]);
 
-  const { data: allCustomers } = useListCustomers({}, {
-    query: { enabled: selectedCampaign != null, queryKey: getListCustomersQueryKey({}) },
+  const campaignPeopleParams = { q: undefined, recordKind: 'all' as const };
+  const { data: allCustomers } = useListCustomers(campaignPeopleParams, {
+    query: { enabled: selectedCampaign != null, queryKey: getListCustomersQueryKey(campaignPeopleParams) },
   });
 
   const createMutation = useMutation({
@@ -225,6 +227,8 @@ export default function MarketingPage() {
   const unlinkedCustomers = (allCustomers?.items ?? []).filter(
     c => !(campaignCustomers ?? []).some(cc => cc.customerId === c.id),
   );
+  const linkQuery = linkSearch.trim().toLowerCase();
+  const linkChoices = unlinkedCustomers.filter(c => !linkQuery || c.name.toLowerCase().includes(linkQuery) || (c.email ?? '').toLowerCase().includes(linkQuery) || (c.phone ?? '').toLowerCase().includes(linkQuery));
 
   // ROAS chart data
   const chartData = (leaderboard ?? []).slice(0, 8).map(r => ({
@@ -632,13 +636,14 @@ export default function MarketingPage() {
                   <>
                     <Separator />
                     <div className="space-y-2">
-                      <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Link Customer</p>
+                      <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Link a customer or lead</p>
+                      <Input placeholder="Search customers and leads..." value={linkSearch} onChange={e => setLinkSearch(e.target.value)} aria-label="Search customers and leads" data-testid="input-campaign-person-search" />
                       <div className="flex gap-2">
                         <Select value={addCustomerUserId} onValueChange={setAddCustomerUserId}>
-                          <SelectTrigger className="flex-1" title="Select a customer to link to this campaign"><SelectValue placeholder="Select customer..." /></SelectTrigger>
+                          <SelectTrigger className="flex-1" title="Select a customer or lead to link to this campaign"><SelectValue placeholder="Select a customer or lead..." /></SelectTrigger>
                           <SelectContent>
-                            {unlinkedCustomers.map(c => (
-                              <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>
+                            {linkChoices.map(c => (
+                              <SelectItem key={c.id} value={String(c.id)}>{(c as { recordKind?: string }).recordKind === 'lead' ? `${c.name} (Lead)` : c.name}</SelectItem>
                             ))}
                           </SelectContent>
                         </Select>

@@ -65,7 +65,7 @@ export default function PropertiesPage() {
     { query: { queryKey: getListPropertiesQueryKey(listParams) } }
   );
 
-  const customerParams = { limit: 100 };
+  const customerParams = { limit: 100, recordKind: 'all' as const };
   const { data: customers, isLoading: customersLoading, isError: customersError } = useListCustomers(customerParams, {
     query: { enabled: addOpen, queryKey: getListCustomersQueryKey(customerParams) },
   });
@@ -284,7 +284,7 @@ export default function PropertiesPage() {
                 <SelectTrigger title="Customer who owns or is billed for this property"><SelectValue placeholder="Select customer..." /></SelectTrigger>
                 <SelectContent>
                   {customersLoading ? <SelectItem value="__loading" disabled>Loading customers…</SelectItem> : customersError ? <SelectItem value="__error" disabled>Could not load customers</SelectItem> : (customers?.items ?? []).length === 0 ? <SelectItem value="__empty" disabled>No customers found</SelectItem> : (customers?.items ?? []).map(c => (
-                    <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>
+                    <SelectItem key={c.id} value={String(c.id)}>{(c as { recordKind?: string }).recordKind === 'lead' ? `${c.name} (Lead)` : c.name}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>

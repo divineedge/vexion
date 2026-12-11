@@ -94,7 +94,8 @@ export default function VisitsPage() {
   const { data: selectedVisit } = useGetVisit(selectedId!, {
     query: { enabled: selectedId != null, queryKey: getGetVisitQueryKey(selectedId!) },
   });
-  const { data: customers } = useListCustomers({}, { query: { enabled: createOpen, queryKey: getListCustomersQueryKey({}) } });
+  const visitPeopleParams = { q: undefined, recordKind: 'all' as const };
+  const { data: customers } = useListCustomers(visitPeopleParams, { query: { enabled: createOpen, queryKey: getListCustomersQueryKey(visitPeopleParams) } });
   const { data: users } = useListUsers({ query: { enabled: createOpen, queryKey: getListUsersQueryKey() } });
   const { data: customerProperties } = useListProperties(
     { customerId: form.customerId ? parseInt(form.customerId, 10) : undefined },
@@ -358,12 +359,12 @@ export default function VisitsPage() {
               <label className="text-sm font-medium">Customer</label>
               <SearchableCombobox
                 className="h-9 w-full text-sm"
-                options={(customers?.items ?? []).map(c => ({ value: String(c.id), label: c.name, keywords: [(c as any).email ?? '', (c as any).phone ?? ''].filter(Boolean) }))}
+                options={(customers?.items ?? []).map(c => ({ value: String(c.id), label: (c as { recordKind?: string }).recordKind === 'lead' ? `${c.name} (Lead)` : c.name, keywords: [(c as any).email ?? '', (c as any).phone ?? ''].filter(Boolean) }))}
                 value={form.customerId || null}
                 onChange={v => setForm(f => (f.customerId === v ? f : { ...f, customerId: v, propertyId: '' }))}
-                placeholder="Select customer..."
-                searchPlaceholder="Search customers..."
-                emptyText="No customers match."
+                placeholder="Select a customer or lead..."
+                searchPlaceholder="Search customers and leads..."
+                emptyText="No customers or leads match."
                 ariaLabel="Customer"
                 title="Customer this visit is for"
               />

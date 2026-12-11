@@ -783,6 +783,8 @@ async function readCustomerListRows(req: Request, tenantId: number, applyHiddenF
       ? eq(customersTable.tenantId, tenantId)
       : and(eq(customersTable.tenantId, tenantId), isNull(customersTable.archivedAt));
   const hiddenWhere = applyHiddenFilter && hiddenOnly !== "true" && includeHidden !== "true" ? isNull(customersTable.hiddenAt) : undefined;
+  // A customer or lead directory asks for one kind. A typed search or picker
+  // omits this, or sends "all", and must return both.
   const requestedKind = typeof req.query.recordKind === "string" ? req.query.recordKind : "";
   const kindWhere = requestedKind === "lead" || requestedKind === "customer"
     ? eq(customersTable.recordKind, requestedKind)

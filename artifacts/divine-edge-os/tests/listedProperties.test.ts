@@ -25,6 +25,15 @@ describe("listedProperties", () => {
     expect(listed.map(property => property.id)).toEqual([11, 13]);
   });
 
+  it("lists one imported property when the street was imported twice", () => {
+    const listed = listedProperties([
+      { id: 11, address: "123 Main Street", city: "Boise", state: "ID", zip: "83702", isArchived: false, archivedAt: null },
+      { id: 12, address: "123 Main St", city: "Boise", state: "ID", zip: "83702", isArchived: false, archivedAt: null },
+      { id: 13, address: "9 Other Street", isArchived: false, archivedAt: null },
+    ]);
+    expect(listed.map(property => property.id)).toEqual([11, 13]);
+  });
+
   it("is empty before the list has loaded", () => {
     expect(listedProperties(undefined)).toEqual([]);
   });

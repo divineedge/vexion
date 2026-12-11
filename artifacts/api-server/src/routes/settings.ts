@@ -4,7 +4,7 @@ import { publicAppUrl } from "../lib/publicSite";
 import { Router, type IRouter } from "express";
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
-import { db, tenantsTable, tenantLogosTable, usersTable, servicesTable, staffSessionsTable } from "@workspace/db";
+import { db, tenantsTable, tenantLogosTable, usersTable, servicesTable, staffSessionsTable, estimateTemplatesTable, invoiceTemplatesTable } from "@workspace/db";
 import { sendEmail, type EmailProviderConfig } from "../lib/emailProvider";
 import { eq, and, sql, inArray } from "drizzle-orm";
 import { budgetServiceLinks } from "../lib/budgetServiceLinks";
@@ -223,6 +223,8 @@ function formatTenant(tenant: typeof tenantsTable.$inferSelect) {
     rainfastRainThresholdPct: tenant.rainfastRainThresholdPct ?? 40,
     // Default invoice template
     defaultInvoiceTemplateId: tenant.defaultInvoiceTemplateId ?? null,
+    // Default estimate template
+    defaultEstimateTemplateId: tenant.defaultEstimateTemplateId ?? null,
   };
 }
 
@@ -344,6 +346,8 @@ router.patch("/settings", async (req, res): Promise<void> => {
     rainfastRainThresholdPct,
     // Default invoice template
     defaultInvoiceTemplateId,
+    // Default estimate template
+    defaultEstimateTemplateId,
   } = req.body;
 
   const updates: Partial<typeof tenantsTable.$inferInsert> = {};
@@ -635,7 +639,24 @@ router.patch("/settings", async (req, res): Promise<void> => {
     if (!isNaN(pct) && pct >= 0 && pct <= 100) updates.rainfastRainThresholdPct = pct;
   }
   if (defaultInvoiceTemplateId !== undefined) {
-    updates.defaultInvoiceTemplateId = defaultInvoiceTemplateId ? parseInt(defaultInvoiceTemplateId, 10) : null;
+    if (defaultInvoiceTemplateId === null || defaultInvoiceTemplateId === "") {
+      updates.defaultInvoiceTemplateId = null;
+    } else {
+      const id = parseInt(String(defaultInvoiceTemplateId), 10);
+      const [owned] = Number.isInteger(id) ? await db.select({ id: invoiceTemplatesTable.id }).from(invoiceTemplatesTable).where(and(eq(invoiceTemplatesTable.id, id), eq(invoiceTemplatesTable.tenantId, tenantId))) : [];
+      if (!owned) { res.status(400).json({ error: "Choose an invoice template from your company" }); return; }
+      updates.defaultInvoiceTemplateId = owned.id;
+    }
+  }
+  if (defaultEstimateTemplateId !== undefined) {
+    if (defaultEstimateTemplateId === null || defaultEstimateTemplateId === "") {
+      updates.defaultEstimateTemplateId = null;
+    } else {
+      const id = parseInt(String(defaultEstimateTemplateId), 10);
+      const [owned] = Number.isInteger(id) ? await db.select({ id: estimateTemplatesTable.id }).from(estimateTemplatesTable).where(and(eq(estimateTemplatesTable.id, id), eq(estimateTemplatesTable.tenantId, tenantId))) : [];
+      if (!owned) { res.status(400).json({ error: "Choose an estimate template from your company" }); return; }
+      updates.defaultEstimateTemplateId = owned.id;
+    }
   }
 
   if (quickShortcuts !== undefined) {

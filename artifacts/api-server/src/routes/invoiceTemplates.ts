@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { db, invoiceTemplatesTable } from "@workspace/db";
+import { db, invoiceTemplatesTable, tenantsTable } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 import { sql } from "drizzle-orm";
 import { getTenantId } from "../lib/tenantHelper";
@@ -152,6 +152,7 @@ router.patch("/invoice-templates/:id", async (req, res): Promise<void> => {
 router.delete("/invoice-templates/:id", async (req, res): Promise<void> => {
   const tenantId = getTenantId(req);
   const id = parseInt(req.params.id, 10);
+  await db.update(tenantsTable).set({ defaultInvoiceTemplateId: null }).where(and(eq(tenantsTable.id, tenantId), eq(tenantsTable.defaultInvoiceTemplateId, id)));
   await db
     .delete(invoiceTemplatesTable)
     .where(and(eq(invoiceTemplatesTable.id, id), eq(invoiceTemplatesTable.tenantId, tenantId)));

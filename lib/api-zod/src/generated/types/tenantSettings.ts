@@ -179,4 +179,9 @@ export interface TenantSettings {
      * @nullable
      */
   defaultInvoiceTemplateId?: number | null;
+  /**
+     * FK to estimate_templates — template applied when creating new estimates
+     * @nullable
+     */
+  defaultEstimateTemplateId?: number | null;
 }

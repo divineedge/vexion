@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { propertyServiceMeasurements, servicePriceForProperty } from '@/lib/pricingMatrix';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { catalogPriceForProperty } from '@/lib/pricingMatrix';
 import { DeliveryHistory } from '@/components/billing/DeliveryHistory';
 import { PaymentPolicyCard } from '@/components/billing/PaymentPolicyCard';
 import { BillingEmailDeliveries } from '@/components/financials/BillingEmailDeliveries';
@@ -54,6 +54,8 @@ import { InvoiceChemicalRecords } from '@/components/documents/InvoiceChemicalRe
 import InvoiceTemplatesSettings from '@/components/settings/InvoiceTemplatesSettings';
 import { Button } from '@/components/ui/button';
 import { LineCatalogSearch } from '@/components/billing/LineCatalogSearch';
+import { MatrixPriceNote } from '@/components/billing/MatrixPriceNote';
+import { templateLineFromStored } from '@/components/billing/TemplateLinesEditor';
 import { PassThroughFields } from '@/components/billing/PassThroughFields';
 import { AttachedPartsField } from '@/components/billing/AttachedPartsField';
 import { BillingCatalog, PassThroughListButton } from '@/components/billing/BillingCatalog';
@@ -91,7 +93,7 @@ const STATUS_COLORS: Record<string, string> = {
   cancelled: 'bg-gray-200 text-gray-500 border-transparent',
 };
 
-interface LineItemRow { description: string; quantity: number; unitPrice: number; total: number; propertyId?: number | null; jobId?: number | null; serviceId?: number | null; serviceName?: string | null; inventoryItemId?: number | null; sku?: string | null; costPrice?: number | null; priceOverridden?: boolean; kind?: 'service' | 'part' | 'custom' | 'plan' | 'kit' | null; unit?: string | null; internalCost?: number | null; markup?: number; catalogId?: number | null; planTemplateId?: number | null; planTemplateName?: string | null; planBillingCycle?: string | null; components?: LineComponent[] | null; bundledParts?: BundledPart[] | null; bundledCharges?: BundledCharge[] | null; }
+interface LineItemRow { description: string; quantity: number; unitPrice: number; total: number; propertyId?: number | null; jobId?: number | null; serviceId?: number | null; serviceName?: string | null; inventoryItemId?: number | null; sku?: string | null; costPrice?: number | null; priceOverridden?: boolean; kind?: 'service' | 'part' | 'custom' | 'plan' | 'kit' | null; unit?: string | null; internalCost?: number | null; markup?: number; catalogId?: number | null; planTemplateId?: number | null; planTemplateName?: string | null; planBillingCycle?: string | null; components?: LineComponent[] | null; bundledParts?: BundledPart[] | null; bundledCharges?: BundledCharge[] | null; bundledServices?: { unitPrice?: number }[]; }
 type InvoiceGrouping = 'combined' | 'by_property';
 
 // ── Create Invoice Sheet ────────────────────────────────────────────────────────
@@ -235,49 +237,64 @@ function CreateInvoiceSheet({ open, onClose, customers, invoiceDueDays, onSaveAn
     return () => document.removeEventListener('financials:prefillCustomer', handler);
   }, []);
 
-  // When a template is selected, pre-fill its line items
+  const linesFromInvoiceTemplate = (tmpl: { lineItems?: unknown[] | null }) => {
+    const stored = (tmpl.lineItems ?? []).map(templateLineFromStored).filter((line): line is NonNullable<ReturnType<typeof templateLineFromStored>> => !!line);
+    if (!stored.length) return [{ description: '', quantity: 1, unitPrice: 0, total: 0 }];
+    return stored.map(line => ({
+      ...line,
+      description: line.description,
+      quantity: line.qty,
+      unitPrice: line.unitPrice,
+      total: Math.round(line.qty * line.unitPrice * 100) / 100,
+      propertyId: null,
+      jobId: null,
+    }));
+  };
+  const userChoseInvoiceTemplate = useRef(false);
+  const appliedInvoiceDefault = useRef(false);
   const handleTemplateChange = (val: string) => {
+    userChoseInvoiceTemplate.current = true;
     setTemplateId(val);
     if (!val || val === '__none__') return;
     const tmpl = (invoiceTemplates ?? []).find(t => String(t.id) === val);
-    if (tmpl?.lineItems && tmpl.lineItems.length > 0) {
-      setLineItems(tmpl.lineItems.map(li => ({
-        description: li.description ?? '',
-        quantity: li.quantity ?? 1,
-        unitPrice: li.unitPrice ?? 0,
-        total: (li.quantity ?? 1) * (li.unitPrice ?? 0),
-        propertyId: null, jobId: null,
-      })));
-    }
+    if (tmpl) setLineItems(linesFromInvoiceTemplate(tmpl));
   };
+  useEffect(() => {
+    if (!open) { appliedInvoiceDefault.current = false; userChoseInvoiceTemplate.current = false; return; }
+    if (appliedInvoiceDefault.current || userChoseInvoiceTemplate.current) return;
+    if (!createSettings || !invoiceTemplates) return;
+    appliedInvoiceDefault.current = true;
+    const id = createSettings.defaultInvoiceTemplateId;
+    if (id == null) return;
+    const tmpl = invoiceTemplates.find(template => template.id === id);
+    if (!tmpl) return;
+    setTemplateId(String(id));
+    setLineItems(linesFromInvoiceTemplate(tmpl));
+  }, [open, createSettings, invoiceTemplates]);
 
   const propertyForLine = (line: LineItemRow, propertyId = line.propertyId) => {
     const id = propertyId ?? defaultPropertyId;
     return customerProperties.find(property => property.id === id) ?? null;
   };
-  const pricedService = (service: ServiceOption, property: ReturnType<typeof propertyForLine>) => {
-    if (!property) return service.basePrice;
-    const measured = propertyServiceMeasurements(property, service);
-    if (service.pricingMode === 'matrix' && measured.areaSqft <= 0 && measured.lengthFt <= 0) return service.basePrice;
-    return servicePriceForProperty(service, property);
-  };
+  const pricedService = (service: ServiceOption, property: ReturnType<typeof propertyForLine>) => catalogPriceForProperty(service, property);
   React.useEffect(() => {
     setLineItems(prev => prev.map(line => {
       if (!line.serviceId || line.priceOverridden || line.jobId != null || line.kind === 'custom' || line.kind === 'part' || line.kind === 'kit' || line.kind === 'plan') return line;
       const service = (services ?? []).find(row => row.id === line.serviceId);
       if (!service) return line;
+      const extras = (line.bundledServices ?? []).reduce((sum, extra) => sum + (Number(extra.unitPrice) || 0), 0);
       const addOns = bundledAddOnTotal(line.bundledParts, line.bundledCharges);
-      const unitPrice = Math.round((pricedService(service, propertyForLine(line)) + addOns) * 100) / 100;
+      const unitPrice = Math.round((pricedService(service, propertyForLine(line)) + extras + addOns) * 100) / 100;
       return unitPrice === line.unitPrice ? line : { ...line, unitPrice, total: line.quantity * unitPrice };
     }));
-  }, [defaultPropertyId, customerProperties, services]);
+  }, [defaultPropertyId, customerProperties, services, templateId]);
   const updateLineItem = (index: number, field: keyof LineItemRow, value: string | number | null) => {
     setLineItems(prev => prev.map((li, i) => {
       if (i !== index) return li;
       const updated = { ...li, [field]: value, priceOverridden: field === 'unitPrice' ? true : li.priceOverridden };
       if (field === 'propertyId' && li.serviceId && !li.priceOverridden) {
         const service = (services ?? []).find(row => row.id === li.serviceId);
-        if (service) updated.unitPrice = Math.round((pricedService(service, propertyForLine(li, value as number | null)) + bundledAddOnTotal(li.bundledParts, li.bundledCharges)) * 100) / 100;
+        if (service) updated.unitPrice = Math.round((pricedService(service, propertyForLine(li, value as number | null)) + (li.bundledServices ?? []).reduce((sum, extra) => sum + (Number(extra.unitPrice) || 0), 0) + bundledAddOnTotal(li.bundledParts, li.bundledCharges)) * 100) / 100;
       }
       updated.total = updated.quantity * updated.unitPrice;
       return updated;
@@ -501,7 +518,7 @@ function CreateInvoiceSheet({ open, onClose, customers, invoiceDueDays, onSaveAn
                 <Layers className="w-3.5 h-3.5 text-muted-foreground" /> Invoice Template
               </label>
               <Select value={templateId} onValueChange={handleTemplateChange}>
-                <SelectTrigger title="Choose an invoice template to apply formatting and pre-fill line items">
+                <SelectTrigger data-testid="select-invoice-template" title="Choose an invoice template to apply formatting and pre-fill line items">
                   <SelectValue placeholder="— Use tenant default —" />
                 </SelectTrigger>
                 <SelectContent>
@@ -686,6 +703,7 @@ function CreateInvoiceSheet({ open, onClose, customers, invoiceDueDays, onSaveAn
                       </div>
                     </div>
                   </div>
+                  <MatrixPriceNote service={li.serviceId ? (services ?? []).find(row => row.id === li.serviceId) : null} property={propertyForLine(li)} testId={`invoice-line-${i}-matrix`} />
                 </div>
               ))}
             </div>
@@ -1628,7 +1646,7 @@ export default function FinancialsPage() {
             onImportComplete={() => qc.invalidateQueries({ queryKey: getListInvoicesQueryKey() })}
           />
           <PassThroughListButton />
-          <Button className="gap-2" title="Create a new invoice" onClick={() => setCreateInvoiceOpen(true)}><Plus className="w-4 h-4" /> New Invoice</Button>
+          <Button className="gap-2" title="Create a new invoice" data-testid="button-new-invoice" onClick={() => setCreateInvoiceOpen(true)}><Plus className="w-4 h-4" /> New Invoice</Button>
         </div>
       </div>
 

@@ -258,6 +258,11 @@ export const tenantsTable = pgTable("tenants", {
   engagementQuietAmount: integer("engagement_quiet_amount"),
   /** 'days' | 'years' */
   engagementQuietUnit: text("engagement_quiet_unit").notNull().default("days"),
+  /**
+   * FK to estimate_templates — applied when creating a new estimate.
+   * No .references() here to avoid a circular import with estimateTemplates.ts.
+   */
+  defaultEstimateTemplateId: integer("default_estimate_template_id"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

@@ -166,3 +166,66 @@ export function measurementChargeLines(
     total,
   }];
 }
+
+export interface MeasuredProperty {
+  measurementPolygons?: unknown;
+  serviceableAreaSqft?: number | null;
+  perimeterLinearFeet?: number | null;
+}
+
+export interface MeasuredService {
+  pricingMode?: string | null;
+  basePrice?: number | null;
+  linearRate?: number | null;
+  pricingMatrix?: unknown;
+  linkedZoneTypeId?: string | null;
+}
+
+/** Area and perimeter used to price one service on one property. Matches the estimate screen. */
+export function propertyServiceMeasurements(property: MeasuredProperty | null | undefined, service: MeasuredService | null | undefined): { areaSqft: number; lengthFt: number } {
+  const polygons = Array.isArray(property?.measurementPolygons) ? property.measurementPolygons : [];
+  const tiers = readPricingTiers(service?.pricingMatrix);
+  const basis = tiers.find(tier => tier.basis)?.basis
+    ?? (service?.pricingMode === "per_linear_ft" ? "linear" : "area");
+  const linked = service?.linkedZoneTypeId || null;
+  let area = 0;
+  let length = 0;
+  let foundArea = false;
+  let foundLength = false;
+  for (const raw of polygons) {
+    if (!raw || typeof raw !== "object") continue;
+    const zone = raw as { enabled?: boolean; zoneTypeId?: string; mode?: string; areaSqft?: number; lengthFt?: number };
+    if (zone.enabled === false) continue;
+    if (linked && zone.zoneTypeId !== linked) continue;
+    const mode = zone.mode ?? "area";
+    if (mode !== "linear" && typeof zone.areaSqft === "number" && zone.areaSqft > 0) {
+      area += zone.areaSqft;
+      foundArea = true;
+    }
+    if (mode !== "area" && typeof zone.lengthFt === "number" && zone.lengthFt > 0) {
+      length += zone.lengthFt;
+      foundLength = true;
+    }
+  }
+  if (!linked && basis !== "linear" && !foundArea && typeof property?.serviceableAreaSqft === "number") area = property.serviceableAreaSqft;
+  if (!linked && basis === "linear" && !foundLength && typeof property?.perimeterLinearFeet === "number") length = property.perimeterLinearFeet;
+  if (!linked && basis === "both") {
+    if (!foundArea && typeof property?.serviceableAreaSqft === "number") area = property.serviceableAreaSqft;
+    if (!foundLength && typeof property?.perimeterLinearFeet === "number") length = property.perimeterLinearFeet;
+  }
+  return { areaSqft: area, lengthFt: length };
+}
+
+export function servicePriceForProperty(service: MeasuredService, property: MeasuredProperty | null | undefined): number {
+  const { areaSqft, lengthFt } = propertyServiceMeasurements(property, service);
+  return resolveServicePrice(service.pricingMode ?? "flat", service.basePrice ?? 0, readPricingTiers(service.pricingMatrix), areaSqft, lengthFt, service.linearRate ?? 0);
+}
+
+/** Catalog base until a property measurement can select a matrix tier. Same rule as the estimate screen. */
+export function catalogPriceForProperty(service: MeasuredService, property: MeasuredProperty | null | undefined): number {
+  const base = service.basePrice ?? 0;
+  if (!property) return base;
+  const measured = propertyServiceMeasurements(property, service);
+  if ((service.pricingMode ?? "flat") === "matrix" && measured.areaSqft <= 0 && measured.lengthFt <= 0) return base;
+  return servicePriceForProperty(service, property);
+}

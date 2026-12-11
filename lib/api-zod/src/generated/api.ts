@@ -7511,7 +7511,8 @@ export const GetTenantSettingsResponse = zod.object({
   "dailyTaskHourlyRate": zod.number().optional().describe('$/hour flat rate applied to daily task / compliance time for payroll. 0 = display-only.'),
   "quickShortcuts": zod.array(zod.string()).optional().describe('Ordered list of shortcut IDs shown in the header quick-add bar (tenant-wide, max 6)'),
   "slug": zod.string().nullish().describe('URL-safe slug used in the customer portal link (?tenant=slug)'),
-  "defaultInvoiceTemplateId": zod.int().nullish().describe('FK to invoice_templates — template applied when creating new invoices')
+  "defaultInvoiceTemplateId": zod.int().nullish().describe('FK to invoice_templates — template applied when creating new invoices'),
+  "defaultEstimateTemplateId": zod.int().nullish().describe('FK to estimate_templates — template applied when creating new estimates')
 })
 
 
@@ -7637,7 +7638,8 @@ export const UpdateTenantSettingsBody = zod.object({
 })).optional(),
   "dailyTaskHourlyRate": zod.number().optional().describe('$/hour flat rate applied to daily task / compliance time for payroll. 0 = display-only.'),
   "quickShortcuts": zod.array(zod.string()).optional().describe('Ordered list of shortcut IDs shown in the header quick-add bar (max 6)'),
-  "defaultInvoiceTemplateId": zod.int().nullish().describe('FK to invoice_templates — template applied when creating new invoices')
+  "defaultInvoiceTemplateId": zod.int().nullish().describe('FK to invoice_templates — template applied when creating new invoices'),
+  "defaultEstimateTemplateId": zod.int().nullish().describe('FK to estimate_templates — template applied when creating new estimates')
 })
 
 export const updateTenantSettingsResponseDefaultOffSeasonStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
@@ -7784,7 +7786,8 @@ export const UpdateTenantSettingsResponse = zod.object({
   "dailyTaskHourlyRate": zod.number().optional().describe('$/hour flat rate applied to daily task / compliance time for payroll. 0 = display-only.'),
   "quickShortcuts": zod.array(zod.string()).optional().describe('Ordered list of shortcut IDs shown in the header quick-add bar (tenant-wide, max 6)'),
   "slug": zod.string().nullish().describe('URL-safe slug used in the customer portal link (?tenant=slug)'),
-  "defaultInvoiceTemplateId": zod.int().nullish().describe('FK to invoice_templates — template applied when creating new invoices')
+  "defaultInvoiceTemplateId": zod.int().nullish().describe('FK to invoice_templates — template applied when creating new invoices'),
+  "defaultEstimateTemplateId": zod.int().nullish().describe('FK to estimate_templates — template applied when creating new estimates')
 })
 
 

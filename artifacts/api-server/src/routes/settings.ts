@@ -99,6 +99,7 @@ function formatTenant(tenant: typeof tenantsTable.$inferSelect) {
     measurementZoneTypes,
     preferredAreaUnit: (tenant.preferredAreaUnit ?? "sqft") as "sqft" | "acres",
     satelliteMeasurementMode: (tenant.satelliteMeasurementMode === "area" || tenant.satelliteMeasurementMode === "linear" ? tenant.satelliteMeasurementMode : "both"),
+    customerMeasurementHover: tenant.customerMeasurementHover === "sqft" || tenant.customerMeasurementHover === "linear" ? tenant.customerMeasurementHover : "both",
     // Communications
     mainPhoneNumber: tenant.mainPhoneNumber ?? null,
     marketingPhoneNumber: tenant.marketingPhoneNumber ?? null,
@@ -303,7 +304,7 @@ router.patch("/settings", async (req, res): Promise<void> => {
     rolePermissions, customerFields, customerMethodOptions, chemicalRecordRequirements,
     equipmentRepairThresholdPct, equipmentResaleThresholdPct,
     defaultGeofenceRadius, defaultGeofenceUnit, autoCreateGeofence, defaultOffSeasonStart, defaultOffSeasonEnd,
-    measurementZoneLabels, measurementZoneTypes, preferredAreaUnit, satelliteMeasurementMode,
+    measurementZoneLabels, measurementZoneTypes, preferredAreaUnit, satelliteMeasurementMode, customerMeasurementHover,
     // Communications
     mainPhoneNumber, marketingPhoneNumber,
     phonePlatform, phonePlatformConfig,
@@ -449,6 +450,9 @@ router.patch("/settings", async (req, res): Promise<void> => {
   if (preferredAreaUnit !== undefined) updates.preferredAreaUnit = preferredAreaUnit;
   if (satelliteMeasurementMode === "area" || satelliteMeasurementMode === "linear" || satelliteMeasurementMode === "both") {
     updates.satelliteMeasurementMode = satelliteMeasurementMode;
+  }
+  if (customerMeasurementHover === "sqft" || customerMeasurementHover === "linear" || customerMeasurementHover === "both") {
+    updates.customerMeasurementHover = customerMeasurementHover;
   }
   // Communications
   if (mainPhoneNumber !== undefined) updates.mainPhoneNumber = mainPhoneNumber || null;

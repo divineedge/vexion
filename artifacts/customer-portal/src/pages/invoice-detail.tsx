@@ -1,7 +1,10 @@
-import { usePortalGetInvoice } from "@workspace/api-client-react";
+import { customFetch, usePortalGetInvoice, type MeasurementZone } from "@workspace/api-client-react";
 import { useParams, useSearch } from "wouter";
 import { useEffect } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { SatelliteMeasurementMap } from "@/components/SatelliteMeasurementMap";
+import { customerHoverShare, type CustomerHoverShare } from "@/lib/measurementHover";
+import { usePortalTenantInfo } from "@/lib/tenantInfo";
 import { toast } from "sonner";
 import { PayInvoiceAction } from "@/components/PayInvoiceAction";
 import { InvoiceChemicalRecords } from "@/components/InvoiceChemicalRecords";
@@ -14,10 +17,49 @@ import { formatCurrency, formatDate } from "@/lib/format";
 import { ArrowLeft, CheckCircle2, AlertCircle, FileText, Calendar, Hash } from "lucide-react";
 import { Link } from "wouter";
 
+function sharedZones(zones: MeasurementZone[] | null | undefined) {
+  return (zones ?? []).filter(zone =>
+    zone
+    && zone.id !== "boundary"
+    && zone.label !== "Suggested Boundary"
+    && zone.enabled !== false
+    && Array.isArray(zone.vertices)
+    && zone.vertices.length >= 2,
+  );
+}
+
+function InvoiceMeasuredArea({ id, address, hoverShare }: { id: number; address?: string; hoverShare: CustomerHoverShare }) {
+  const measurement = useQuery({
+    queryKey: ["portal-property-measurements", id],
+    queryFn: () => customFetch<{ lat?: number | null; lng?: number | null; portalShowMeasurements?: boolean; measurementZones?: MeasurementZone[] | null }>(`/api/portal/property/${id}`),
+  });
+  const zones = sharedZones(measurement.data?.measurementZones);
+  const lat = typeof measurement.data?.lat === "number" ? measurement.data.lat : null;
+  const lng = typeof measurement.data?.lng === "number" ? measurement.data.lng : null;
+  return (
+    <div className="space-y-2" data-testid={`invoice-measured-area-${id}`}>
+      {address ? <p className="text-sm font-medium text-foreground">{address}</p> : null}
+      {measurement.isLoading ? <Skeleton className="h-48 rounded-xl" /> : null}
+      {lat != null && lng != null && zones.length > 0 ? (
+        <SatelliteMeasurementMap lat={lat} lng={lng} zones={zones} address={address || "Property"} hoverShare={hoverShare} />
+      ) : null}
+      <Link
+        href={`/properties/${id}?measurement=1`}
+        className="text-sm font-medium text-primary underline"
+        data-testid={`link-invoice-measurement-${id}`}
+      >
+        {lat != null && zones.length > 0 ? "Open this measurement" : `View measurement${address ? ` for ${address}` : ""}`}
+      </Link>
+    </div>
+  );
+}
+
 export default function InvoiceDetail() {
   const params = useParams<{ id: string }>();
   const invoiceId = parseInt(params.id ?? "0", 10);
   const { data: invoice, isLoading, isError, refetch } = usePortalGetInvoice(invoiceId);
+  const tenantInfo = usePortalTenantInfo();
+  const hoverShare = customerHoverShare(tenantInfo.data?.customerMeasurementHover);
   const search = useSearch();
   const queryClient = useQueryClient();
 
@@ -250,22 +292,11 @@ export default function InvoiceDetail() {
         <Card className="shadow-sm" data-testid="invoice-measurement-note">
           <CardContent className="p-6 space-y-3">
             <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">What we measured</p>
-            <p className="text-sm text-foreground">
-              View what we measured. This is the same outline the office uses. If it looks too small or too large, tell us and we will adjust the dots.
-            </p>
-            <ul className="space-y-2">
+            <div className="space-y-4">
               {(invoice as { measurementNote: { properties: Array<{ id: number; address?: string }> } }).measurementNote.properties.map(property => (
-                <li key={property.id}>
-                  <Link
-                    href={`/properties/${property.id}?measurement=1`}
-                    className="text-sm font-medium text-primary underline"
-                    data-testid={`link-invoice-measurement-${property.id}`}
-                  >
-                    View measurement{property.address ? ` for ${property.address}` : ""}
-                  </Link>
-                </li>
+                <InvoiceMeasuredArea key={property.id} id={property.id} address={property.address} hoverShare={hoverShare} />
               ))}
-            </ul>
+            </div>
           </CardContent>
         </Card>
       )}

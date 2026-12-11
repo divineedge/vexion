@@ -15520,6 +15520,10 @@ components:
           type: string
           enum: [sqft, acres]
           description: "Preferred area unit for property measurements"
+        customerMeasurementHover:
+          type: string
+          enum: [sqft, linear, both]
+          description: "Units a signed-in customer sees when hovering a measured area. both still shows only the units that area was measured with."
         # ── Business Profile ─────────────────────────────────────────────
         businessPhone:
           type: ["string", "null"]
@@ -16095,6 +16099,10 @@ components:
         preferredAreaUnit:
           type: string
           enum: [sqft, acres]
+        customerMeasurementHover:
+          type: string
+          enum: [sqft, linear, both]
+          description: "Units a signed-in customer sees when hovering a measured area."
         businessPhone:
           type: string
         businessEmail:

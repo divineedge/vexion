@@ -77,6 +77,11 @@ export const tenantsTable = pgTable("tenants", {
   preferredAreaUnit: text("preferred_area_unit").notNull().default("sqft"),
   /** Default satellite capture: 'area' | 'linear' | 'both' */
   satelliteMeasurementMode: text("satellite_measurement_mode").notNull().default("both"),
+  /**
+   * Units a signed-in customer sees when hovering a measured area: 'sqft' | 'linear' | 'both'.
+   * 'both' still shows only the units that area was measured with.
+   */
+  customerMeasurementHover: text("customer_measurement_hover").notNull().default("both"),
   // ── Communications ───────────────────────────────────────────────────────
   /** Automated service reminders: 'enabled' | 'disabled' | 'selective'. */
   serviceRemindersMode: text("service_reminders_mode").notNull().default("enabled"),

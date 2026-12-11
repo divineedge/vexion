@@ -4,6 +4,8 @@ export interface PortalTenantInfo {
   tenantId: number; slug: string | null; name: string; logoUrl: string | null;
   /** Missing on older servers: treat as allowed (backward compatible). */
   portalShowMeasurements?: boolean;
+  /** sqft, linear, or both. Missing means both, so each area shows how it was measured. */
+  customerMeasurementHover?: "sqft" | "linear" | "both";
   customerReferralsEnabled?: boolean;
 }
 

@@ -181,6 +181,7 @@ router.get("/portal/tenant-info", async (req, res): Promise<void> => {
     logoUrl: tenantRow.logoUrl ?? null,
     customerReferralsEnabled: acquisitionSettings(tenantRow.acquisitionSettings).customerReferralsEnabled,
     portalShowMeasurements: tenantRow.portalShowMeasurements??true,
+    customerMeasurementHover: tenantRow.customerMeasurementHover === "sqft" || tenantRow.customerMeasurementHover === "linear" ? tenantRow.customerMeasurementHover : "both",
   });
 });
 

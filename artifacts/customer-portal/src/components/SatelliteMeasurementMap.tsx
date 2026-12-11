@@ -1,5 +1,7 @@
 /** Read-only Esri World Imagery slippy-tile view with measurement overlay (Web Mercator, no dependencies). */
+import { useState } from "react";
 import type { MeasurementZone } from "@workspace/api-client-react";
+import { customerHoverShare, customerHoverText, type CustomerHoverShare } from "@/lib/measurementHover";
 
 const TILE = 256;
 const W = 640;
@@ -17,19 +19,15 @@ function project(lat: number, lng: number, z: number): [number, number] {
   return [((lng + 180) / 360) * scale, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * scale];
 }
 
-function quantity(z: MeasurementZone) {
-  return z.mode === "linear"
-    ? `${Math.round(z.lengthFt ?? 0).toLocaleString()} ft`
-    : `${Math.round(z.areaSqft).toLocaleString()} sq ft`;
-}
-
 export function usableZones(zones: MeasurementZone[]) {
   return zones.filter(z => z.enabled !== false && Array.isArray(z.vertices) && z.vertices.length >= 2);
 }
 
 export function SatelliteMeasurementMap({
-  lat, lng, zones, address,
-}: { lat: number; lng: number; zones: MeasurementZone[]; address: string }) {
+  lat, lng, zones, address, hoverShare,
+}: { lat: number; lng: number; zones: MeasurementZone[]; address: string; hoverShare?: CustomerHoverShare }) {
+  const share = customerHoverShare(hoverShare);
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
   const pts = [[lat, lng], ...zones.flatMap(z => z.vertices)];
   // Pick the highest zoom (max 20) at which everything fits with padding.
   let zoom = 20;
@@ -101,13 +99,20 @@ export function SatelliteMeasurementMap({
             </span>
           );
         })}
-        <svg viewBox={`0 0 ${W} ${H}`} className="absolute inset-0 h-full w-full" aria-hidden>
+        <svg viewBox={`0 0 ${W} ${H}`} className="absolute inset-0 h-full w-full">
           {zones.map(z => {
             const p = z.vertices.map(v => local(v[0], v[1]).join(",")).join(" ");
             const color = z.color || "#f5d76e";
-            return z.mode === "linear"
-              ? <polyline key={z.id} points={p} fill="none" stroke={color} strokeWidth={4} strokeLinejoin="round" strokeLinecap="round" />
-              : <polygon key={z.id} points={p} fill={color} fillOpacity={0.3} stroke={color} strokeWidth={2.5} />;
+            const hover = () => setHoveredId(z.id);
+            const leave = () => setHoveredId(current => current === z.id ? null : current);
+            return z.mode === "linear" ? (
+              <g key={z.id}>
+                <polyline points={p} fill="none" stroke="transparent" strokeWidth={18} strokeLinejoin="round" strokeLinecap="round" className="cursor-pointer" data-testid={`measurement-area-${z.id}`} onMouseEnter={hover} onMouseLeave={leave} />
+                <polyline points={p} fill="none" stroke={color} strokeWidth={4} strokeLinejoin="round" strokeLinecap="round" className="pointer-events-none" />
+              </g>
+            ) : (
+              <polygon key={z.id} points={p} fill={color} fillOpacity={0.3} stroke={color} strokeWidth={2.5} className="cursor-pointer" data-testid={`measurement-area-${z.id}`} onMouseEnter={hover} onMouseLeave={leave} />
+            );
           })}
           {zones.flatMap(z => z.vertices.map((vertex, index) => {
             const [x, y] = local(vertex[0], vertex[1]);
@@ -120,6 +125,7 @@ export function SatelliteMeasurementMap({
                 fill="#fff"
                 stroke={z.color || "#f5d76e"}
                 strokeWidth={2.5}
+                className="pointer-events-none"
                 data-testid="measurement-dot"
               />
             );
@@ -128,20 +134,38 @@ export function SatelliteMeasurementMap({
             const c = z.vertices.map(v => local(v[0], v[1]));
             const mx = c.reduce((s, q) => s + q[0], 0) / c.length;
             const my = c.reduce((s, q) => s + q[1], 0) / c.length;
-            const text = `${z.label || "Measured area"} · ${quantity(z)}`;
+            const text = z.label || "Measured area";
             const w = text.length * 6.6 + 14;
             return (
-              <g key={`l-${z.id}`} transform={`translate(${mx},${my})`}>
+              <g key={`l-${z.id}`} transform={`translate(${mx},${my})`} className="pointer-events-none">
                 <rect x={-w / 2} y={-11} width={w} height={22} rx={6} fill="rgba(14,32,26,0.82)" />
-                <text textAnchor="middle" y={4} fontSize={12} fontWeight={600} fill="#f4f8f2" fontFamily="Outfit, sans-serif">{text}</text>
+                <text textAnchor="middle" y={4} fontSize={12} fontWeight={600} fill="#f4f8f2" fontFamily="Outfit, sans-serif" data-testid={`measurement-area-label-${z.id}`}>{text}</text>
               </g>
             );
           })}
-          <g transform={`translate(${pin[0]},${pin[1]})`} data-testid="property-pin">
+          <g transform={`translate(${pin[0]},${pin[1]})`} data-testid="property-pin" className="pointer-events-none">
             <path d="M0 0 C -9 -12 -11 -16 -11 -21 A 11 11 0 1 1 11 -21 C 11 -16 9 -12 0 0 Z" fill="hsl(210 90% 42%)" stroke="#fff" strokeWidth={2} />
             <circle cy={-21} r={4} fill="#fff" />
           </g>
         </svg>
+        {zones.map(z => {
+          if (hoveredId !== z.id) return null;
+          const size = customerHoverText(z, share);
+          if (!size) return null;
+          const c = z.vertices.map(v => local(v[0], v[1]));
+          const mx = c.reduce((s, q) => s + q[0], 0) / c.length;
+          const my = c.reduce((s, q) => s + q[1], 0) / c.length;
+          return (
+            <div
+              key={`hover-${z.id}`}
+              data-testid="measurement-hover"
+              className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-md bg-black/80 px-2 py-1 text-xs font-medium text-white"
+              style={{ left: `${(mx / W) * 100}%`, top: `${((my - 18) / H) * 100}%` }}
+            >
+              {size}
+            </div>
+          );
+        })}
         <span className="absolute bottom-1 right-1 rounded bg-black/55 px-1.5 py-0.5 text-[10px] text-white/90">
           Imagery: Esri, Maxar. Street names: Google
         </span>

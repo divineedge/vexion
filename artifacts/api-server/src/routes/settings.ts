@@ -22,6 +22,7 @@ import { normalizeMethodOptions, readMethodOptions } from "../lib/customerMethod
 import { selectTenantById } from "../lib/schemaSafety";
 import { isMissingColumnError } from "../lib/settingsFallback";
 import { coerceChemicalRecordConfig, legacyRequirementsFromConfig } from "../lib/chemicalRecordConfig";
+import { readQuietSettingUpdate } from "../lib/engagementQuiet";
 
 const objectStorageService = new ObjectStorageService();
 
@@ -157,6 +158,8 @@ function formatTenant(tenant: typeof tenantsTable.$inferSelect) {
     paymentReminderChannels: (tenant.paymentReminderChannels as string[]) ?? ["email"],
     stopServiceRuleEnabled: tenant.stopServiceRuleEnabled ?? false,
     stopServiceThresholdDays: tenant.stopServiceThresholdDays ?? 30,
+    engagementQuietAmount: tenant.engagementQuietAmount ?? null,
+    engagementQuietUnit: tenant.engagementQuietUnit === "years" ? "years" : "days",
     // Review Collection
     reviewRequestOnInvoicePaid: tenant.reviewRequestOnInvoicePaid ?? true,
     reviewRequestOnEstimateApproved: tenant.reviewRequestOnEstimateApproved ?? false,
@@ -525,6 +528,10 @@ router.patch("/settings", async (req, res): Promise<void> => {
   if (paymentReminderChannels !== undefined) updates.paymentReminderChannels = paymentReminderChannels;
   if (stopServiceRuleEnabled !== undefined) updates.stopServiceRuleEnabled = stopServiceRuleEnabled;
   if (stopServiceThresholdDays !== undefined) updates.stopServiceThresholdDays = parseInt(stopServiceThresholdDays, 10);
+  const quietUpdate = readQuietSettingUpdate(req.body);
+  if ("invalid" in quietUpdate) { res.status(400).json({ error: quietUpdate.invalid }); return; }
+  if (quietUpdate.amount !== undefined) updates.engagementQuietAmount = quietUpdate.amount;
+  if (quietUpdate.unit !== undefined) updates.engagementQuietUnit = quietUpdate.unit;
   // Review Collection
   if (reviewRequestOnInvoicePaid !== undefined) updates.reviewRequestOnInvoicePaid = reviewRequestOnInvoicePaid;
   if (reviewRequestOnEstimateApproved !== undefined) updates.reviewRequestOnEstimateApproved = reviewRequestOnEstimateApproved;

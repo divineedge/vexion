@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { PayInvoiceAction } from "@/components/PayInvoiceAction";
+import { InvoiceChemicalRecords } from "@/components/InvoiceChemicalRecords";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -242,30 +243,7 @@ export default function InvoiceDetail() {
         </CardContent>
       </Card>
 
-      {Array.isArray((invoice as { measurementNote?: { properties?: Array<{ id: number; address?: string }> } | null }).measurementNote?.properties)
-        && (invoice as { measurementNote?: { properties: Array<{ id: number; address?: string }> } }).measurementNote!.properties.length > 0 && (
-        <Card className="shadow-sm" data-testid="invoice-measurement-note">
-          <CardContent className="p-6 space-y-3">
-            <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">What we measured</p>
-            <p className="text-sm text-foreground">
-              View what we measured. This is the same outline the office uses. If it looks too small or too large, tell us and we will adjust the dots.
-            </p>
-            <ul className="space-y-2">
-              {(invoice as { measurementNote: { properties: Array<{ id: number; address?: string }> } }).measurementNote.properties.map(property => (
-                <li key={property.id}>
-                  <Link
-                    href={`/properties/${property.id}?measurement=1`}
-                    className="text-sm font-medium text-primary underline"
-                    data-testid={`link-invoice-measurement-${property.id}`}
-                  >
-                    View measurement{property.address ? ` for ${property.address}` : ""}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </CardContent>
-        </Card>
-      )}
+      <InvoiceChemicalRecords records={(invoice as { chemicalApplications?: { id: number; chemical?: string | null; productName?: string | null; mixtureName?: string | null; appliedAt?: string | null; reentryUntil?: string | null; rainfastUntil?: string | null }[] }).chemicalApplications} />
 
       {/* Action */}
       {isPending && (

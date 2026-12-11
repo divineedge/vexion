@@ -6,6 +6,7 @@ import { estimatePaymentTerms } from "../lib/paymentPolicy";
 import { acceptanceAmount, lineExtendedPrice } from "../lib/customLineItems";
 import { paymentGuardedJobInsert } from "../lib/paymentPolicy";
 import { invoiceBalance } from "../lib/customerCredit";
+import { chemicalRecordsForInvoice } from "../lib/invoiceChemicalApplications";
 import { invoiceCheckout } from "../lib/invoiceCheckout";
 import { settleInvoiceCheckout } from "../lib/invoiceSettlement";
 import { recordInvoiceBankEvent, recordInvoiceBankReturn } from "../lib/invoiceBankEvents";
@@ -955,8 +956,8 @@ router.get("/portal/invoices/:id", requirePortalAuth, async (req: any, res): Pro
     return;
   }
 
-  const note = await invoiceMeasurementNote(invoice);
-  res.set("Cache-Control", "private, no-store").json({ ...formatPortalInvoice(invoice), measurementNote: note });
+  const chemicalApplications = await chemicalRecordsForInvoice(portalTenantId, invoice);
+  res.json({ ...formatPortalInvoice(invoice), chemicalApplications });
 });
 
 // ---------------------------------------------------------------------------
@@ -1158,6 +1159,23 @@ router.get("/portal/invoices/:id/pdf", requirePortalAuth, async (req: any, res):
   doc.text("TOTAL", totalsX, rowY + 2, { width: 80 });
   doc.text(formatCurrency(total), totalsX + 90, rowY + 2, { width: 92, align: "right" });
   rowY += 32;
+
+  const chemicalApplications = await chemicalRecordsForInvoice(portalTenantId, invoice);
+  if (chemicalApplications.length) {
+    const stamp = (value: string | null) => value
+      ? new Date(value).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })
+      : "Not recorded";
+    rowY += 8;
+    if (rowY > 680) { doc.addPage(); rowY = 50; }
+    doc.fontSize(9).fillColor("#888888").font("Helvetica-Bold").text("Chemical applications", 50, rowY);
+    rowY += 14;
+    for (const app of chemicalApplications) {
+      if (rowY > 700) { doc.addPage(); rowY = 50; }
+      const line = `Chemical: ${app.chemical}    Applied: ${stamp(app.appliedAt)}    Re-entry: ${stamp(app.reentryUntil)}    Water timer: ${stamp(app.rainfastUntil)}`;
+      doc.fontSize(9).fillColor("#222222").font("Helvetica").text(line, 50, rowY, { width: 512 });
+      rowY += doc.heightOfString(line, { width: 512 }) + 8;
+    }
+  }
 
   // ── Notes ─────────────────────────────────────────────────────────────────
   if (invoice.notes) {

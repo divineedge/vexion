@@ -110,7 +110,7 @@ export function DivisionBreakEvenInfo() {
   return (
     <>
       <P>This is the cost you must cover per man-hour before any profit.</P>
-      <P>This division&apos;s labor plus overhead is divided by its productive man-hours. The margin is not added, and materials are not in this rate.</P>
+      <P>This division&apos;s field labor plus overhead is divided by its productive man-hours. Owner salary is included only when the owner or manager works in the field. The margin is not added, and materials are not in this rate.</P>
       <P>A job priced under this rate does not cover its costs.</P>
     </>
   );
@@ -120,7 +120,7 @@ export function FixedCostPerHourInfo() {
   return (
     <>
       <P>This is owner salary and overhead loaded onto each productive man-hour.</P>
-      <P>Owner salary plus this division&apos;s annual overhead, divided by productive man-hours. Employee wages are the other line, not this one.</P>
+      <P>Owner salary is included when they work in the field, then this division&apos;s annual overhead is added, and that total is divided by productive man-hours. Employee wages are the other line, not this one.</P>
       <P>Use it to see how much of the rate is fixed cost rather than crew pay.</P>
     </>
   );
@@ -201,7 +201,7 @@ export function OwnerSalaryCostInfo() {
     <>
       <P>This is the owner / operator salary you typed, shown on its own.</P>
       <P>It is the annual amount from Labor &amp; Payroll. It is not calculated from hours.</P>
-      <P>It is included in total labor, in the man-hour rate, and in this division&apos;s floor.</P>
+      <P>It is included in total labor and in this division&apos;s floor. It is included in the man-hour rate when they work in the field, and left out of that rate when they do not.</P>
     </>
   );
 }
@@ -270,7 +270,7 @@ export function CompanyBreakEvenInfo() {
   return (
     <>
       <P>This is the company cost per man-hour before profit.</P>
-      <P>Every division&apos;s labor and overhead, divided by total man-hours. The margin is not added, and materials are not in this rate.</P>
+      <P>Every division&apos;s field labor and overhead, divided by total man-hours. Owner salary is included only on divisions where the owner or manager works in the field. The margin is not added, and materials are not in this rate.</P>
       <P>Hours priced under this rate do not cover company costs.</P>
     </>
   );

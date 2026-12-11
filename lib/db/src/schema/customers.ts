@@ -66,6 +66,13 @@ export const customersTable = pgTable("customers", {
   /** When the card-expiry reminder was last sent; null = never sent */
   cardExpiryReminderSentAt: timestamp("card_expiry_reminder_sent_at", { withTimezone: true }),
   totalSpend: real("total_spend").notNull().default(0),
+  /**
+   * lead: contacted the company for work and has not yet become a customer.
+   * customer: accepted work that is done or paid, or added directly by staff.
+   */
+  recordKind: text("record_kind").notNull().default("customer"),
+  /** cold, warm, or active. Staff can move a lead or a customer between these. */
+  engagement: text("engagement").notNull().default("active"),
   /** Set when the customer is archived; null means active */
   archivedAt: timestamp("archived_at", { withTimezone: true }),
   /** Hidden from the default list. Jobs, invoices, and blueprints are left in place. */

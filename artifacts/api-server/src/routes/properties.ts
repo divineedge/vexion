@@ -3,8 +3,7 @@ import { Router, type IRouter, type Request, type Response, type NextFunction } 
 import { db, propertiesTable, customersTable, propertyOwnershipHistoryTable, propertyServiceLogsTable, activityLogTable, jobsTable, estimatesTable, tenantsTable, usersTable, quotesTable, customerPlansTable, jobRequestsTable, websiteIntakeSubmissionsTable, servicesTable, visitsTable, invoicesTable, blueprintsTable } from "@workspace/db";
 import { eq, and, ilike, sql, desc, isNull, isNotNull, or } from "drizzle-orm";
 import { completedServiceLogDrafts } from "../lib/propertyTransfer";
-import { parseMeasurementSizeOpinion } from "../lib/customerMeasurements";
-import { uniqueById } from "../lib/listedProperties";
+import { matchingImportedPropertyId, uniqueListedServiceProperties } from "../lib/listedProperties";
 import { getTenantId, getUserId } from "../lib/tenantHelper";
 import { isAdminRole } from "../lib/roles";
 import { resolveStaffSession } from "./auth";
@@ -148,23 +147,43 @@ const propertiesImportExportConfig: ImportExportEntityConfig = {
     };
   },
   findExisting: async (tenantId, values) => {
-    const [existing] = await db
-      .select({ id: propertiesTable.id })
-      .from(propertiesTable)
-      .where(and(
-        eq(propertiesTable.tenantId, tenantId),
-        eq(propertiesTable.customerId, values.customerId as number),
-        sql`lower(${propertiesTable.address}) = lower(${values.address as string})`,
-      ))
-      .limit(1);
-    return existing?.id ?? null;
+    const customerId = values.customerId as number;
+    const address = values.address as string;
+    if (!customerId || !address) return null;
+    const rows = await db.select({
+      id: propertiesTable.id,
+      customerId: propertiesTable.customerId,
+      address: propertiesTable.address,
+      city: propertiesTable.city,
+      state: propertiesTable.state,
+      zip: propertiesTable.zip,
+      isArchived: propertiesTable.isArchived,
+      archivedAt: propertiesTable.archivedAt,
+    }).from(propertiesTable).where(and(
+      eq(propertiesTable.tenantId, tenantId),
+      eq(propertiesTable.customerId, customerId),
+    ));
+    return matchingImportedPropertyId(rows, {
+      address,
+      city: (values.city as string | null) ?? null,
+      state: (values.state as string | null) ?? null,
+      zip: (values.zip as string | null) ?? null,
+    });
   },
   insert: async (tenantId, values) => {
-    const [row] = await withSoftwareCapacity(tenantId,"properties",async tx=>tx.insert(propertiesTable).values({ tenantId, ...values } as typeof propertiesTable.$inferInsert).returning({ id: propertiesTable.id }));
+    const [row] = await withSoftwareCapacity(tenantId, "properties", async tx => tx.insert(propertiesTable).values({
+      tenantId,
+      ...values,
+      isArchived: false,
+    } as typeof propertiesTable.$inferInsert).returning({ id: propertiesTable.id }));
     return row.id;
   },
   update: async (tenantId, id, values) => {
-    await db.update(propertiesTable).set(values as Partial<typeof propertiesTable.$inferInsert>)
+    const next = { ...(values as Record<string, unknown>) };
+    for (const key of ["city", "state", "zip"] as const) {
+      if (next[key] == null || next[key] === "") delete next[key];
+    }
+    await db.update(propertiesTable).set(next as Partial<typeof propertiesTable.$inferInsert>)
       .where(and(eq(propertiesTable.id, id), eq(propertiesTable.tenantId, tenantId)));
   },
   getById: async (tenantId, id) => {
@@ -569,7 +588,7 @@ router.get("/properties", async (req, res): Promise<void> => {
       propertiesTable.createdAt,
     );
 
-  res.json(uniqueById(rows.map(r => formatProperty(r.property, r.customerName))));
+  res.json(uniqueListedServiceProperties(rows.map(r => formatProperty(r.property, r.customerName))));
 });
 
 router.post("/properties", async (req, res): Promise<void> => {

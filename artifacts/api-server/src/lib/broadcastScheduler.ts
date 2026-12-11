@@ -10,6 +10,7 @@
 import { db, broadcastsTable, tenantsTable, usersTable } from "@workspace/db";
 import { eq, and, lte } from "drizzle-orm";
 import { resolveProspectiveRecipients, resolveRecipients } from "../routes/broadcasts";
+import { parseOutreachAudience } from "./outreachAccess";
 import { deliverBroadcast, type OutreachPerson } from "./outreachDelivery";
 import { logger } from "./logger";
 import { sendEmail, type EmailProviderConfig } from "./emailProvider";
@@ -120,13 +121,13 @@ async function processScheduledBroadcasts() {
     try {
       const channel = broadcast.channel === "sms" ? "sms" : "email";
       const purpose = broadcast.purpose === "schedule_change" ? "schedule_change" : "marketing";
-      const audience = broadcast.audience === "prospective" ? "prospective" : "customers";
+      const audience = parseOutreachAudience(broadcast.audience);
       const filter = (broadcast.recipientFilter as { campaignId?: number }) ?? {};
       const people: OutreachPerson[] = audience === "prospective"
         ? (await resolveProspectiveRecipients(broadcast.tenantId, channel)).map(person => ({
           kind: "prospective" as const, id: person.id, name: person.name, phone: person.phone, email: person.email,
         }))
-        : (await resolveRecipients(broadcast.tenantId, channel, filter, { purpose })).map(customer => ({
+        : (await resolveRecipients(broadcast.tenantId, channel, filter, { purpose, audience })).map(customer => ({
           kind: "customer" as const, id: customer.id, name: customer.name, phone: customer.phone, email: customer.email,
         }));
       const result = await deliverBroadcast({

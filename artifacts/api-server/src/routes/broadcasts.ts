@@ -9,7 +9,7 @@ import { getCallerRole } from "../lib/roles";
 import { logger } from "../lib/logger";
 import { notifyBroadcastFailed } from "../lib/broadcastScheduler";
 import { marketingEmailAllowed, validateCampaignDestination } from "../lib/campaignPreferences";
-import { decideOutreachSend, type OutreachAudience, type OutreachPurpose } from "../lib/outreachAccess";
+import { decideOutreachSend, parseOutreachAudience, type OutreachAudience, type OutreachPurpose } from "../lib/outreachAccess";
 import { deliverBroadcast, emptyProviderMessage, type OutreachPerson } from "../lib/outreachDelivery";
 
 const router: IRouter = Router();
@@ -38,12 +38,15 @@ export async function resolveRecipients(
   tenantId: number,
   channel: "sms" | "email",
   filter: BroadcastFilter,
-  options?: { purpose?: "marketing" | "schedule_change" },
+  options?: { purpose?: "marketing" | "schedule_change"; audience?: OutreachAudience },
 ) {
+  const audience = options?.audience ?? "customers";
   const conditions = [
     eq(customersTable.tenantId, tenantId),
     isNull(customersTable.archivedAt),
   ];
+  if (audience === "leads") conditions.push(eq(customersTable.recordKind, "lead"));
+  else if (audience === "customers") conditions.push(eq(customersTable.recordKind, "customer"));
 
   if (!filter.allCustomers) {
     if (filter.tag) conditions.push(sql`${filter.tag} = ANY(${customersTable.tags})`);
@@ -129,9 +132,6 @@ function formatBroadcast(b: typeof broadcastsTable.$inferSelect) {
   };
 }
 
-function readAudience(value: unknown): OutreachAudience {
-  return value === "prospective" ? "prospective" : "customers";
-}
 function readPurpose(value: unknown): OutreachPurpose {
   return value === "schedule_change" ? "schedule_change" : "marketing";
 }
@@ -159,12 +159,12 @@ router.post("/broadcasts/preview", async (req, res): Promise<void> => {
   const tenantId = getTenantId(req);
   const userId = getUserId(req);
   const purpose = readPurpose(req.body?.purpose);
-  const audience = readAudience(req.body?.audience);
+  const audience = parseOutreachAudience(req.body?.audience);
   if (await refuseSend(res, tenantId, userId, purpose)) return;
 
   const { channel, filter } = req.body as { channel: "sms" | "email"; filter: BroadcastFilter };
   if (channel !== "sms" && channel !== "email") { res.status(400).json({ error: "channel must be 'sms' or 'email'" }); return; }
-  if (purpose === "schedule_change" && audience === "prospective") {
+  if (purpose === "schedule_change" && audience !== "customers") {
     res.status(400).json({ error: "Schedule-change notices go to customers." });
     return;
   }
@@ -174,7 +174,7 @@ router.post("/broadcasts/preview", async (req, res): Promise<void> => {
     res.json({ count: people.length, sample: people.slice(0, 10).map(c => ({ id: c.id, name: c.name, contact: channel === "sms" ? c.phone : c.email })) });
     return;
   }
-  const recipients = await resolveRecipients(tenantId, channel, filter ?? {}, { purpose });
+  const recipients = await resolveRecipients(tenantId, channel, filter ?? {}, { purpose, audience });
   res.json({
     count: recipients.length,
     sample: recipients.slice(0, 10).map(c => ({ id: c.id, name: c.name, contact: channel === "sms" ? c.phone : c.email })),
@@ -185,7 +185,7 @@ router.post("/broadcasts/send", async (req, res): Promise<void> => {
   const tenantId = getTenantId(req);
   const userId = getUserId(req);
   const purpose = readPurpose(req.body?.purpose);
-  const audience = readAudience(req.body?.audience);
+  const audience = parseOutreachAudience(req.body?.audience);
   if (await refuseSend(res, tenantId, userId, purpose)) return;
 
   const { channel, subject, body, filter, scheduledFor, notInterestedCampaignId } = req.body as {
@@ -194,7 +194,7 @@ router.post("/broadcasts/send", async (req, res): Promise<void> => {
   if (channel !== "sms" && channel !== "email") { res.status(400).json({ error: "channel must be 'sms' or 'email'" }); return; }
   if (!body?.trim()) { res.status(400).json({ error: "body is required" }); return; }
   if (channel === "email" && !subject?.trim()) { res.status(400).json({ error: "subject is required for email broadcasts" }); return; }
-  if (purpose === "schedule_change" && audience === "prospective") {
+  if (purpose === "schedule_change" && audience !== "customers") {
     res.status(400).json({ error: "Schedule-change notices go to customers." });
     return;
   }
@@ -212,7 +212,7 @@ router.post("/broadcasts/send", async (req, res): Promise<void> => {
 
   const people: OutreachPerson[] = audience === "prospective"
     ? (await resolveProspectiveRecipients(tenantId, channel)).map(person => ({ kind: "prospective", id: person.id, name: person.name, phone: person.phone, email: person.email }))
-    : asPeople(await resolveRecipients(tenantId, channel, filter ?? {}, { purpose }));
+    : asPeople(await resolveRecipients(tenantId, channel, filter ?? {}, { purpose, audience }));
 
   if (scheduledDate) {
     const [broadcast] = await db.insert(broadcastsTable).values({

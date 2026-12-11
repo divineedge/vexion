@@ -15548,6 +15548,12 @@ components:
           type: boolean
         stopServiceThresholdDays:
           type: integer
+        engagementQuietAmount:
+          type: ["integer", "null"]
+          description: Days or years with no update before an active lead or customer becomes warm, and a warm one becomes cold. Null leaves every stage where it is.
+        engagementQuietUnit:
+          type: string
+          enum: [days, years]
         # ── Smart Follow-Up Queue automation triggers ───────────────────
         followupTriggerConfig:
           $ref: "#/components/schemas/FollowupTriggerConfig"
@@ -16111,6 +16117,12 @@ components:
           type: boolean
         stopServiceThresholdDays:
           type: integer
+        engagementQuietAmount:
+          type: ["integer", "null"]
+          description: Days or years with no update before an active lead or customer becomes warm, and a warm one becomes cold. Null turns the move off.
+        engagementQuietUnit:
+          type: string
+          enum: [days, years]
         reviewRequestOnInvoicePaid:
           type: boolean
         reviewRequestOnEstimateApproved:

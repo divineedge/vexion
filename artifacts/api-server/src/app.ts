@@ -15,6 +15,7 @@ import { startClockOutScheduler } from "./lib/clockOutScheduler";
 import { startBroadcastScheduler } from "./lib/broadcastScheduler";
 import { startCardExpiryReminderScheduler } from "./lib/cardExpiryReminderScheduler";
 import { startSupplyShortageScheduler } from "./lib/supplyShortageScheduler";
+import { startEngagementQuietScheduler } from "./lib/engagementQuietScheduler";
 import { startExpoPushReceiptPolling, startStaffPushRecoveryPolling } from "./lib/pushNotifications";
 
 const app: Express = express();
@@ -95,6 +96,9 @@ startCardExpiryReminderScheduler();
 
 // Start supply shortage early-warning scheduler
 startSupplyShortageScheduler();
+
+// Move leads and customers down a stage after the company's quiet period
+startEngagementQuietScheduler();
 startExpoPushReceiptPolling();
 startStaffPushRecoveryPolling();
 }

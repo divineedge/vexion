@@ -79,6 +79,7 @@ const ADDITIVE_SETTINGS_SQL = [
   `CREATE TABLE IF NOT EXISTS inventory_reservations (id uuid PRIMARY KEY, company_id integer NOT NULL REFERENCES tenants(id), inventory_item_id integer NOT NULL REFERENCES inventory_items(id), job_id integer NOT NULL REFERENCES jobs(id), invoice_line_id uuid, quantity numeric(12, 3) NOT NULL, consumed_quantity numeric(12, 3) NOT NULL DEFAULT 0, unit_cost numeric(12, 4) NOT NULL DEFAULT 0, status text NOT NULL DEFAULT 'reserved' CHECK (status IN ('reserved', 'reconciled')), created_at timestamptz NOT NULL DEFAULT now())`,
   `CREATE INDEX IF NOT EXISTS inventory_reservations_job_idx ON inventory_reservations (company_id, job_id, status)`,
   `ALTER TABLE tenants ADD COLUMN IF NOT EXISTS budget_data jsonb`,
+  `ALTER TABLE tenants ADD COLUMN IF NOT EXISTS default_estimate_template_id integer`,
   `ALTER TABLE services ADD COLUMN IF NOT EXISTS linear_rate real NOT NULL DEFAULT 0`,
   `ALTER TABLE services ADD COLUMN IF NOT EXISTS p4p_percentage real`,
   `ALTER TABLE services ADD COLUMN IF NOT EXISTS pricing_mode text NOT NULL DEFAULT 'flat'`,

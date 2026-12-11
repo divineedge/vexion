@@ -36,6 +36,7 @@ import {
 } from "../lib/importExport";
 import { acceptanceAmount, lineExtendedPrice, LineItemError } from "../lib/customLineItems";
 import { prepareStoredLineItems } from "../lib/attachedParts";
+import { applyCatalogPrices, billableTemplateLines, callerSuppliedLines } from "../lib/templateLinePrice";
 
 const router: IRouter = Router();
 
@@ -265,6 +266,20 @@ function qtyNote(item: EstimateLineItem) {
   return ` (qty ${item.qty}${unit ? ` ${unit}` : ""})`;
 }
 
+function estimateLinesFromTemplate(raw: unknown): EstimateLineItem[] {
+  return billableTemplateLines(raw).map(row => ({
+    ...row,
+    id: typeof row.id === "string" ? row.id : crypto.randomUUID(),
+    description: typeof row.description === "string" ? row.description : "",
+    qty: Number(row.qty ?? row.quantity ?? 1) || 1,
+    unitPrice: Number(row.unitPrice) || 0,
+    markup: Number(row.markup) || 0,
+    discount: Number(row.discount) || 0,
+    isOptional: row.isOptional === true,
+    acceptedByCustomer: row.isOptional === true ? row.acceptedByCustomer === true : true,
+  })) as EstimateLineItem[];
+}
+
 function calcTotals(lineItems: EstimateLineItem[]) {
   // For grouped optional items, only the first accepted item per group is counted.
   const countedGroups = new Set<string>();
@@ -436,29 +451,46 @@ router.post("/estimates", async (req, res): Promise<void> => {
   const tenantId = getTenantId(req);
   const { customerId, propertyId, blueprintId, assigneeId, visitMode, scheduledAt, expiresAt, notes, lineItems, templateId, estimatedDurationMin, suppliesNeeded, paymentRequirement, depositValue } = req.body;
 
-  let items: EstimateLineItem[] = lineItems ?? [];
+  let items: EstimateLineItem[] = [];
   let resolvedTemplateId: number | null = null;
   const [wordingDefaults] = await db.select().from(tenantsTable).where(eq(tenantsTable.id, tenantId));
   let resolvedNotes = wordingDefaults?.defaultEstimateNotes ?? null;
   let resolvedTerms = wordingDefaults?.defaultEstimateTerms ?? null;
 
-  // If a templateId was provided, load template line items and record the reference
-  if (templateId) {
-    const templateIdNum = parseInt(templateId, 10);
-    const [tmpl] = await db.select().from(estimateTemplatesTable).where(and(eq(estimateTemplatesTable.id, templateIdNum), eq(estimateTemplatesTable.tenantId, tenantId)));
+  // Caller lines win. A blank request uses the chosen template, or the tenant default.
+  const explicitTemplateId = templateId != null && String(templateId).trim() !== "" ? parseInt(String(templateId), 10) : null;
+  const requestedTemplateId = explicitTemplateId && Number.isInteger(explicitTemplateId)
+    ? explicitTemplateId
+    : wordingDefaults?.defaultEstimateTemplateId ?? null;
+  const supplied = callerSuppliedLines(lineItems);
+  if (requestedTemplateId) {
+    const [tmpl] = await db.select().from(estimateTemplatesTable).where(and(eq(estimateTemplatesTable.id, requestedTemplateId), eq(estimateTemplatesTable.tenantId, tenantId)));
     if (tmpl) {
-      items = (tmpl.lineItems as EstimateLineItem[]) ?? [];
       resolvedTemplateId = tmpl.id;
       resolvedNotes = tmpl.notes ?? resolvedNotes;
       resolvedTerms = tmpl.termsText ?? resolvedTerms;
+      if (!notes && !tmpl.notes) {
+        const intro = (Array.isArray(tmpl.lineItems) ? tmpl.lineItems : []).find(item =>
+          item && typeof item === "object" && (item as { type?: string; role?: string }).type === "text_block" && (item as { role?: string }).role === "intro");
+        const content = intro && typeof (intro as { content?: unknown }).content === "string" ? (intro as { content: string }).content.trim() : "";
+        if (content) resolvedNotes = content;
+      }
+      if (!supplied) items = estimateLinesFromTemplate(tmpl.lineItems);
     }
   }
+  if (supplied) items = estimateLinesFromTemplate(lineItems);
 
   try { items = await prepareStoredLineItems(tenantId, items, "estimate"); }
   catch (error) {
     res.status(error instanceof LineItemError ? error.status : 400).json({ error: error instanceof Error ? error.message : "Invalid line items" });
     return;
   }
+  const estimatePropertyId = propertyId ? parseInt(String(propertyId), 10) : null;
+  items = await applyCatalogPrices(
+    tenantId,
+    items as Array<EstimateLineItem & Record<string, unknown>>,
+    () => Number.isInteger(estimatePropertyId) ? estimatePropertyId : null,
+  ) as EstimateLineItem[];
   const { subtotal, tax, total } = calcTotals(items);
   const { policy: depositPolicy, depositConfigured } = await effectivePaymentPolicy(db, tenantId, customerId, req.body.serviceId,
     { total, serviceIds: items.filter(item => !item.isOptional || item.acceptedByCustomer).map(item => item.serviceId!).filter(Boolean) });

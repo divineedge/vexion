@@ -17,8 +17,10 @@ import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { toast } from 'sonner';
-import { Plus, Trash2, FileText, Copy, ChevronUp, ChevronDown, RefreshCw, Calendar } from 'lucide-react';
+import { Plus, Trash2, FileText, Copy, RefreshCw, Calendar } from 'lucide-react';
 import type { InvoiceTemplate } from '@workspace/api-client-react';
+import { invoiceLinePayload, lineSaveError } from '@/lib/lineEntry';
+import { TemplateLinesEditor, emptyTemplateLine, templateLineFromStored, type TemplateLine } from '@/components/billing/TemplateLinesEditor';
 import { PreviewActions, SAMPLE_NOTICE } from '@/components/documents/PreviewActions';
 import { InvoiceDocument, businessProfileFromSettings } from '@/components/documents/InvoiceDocument';
 import { buildInvoicePrintDocument } from '@/lib/printUtils';
@@ -26,23 +28,12 @@ import { buildPreviewInvoice, settingsTaxRate } from '@/lib/documentPreview';
 
 type Layout = 'clean' | 'detailed' | 'compact';
 
-interface LineItem {
-  id: string;
-  description: string;
-  qty: number;
-  unitPrice: number;
-}
-
 interface LateFeeRule {
   id: string;
   daysAfterDue: number;
   type: 'flat' | 'percent';
   amount: number;
   repeatEveryDays?: number;
-}
-
-function emptyItem(): LineItem {
-  return { id: crypto.randomUUID(), description: '', qty: 1, unitPrice: 0 };
 }
 
 function defaultSchedule(): LateFeeRule[] {
@@ -72,7 +63,7 @@ export default function InvoiceTemplatesSettings() {
   const [sheetMode, setSheetMode] = useState<'create' | 'edit' | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
-  const [lineItems, setLineItems] = useState<LineItem[]>([emptyItem()]);
+  const [lineItems, setLineItems] = useState<TemplateLine[]>([emptyTemplateLine()]);
   const [lateFeeSchedule, setLateFeeSchedule] = useState<LateFeeRule[]>([]);
   const [deleteTemplatePending, setDeleteTemplatePending] = useState(false);
 
@@ -90,19 +81,6 @@ export default function InvoiceTemplatesSettings() {
   const deleteMutation = useDeleteInvoiceTemplate();
   const duplicateMutation = useDuplicateInvoiceTemplate();
 
-  const moveItem = (idx: number, dir: -1 | 1) => {
-    setLineItems(items => {
-      const next = [...items];
-      const swapIdx = idx + dir;
-      if (swapIdx < 0 || swapIdx >= next.length) return items;
-      [next[idx], next[swapIdx]] = [next[swapIdx], next[idx]];
-      return next;
-    });
-  };
-
-  const updateLineItem = (idx: number, patch: Partial<LineItem>) =>
-    setLineItems(items => items.map((item, i) => (i === idx ? { ...item, ...patch } : item)));
-
   const updateRule = (ruleId: string, patch: Partial<LateFeeRule>) =>
     setLateFeeSchedule(rules => rules.map(r => r.id === ruleId ? { ...r, ...patch } : r));
 
@@ -119,7 +97,7 @@ export default function InvoiceTemplatesSettings() {
 
   const openCreate = () => {
     setForm({ ...EMPTY_FORM, termsText: settings?.defaultInvoiceTerms ?? '', notes: settings?.defaultInvoiceNotes ?? '' });
-    setLineItems([emptyItem()]);
+    setLineItems([emptyTemplateLine()]);
     setLateFeeSchedule([]);
     setSelectedId(null);
     setDeleteTemplatePending(false);
@@ -127,12 +105,7 @@ export default function InvoiceTemplatesSettings() {
   };
 
   const openEdit = (t: InvoiceTemplate) => {
-    const items = ((t.lineItems as unknown[]) ?? []).map((i: any) => ({
-      id: i.id ?? crypto.randomUUID(),
-      description: i.description ?? '',
-      qty: i.quantity ?? i.qty ?? 1,
-      unitPrice: i.unitPrice ?? 0,
-    }));
+    const items = ((t.lineItems as unknown[]) ?? []).map(templateLineFromStored).filter((item): item is TemplateLine => !!item);
 
     setForm({
       name: t.name,
@@ -159,7 +132,7 @@ export default function InvoiceTemplatesSettings() {
       setLateFeeSchedule([]);
     }
 
-    setLineItems(items.length > 0 ? items : [emptyItem()]);
+    setLineItems(items.length > 0 ? items : [emptyTemplateLine()]);
     setSelectedId(t.id);
     setDeleteTemplatePending(false);
     setSheetMode('edit');
@@ -179,6 +152,8 @@ export default function InvoiceTemplatesSettings() {
 
   const handleSave = () => {
     if (!form.name.trim()) { toast.error('Template name is required'); return; }
+    const lineError = lineSaveError(lineItems);
+    if (lineError) { toast.error(lineError); return; }
 
     // Sort schedule by daysAfterDue before saving
     const sortedSchedule = [...lateFeeSchedule].sort((a, b) => a.daysAfterDue - b.daysAfterDue);
@@ -200,12 +175,9 @@ export default function InvoiceTemplatesSettings() {
     const payload = {
       name: form.name.trim(),
       layout: form.layout,
-      lineItems: lineItems.map(i => ({
-        id: i.id,
-        description: i.description,
-        quantity: i.qty,
-        unitPrice: i.unitPrice,
-      })),
+      lineItems: lineItems
+        .filter(i => i.description.trim() || i.serviceId || i.inventoryItemId || i.catalogId || i.kind === 'custom')
+        .map(i => invoiceLinePayload({ ...i, quantity: i.qty, qty: i.qty })),
       termsText: form.termsText.trim() === '' ? '' : form.termsText,
       notes: form.notes.trim() === '' ? '' : form.notes,
       showJobCompletionDate: form.showJobCompletionDate,
@@ -231,7 +203,7 @@ export default function InvoiceTemplatesSettings() {
     if (!deleteTemplatePending) { setDeleteTemplatePending(true); return; }
     setDeleteTemplatePending(false);
     deleteMutation.mutate({ id: selectedId }, {
-      onSuccess: () => { toast.success('Invoice template deleted'); invalidate(); setSheetMode(null); },
+      onSuccess: () => { toast.success('Invoice template deleted'); invalidate(); qc.invalidateQueries({ queryKey: getGetTenantSettingsQueryKey() }); setSheetMode(null); },
       onError: () => { toast.error('Failed to delete invoice template'); setDeleteTemplatePending(false); },
     });
   };
@@ -299,6 +271,7 @@ export default function InvoiceTemplatesSettings() {
               </div>
               <select
                 className="h-9 rounded-md border border-input bg-background px-3 text-sm min-w-48"
+                data-testid="select-default-invoice-template"
                 value={currentDefault ?? ''}
                 onChange={e => handleDefaultChange(e.target.value)}
                 disabled={updateSettings.isPending}
@@ -352,7 +325,7 @@ export default function InvoiceTemplatesSettings() {
                 </TableRow>
               ) : (templates ?? []).map(t => (
                 <TableRow key={t.id} className="cursor-pointer hover:bg-muted/50" onClick={() => openEdit(t)}>
-                  <TableCell className="font-medium">{t.name}</TableCell>
+                  <TableCell className="font-medium">{t.name}{currentDefault === t.id && <span className="ml-2 text-xs text-violet-700">Default</span>}</TableCell>
                   <TableCell>
                     <Badge variant="outline" className="capitalize">{t.layout}</Badge>
                   </TableCell>
@@ -447,55 +420,10 @@ export default function InvoiceTemplatesSettings() {
 
             <Separator />
 
-            {/* Line items */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-sm font-semibold">Pre-filled Line Items</h3>
-                  <p className="text-xs text-muted-foreground">Auto-added to new invoices using this template.</p>
-                </div>
-                <Button variant="outline" size="sm" onClick={() => setLineItems(items => [...items, emptyItem()])}>
-                  <Plus className="w-3.5 h-3.5 mr-1.5" /> Add Item
-                </Button>
-              </div>
-
-              {lineItems.map((item, idx) => (
-                <div key={item.id} className="rounded-lg border p-3 space-y-2">
-                  <div className="flex items-start gap-2">
-                    <div className="flex flex-col gap-0.5 shrink-0 pt-0.5">
-                      <Button variant="ghost" size="sm" className="h-5 w-6 p-0 text-muted-foreground/60"
-                        onClick={() => moveItem(idx, -1)} disabled={idx === 0} title="Move up">
-                        <ChevronUp className="w-3 h-3" />
-                      </Button>
-                      <Button variant="ghost" size="sm" className="h-5 w-6 p-0 text-muted-foreground/60"
-                        onClick={() => moveItem(idx, 1)} disabled={idx === lineItems.length - 1} title="Move down">
-                        <ChevronDown className="w-3 h-3" />
-                      </Button>
-                    </div>
-                    <div className="flex-1">
-                      <Input placeholder="Description" value={item.description}
-                        onChange={e => updateLineItem(idx, { description: e.target.value })} />
-                    </div>
-                    <Button variant="ghost" size="sm" className="text-muted-foreground h-9 w-9 p-0 shrink-0"
-                      onClick={() => setLineItems(items => items.filter((_, j) => j !== idx))}
-                      disabled={lineItems.length === 1} title="Remove item">
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </Button>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="space-y-1">
-                      <label className="text-xs text-muted-foreground">Qty</label>
-                      <Input type="number" min={1} step={1} value={item.qty}
-                        onChange={e => updateLineItem(idx, { qty: parseFloat(e.target.value) || 1 })} />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-xs text-muted-foreground">Unit Price ($)</label>
-                      <Input type="number" min={0} step={0.01} value={item.unitPrice}
-                        onChange={e => updateLineItem(idx, { unitPrice: parseFloat(e.target.value) || 0 })} />
-                    </div>
-                  </div>
-                </div>
-              ))}
+            <div>
+              <h3 className="text-sm font-semibold">Pre-filled Line Items</h3>
+              <p className="text-xs text-muted-foreground mb-3">Services, kits, and pass-through charges are copied onto new invoices. Matrix prices follow the property.</p>
+              <TemplateLinesEditor lines={lineItems} onChange={setLineItems} mode="invoice" testIdPrefix="invoice-template" />
             </div>
 
             <Separator />

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { DeliveryHistory } from '@/components/billing/DeliveryHistory';
 import { EstimateCustomerPicker } from '@/components/customer/EstimateCustomerPicker';
 import { serverErrorMessage } from '@/lib/serverError';
@@ -41,13 +41,15 @@ import {
 } from '@workspace/api-client-react';
 import { ServiceBundlePicker, normalizeBundle, type BundledService, type CatalogServiceLite } from '@/components/estimates/ServiceBundlePicker';
 import { LineCatalogSearch } from '@/components/billing/LineCatalogSearch';
+import { MatrixPriceNote } from '@/components/billing/MatrixPriceNote';
+import { templateLineFromStored } from '@/components/billing/TemplateLinesEditor';
 import { PassThroughFields } from '@/components/billing/PassThroughFields';
 import { AttachedPartsField } from '@/components/billing/AttachedPartsField';
 import { BillingCatalog, PassThroughListButton } from '@/components/billing/BillingCatalog';
 import { LineBundlePicker } from '@/components/billing/LineBundlePicker';
 import { lineExtended, qtyWithUnit } from '@/lib/customLinePrice';
 import { bundledAddOnTotal, estimateLinePayload, linePatchFromHit, lineSaveError, type BundledCharge, type BundledPart, type LineComponent } from '@/lib/lineEntry';
-import { servicePriceForProperty, propertyServiceMeasurements } from '@/lib/pricingMatrix';
+import { catalogPriceForProperty } from '@/lib/pricingMatrix';
 import { useDebounce } from '@/hooks/use-debounce';
 import { format } from 'date-fns';
 import {
@@ -300,16 +302,11 @@ export default function EstimatesPage() {
   const { data: properties } = useListProperties({}, { query: { enabled: createOpen, queryKey: getListPropertiesQueryKey({}) } });
   const createProperties = ((properties as { items?: Array<Record<string, unknown>> } | null)?.items ?? (Array.isArray(properties) ? properties : [])) as Array<{ id: number; customerId?: number; measurementPolygons?: unknown; serviceableAreaSqft?: number | null; perimeterLinearFeet?: number | null }>;
   const selectedCreateProperty = createProperties.find(property => String(property.id) === form.propertyId) ?? null;
-  const catalogPrice = (service: CatalogService) => {
-    if (!selectedCreateProperty) return service.basePrice;
-    const measured = propertyServiceMeasurements(selectedCreateProperty, service);
-    if (service.pricingMode === 'matrix' && measured.areaSqft <= 0 && measured.lengthFt <= 0) return service.basePrice;
-    return servicePriceForProperty(service, selectedCreateProperty);
-  };
+  const catalogPrice = (service: CatalogService) => catalogPriceForProperty(service, selectedCreateProperty);
   useEffect(() => {
     if (!createOpen) return;
     setLineItems(items => items.map(item => {
-      if (!item.serviceId || item.priceOverridden) return item;
+      if (!item.serviceId || item.priceOverridden || (item.kind && item.kind !== "service")) return item;
       const service = catalogServices?.find(row => row.id === item.serviceId);
       if (!service) return item;
       const extras = (item.bundledServices ?? []).reduce((sum, extra) => sum + extra.unitPrice, 0);
@@ -317,7 +314,7 @@ export default function EstimatesPage() {
       const unitPrice = Math.round((catalogPrice(service) + extras + addOns) * 100) / 100;
       return unitPrice === item.unitPrice ? item : { ...item, unitPrice };
     }));
-  }, [createOpen, form.propertyId, catalogServices, selectedCreateProperty]);
+  }, [createOpen, form.propertyId, form.templateId, catalogServices, selectedCreateProperty]);
   const { data: templates } = useListEstimateTemplates({ query: { enabled: createOpen, queryKey: getListEstimateTemplatesQueryKey() } });
   const { data: settings } = useGetTenantSettings({ query: { queryKey: getGetTenantSettingsQueryKey() } });
 
@@ -388,13 +385,42 @@ export default function EstimatesPage() {
     if (selectedId) qc.invalidateQueries({ queryKey: getGetEstimateQueryKey(selectedId) });
   }
 
-  function applyTemplate(templateId: string) {
+  const userChoseTemplate = useRef(false);
+  const appliedEstimateDefault = useRef(false);
+  function applyTemplate(templateId: string, fromUser = false) {
+    if (fromUser) userChoseTemplate.current = true;
     const tmpl = templates?.find(t => String(t.id) === templateId);
     if (tmpl && tmpl.lineItems) {
-      setLineItems((tmpl.lineItems as LineItem[]).map(i => normalizeBundle({ ...i, id: crypto.randomUUID() }, catalogServices)));
+      const stored = (tmpl.lineItems as unknown[]).map(templateLineFromStored).filter((line): line is NonNullable<ReturnType<typeof templateLineFromStored>> => !!line);
+      const lines: LineItem[] = stored.length ? stored.map(i => normalizeBundle({
+        ...emptyItem(),
+        ...i,
+        serviceId: i.serviceId ?? undefined,
+        serviceName: i.serviceName ?? undefined,
+        planTemplateId: i.planTemplateId ?? undefined,
+        planTemplateName: i.planTemplateName ?? undefined,
+        planBillingCycle: i.planBillingCycle ?? undefined,
+        groupId: i.groupId || undefined,
+        id: crypto.randomUUID(),
+        acceptedByCustomer: !i.isOptional,
+      } as LineItem, catalogServices)) : [emptyItem()];
+      setLineItems(lines);
+      const intro = (tmpl.lineItems as Array<{ type?: string; role?: string; content?: string }>).find(item => item?.type === 'text_block' && item.role === 'intro');
+      setForm(f => ({ ...f, templateId, notes: f.notes.trim() ? f.notes : (tmpl.notes || intro?.content || '') }));
+      return;
     }
     setForm(f => ({ ...f, templateId }));
   }
+
+  useEffect(() => {
+    if (!createOpen) { userChoseTemplate.current = false; appliedEstimateDefault.current = false; return; }
+    if (appliedEstimateDefault.current || userChoseTemplate.current) return;
+    if (!settings || !templates) return;
+    appliedEstimateDefault.current = true;
+    const id = settings.defaultEstimateTemplateId;
+    if (id == null || !templates.some(template => template.id === id)) return;
+    applyTemplate(String(id));
+  }, [createOpen, settings, templates]);
 
   const liveEstimatePreview = () => {
     const e = (selectedEstimate ?? {}) as any;
@@ -928,7 +954,7 @@ export default function EstimatesPage() {
       </>}
 
       {/* Create Estimate Sheet */}
-      <Sheet open={createOpen} onOpenChange={open => { if (!open) { setCreateOpen(false); setLineItems([emptyItem()]); } }}>
+      <Sheet open={createOpen} onOpenChange={open => { if (!open) { userChoseTemplate.current = false; setCreateOpen(false); setLineItems([emptyItem()]); } }}>
         <SheetContent className="w-full sm:max-w-2xl overflow-y-auto">
           <SheetHeader className="pb-4">
             <SheetTitle>New Estimate</SheetTitle>
@@ -949,8 +975,8 @@ export default function EstimatesPage() {
             {templates && templates.length > 0 && (
               <div className="space-y-1.5">
                 <label className="text-sm font-medium">Apply Template</label>
-                <Select value={form.templateId} onValueChange={applyTemplate}>
-                  <SelectTrigger title="Apply a saved estimate template to pre-fill line items and settings"><SelectValue placeholder="No template" /></SelectTrigger>
+                <Select value={form.templateId} onValueChange={value => applyTemplate(value, true)}>
+                  <SelectTrigger data-testid="select-estimate-template" title="Apply a saved estimate template to pre-fill line items and settings"><SelectValue placeholder="No template" /></SelectTrigger>
                   <SelectContent>
                     {templates.map(t => <SelectItem key={t.id} value={String(t.id)}>{t.name}</SelectItem>)}
                   </SelectContent>
@@ -1166,49 +1192,50 @@ export default function EstimatesPage() {
               {lineItems.map((item, idx) => {
                 const isPlan = !!item.planTemplateId;
                 return (
-                  <div key={item.id} className={`rounded-lg border p-4 space-y-3 ${item.isOptional ? 'border-dashed border-amber-300 bg-amber-50/50' : ''} ${isPlan ? 'border-violet-200 bg-violet-50/30' : ''} ${(item.bundledServices?.length || item.secondaryServiceId) && !isPlan ? 'border-indigo-200 bg-indigo-50/20' : ''}`}>
+                  <div key={item.id} className={`min-w-0 max-w-full rounded-lg border p-4 space-y-3 ${item.isOptional ? 'border-dashed border-amber-300 bg-amber-50/50' : ''} ${isPlan ? 'border-violet-200 bg-violet-50/30' : ''} ${(item.bundledServices?.length || item.secondaryServiceId) && !isPlan ? 'border-indigo-200 bg-indigo-50/20' : ''}`}>
 
-                    {/* Catalog picker row */}
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <LineCatalogSearch
-                        testId={`estimate-line-${idx}`}
-                        onSelect={(hit, extras) => {
-                          const patch = linePatchFromHit(hit) as Partial<LineItem>;
-                          if (hit.kind === 'service' && extras?.service) patch.unitPrice = catalogPrice(extras.service);
-                          updateLineItem(idx, patch);
-                        }}
-                      />
-                      {item.kind !== 'part' && item.kind !== 'custom' && item.kind !== 'kit' && item.kind !== 'plan' && (
-                      <ServiceBundlePicker
-                        hidePrimary
-                        item={item}
-                        catalog={catalogServices}
-                        priceFor={catalogPrice}
-                        onChange={patch => updateLineItem(idx, { ...patch, priceOverridden: false, kind: 'service' })}
-                      />
-                      )}
-                      <LineBundlePicker
-                        testId={`estimate-line-${idx}`}
-                        description={item.description}
-                        unitPrice={item.unitPrice}
-                        bundledParts={item.bundledParts}
-                        bundledCharges={item.bundledCharges}
-                        onChange={patch => updateLineItem(idx, patch)}
-                      />
-
-                      {/* Badges */}
-                      {(item.bundledServices?.length ?? 0) > 0 && (
-                        <Badge variant="outline" className="text-[10px] px-1.5 text-indigo-600 border-indigo-300 shrink-0">bundled</Badge>
-                      )}
-                      {isPlan && (
-                        <Badge variant="outline" className="text-[10px] px-1.5 text-violet-600 border-violet-300 shrink-0 gap-0.5">
-                          <Package className="w-2.5 h-2.5" /> plan
-                        </Badge>
-                      )}
-
-                      <Button variant="ghost" size="sm" className="text-muted-foreground h-8 w-8 p-0 shrink-0 ml-auto" onClick={() => setLineItems(i => i.filter((_, j) => j !== idx))} disabled={lineItems.length === 1}>
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </Button>
+                    {/* Catalog picker. Search stays on its own row so the bundle buttons cannot cover it. */}
+                    <div className="space-y-2 min-w-0 max-w-full">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <LineCatalogSearch
+                          testId={`estimate-line-${idx}`}
+                          onSelect={(hit, extras) => {
+                            const patch = linePatchFromHit(hit) as Partial<LineItem>;
+                            if (hit.kind === 'service' && extras?.service) patch.unitPrice = catalogPrice(extras.service);
+                            updateLineItem(idx, patch);
+                          }}
+                        />
+                        <Button variant="ghost" size="sm" className="text-muted-foreground h-8 w-8 p-0 shrink-0" onClick={() => setLineItems(i => i.filter((_, j) => j !== idx))} disabled={lineItems.length === 1}>
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </Button>
+                      </div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {item.kind !== 'part' && item.kind !== 'custom' && item.kind !== 'kit' && item.kind !== 'plan' && (
+                        <ServiceBundlePicker
+                          hidePrimary
+                          item={item}
+                          catalog={catalogServices}
+                          priceFor={catalogPrice}
+                          onChange={patch => updateLineItem(idx, { ...patch, priceOverridden: false, kind: 'service' })}
+                        />
+                        )}
+                        <LineBundlePicker
+                          testId={`estimate-line-${idx}`}
+                          description={item.description}
+                          unitPrice={item.unitPrice}
+                          bundledParts={item.bundledParts}
+                          bundledCharges={item.bundledCharges}
+                          onChange={patch => updateLineItem(idx, patch)}
+                        />
+                        {(item.bundledServices?.length ?? 0) > 0 && (
+                          <Badge variant="outline" className="text-[10px] px-1.5 text-indigo-600 border-indigo-300 shrink-0">bundled</Badge>
+                        )}
+                        {isPlan && (
+                          <Badge variant="outline" className="text-[10px] px-1.5 text-violet-600 border-violet-300 shrink-0 gap-0.5">
+                            <Package className="w-2.5 h-2.5" /> plan
+                          </Badge>
+                        )}
+                      </div>
                     </div>
 
                     {item.kind === 'part' && (
@@ -1261,6 +1288,7 @@ export default function EstimatesPage() {
                       </div>
                     </div>
                     )}
+                    <MatrixPriceNote service={item.serviceId ? catalogServices?.find(row => row.id === item.serviceId) : null} property={selectedCreateProperty} testId={`estimate-line-${idx}-matrix`} />
                     <AttachedPartsField
                       testId={`estimate-line-${idx}`}
                       lineQty={item.qty}

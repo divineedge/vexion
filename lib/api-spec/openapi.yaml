@@ -15602,6 +15602,9 @@ components:
         defaultInvoiceTemplateId:
           type: ["integer", "null"]
           description: "FK to invoice_templates — template applied when creating new invoices"
+        defaultEstimateTemplateId:
+          type: ["integer", "null"]
+          description: "FK to estimate_templates — template applied when creating new estimates"
 
     PauseSeriesInput:
       type: object
@@ -16155,6 +16158,9 @@ components:
         defaultInvoiceTemplateId:
           type: ["integer", "null"]
           description: "FK to invoice_templates — template applied when creating new invoices"
+        defaultEstimateTemplateId:
+          type: ["integer", "null"]
+          description: "FK to estimate_templates — template applied when creating new estimates"
 
     ChemicalRecordRequirements:
       type: object

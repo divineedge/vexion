@@ -5,6 +5,7 @@ import {
   useCreateEstimateTemplate, useUpdateEstimateTemplate, useDeleteEstimateTemplate,
   useDuplicateEstimateTemplate,
   useGetTenantSettings, getGetTenantSettingsQueryKey,
+  useUpdateTenantSettings,
 } from '@workspace/api-client-react';
 import { PreviewActions, SAMPLE_NOTICE } from '@/components/documents/PreviewActions';
 import { EstimateDocument } from '@/components/documents/EstimateDocument';
@@ -18,39 +19,14 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 import { Separator } from '@/components/ui/separator';
 import { toast } from 'sonner';
-import { Plus, Trash2, FileText, Copy, ChevronUp, ChevronDown, AlignLeft } from 'lucide-react';
+import { Plus, Trash2, FileText, Copy, AlignLeft } from 'lucide-react';
+import { estimateLinePayload, lineSaveError } from '@/lib/lineEntry';
+import { TemplateLinesEditor, emptyTemplateLine, templateLineFromStored, type TemplateLine } from '@/components/billing/TemplateLinesEditor';
 
-interface LineItem {
-  id: string;
-  description: string;
-  qty: number;
-  unitPrice: number;
-  markup: number;
-  discount: number;
-  isOptional: boolean;
-  optionalPitchLine: string;
-  /** Optional items sharing a group name are offered as pick-one choices */
-  groupId: string;
-}
-
-function emptyItem(): LineItem {
-  return {
-    id: crypto.randomUUID(),
-    description: '',
-    qty: 1,
-    unitPrice: 0,
-    markup: 0,
-    discount: 0,
-    isOptional: false,
-    optionalPitchLine: '',
-    groupId: '',
-  };
-}
-
-function calcItem(item: LineItem) {
+function lineTotal(item: TemplateLine) {
   const base = item.qty * item.unitPrice;
-  const afterMarkup = base * (1 + item.markup / 100);
-  return afterMarkup * (1 - item.discount / 100);
+  if (item.kind === 'custom') return base;
+  return base * (1 + item.markup / 100) * (1 - item.discount / 100);
 }
 
 const EMPTY_FORM = { name: '', description: '', introText: '', termsText: '' };
@@ -60,17 +36,7 @@ export default function EstimateTemplatesSettings() {
   const [sheetMode, setSheetMode] = useState<'create' | 'edit' | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
-  const [lineItems, setLineItems] = useState<LineItem[]>([emptyItem()]);
-
-  const moveItem = (idx: number, dir: -1 | 1) => {
-    setLineItems(items => {
-      const next = [...items];
-      const swapIdx = idx + dir;
-      if (swapIdx < 0 || swapIdx >= next.length) return items;
-      [next[idx], next[swapIdx]] = [next[swapIdx], next[idx]];
-      return next;
-    });
-  };
+  const [lineItems, setLineItems] = useState<TemplateLine[]>([emptyTemplateLine()]);
 
   const { data: templates, isLoading } = useListEstimateTemplates({
     query: { queryKey: getListEstimateTemplatesQueryKey() },
@@ -83,6 +49,8 @@ export default function EstimateTemplatesSettings() {
   const duplicateMutation = useDuplicateEstimateTemplate();
 
   const { data: settings } = useGetTenantSettings({ query: { queryKey: getGetTenantSettingsQueryKey() } });
+  const updateSettings = useUpdateTenantSettings();
+  const currentDefault = settings?.defaultEstimateTemplateId ?? null;
   const previewEstimate = () => buildPreviewEstimate({
     lineItems: lineItems.filter(i => i.description.trim() || i.unitPrice),
     notes: form.introText,
@@ -93,7 +61,7 @@ export default function EstimateTemplatesSettings() {
 
   const openCreate = () => {
     setForm({ ...EMPTY_FORM, termsText: settings?.defaultEstimateTerms ?? '' });
-    setLineItems([emptyItem()]);
+    setLineItems([emptyTemplateLine()]);
     setSelectedId(null);
     setSheetMode('create');
   };
@@ -102,7 +70,7 @@ export default function EstimateTemplatesSettings() {
     const allItems: any[] = (t.lineItems as any[]) ?? [];
     const introItem = allItems.find((i: any) => i.type === 'text_block' && i.role === 'intro');
     const termsItem = allItems.find((i: any) => i.type === 'text_block' && i.role === 'terms');
-    const regularItems = allItems.filter((i: any) => i.type !== 'text_block');
+    const items = allItems.map(templateLineFromStored).filter((item): item is TemplateLine => !!item);
 
     setForm({
       name: t.name,
@@ -111,18 +79,7 @@ export default function EstimateTemplatesSettings() {
       termsText: t.termsText ?? termsItem?.content ?? '',
     });
     setSelectedId(t.id);
-    const items: LineItem[] = regularItems.map((i: any) => ({
-      id: i.id ?? crypto.randomUUID(),
-      description: i.description ?? '',
-      qty: i.qty ?? 1,
-      unitPrice: i.unitPrice ?? 0,
-      markup: i.markup ?? 0,
-      discount: i.discount ?? 0,
-      isOptional: i.isOptional ?? false,
-      optionalPitchLine: i.optionalPitchLine ?? '',
-      groupId: (i as { groupId?: string | null }).groupId ?? '',
-    }));
-    setLineItems(items.length > 0 ? items : [emptyItem()]);
+    setLineItems(items.length > 0 ? items : [emptyTemplateLine()]);
     setSheetMode('edit');
   };
 
@@ -138,19 +95,16 @@ export default function EstimateTemplatesSettings() {
     });
   };
 
-  const updateLineItem = (idx: number, patch: Partial<LineItem>) => {
-    setLineItems(items => items.map((item, i) => (i === idx ? { ...item, ...patch } : item)));
-  };
-
-  const subtotal = lineItems.filter(i => !i.isOptional).reduce((sum, i) => sum + calcItem(i), 0);
+  const subtotal = lineItems.filter(i => !i.isOptional).reduce((sum, i) => sum + lineTotal(i), 0);
 
   const handleSave = () => {
     if (!form.name.trim()) {
       toast.error('Template name is required');
       return;
     }
+    const lineError = lineSaveError(lineItems);
+    if (lineError) { toast.error(lineError); return; }
 
-    // Build text-block sentinel items for intro and terms so they round-trip through JSONB
     const textBlocks: any[] = [];
     if (form.introText.trim()) {
       textBlocks.push({ id: `intro-${Date.now()}`, type: 'text_block', role: 'intro', content: form.introText.trim(), description: '', qty: 1, unitPrice: 0, markup: 0, discount: 0, isOptional: false });
@@ -162,22 +116,10 @@ export default function EstimateTemplatesSettings() {
     const payload = {
       name: form.name.trim(),
       description: form.description.trim() || undefined,
-      // '' explicitly prints no terms; estimates created from this template snapshot it.
       termsText: form.termsText.trim() === '' ? '' : form.termsText,
       lineItems: [
         ...textBlocks,
-        ...lineItems.map(i => ({
-          id: i.id,
-          description: i.description,
-          qty: i.qty,
-          unitPrice: i.unitPrice,
-          markup: i.markup,
-          discount: i.discount,
-          isOptional: i.isOptional,
-          optionalPitchLine: i.optionalPitchLine || null,
-          groupId: i.isOptional && i.groupId.trim() ? i.groupId.trim() : null,
-          acceptedByCustomer: !i.isOptional,
-        })),
+        ...lineItems.filter(i => i.description.trim() || i.serviceId || i.inventoryItemId || i.catalogId || i.kind === 'custom').map(i => estimateLinePayload(i)),
       ],
     };
 
@@ -212,6 +154,7 @@ export default function EstimateTemplatesSettings() {
       onSuccess: () => {
         toast.success('Estimate template deleted');
         invalidate();
+        qc.invalidateQueries({ queryKey: getGetTenantSettingsQueryKey() });
         setSheetMode(null);
         setDeleteTemplatePending(false);
       },
@@ -219,8 +162,48 @@ export default function EstimateTemplatesSettings() {
     });
   };
 
+  const handleDefaultChange = (value: string) => {
+    const id = value === '' ? null : parseInt(value, 10);
+    updateSettings.mutate(
+      { data: { defaultEstimateTemplateId: id } },
+      {
+        onSuccess: () => {
+          toast.success(id ? 'Default estimate template updated' : 'Default estimate template cleared');
+          qc.invalidateQueries({ queryKey: getGetTenantSettingsQueryKey() });
+        },
+        onError: () => toast.error('Failed to update default template'),
+      },
+    );
+  };
+
   return (
     <div className="space-y-4">
+      {(templates ?? []).length > 0 && (
+        <Card>
+          <CardContent className="pt-5 pb-5">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <p className="text-sm font-medium">Default Estimate Template</p>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Applied when staff open a new estimate. Staff can pick a different template on that estimate.
+                </p>
+              </div>
+              <select
+                className="h-9 rounded-md border border-input bg-background px-3 text-sm min-w-48"
+                data-testid="select-default-estimate-template"
+                value={currentDefault ?? ''}
+                onChange={event => handleDefaultChange(event.target.value)}
+                disabled={updateSettings.isPending}
+              >
+                <option value="">None — no default</option>
+                {(templates ?? []).map(t => (
+                  <option key={t.id} value={t.id}>{t.name}</option>
+                ))}
+              </select>
+            </div>
+          </CardContent>
+        </Card>
+      )}
       <div className="flex items-center justify-between">
         <div>
           <h3 className="text-lg font-semibold">Estimate Templates</h3>
@@ -258,19 +241,8 @@ export default function EstimateTemplatesSettings() {
                   </TableCell>
                 </TableRow>
               ) : (templates ?? []).map(t => {
-                const items: LineItem[] = ((t.lineItems as any[]) ?? []).map((i: any) => ({
-                  id: i.id ?? '',
-                  description: i.description ?? '',
-                  qty: i.qty ?? 1,
-                  unitPrice: i.unitPrice ?? 0,
-                  markup: i.markup ?? 0,
-                  discount: i.discount ?? 0,
-                  isOptional: i.isOptional ?? false,
-                  optionalPitchLine: i.optionalPitchLine ?? '',
-                  groupId: i.groupId ?? '',
-                }));
-                // Base total = required items only; optional add-ons are chosen by the customer.
-                const total = items.filter(i => !i.isOptional).reduce((sum, i) => sum + calcItem(i), 0);
+                const items = ((t.lineItems as unknown[]) ?? []).map(templateLineFromStored).filter((item): item is TemplateLine => !!item);
+                const total = items.filter(i => !i.isOptional).reduce((sum, i) => sum + lineTotal(i), 0);
                 const optionalCount = items.filter(i => i.isOptional).length;
                 return (
                   <TableRow
@@ -278,7 +250,10 @@ export default function EstimateTemplatesSettings() {
                     className="cursor-pointer hover:bg-muted/50"
                     onClick={() => openEdit(t)}
                   >
-                    <TableCell className="font-medium">{t.name}</TableCell>
+                    <TableCell className="font-medium">
+                      {t.name}
+                      {currentDefault === t.id && <span className="ml-2 text-xs text-violet-700">Default</span>}
+                    </TableCell>
                     <TableCell className="text-sm text-muted-foreground max-w-xs truncate">
                       {t.description || '—'}
                     </TableCell>
@@ -374,155 +349,11 @@ export default function EstimateTemplatesSettings() {
 
             <Separator />
 
-            {/* Line items */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="font-semibold text-sm">Line Items</h3>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setLineItems(items => [...items, emptyItem()])}
-                >
-                  <Plus className="w-3.5 h-3.5 mr-1.5" /> Add Item
-                </Button>
-              </div>
-
-              {lineItems.map((item, idx) => (
-                <div
-                  key={item.id}
-                  className={`rounded-lg border p-4 space-y-3 ${
-                    item.isOptional ? 'border-dashed border-amber-300 bg-amber-50/50' : ''
-                  }`}
-                >
-                  <div className="flex items-start gap-2">
-                    {/* Reorder buttons */}
-                    <div className="flex flex-col gap-0.5 shrink-0 pt-0.5">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-5 w-6 p-0 text-muted-foreground/60 hover:text-foreground"
-                        onClick={() => moveItem(idx, -1)}
-                        disabled={idx === 0}
-                        title="Move up"
-                      >
-                        <ChevronUp className="w-3 h-3" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-5 w-6 p-0 text-muted-foreground/60 hover:text-foreground"
-                        onClick={() => moveItem(idx, 1)}
-                        disabled={idx === lineItems.length - 1}
-                        title="Move down"
-                      >
-                        <ChevronDown className="w-3 h-3" />
-                      </Button>
-                    </div>
-                    <div className="flex-1">
-                      <Input
-                        title="Line item description shown on the estimate"
-                        placeholder="Description"
-                        value={item.description}
-                        onChange={e => updateLineItem(idx, { description: e.target.value })}
-                      />
-                    </div>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      title="Remove this line item from the template"
-                      className="text-muted-foreground h-9 w-9 p-0 shrink-0"
-                      onClick={() => setLineItems(items => items.filter((_, j) => j !== idx))}
-                      disabled={lineItems.length === 1}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </Button>
-                  </div>
-
-                  <div className="grid grid-cols-4 gap-2">
-                    <div className="space-y-1">
-                      <label className="text-xs text-muted-foreground">Qty</label>
-                      <Input
-                        type="number"
-                        min={1}
-                        step={1}
-                        title="Quantity of units"
-                        value={item.qty}
-                        onChange={e => updateLineItem(idx, { qty: parseFloat(e.target.value) || 1 })}
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-xs text-muted-foreground">Unit Price</label>
-                      <Input
-                        type="number"
-                        min={0}
-                        step={0.01}
-                        title="Price per unit before markup or discount"
-                        value={item.unitPrice}
-                        onChange={e => updateLineItem(idx, { unitPrice: parseFloat(e.target.value) || 0 })}
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-xs text-muted-foreground">Markup %</label>
-                      <Input
-                        type="number"
-                        min={0}
-                        step={1}
-                        title="Markup percentage added on top of unit price"
-                        value={item.markup}
-                        onChange={e => updateLineItem(idx, { markup: parseFloat(e.target.value) || 0 })}
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-xs text-muted-foreground">Discount %</label>
-                      <Input
-                        type="number"
-                        min={0}
-                        step={1}
-                        title="Discount percentage applied to the line item total"
-                        value={item.discount}
-                        onChange={e => updateLineItem(idx, { discount: parseFloat(e.target.value) || 0 })}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-4">
-                    <label className="flex items-center gap-2 cursor-pointer text-sm select-none">
-                      <input
-                        type="checkbox"
-                        checked={item.isOptional}
-                        onChange={e => updateLineItem(idx, { isOptional: e.target.checked })}
-                        className="rounded"
-                      />
-                      Mark as Optional (Add-On / Upsell)
-                    </label>
-                    <span className="ml-auto text-sm font-medium">${calcItem(item).toFixed(2)}</span>
-                  </div>
-
-                  {item.isOptional && (
-                    <Input
-                      placeholder="Pitch line shown to customer (e.g. While we're there — trim your hedges for $45)"
-                      value={item.optionalPitchLine}
-                      onChange={e => updateLineItem(idx, { optionalPitchLine: e.target.value })}
-                      className="text-sm"
-                    />
-                  )}
-                  {item.isOptional && (
-                    <Input
-                      placeholder="Choice group (optional) - items with the same group name are pick-one, e.g. Mulch color"
-                      title="Optional items sharing a group name let the customer pick only one"
-                      value={item.groupId}
-                      onChange={e => updateLineItem(idx, { groupId: e.target.value })}
-                      className="text-sm"
-                    />
-                  )}
-                </div>
-              ))}
-
-              <div className="flex justify-end pt-1">
-                <div className="text-right">
-                  <p className="text-xs text-muted-foreground">Template Subtotal (required items)</p>
-                  <p className="text-lg font-bold">${subtotal.toFixed(2)}</p>
-                </div>
+            <TemplateLinesEditor lines={lineItems} onChange={setLineItems} mode="estimate" testIdPrefix="estimate-template" />
+            <div className="flex justify-end pt-1">
+              <div className="text-right">
+                <p className="text-xs text-muted-foreground">Template Subtotal (required items)</p>
+                <p className="text-lg font-bold" data-testid="estimate-template-subtotal">${subtotal.toFixed(2)}</p>
               </div>
             </div>
 

@@ -164,6 +164,7 @@ const ADDITIVE_SETTINGS_SQL = [
   `CREATE INDEX IF NOT EXISTS customers_tenant_record_kind_idx ON customers (tenant_id, record_kind, engagement)`,
   `ALTER TABLE tenants ADD COLUMN IF NOT EXISTS engagement_quiet_amount integer`,
   `ALTER TABLE tenants ADD COLUMN IF NOT EXISTS engagement_quiet_unit text NOT NULL DEFAULT 'days'`,
+  `ALTER TABLE tenants ADD COLUMN IF NOT EXISTS customer_measurement_hover text NOT NULL DEFAULT 'both'`,
   `CREATE TABLE IF NOT EXISTS ads (
     id serial PRIMARY KEY,
     tenant_id integer NOT NULL REFERENCES tenants(id),

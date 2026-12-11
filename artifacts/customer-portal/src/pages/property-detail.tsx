@@ -13,6 +13,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { usePortalTenantInfo } from "@/lib/tenantInfo";
 import { MeasurementZonesView } from "@/components/MeasurementZonesView";
 import { SatelliteMeasurementMap } from "@/components/SatelliteMeasurementMap";
+import { customerHoverShare } from "@/lib/measurementHover";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -275,7 +276,7 @@ function MeasurementOutline({
   reviewPending,
   onReview,
 }: {
-  property: { address: string };
+  property: { address: string; hoverShare?: "sqft" | "linear" | "both" };
   zones: MeasurementZone[];
   pin: { lat: number | null; lng: number | null };
   reviewMessage: string | null;
@@ -290,7 +291,7 @@ function MeasurementOutline({
   return (
     <div className="space-y-3" data-testid="view-measurement">
       {lat != null && lng != null ? (
-        <SatelliteMeasurementMap lat={lat} lng={lng} zones={zones} address={property.address} />
+        <SatelliteMeasurementMap lat={lat} lng={lng} zones={zones} address={property.address} hoverShare={property.hoverShare} />
       ) : (
         <>
           <p className="text-sm text-muted-foreground">This property does not have a saved map pin yet.</p>
@@ -485,7 +486,7 @@ export default function PropertyDetail() {
                 <Button size="sm" variant="outline" onClick={() => zonesQ.refetch()} data-testid="button-retry-measurements">Retry</Button></div>
             ) : zonesQ.data?.portalShowMeasurements === false ? <p className="text-sm text-muted-foreground">Measurements aren't shared for this property.</p> : (
               <MeasurementOutline
-                property={property}
+                property={{ address: property.address, hoverShare: customerHoverShare(tenantInfo.data?.customerMeasurementHover) }}
                 zones={sharedZones(zonesQ.data?.measurementZones ?? [])}
                 pin={{
                   lat: typeof zonesQ.data?.lat === "number" ? zonesQ.data.lat : null,

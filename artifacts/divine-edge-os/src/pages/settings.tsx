@@ -190,6 +190,7 @@ export default function SettingsPage() {
   const [autoCreateGeofence, setAutoCreateGeofence] = useState(false);
   const [preferredAreaUnit, setPreferredAreaUnit] = useState<'sqft' | 'acres'>('sqft');
   const [satelliteMeasurementMode, setSatelliteMeasurementMode] = useState<'area' | 'linear' | 'both'>('both');
+  const [customerMeasurementHover, setCustomerMeasurementHover] = useState<'sqft' | 'linear' | 'both'>('both');
   const [zoneTypes, setZoneTypes] = useState<Array<{ id: string; name: string; color: string; mode?: 'area' | 'linear' | 'both' }>>([
     { id: '1', name: 'Front Lawn', color: '#3B82F6', mode: 'area' },
     { id: '2', name: 'Back Yard', color: '#10B981', mode: 'area' },
@@ -343,6 +344,7 @@ export default function SettingsPage() {
       setAutoCreateGeofence((settings as any).autoCreateGeofence ?? false);
       setPreferredAreaUnit(((settings as any).preferredAreaUnit as 'sqft' | 'acres') ?? 'sqft');
       setSatelliteMeasurementMode((settings as any).satelliteMeasurementMode === 'area' || (settings as any).satelliteMeasurementMode === 'linear' ? (settings as any).satelliteMeasurementMode : 'both');
+      setCustomerMeasurementHover((settings as any).customerMeasurementHover === 'sqft' || (settings as any).customerMeasurementHover === 'linear' ? (settings as any).customerMeasurementHover : 'both');
       const rawZoneTypes = (settings as any).measurementZoneTypes as Array<{ id: string; name: string; color: string; mode?: 'area' | 'linear' | 'both' }> | undefined;
       if (rawZoneTypes && rawZoneTypes.length > 0) {
         setZoneTypes(rawZoneTypes.map(zt => ({ ...zt, mode: zt.mode ?? 'area' })));
@@ -574,7 +576,7 @@ export default function SettingsPage() {
     dailyTaskHourlyRate: numOrSkip(dailyTaskHourlyRate), defaultOffSeasonStart: defaultOffSeasonStart || null, defaultOffSeasonEnd: defaultOffSeasonEnd || null,
     // Maps
     defaultGeofenceRadius: numOrSkip(defaultGeofenceRadius, true), defaultGeofenceUnit, autoCreateGeofence,
-    preferredAreaUnit, satelliteMeasurementMode, measurementZoneTypes: zoneTypes.every(z => z.name.trim())
+    preferredAreaUnit, satelliteMeasurementMode, customerMeasurementHover, measurementZoneTypes: zoneTypes.every(z => z.name.trim())
       ? zoneTypes.map(z => ({ ...z, mode: z.mode ?? 'area' as const })) : undefined,
     // Customer fields and the delivery/contact choices shown on the same settings page
     customerFields,
@@ -1159,7 +1161,7 @@ export default function SettingsPage() {
                 Choose the default capture for new property sections drawn on the satellite map. Staff can still switch a section to area, linear perimeter, or both.
               </CardDescription>
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-5">
               <div className="space-y-1.5">
                 <label className="text-sm font-medium">Default measurement</label>
                 <Select value={satelliteMeasurementMode} onValueChange={value => setSatelliteMeasurementMode(value as 'area' | 'linear' | 'both')}>
@@ -1167,6 +1169,20 @@ export default function SettingsPage() {
                   <SelectContent>
                     <SelectItem value="area">Area only</SelectItem>
                     <SelectItem value="linear">Linear perimeter only</SelectItem>
+                    <SelectItem value="both">Both</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium">Customer hover</label>
+                <p className="text-xs text-muted-foreground">
+                  What a signed-in customer sees when they hover a measured area. An area still shows square feet, a line still shows linear feet, and a section measured both ways shows both when those units are shared.
+                </p>
+                <Select value={customerMeasurementHover} onValueChange={value => setCustomerMeasurementHover(value as 'sqft' | 'linear' | 'both')}>
+                  <SelectTrigger className="max-w-[280px]" data-testid="select-customer-measurement-hover"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="sqft">Square feet</SelectItem>
+                    <SelectItem value="linear">Linear feet</SelectItem>
                     <SelectItem value="both">Both</SelectItem>
                   </SelectContent>
                 </Select>

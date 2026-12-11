@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { PayInvoiceAction } from "@/components/PayInvoiceAction";
+import { InvoiceChemicalRecords } from "@/components/InvoiceChemicalRecords";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -241,6 +242,8 @@ export default function InvoiceDetail() {
           </div>
         </CardContent>
       </Card>
+
+      <InvoiceChemicalRecords records={(invoice as { chemicalApplications?: { id: number; chemical?: string | null; productName?: string | null; mixtureName?: string | null; appliedAt?: string | null; reentryUntil?: string | null; rainfastUntil?: string | null }[] }).chemicalApplications} />
 
       {/* Action */}
       {isPending && (

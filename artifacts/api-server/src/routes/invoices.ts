@@ -5,6 +5,7 @@ import { creditedInvoiceInsert, invoiceBalance, voidCreditedInvoice } from "../l
 import { Router, type IRouter } from "express";
 import { db, invoicesTable, customersTable, jobsTable, activityLogTable, tenantsTable, integrationSyncLogsTable, customerPlansTable, stopServiceFlagsTable, invoiceTemplatesTable, propertiesTable, servicesTable, billingEmailQueueTable } from "@workspace/db";
 import { invoiceServiceDate } from "../lib/invoiceServiceDate";
+import { chemicalRecordsForInvoice } from "../lib/invoiceChemicalApplications";
 import { saveHourlyJobCharge } from "../lib/hourlyBilling";
 import { eq, and, sql, inArray, ne, isNull } from "drizzle-orm";
 import crypto from "crypto";
@@ -521,7 +522,8 @@ router.get("/invoices/:id", async (req, res): Promise<void> => {
     .where(and(eq(invoicesTable.id, id), eq(invoicesTable.tenantId, tenantId)));
 
   if (!row) { res.status(404).json({ error: "Not found" }); return; }
-  res.json(formatInvoice(row.invoice, row.customerName, row.propertyAddress));
+  const chemicalApplications = await chemicalRecordsForInvoice(tenantId, row.invoice);
+  res.json({ ...formatInvoice(row.invoice, row.customerName, row.propertyAddress), chemicalApplications });
 });
 
 router.patch("/invoices/:id", async (req, res): Promise<void> => {
@@ -1186,7 +1188,7 @@ router.get("/public/invoices/:token", async (req, res): Promise<void> => {
     : [tenant?.businessMailingAddress, tenant?.businessMailingCity, tenant?.businessMailingState, tenant?.businessMailingZip]
         .filter(Boolean).join(", ") || physicalAddress;
 
-  res.json({
+  const body = {
     ...formatInvoice(row.invoice, row.customerName),
     publicToken: undefined, // don't expose token in response
     businessProfile: {
@@ -1199,7 +1201,10 @@ router.get("/public/invoices/:token", async (req, res): Promise<void> => {
       address: contactAddress,
       invoiceFooterText: tenant?.invoiceFooterText ?? null,
     },
-  });
+  };
+  // A public token is not a customer sign-in. Chemical records stay off this response.
+  delete (body as { chemicalApplications?: unknown }).chemicalApplications;
+  res.json(body);
 });
 
 export default router;

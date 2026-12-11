@@ -557,8 +557,8 @@ function JobDetailModal({ jobId, onClose }: { jobId: number | null; onClose: () 
                       const reentryActive = app.reentryUntil && new Date(app.reentryUntil) > now;
                       return (
                         <div key={app.id ?? i} className="rounded-lg border bg-muted/20 p-4 space-y-1.5">
-                          <p className="text-sm font-medium text-foreground">{app.productName ?? 'Unknown product'}</p>
-                          {app.mixtureName && (
+                          <p className="text-sm font-medium text-foreground" data-testid="portal-chemical-name">{app.productName ?? app.mixtureName ?? 'Recorded chemical'}</p>
+                          {app.mixtureName && app.productName && (
                             <p className="text-xs text-muted-foreground">Mixture: {app.mixtureName}</p>
                           )}
                           <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
@@ -570,28 +570,17 @@ function JobDetailModal({ jobId, onClose }: { jobId: number | null; onClose: () 
                               <span>Zone: {app.treatedZoneName}</span>
                             )}
                           </div>
-                          <p className="text-xs text-muted-foreground">{formatDateTime(app.appliedAt)}</p>
-                          {/* Rainfast / Re-entry timers */}
-                          {(app.rainfastUntil || app.reentryUntil) && (
-                            <div className="pt-1 border-t border-border/50 space-y-1">
-                              {app.rainfastUntil && (
-                                <div className={`flex items-center gap-1.5 text-xs ${rainfastActive ? 'text-blue-600 dark:text-blue-400 font-medium' : 'text-muted-foreground'}`}>
-                                  <CloudRain className="w-3 h-3 shrink-0" />
-                                  {rainfastActive
-                                    ? <>Rainfast until <strong>{formatDateTime(app.rainfastUntil)}</strong></>
-                                    : <>Rainfast cleared: {formatDateTime(app.rainfastUntil)}</>}
-                                </div>
-                              )}
-                              {app.reentryUntil && (
-                                <div className={`flex items-center gap-1.5 text-xs ${reentryActive ? 'text-red-600 dark:text-red-400 font-medium' : 'text-muted-foreground'}`}>
-                                  <ShieldAlert className="w-3 h-3 shrink-0" />
-                                  {reentryActive
-                                    ? <>Re-entry restricted until <strong>{formatDateTime(app.reentryUntil)}</strong></>
-                                    : <>Re-entry allowed from: {formatDateTime(app.reentryUntil)}</>}
-                                </div>
-                              )}
+                          <p className="text-xs text-muted-foreground" data-testid="portal-chemical-applied">Applied: {formatDateTime(app.appliedAt)}</p>
+                          <div className="pt-1 border-t border-border/50 space-y-1">
+                            <div className={`flex items-center gap-1.5 text-xs ${reentryActive ? 'text-red-600 dark:text-red-400 font-medium' : 'text-muted-foreground'}`} data-testid="portal-chemical-reentry">
+                              <ShieldAlert className="w-3 h-3 shrink-0" />
+                              <span>Re-entry: {app.reentryUntil ? formatDateTime(app.reentryUntil) : 'Not recorded'}</span>
                             </div>
-                          )}
+                            <div className={`flex items-center gap-1.5 text-xs ${rainfastActive ? 'text-blue-600 dark:text-blue-400 font-medium' : 'text-muted-foreground'}`} data-testid="portal-chemical-water-timer">
+                              <CloudRain className="w-3 h-3 shrink-0" />
+                              <span>Water timer: {app.rainfastUntil ? formatDateTime(app.rainfastUntil) : 'Not recorded'}</span>
+                            </div>
+                          </div>
                         </div>
                       );
                     })}
@@ -603,8 +592,8 @@ function JobDetailModal({ jobId, onClose }: { jobId: number | null; onClose: () 
                       `Amount: ${app.volumeApplied} ${app.volumeUnit}`,
                       app.treatedArea != null ? `Treated area: ${app.treatedArea} ${app.areaUnit ?? "sqft"}` : "",
                       app.treatedZoneName ? `Zone: ${app.treatedZoneName}` : "",
-                      app.reentryUntil ? `Re-entry until: ${formatDateTime(app.reentryUntil)}` : "",
-                      app.rainfastUntil ? `Rainfast until: ${formatDateTime(app.rainfastUntil)}` : "",
+                      `Re-entry: ${app.reentryUntil ? formatDateTime(app.reentryUntil) : "Not recorded"}`,
+                      `Water timer: ${app.rainfastUntil ? formatDateTime(app.rainfastUntil) : "Not recorded"}`,
                     ].filter(Boolean).join("\n")).join("\n\n");
                     const file = new Blob([lines], { type: "text/plain" });
                     const url = URL.createObjectURL(file);

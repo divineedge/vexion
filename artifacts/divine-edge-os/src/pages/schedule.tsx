@@ -3633,15 +3633,22 @@ export default function SchedulePage() {
                         <ClipboardList className="w-3.5 h-3.5" /> Line Items
                       </p>
                       <div className="rounded-lg border divide-y text-sm">
-                        {selectedJob.lineItems.map(li => (
+                        {selectedJob.lineItems.map(li => {
+                          const line = li as typeof li & { description?: string; qty?: number };
+                          const name = line.name || line.description || 'Line';
+                          const quantity = Number(line.quantity ?? line.qty ?? 0);
+                          const unitPrice = Number(line.unitPrice ?? 0);
+                          const total = Number(line.total ?? unitPrice * quantity);
+                          return (
                           <div key={li.id} className="flex items-center justify-between px-3 py-2">
                             <div className="flex-1 min-w-0">
-                              <span className="font-medium truncate block">{li.name}</span>
-                              <span className="text-xs text-muted-foreground">{li.quantity} × ${li.unitPrice.toFixed(2)}</span>
+                              <span className="font-medium truncate block">{name}</span>
+                              <span className="text-xs text-muted-foreground">{quantity} × ${unitPrice.toFixed(2)}</span>
                             </div>
-                            <span className="font-semibold ml-4">${li.total.toFixed(2)}</span>
+                            <span className="font-semibold ml-4">${total.toFixed(2)}</span>
                           </div>
-                        ))}
+                          );
+                        })}
                         <div className="flex items-center justify-between px-3 py-2 font-semibold bg-muted/30">
                           <span>Total</span>
                           <span>${selectedJob.totalAmount?.toFixed(2)}</span>

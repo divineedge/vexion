@@ -11,7 +11,12 @@ export const MANAGER_OR_ABOVE_ROLES = new Set([
 ]);
 
 export type OutreachPurpose = "marketing" | "schedule_change";
-export type OutreachAudience = "customers" | "prospective";
+export type OutreachAudience = "customers" | "leads" | "customers_and_leads" | "prospective";
+
+export function parseOutreachAudience(value: unknown): OutreachAudience {
+  if (value === "prospective" || value === "leads" || value === "customers_and_leads") return value;
+  return "customers";
+}
 export type OutreachChannel = "sms" | "email";
 
 const TECHNICIAN_BLOCK = "Technicians cannot send mass email, mass text, or schedule notices.";

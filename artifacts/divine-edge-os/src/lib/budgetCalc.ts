@@ -694,8 +694,8 @@ export function divisionAllocatedLaborAnnual(d: DivisionBudget, annualWorkingWee
 
 export function computeDivision(d: DivisionBudget, annualWorkingWeeks?: number, extraAnnualOverhead = 0) {
   // Man-hours, not crew-hours: every productive person contributes capacity.
-  // The owner/manager remains a productive worker when staff are added unless
-  // the user explicitly marks them as office-only.
+  // On counts the owner/manager as a worker even when field employees already
+  // exist, and as the only worker when the crew is empty. Off does not.
   const totalEmployees = d.crewCount * d.employeesPerCrew;
   const ownerIsProducing = d.ownerWorksInField !== false;
   const ownerProductiveWorkers = ownerIsProducing ? 1 : 0;
@@ -711,6 +711,10 @@ export function computeDivision(d: DivisionBudget, annualWorkingWeeks?: number, 
   const employeeLaborCost = employeeAnnualWages * (1 + d.payrollBurdenPct / 100);
   const offSeasonWages = wagePerWeek * Math.max(0, paidWeeks - weeks);
   const offSeasonPayrollOverhead = offSeasonWages * (1 + d.payrollBurdenPct / 100);
+  // Salary stays in total labor for the cost total, job floor, and markup.
+  // The man-hour rate recovers it only while they work in the field.
+  const ownerSalaryInRate = ownerIsProducing ? d.ownerSalaryAnnual : 0;
+  const laborCostInRate = employeeLaborCost + ownerSalaryInRate;
   const totalLaborCost = employeeLaborCost + d.ownerSalaryAnnual;
 
   const standardAnnual = OVERHEAD_CATEGORIES.reduce((s, { key }) => s + categoryAnnualAmount(d, key), 0);
@@ -724,10 +728,13 @@ export function computeDivision(d: DivisionBudget, annualWorkingWeeks?: number, 
 
   const requiredRevenue = d.targetNetMarginPct >= 100 ? 0 :
     totalAnnualCosts / (1 - d.targetNetMarginPct / 100);
-  const requiredHourlyRate = manHoursYear > 0 ? requiredRevenue / manHoursYear : 0;
-  const breakEvenRate = manHoursYear > 0 ? totalAnnualCosts / manHoursYear : 0;
+  const rateAnnualCosts = laborCostInRate + annualOverhead;
+  const hourlyRateRevenue = d.targetNetMarginPct >= 100 ? 0 :
+    rateAnnualCosts / (1 - d.targetNetMarginPct / 100);
+  const requiredHourlyRate = manHoursYear > 0 ? hourlyRateRevenue / manHoursYear : 0;
+  const breakEvenRate = manHoursYear > 0 ? rateAnnualCosts / manHoursYear : 0;
   const fixedAnnualCosts = d.ownerSalaryAnnual + annualOverhead;
-  const fixedCostPerManHour = manHoursYear > 0 ? fixedAnnualCosts / manHoursYear : 0;
+  const fixedCostPerManHour = manHoursYear > 0 ? (ownerSalaryInRate + annualOverhead) / manHoursYear : 0;
   const employeeCostPerManHour = manHoursYear > 0 ? employeeLaborCost / manHoursYear : 0;
   const ownerOnlyRequiredHourlyRate = manHoursPerProductiveWorker > 0 && d.targetNetMarginPct < 100
     ? fixedAnnualCosts / (1 - d.targetNetMarginPct / 100) / manHoursPerProductiveWorker
@@ -781,6 +788,7 @@ export function computeDivision(d: DivisionBudget, annualWorkingWeeks?: number, 
     manHoursPerProductiveWorker,
     employeeAnnualWages,
     employeeLaborCost,
+    laborCostInRate,
     totalLaborCost,
     monthlyOverhead,
     customOverheadAnnual: customAnnual,
@@ -791,6 +799,7 @@ export function computeDivision(d: DivisionBudget, annualWorkingWeeks?: number, 
     annualOverhead,
     totalAnnualCosts,
     requiredRevenue,
+    hourlyRateRevenue,
     requiredHourlyRate,
     breakEvenRate,
     fixedCostPerManHour,
@@ -881,8 +890,14 @@ export function computeCompanyTotal(year: BudgetYear) {
 
   const combinedRequiredRevenue = blendedMarginPct >= 100 ? 0 :
     combinedTotalAnnualCosts / (1 - blendedMarginPct / 100);
-  const combinedRequiredHourlyRate = combinedManHours > 0 ? combinedRequiredRevenue / combinedManHours : 0;
-  const combinedBreakEvenRate = combinedManHours > 0 ? combinedTotalAnnualCosts / combinedManHours : 0;
+  // Owner salary stays in company cost and the job floor. The man-hour rate
+  // includes it only for divisions where the owner/manager works in the field.
+  const combinedLaborInRate = rows.reduce((s, r) => s + r.results.laborCostInRate, 0);
+  const combinedRateAnnualCosts = combinedLaborInRate + combinedAnnualOverhead;
+  const combinedHourlyRateRevenue = blendedMarginPct >= 100 ? 0 :
+    combinedRateAnnualCosts / (1 - blendedMarginPct / 100);
+  const combinedRequiredHourlyRate = combinedManHours > 0 ? combinedHourlyRateRevenue / combinedManHours : 0;
+  const combinedBreakEvenRate = combinedManHours > 0 ? combinedRateAnnualCosts / combinedManHours : 0;
   const combinedNetProfit = combinedRequiredRevenue - combinedTotalAnnualCosts;
   const combinedMinimumVisitHours = rows.length > 0
     ? rows.reduce((s, r) => s + r.division.minimumVisitHours, 0) / rows.length

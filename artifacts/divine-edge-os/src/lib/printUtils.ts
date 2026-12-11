@@ -175,6 +175,7 @@ export function buildInvoicePrintDocument(invoice: Record<string, unknown>, sett
         ${creditApplied > 0 || depositApplied > 0 ? `<tr style="font-weight:700;font-size:15px;"><td>Balance due</td><td class="right">${fmt$(balanceDue)}</td></tr>` : ''}
       </tbody>
     </table>
+    ${chemicalApplicationBlock(invoice)}
     ${(invoice.termsText as string) ? `<div class="section" style="margin-top:16px;"><div style="font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:#9ca3af;font-weight:600;margin-bottom:4px;">Terms &amp; Conditions</div><div style="white-space:pre-wrap;color:#4b5563;font-size:12px;">${escapeHtml(invoice.termsText as string)}</div></div>` : ''}
     ${(settings?.invoiceFooterText as string) ? `<div class="footer">${settings.invoiceFooterText}</div>` : ''}
   `;
@@ -183,6 +184,26 @@ export function buildInvoicePrintDocument(invoice: Record<string, unknown>, sett
 
 function escapeHtml(v: string): string {
   return v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function chemicalStamp(value: unknown): string {
+  if (typeof value !== 'string' || !value) return 'Not recorded';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Not recorded';
+  return date.toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
+function chemicalApplicationBlock(invoice: Record<string, unknown>): string {
+  const records = invoice.chemicalApplications;
+  if (!Array.isArray(records) || records.length === 0) return '';
+  const rows = records.map(raw => {
+    if (!raw || typeof raw !== 'object') return '';
+    const record = raw as Record<string, unknown>;
+    const chemical = escapeHtml(String(record.chemical || record.productName || record.mixtureName || 'Recorded chemical'));
+    return `<p style="margin:0 0 8px;">Chemical: ${chemical}<br>Applied: ${escapeHtml(chemicalStamp(record.appliedAt))}<br>Re-entry: ${escapeHtml(chemicalStamp(record.reentryUntil))}<br>Water timer: ${escapeHtml(chemicalStamp(record.rainfastUntil))}</p>`;
+  }).join('');
+  if (!rows) return '';
+  return `<div style="margin-top:16px;"><div style="font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:#9ca3af;font-weight:600;margin-bottom:6px;">Chemical applications</div>${rows}</div>`;
 }
 
 export function printEstimate(estimate: Record<string, unknown>, settings: Record<string, unknown>) {

@@ -279,6 +279,8 @@ export default function CustomersPage() {
   const debouncedSearch = useDebounce(search, 300);
   const [, setLocation] = useLocation();
   const routeSearch = useSearch();
+  const directory = new URLSearchParams(routeSearch).get('tab') === 'leads' ? 'leads' : 'customers';
+  const [createKind, setCreateKind] = useState<'customer' | 'lead'>('customer');
   const qc = useQueryClient();
   const [reminderFailureFilter, setReminderFailureFilter] = useState(false);
   const [openBalanceFilter, setOpenBalanceFilter] = useState(false);
@@ -360,6 +362,7 @@ export default function CustomersPage() {
     activeOnly: archiveView === 'active' ? true : undefined,
     includeHidden: archiveView === 'hidden' ? true : undefined,
     hiddenOnly: archiveView === 'hidden' ? true : undefined,
+    recordKind: directory === 'leads' ? 'lead' : 'customer',
   };
 
   const customerPages = useInfiniteQuery({
@@ -509,19 +512,24 @@ export default function CustomersPage() {
       .filter(f => f.required && !(submitted[f.key] as string | undefined)?.trim())
       .map(f => f.label);
     // Name is always required as a hard minimum
+    const creatingLead = createKind === 'lead';
     if (!(submitted.name as string | undefined)?.trim()) {
-      toast.error('Customer name is required');
+      toast.error(creatingLead ? 'Lead name is required' : 'Customer name is required');
       return;
     }
-    if (!(submitted.billingAddress as string | undefined)?.trim()) {
+    if (creatingLead && !(submitted.email as string | undefined)?.trim() && !(submitted.phone as string | undefined)?.trim()) {
+      toast.error('Add a phone number or an email address');
+      return;
+    }
+    if (!creatingLead && !(submitted.billingAddress as string | undefined)?.trim()) {
       toast.error('Mailing address is required');
       return;
     }
-    if (!(submitted.physicalAddress as string | undefined)?.trim()) {
+    if (!creatingLead && !(submitted.physicalAddress as string | undefined)?.trim()) {
       toast.error('Service property address is required');
       return;
     }
-    if (missing.length > 0) {
+    if (!creatingLead && missing.length > 0) {
       toast.error(`Required: ${missing.join(', ')}`);
       return;
     }
@@ -545,6 +553,18 @@ export default function CustomersPage() {
     body.acquiredByEmployeeId = form.acquiredByEmployeeId ? Number(form.acquiredByEmployeeId) : undefined;
     body.doorHangerVisitId = form.doorHangerVisitId ? Number(form.doorHangerVisitId) : undefined;
     if (createCampaignId) body.acquiredFromCampaignId = parseInt(createCampaignId, 10);
+    if (creatingLead) {
+      body.recordKind = 'lead';
+      body.engagement = 'warm';
+      for (const key of ['billingAddress', 'billingCity', 'billingState', 'billingZip', 'physicalAddress', 'physicalCity', 'physicalState', 'physicalZip']) {
+        if (typeof body[key] !== 'string' || !String(body[key]).trim()) delete body[key];
+      }
+      if (!body.physicalAddress) {
+        delete body.physicalLat;
+        delete body.physicalLng;
+        delete body.physicalPropertyType;
+      }
+    }
 
     setCreatingBusy(true);
     try {
@@ -560,7 +580,7 @@ export default function CustomersPage() {
           toast.warning(`Customer created — card setup failed: ${(e as Error).message}`);
         }
       } else {
-        toast.success(`Customer "${customer.name}" created`);
+        toast.success(`${creatingLead ? 'Lead' : 'Customer'} "${customer.name}" created`);
       }
       qc.invalidateQueries({ queryKey: getListCustomersQueryKey() });
       setCreating(false);
@@ -637,29 +657,66 @@ export default function CustomersPage() {
     }
   };
 
+  const moveEngagement = async (id: number, engagement: string) => {
+    try {
+      await customFetch(`/api/customers/${id}`, { method: 'PATCH', body: JSON.stringify({ engagement }) });
+      await qc.invalidateQueries({ queryKey: ['/api/customers'] });
+      toast.success(`Moved to ${engagement}`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not change this group');
+    }
+  };
+  const promoteLead = async (id: number, name: string) => {
+    try {
+      await customFetch(`/api/customers/${id}/promote`, { method: 'POST' });
+      await qc.invalidateQueries({ queryKey: ['/api/customers'] });
+      toast.success(`${name} is now a customer`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not move this lead to customers');
+    }
+  };
+  const stages = [
+    { id: 'cold', label: 'Cold', hint: 'Kept on file. Staff can still contact them.' },
+    { id: 'warm', label: 'Warm', hint: 'Interested, and not in an active job yet.' },
+    { id: 'active', label: 'Active', hint: directory === 'leads' ? 'Being worked now. Accepted work that is done or paid moves them to customers.' : 'Current customers.' },
+  ] as const;
+  const stageOf = (person: { engagement?: string }) => person.engagement === 'cold' || person.engagement === 'warm' ? person.engagement : 'active';
+
   return (
-    <div className="space-y-6 animate-in fade-in duration-500">
-      <div className="flex items-center justify-between">
+    <div className="space-y-6 animate-in fade-in duration-500" data-testid={directory === 'leads' ? 'page-leads' : 'page-customers'}>
+      <div className="flex items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Customers</h1>
-          <p className="text-muted-foreground mt-1">Manage your client base and their properties.</p>
+          <h1 className="text-3xl font-bold tracking-tight">{directory === 'leads' ? 'Leads' : 'Customers'}</h1>
+          <p className="text-muted-foreground mt-1">{directory === 'leads' ? 'People who contacted the company for work. They stay leads until they accept the work and it is done or paid.' : 'People who accepted work that is done or paid, plus customers added directly.'}</p>
         </div>
         <div className="flex items-center gap-2">
+          {directory === 'customers' && (
           <ImportExportControls
             entity="customers"
             entityLabel="Customers"
-            exportQuery={{ q: debouncedSearch || undefined, hasReminderFailure: reminderFailureFilter ? 'true' : undefined, ...(archiveView === 'all' ? { includeArchived: 'true' } : archiveView === 'archived' ? { archivedOnly: 'true' } : archiveView === 'hidden' ? { includeHidden: 'true', hiddenOnly: 'true' } : { activeOnly: 'true' }), ...(typeFilter !== 'all' ? { customerType: typeFilter } : {}) }}
+            exportQuery={{ q: debouncedSearch || undefined, recordKind: 'customer', hasReminderFailure: reminderFailureFilter ? 'true' : undefined, ...(archiveView === 'all' ? { includeArchived: 'true' } : archiveView === 'archived' ? { archivedOnly: 'true' } : archiveView === 'hidden' ? { includeHidden: 'true', hiddenOnly: 'true' } : { activeOnly: 'true' }), ...(typeFilter !== 'all' ? { customerType: typeFilter } : {}) }}
             onImportComplete={() => qc.invalidateQueries({ queryKey: getListCustomersQueryKey() })}
           />
+          )}
           {canManageOffice && (
             <Button variant="outline" title="Assign an existing or archived property to a customer" onClick={() => setTransferCustomer({ id: 0, name: '' })} className="gap-2">
               Transfer Property
             </Button>
           )}
-          <Button title="Create a new customer" onClick={() => { setForm(f => ({ ...f, name: search.trim() || f.name })); setUseMailingAsService(true); setCreating(true); }} className="gap-2">
-            <Plus className="w-4 h-4" /> Add Customer
-          </Button>
+          {directory === 'leads' ? (
+            <Button title="Add someone who contacted the company for work" onClick={() => { setCreateKind('lead'); setForm(f => ({ ...f, name: search.trim() || f.name })); setUseMailingAsService(true); setCreating(true); }} className="gap-2" data-testid="button-add-lead">
+              <Plus className="w-4 h-4" /> Add Lead
+            </Button>
+          ) : (
+            <Button title="Create a new customer" onClick={() => { setCreateKind('customer'); setForm(f => ({ ...f, name: search.trim() || f.name })); setUseMailingAsService(true); setCreating(true); }} className="gap-2" data-testid="button-add-customer">
+              <Plus className="w-4 h-4" /> Add Customer
+            </Button>
+          )}
         </div>
+      </div>
+      <div className="flex gap-2" data-testid="customer-directory-tabs">
+        <Button variant={directory === 'customers' ? 'default' : 'outline'} onClick={() => setLocation('/customers')} data-testid="tab-customers">Customers</Button>
+        <Button variant={directory === 'leads' ? 'default' : 'outline'} onClick={() => setLocation('/customers?tab=leads')} data-testid="tab-leads">Leads</Button>
       </div>
 
       <Card>
@@ -668,7 +725,7 @@ export default function CustomersPage() {
             <div className="relative flex-1 max-w-md">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input
-                placeholder="Search customers..."
+                placeholder={directory === 'leads' ? 'Search leads...' : 'Search customers...'}
                 title="Search by name, company, email, or phone"
                 className="pl-9 pr-8"
                 value={search}
@@ -677,7 +734,7 @@ export default function CustomersPage() {
               {search && <button title="Clear search" onClick={() => setSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"><X className="w-3.5 h-3.5" /></button>}
             </div>
             {data?.total != null && (
-              <span className="text-sm text-muted-foreground whitespace-nowrap" title="Customers matching current filters">{data.total.toLocaleString()} customer{data.total !== 1 ? 's' : ''}</span>
+              <span className="text-sm text-muted-foreground whitespace-nowrap" title="People matching current filters">{data.total.toLocaleString()} {directory === 'leads' ? 'lead' : 'customer'}{data.total !== 1 ? 's' : ''}</span>
             )}
             {data?.customerLimit != null && data.activeCustomerCount >= data.customerLimit && (
               <span className="text-sm text-amber-700" title="New customers are blocked until the software plan is upgraded">Plan limit reached ({data.customerLimit.toLocaleString()} customers). Upgrade to add more.</span>
@@ -817,30 +874,31 @@ export default function CustomersPage() {
                 <TableHead className="text-right cursor-pointer select-none hover:text-foreground" onClick={() => { if (sortField === 'createdAt') setSortDir(d => d === 'asc' ? 'desc' : 'asc'); else { setSortField('createdAt'); setSortDir('desc'); } }}>
                   Joined {sortField === 'createdAt' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
                 </TableHead>
+                <TableHead>Stage</TableHead>
                 <TableHead className="w-24" />
               </TableRow>
             </TableHeader>
             <TableBody>
               {isLoading ? (
-                <TableRow><TableCell colSpan={9} className="text-center py-8 text-muted-foreground">Loading customers...</TableCell></TableRow>
+                <TableRow><TableCell colSpan={10} className="text-center py-8 text-muted-foreground">Loading...</TableCell></TableRow>
               ) : customerPages.isError ? (
-                <TableRow><TableCell colSpan={9} className="text-center py-8 text-muted-foreground">
+                <TableRow><TableCell colSpan={10} className="text-center py-8 text-muted-foreground">
                   The customer list could not be loaded. <button className="text-primary hover:underline" onClick={() => void customerPages.refetch()}>Try again</button>
                 </TableCell></TableRow>
-              ) : visibleCustomers.length === 0 ? (
-                <TableRow><TableCell colSpan={9} className="text-center py-8 text-muted-foreground">
-                  {reminderFailureFilter
-                    ? 'No customers with reminder failures found.'
-                    : openBalanceFilter
-                      ? 'No customers with open balances found.'
-                      : archiveView === 'archived'
-                        ? 'No archived customers found.'
-                        : archiveView === 'hidden'
-                          ? 'No hidden customers found.'
-                        : (<span>No customers found.{!search && tagFilter === '__all__' && typeFilter === 'all' && <> <button className="text-primary hover:underline" onClick={() => { setUseMailingAsService(true); setCreating(true); }}>Add one →</button></>}</span>)}
-                </TableCell></TableRow>
               ) : (
-                visibleCustomers.map(customer => {
+                stages.map(stage => {
+                  const people = visibleCustomers.filter(customer => stageOf(customer as { engagement?: string }) === stage.id);
+                  return (
+                  <React.Fragment key={stage.id}>
+                <TableRow data-testid={`section-${stage.id}`}>
+                  <TableCell colSpan={10} className="bg-muted/40">
+                    <div className="font-medium">{stage.label} <span className="text-muted-foreground font-normal">· {people.length}</span></div>
+                    <div className="text-xs text-muted-foreground">{stage.hint}</div>
+                  </TableCell>
+                </TableRow>
+                {people.length === 0 ? (
+                  <TableRow><TableCell colSpan={10} className="text-sm text-muted-foreground">No one in {stage.label.toLowerCase()}.</TableCell></TableRow>
+                ) : people.map(customer => {
                   const failure = (customer as any).lastReminderFailure as { channel: string; errorNote: string; failedAt: string } | null;
                   return (
                     <TableRow
@@ -915,6 +973,24 @@ export default function CustomersPage() {
                       <TableCell className="text-right text-sm text-muted-foreground whitespace-nowrap" title={customer.createdAt ? `Customer since ${new Date(customer.createdAt).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}` : undefined}>
                         {customer.createdAt ? new Date(customer.createdAt).toLocaleDateString(undefined, { month: 'short', year: 'numeric' }) : '—'}
                       </TableCell>
+                      <TableCell onClick={event => event.stopPropagation()}>
+                        <div className="flex flex-col gap-2">
+                          <select
+                            className="h-8 rounded-md border bg-background px-2 text-sm"
+                            value={stageOf(customer as { engagement?: string })}
+                            aria-label={`Move ${customer.name}`}
+                            data-testid={`select-engagement-${customer.id}`}
+                            onChange={event => void moveEngagement(customer.id, event.target.value)}
+                          >
+                            <option value="cold">Cold</option>
+                            <option value="warm">Warm</option>
+                            <option value="active">Active</option>
+                          </select>
+                          {directory === 'leads' && canManageOffice && (
+                            <Button size="sm" variant="outline" data-testid={`button-promote-${customer.id}`} onClick={() => void promoteLead(customer.id, customer.name)}>Move to customers</Button>
+                          )}
+                        </div>
+                      </TableCell>
                       <TableCell className="w-12 p-1">
                         <div className="flex items-center justify-end opacity-0 group-hover:opacity-100 transition-opacity">
                           <DropdownMenu>
@@ -940,6 +1016,9 @@ export default function CustomersPage() {
                       </TableCell>
                     </TableRow>
                   );
+                })}
+                  </React.Fragment>
+                  );
                 })
               )}
             </TableBody>
@@ -947,7 +1026,7 @@ export default function CustomersPage() {
           {data && data.total > 0 && (
             <div className="px-4 py-3 border-t flex items-center justify-between gap-4">
               <div className="text-sm text-muted-foreground" data-testid="text-customer-page-summary">
-                Showing {Math.min(data.items.length, data.total).toLocaleString()} of {data.total.toLocaleString()} customers
+                Showing {Math.min(data.items.length, data.total).toLocaleString()} of {data.total.toLocaleString()} {directory === 'leads' ? 'leads' : 'customers'}
                 {loadingMoreCustomers ? ' — loading the rest…' : ''}
               </div>
             </div>
@@ -1011,8 +1090,8 @@ export default function CustomersPage() {
         onMerge={() => void handleMergeDuplicate()}
       />
           <SheetHeader className="pb-4">
-            <SheetTitle>Add New Customer</SheetTitle>
-            <SheetDescription>Fill in the customer's details below.</SheetDescription>
+            <SheetTitle>{createKind === 'lead' ? 'Add lead' : 'Add New Customer'}</SheetTitle>
+            <SheetDescription>{createKind === 'lead' ? 'Someone who contacted the company for work. A phone number or email is enough. They stay a lead until accepted work is done or paid.' : 'Fill in the customer\'s details below.'}</SheetDescription>
           </SheetHeader>
 
           <div className="space-y-6 pb-6">

@@ -50,6 +50,7 @@ import { PreviewActions, SAMPLE_NOTICE } from '@/components/documents/PreviewAct
 import { WordingField } from '@/components/documents/WordingField';
 import { buildPreviewInvoice, settingsTaxRate, normalizeWording } from '@/lib/documentPreview';
 import { InvoiceDocument, businessProfileFromSettings } from '@/components/documents/InvoiceDocument';
+import { InvoiceChemicalRecords } from '@/components/documents/InvoiceChemicalRecords';
 import InvoiceTemplatesSettings from '@/components/settings/InvoiceTemplatesSettings';
 import { Button } from '@/components/ui/button';
 import { LineCatalogSearch } from '@/components/billing/LineCatalogSearch';
@@ -931,8 +932,11 @@ function EditInvoiceSheet({ invoiceId, onClose, onRestored, autoOpenSend }: { in
     const li = editingLineItems ? lineItems.filter(l => l.description.trim() !== '') : (inv.lineItems ?? []);
     const sub = editingLineItems ? li.reduce((s: number, l: LineItemRow) => s + l.quantity * l.unitPrice, 0) : inv.subtotal;
     const tax = editingLineItems ? sub * 0.085 : inv.tax;
+    // The customer preview is the public document. Chemical records are not on that link.
+    const publicInvoice = { ...inv };
+    delete publicInvoice.chemicalApplications;
     return {
-      ...inv,
+      ...publicInvoice,
       lineItems: li,
       subtotal: sub,
       tax,
@@ -1352,6 +1356,8 @@ function EditInvoiceSheet({ invoiceId, onClose, onRestored, autoOpenSend }: { in
                 </Table>
               )}
             </div>
+
+            <InvoiceChemicalRecords records={(invoice as { chemicalApplications?: { id: number; chemical?: string | null; productName?: string | null; mixtureName?: string | null; appliedAt?: string | null; reentryUntil?: string | null; rainfastUntil?: string | null }[] }).chemicalApplications} />
 
             {/* Notes */}
             <div className="space-y-1.5">

@@ -54,6 +54,21 @@ export function polygonAreaSqft(vertices: [number, number][]): number {
   return (Math.abs(area) / 2) * SQM_TO_SQFT;
 }
 
+/** A new vertex list with one point moved. The original list is left unchanged. */
+export function replaceVertex(
+  vertices: [number, number][],
+  index: number,
+  next: [number, number],
+): [number, number][] {
+  if (!Number.isInteger(index) || index < 0 || index >= vertices.length) return vertices;
+  return vertices.map((vertex, vertexIndex) => (vertexIndex === index ? next : vertex));
+}
+
+/** Drops the most recently placed dot. */
+export function withoutLastVertex(vertices: [number, number][]): [number, number][] {
+  return vertices.slice(0, -1);
+}
+
 /** Area and perimeter for one drawn section. Linear sections keep area at 0. */
 export function measureSection(vertices: [number, number][], mode: MeasurementCapture): SectionMeasurement {
   const areaSqft = mode === "linear" ? 0 : polygonAreaSqft(vertices);

@@ -442,7 +442,7 @@ export default function BlueprintCanvasPage() {
   // the rendered PDF page bitmap is a drop-in replacement for a satellite photo.
   const [traceMode, setTraceMode] = useState(false);
 
-  // ── Live interactive map (real Esri World Imagery tiles via Leaflet, not a flat static export) ──────
+  // ── Live interactive map (satellite tiles via Leaflet, not a flat static export) ──────
   // The map itself is fully non-interactive (dragging/scroll-zoom disabled) and instead is driven
   // programmatically off the *same* viewTransform the SVG drawing layer already uses — so the existing
   // drag-to-pan / wheel-to-zoom handlers (unchanged) end up panning & zooming a real live map underneath,

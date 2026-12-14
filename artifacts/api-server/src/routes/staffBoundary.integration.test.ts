@@ -50,6 +50,7 @@ const privateRouterPaths = [
   ["estimateTemplates", "/estimate-templates"],
   ["billing", "/billing/recurring-templates"],
   ["reports", "/reports"],
+  ["serviceTenure", "/reports/service-tenure"],
   ["vendors", "/vendors"],
   ["expenses", "/expenses"],
   ["broadcasts", "/broadcasts"],

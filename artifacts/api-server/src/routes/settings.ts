@@ -65,6 +65,9 @@ function formatTenant(tenant: typeof tenantsTable.$inferSelect) {
     workdayCutoffTime: tenant.workdayCutoffTime,
     overageMaterialBuffer: tenant.overageMaterialBuffer,
     stripeEnabled: tenant.stripeEnabled,
+    cardFeeEnabled: tenant.cardFeeEnabled === true,
+    cardFeeType: tenant.cardFeeType === "flat" ? "flat" : "percent",
+    cardFeeAmount: Number(tenant.cardFeeAmount ?? 0) || 0,
     quickbooksEnabled: tenant.quickbooksEnabled,
     taxRate: tenant.taxRate,
     defaultMarkupPct: tenant.defaultMarkupPct,
@@ -375,6 +378,31 @@ router.patch("/settings", async (req, res): Promise<void> => {
   if (workdayCutoffTime) updates.workdayCutoffTime = workdayCutoffTime;
   if (overageMaterialBuffer !== undefined) updates.overageMaterialBuffer = overageMaterialBuffer;
   if (stripeEnabled !== undefined) updates.stripeEnabled = stripeEnabled;
+  if (req.body.cardFeeEnabled !== undefined || req.body.cardFeeType !== undefined || req.body.cardFeeAmount !== undefined) {
+    if (req.body.cardFeeEnabled !== undefined && typeof req.body.cardFeeEnabled !== "boolean") {
+      res.status(400).json({ error: "Choose whether to charge a card fee" }); return;
+    }
+    if (req.body.cardFeeType !== undefined && req.body.cardFeeType !== "percent" && req.body.cardFeeType !== "flat") {
+      res.status(400).json({ error: "Card fee must be a percent or a flat amount" }); return;
+    }
+    if (req.body.cardFeeAmount !== undefined) {
+      const amount = Number(req.body.cardFeeAmount);
+      if (!Number.isFinite(amount) || amount < 0 || amount > 100000) {
+        res.status(400).json({ error: "Enter a card fee of zero or more" }); return;
+      }
+      let feeType = req.body.cardFeeType;
+      if (feeType === undefined) {
+        const [current] = await db.select({ cardFeeType: tenantsTable.cardFeeType }).from(tenantsTable).where(eq(tenantsTable.id, tenantId));
+        feeType = current?.cardFeeType === "flat" ? "flat" : "percent";
+      }
+      if (feeType !== "flat" && amount > 100) {
+        res.status(400).json({ error: "A percent card fee cannot be more than 100" }); return;
+      }
+      updates.cardFeeAmount = Math.round(amount * 100) / 100;
+    }
+    if (req.body.cardFeeEnabled !== undefined) updates.cardFeeEnabled = req.body.cardFeeEnabled;
+    if (req.body.cardFeeType !== undefined) updates.cardFeeType = req.body.cardFeeType;
+  }
   if (quickbooksEnabled !== undefined) updates.quickbooksEnabled = quickbooksEnabled;
   if (taxRate !== undefined) updates.taxRate = taxRate;
   if (defaultMarkupPct !== undefined) updates.defaultMarkupPct = parseFloat(defaultMarkupPct);

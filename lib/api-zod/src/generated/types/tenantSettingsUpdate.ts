@@ -37,6 +37,9 @@ export interface TenantSettingsUpdate {
   workdayCutoffTime?: string;
   overageMaterialBuffer?: number;
   stripeEnabled?: boolean;
+  cardFeeEnabled?: boolean;
+  cardFeeType?: "percent" | "flat";
+  cardFeeAmount?: number;
   quickbooksEnabled?: boolean;
   taxRate?: number;
   defaultMarkupPct?: number;

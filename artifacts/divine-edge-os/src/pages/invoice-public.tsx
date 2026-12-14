@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { XCircle, Lock, Loader2, CheckCircle2, Landmark, Clock, AlertCircle, RefreshCw } from 'lucide-react';
 import { InvoiceDocument } from '@/components/documents/InvoiceDocument';
 import { SaveCardConsent } from '@/components/payments/CardAuthorization';
+import { asCardFeeRule, cardFeeCents } from '@/lib/cardFee';
 
 function openCheckout(url: string) {
   // Never run Stripe Checkout inside the guest portal iframe.
@@ -85,10 +86,10 @@ export default function InvoicePublicPage() {
   const payable = (inv.status === 'sent' || inv.status === 'overdue') && balanceDue > 0;
   const isPaid = inv.status === 'paid';
 
-  function pay() {
+  function pay(method?: 'card' | 'us_bank_account') {
     if (options?.paymentStatus !== 'available' || !options.methods.length) return;
     createPayment.mutate(
-      { token: token!, data: { saveCard, authorizationAccepted: saveCard, receiveTexts, receiveEmails } as any },
+      { token: token!, data: { saveCard, authorizationAccepted: saveCard, receiveTexts, receiveEmails, ...(method ? { method } : {}) } as any },
       {
         onSuccess: res => {
           if (res?.checkoutUrl) openCheckout(res.checkoutUrl);
@@ -140,7 +141,10 @@ export default function InvoicePublicPage() {
             ) : (() => {
               const hasBank = options.methods.includes('us_bank_account');
               const hasCard = options.methods.includes('card');
-              const text = options.achRequired ? `Pay by bank account, $${balanceDue.toFixed(2)}` : hasBank && hasCard ? `Pay by card or bank, $${balanceDue.toFixed(2)}` : `Pay Now, $${balanceDue.toFixed(2)}`;
+              const feeCents = hasCard ? cardFeeCents(asCardFeeRule(options.cardFee ?? inv.cardFee), Math.round(balanceDue * 100)) : 0;
+              const cardDue = balanceDue + feeCents / 100;
+              const split = hasBank && hasCard && feeCents > 0;
+              const text = options.achRequired ? `Pay by bank account, $${balanceDue.toFixed(2)}` : split ? `Pay by card, $${cardDue.toFixed(2)}` : hasBank && hasCard ? `Pay by card or bank, $${balanceDue.toFixed(2)}` : `Pay Now, $${(hasCard ? cardDue : balanceDue).toFixed(2)}`;
               return (
                 <>
                   {hasBank && (
@@ -156,10 +160,22 @@ export default function InvoicePublicPage() {
                     <label className="flex items-center justify-between text-sm"><span>Receive emails</span><input type="checkbox" checked={receiveEmails} onChange={e => setReceiveEmails(e.target.checked)} data-testid="checkbox-invoice-receive-emails" /></label>
                   </div>
                   <SaveCardConsent checked={saveCard} onChange={setSaveCard} disabled={createPayment.isPending} id="public-invoice-save-card" bankPayments={hasBank} />
-                  <Button size="lg" className="w-full gap-2" onClick={pay} disabled={createPayment.isPending} aria-label={text} data-testid="button-pay-invoice">
-                    {createPayment.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Lock className="w-4 h-4" />}
-                    {createPayment.isPending ? 'Opening secure checkout…' : text}
-                  </Button>
+                  {split ? (
+                    <div className="grid gap-2">
+                      <Button size="lg" className="w-full gap-2" onClick={() => pay('card')} disabled={createPayment.isPending} data-testid="button-pay-invoice">
+                        {createPayment.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Lock className="w-4 h-4" />}
+                        Pay by card, ${cardDue.toFixed(2)}
+                      </Button>
+                      <Button size="lg" variant="outline" className="w-full gap-2" onClick={() => pay('us_bank_account')} disabled={createPayment.isPending} data-testid="button-pay-invoice-bank">
+                        Pay by bank, ${balanceDue.toFixed(2)}
+                      </Button>
+                    </div>
+                  ) : (
+                    <Button size="lg" className="w-full gap-2" onClick={() => pay(hasCard && !hasBank ? 'card' : hasBank && !hasCard ? 'us_bank_account' : undefined)} disabled={createPayment.isPending} aria-label={text} data-testid="button-pay-invoice">
+                      {createPayment.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Lock className="w-4 h-4" />}
+                      {createPayment.isPending ? 'Opening secure checkout…' : text}
+                    </Button>
+                  )}
                   <p className="text-[11px] text-center text-muted-foreground">Payment details are entered on Stripe's secure checkout page.</p>
                 </>
               );

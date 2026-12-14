@@ -18,6 +18,7 @@ import { Switch } from '@/components/ui/switch';
 import { Plus, Trash2, Users, Briefcase } from 'lucide-react';
 import { PreviewActions, SAMPLE_NOTICE } from '@/components/documents/PreviewActions';
 import { InvoiceDocument, businessProfileFromSettings } from '@/components/documents/InvoiceDocument';
+import { cardFeeRule } from '@/lib/cardFee';
 import { buildInvoicePrintDocument } from '@/lib/printUtils';
 import { buildPreviewInvoice, settingsTaxRate, normalizeWording } from '@/lib/documentPreview';
 import { WordingField } from '@/components/documents/WordingField';
@@ -168,7 +169,7 @@ export function RecurringTemplateSheet({ open, onClose, editing, customers }: {
           <PreviewActions
             title="Recurring invoice preview"
             sampleNotice={customerName ? 'Preview using current unsaved form values. Not saved and not sent.' : SAMPLE_NOTICE}
-            renderCustomerView={() => <InvoiceDocument invoice={previewInvoice()} businessProfile={businessProfileFromSettings(settings)} preview />}
+            renderCustomerView={() => <InvoiceDocument invoice={{ ...previewInvoice(), cardFee: cardFeeRule(settings) }} businessProfile={businessProfileFromSettings(settings)} preview />}
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             buildPrintDocument={() => buildInvoicePrintDocument(previewInvoice() as any, (settings ?? {}) as Record<string, unknown>)}
             testIdPrefix="recurring-preview"

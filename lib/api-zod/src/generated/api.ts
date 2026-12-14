@@ -7423,6 +7423,9 @@ export const GetTenantSettingsResponse = zod.object({
   "workdayCutoffTime": zod.string().optional(),
   "overageMaterialBuffer": zod.number().optional(),
   "stripeEnabled": zod.boolean().optional(),
+  "cardFeeEnabled": zod.boolean().optional(),
+  "cardFeeType": zod.enum(["percent", "flat"]).optional(),
+  "cardFeeAmount": zod.number().optional(),
   "quickbooksEnabled": zod.boolean().optional(),
   "taxRate": zod.number().optional(),
   "defaultMarkupPct": zod.number().optional().describe('Default markup percentage applied to inventory cost prices.'),
@@ -7571,6 +7574,9 @@ export const UpdateTenantSettingsBody = zod.object({
   "workdayCutoffTime": zod.string().optional(),
   "overageMaterialBuffer": zod.number().optional(),
   "stripeEnabled": zod.boolean().optional(),
+  "cardFeeEnabled": zod.boolean().optional(),
+  "cardFeeType": zod.enum(["percent", "flat"]).optional(),
+  "cardFeeAmount": zod.number().optional(),
   "quickbooksEnabled": zod.boolean().optional(),
   "taxRate": zod.number().optional(),
   "defaultMarkupPct": zod.number().optional(),
@@ -7698,6 +7704,9 @@ export const UpdateTenantSettingsResponse = zod.object({
   "workdayCutoffTime": zod.string().optional(),
   "overageMaterialBuffer": zod.number().optional(),
   "stripeEnabled": zod.boolean().optional(),
+  "cardFeeEnabled": zod.boolean().optional(),
+  "cardFeeType": zod.enum(["percent", "flat"]).optional(),
+  "cardFeeAmount": zod.number().optional(),
   "quickbooksEnabled": zod.boolean().optional(),
   "taxRate": zod.number().optional(),
   "defaultMarkupPct": zod.number().optional().describe('Default markup percentage applied to inventory cost prices.'),
@@ -10801,7 +10810,8 @@ export const PortalCreatePaySessionParams = zod.object({
 export const PortalCreatePaySessionBody = zod.object({
   "saveCard": zod.boolean().optional(),
   "authorizationAccepted": zod.boolean().optional(),
-  "returnUrl": zod.string()
+  "returnUrl": zod.string(),
+  "method": zod.enum(["card", "us_bank_account"]).optional()
 })
 
 export const PortalCreatePaySessionResponse = zod.object({
@@ -18384,7 +18394,8 @@ export const CreatePublicInvoicePaymentParams = zod.object({
 
 export const CreatePublicInvoicePaymentBody = zod.object({
   "saveCard": zod.boolean(),
-  "authorizationAccepted": zod.boolean()
+  "authorizationAccepted": zod.boolean(),
+  "method": zod.enum(["card", "us_bank_account"]).optional()
 })
 
 export const CreatePublicInvoicePaymentResponse = zod.object({
@@ -18432,7 +18443,12 @@ export const GetPortalInvoicePaymentOptionsResponse = zod.object({
   "methods": zod.array(zod.enum(['card', 'us_bank_account'])),
   "achRequired": zod.boolean(),
   "paymentStatus": zod.enum(['available', 'processing', 'review', 'paid']),
-  "message": zod.string()
+  "message": zod.string(),
+  "cardFee": zod.object({
+    "type": zod.enum(["percent", "flat"]),
+    "amount": zod.number(),
+    "fee": zod.number()
+  }).nullable().optional()
 })
 
 
@@ -18444,7 +18460,12 @@ export const GetPublicInvoicePaymentOptionsResponse = zod.object({
   "methods": zod.array(zod.enum(['card', 'us_bank_account'])),
   "achRequired": zod.boolean(),
   "paymentStatus": zod.enum(['available', 'processing', 'review', 'paid']),
-  "message": zod.string()
+  "message": zod.string(),
+  "cardFee": zod.object({
+    "type": zod.enum(["percent", "flat"]),
+    "amount": zod.number(),
+    "fee": zod.number()
+  }).nullable().optional()
 })
 
 

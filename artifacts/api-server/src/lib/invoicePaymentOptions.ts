@@ -2,10 +2,14 @@ import { db, invoicesTable, tenantsTable } from "@workspace/db";
 import { eq, sql } from "drizzle-orm";
 import { allowedInvoiceMethods, readAchPolicy } from "./achPolicy";
 import { invoiceBalance } from "./customerCredit";
+import { cardFeeCents, cardFeeRule } from "./cardFee";
 
 export async function invoicePaymentOptions(invoice: typeof invoicesTable.$inferSelect) {
   const [company] = await db.select().from(tenantsTable).where(eq(tenantsTable.id, invoice.tenantId));
-  const methods = allowedInvoiceMethods(readAchPolicy(company?.paymentPolicy), Math.max(0, Math.round(invoiceBalance(invoice) * 100)));
+  const balanceCents = Math.max(0, Math.round(invoiceBalance(invoice) * 100));
+  const methods = allowedInvoiceMethods(readAchPolicy(company?.paymentPolicy), balanceCents);
+  const rule = methods.includes("card") ? cardFeeRule(company) : null;
+  const feeCents = cardFeeCents(rule, balanceCents);
   const attempts = await db.execute(sql`SELECT status FROM invoice_card_attempts WHERE invoice_id=${invoice.id} AND tenant_id=${invoice.tenantId}`);
   const status = String(attempts.rows[0]?.status ?? "");
   const paid = invoice.status === "paid" || invoiceBalance(invoice) <= 0;
@@ -21,5 +25,6 @@ export async function invoicePaymentOptions(invoice: typeof invoicesTable.$infer
       : status === "failed" ? "The previous payment failed. Your invoice remains unpaid; please try again or contact the office."
       : methods.length === 1 && methods[0] === "us_bank_account" ? "Bank payment (ACH) is required for this amount."
       : methods.includes("us_bank_account") ? "Pay securely by card or US bank account." : "Pay securely by card.",
+    cardFee: rule ? { type: rule.type, amount: rule.amount, fee: feeCents / 100 } : null,
   };
 }

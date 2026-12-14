@@ -35,6 +35,7 @@ import {
   type LineItemCsvShape,
 } from "../lib/importExport";
 import { acceptanceAmount, lineExtendedPrice, LineItemError } from "../lib/customLineItems";
+import { cardFeeRule } from "../lib/cardFee";
 import { prepareStoredLineItems } from "../lib/attachedParts";
 import { applyCatalogPrices, billableTemplateLines, callerSuppliedLines } from "../lib/templateLinePrice";
 
@@ -1301,6 +1302,7 @@ router.get("/public/estimates/:token", async (req, res): Promise<void> => {
     expired: !!expired,
     stripeEnabled,
     stripePublishableKey: stripeEnabled ? (getStripePublishableKey() ?? null) : null,
+    cardFee: cardFeeRule(tenant),
     depositAmount,
     requirePaymentOnAcceptance: acceptancePaymentRequired(readEstimateDepositSettings(tenant?.paymentPolicy), tenant),
     requireCardOnAcceptance: acceptanceFlags(readEstimateDepositSettings(tenant?.paymentPolicy), tenant).card,

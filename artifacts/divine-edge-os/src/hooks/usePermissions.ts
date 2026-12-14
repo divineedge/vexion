@@ -50,6 +50,7 @@ export const ROLE_DEFAULTS: Record<string, Partial<Record<PermissionKey, boolean
     "callbacks.seeAll": false,
     "tasks.seeAll": false,
   },
+  ai_employee: Object.fromEntries(ALL_PERMISSION_KEYS.map((key) => [key, false])) as Record<PermissionKey, boolean>,
 };
 
 function resolvePermission(
@@ -58,6 +59,7 @@ function resolvePermission(
   tenantPerms: Record<string, Record<string, boolean>> | null
 ): boolean {
   if (role === 'company_owner') return true;
+  if (role === 'ai_employee') return false;
   const roleConfig = tenantPerms?.[role];
   if (roleConfig && permissionKey in roleConfig) return roleConfig[permissionKey];
   const defaults = ROLE_DEFAULTS[role] ?? {};

@@ -62,6 +62,7 @@ import RoutingSettings from '@/components/settings/RoutingSettings';
 import DeclineReasonsSettings from '@/components/settings/DeclineReasonsSettings';
 import { AddressAutocomplete, type AddressSuggestion } from '@/components/shared/AddressAutocomplete';
 import ExternalAccessSettings from '@/components/settings/ExternalAccessSettings';
+import AiEmployeeSettings from '@/components/settings/AiEmployeeSettings';
 import GrowthProgramsSettings from '@/components/settings/GrowthProgramsSettings';
 import { KpiSettings } from '@/components/kpis/KpiSettings';
 import { ServiceReminderSettings, type ServiceReminderMode } from '@/components/settings/ServiceReminderSettings';
@@ -1887,7 +1888,8 @@ export default function SettingsPage() {
         {/* ── Team ── */}
 
         {isOwner && (
-          <TabsContent value="api-access" className="focus-visible:outline-none">
+          <TabsContent value="api-access" className="space-y-8 focus-visible:outline-none">
+            <AiEmployeeSettings />
             <ExternalAccessSettings />
           </TabsContent>
         )}

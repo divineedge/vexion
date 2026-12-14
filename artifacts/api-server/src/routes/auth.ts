@@ -8,6 +8,7 @@ import { db, usersTable, tenantsTable, staffSessionsTable } from "@workspace/db"
 import { eq, and, gt, sql } from "drizzle-orm";
 import { randomBytes, createHash } from "crypto";
 import bcrypt from "bcryptjs";
+import { AI_EMPLOYEE_ROLE } from "../lib/roles";
 
 const router: IRouter = Router();
 
@@ -118,6 +119,10 @@ router.post("/auth/login", async (req, res): Promise<void> => {
   if (!valid || await authBlocked(user.id)) {
     if(!valid)await authFailure(user.id);
     res.status(401).json({ error: "Invalid email or password" });
+    return;
+  }
+  if (user.role === AI_EMPLOYEE_ROLE) {
+    res.status(403).json({ error: "AI employees do not sign in. Their access is limited to the areas the business turns on." });
     return;
   }
   const secondFactor=await verifySecondFactor(user.id,req.body.twoFactorCode);

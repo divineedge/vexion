@@ -138,6 +138,7 @@ export function EmployeeAccountsPanel({ showEmployeeFileLinks = true }: { showEm
                     <SelectItem value="office_manager">Office Manager</SelectItem>
                     <SelectItem value="crew_manager">Crew Manager</SelectItem>
                     <SelectItem value="technician">Technician</SelectItem>
+                    <SelectItem value="ai_employee">AI employee</SelectItem>
                   </SelectContent>
                 </Select>
                 {isOwner && (

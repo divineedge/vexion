@@ -1,5 +1,6 @@
 import { db, tenantsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
+import { AI_EMPLOYEE_ROLE } from "./roles";
 
 export const ALL_PERMISSION_KEYS = [
   "pages.billing",
@@ -52,6 +53,8 @@ export const ROLE_DEFAULTS: Record<string, Partial<Record<PermissionKey, boolean
     "callbacks.seeAll": false,
     "tasks.seeAll": false,
   },
+  // Every key is off. A missing key stays off too. See resolvePermission.
+  ai_employee: Object.fromEntries(ALL_PERMISSION_KEYS.map((key) => [key, false])) as Record<PermissionKey, boolean>,
 };
 
 /**
@@ -64,6 +67,9 @@ export async function checkPermission(
   permissionKey: PermissionKey
 ): Promise<boolean> {
   if (role === "company_owner") return true;
+  // Office routes stay closed for this role. Per-employee grants are checked
+  // with resolvePermission and that employee's own map, not this lookup.
+  if (role === AI_EMPLOYEE_ROLE) return false;
 
   const [tenant] = await db
     .select({ rolePermissions: tenantsTable.rolePermissions })
@@ -84,6 +90,7 @@ export function resolvePermission(
   tenantPerms: Record<string, Record<string, boolean>> | null
 ): boolean {
   if (role === "company_owner") return true;
+  if (role === AI_EMPLOYEE_ROLE) return tenantPerms?.[AI_EMPLOYEE_ROLE]?.[permissionKey] === true;
 
   const roleConfig = tenantPerms?.[role];
   if (roleConfig && permissionKey in roleConfig) {

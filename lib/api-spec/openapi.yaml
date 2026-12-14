@@ -10168,6 +10168,145 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ExperienceData" }
+
+  /ai-employees:
+    get:
+      operationId: listAiEmployees
+      tags: [settings]
+      summary: List AI employees, their area access, and connected providers
+      responses:
+        "200":
+          description: AI employees for this business. Provider keys are not included.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiEmployeeWorkspace"
+    post:
+      operationId: createAiEmployee
+      tags: [settings]
+      summary: Add an AI employee with no area access and no password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email]
+              properties:
+                name: { type: string }
+                email: { type: string }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiEmployee"
+  /ai-employees/{id}:
+    patch:
+      operationId: updateAiEmployee
+      tags: [settings]
+      summary: Turn area access on or off for one AI employee
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                isActive: { type: boolean }
+                areas:
+                  type: object
+                  additionalProperties:
+                    type: string
+                    enum: [none, view, edit]
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiEmployee"
+  /ai-employees/{id}/act:
+    post:
+      operationId: actAsAiEmployee
+      tags: [settings]
+      summary: Run one view or edit in an area the employee is allowed to use
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AiEmployeeActInput"
+      responses:
+        "200":
+          description: The provider reply and the whitelisted record. The provider key is not included.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiEmployeeActResult"
+  /ai-providers:
+    get:
+      operationId: listAiProviders
+      tags: [settings]
+      summary: List AI providers connected for this business
+      responses:
+        "200":
+          description: Connections without provider secrets
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiProviderList"
+  /ai-providers/{provider}:
+    put:
+      operationId: connectAiProvider
+      tags: [settings]
+      summary: Store an AI provider key for this business only
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema: { type: string, enum: [openai, anthropic, google, custom] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                apiKey: { type: string }
+                label: { type: string }
+                baseUrl: { type: string }
+                enabled: { type: boolean }
+      responses:
+        "200":
+          description: Connected provider. The key is not returned.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiProviderConnection"
+    delete:
+      operationId: disconnectAiProvider
+      tags: [settings]
+      summary: Remove this business's AI provider connection
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Disconnected
 components:
   schemas:
     ExperienceData:
@@ -12131,7 +12270,7 @@ components:
           type: string
         role:
           type: string
-          enum: [super_admin, company_owner, office_manager, department_manager, crew_manager, technician]
+          enum: [super_admin, company_owner, office_manager, department_manager, crew_manager, technician, ai_employee]
         tenantId:
           type: integer
         timezone:
@@ -12189,6 +12328,87 @@ components:
           type: ["number", "null"]
         hireDate:
           type: ["string", "null"]
+
+    AiEmployee:
+      type: object
+      required: [id, name, email, isActive, role, areas]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        email: { type: string }
+        isActive: { type: boolean }
+        role: { type: string, enum: [ai_employee] }
+        areas:
+          type: object
+          additionalProperties: { type: string, enum: [none, view, edit] }
+    AiEmployeeWorkspace:
+      type: object
+      required: [areas, employees, providers]
+      properties:
+        areas:
+          type: array
+          items:
+            type: object
+            required: [id, label, description, canEdit]
+            properties:
+              id: { type: string }
+              label: { type: string }
+              description: { type: string }
+              canEdit: { type: boolean }
+        employees:
+          type: array
+          items: { $ref: "#/components/schemas/AiEmployee" }
+        providers: { $ref: "#/components/schemas/AiProviderList" }
+    AiEmployeeActInput:
+      type: object
+      required: [area, mode, provider, instruction]
+      properties:
+        area: { type: string, enum: [customers, jobs, equipment, services, tasks, billing, reports] }
+        mode: { type: string, enum: [view, edit] }
+        provider: { type: string, enum: [openai, anthropic, google, custom] }
+        instruction: { type: string }
+        recordId: { type: integer }
+        change:
+          type: object
+          additionalProperties: { type: string }
+    AiEmployeeActResult:
+      type: object
+      required: [employeeId, area, mode, provider, reply, record]
+      properties:
+        employeeId: { type: integer }
+        area: { type: string }
+        mode: { type: string }
+        provider: { type: string }
+        reply: { type: string }
+        record:
+          type: object
+          additionalProperties: true
+    AiProviderConnection:
+      type: object
+      required: [provider, label, enabled, hint, connected]
+      properties:
+        provider: { type: string }
+        label: { type: string }
+        enabled: { type: boolean }
+        hint: { type: string }
+        baseUrl: { type: ["string", "null"] }
+        connected: { type: boolean }
+    AiProviderList:
+      type: object
+      required: [available, connections]
+      properties:
+        available:
+          type: array
+          items:
+            type: object
+            required: [id, label, needsBaseUrl]
+            properties:
+              id: { type: string }
+              label: { type: string }
+              needsBaseUrl: { type: boolean }
+        connections:
+          type: array
+          items: { $ref: "#/components/schemas/AiProviderConnection" }
 
     DashboardSummary:
       type: object

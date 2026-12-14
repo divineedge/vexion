@@ -8,7 +8,7 @@ are separate authentication boundaries.
 
 - `GET /external-access/catalog`: `{ permissions, presets }`.
   Permissions: `{ id, label, description, sensitive, write }`.
-  Presets: `{ id, label, description, scopes, mode, provider }`.
+  Presets: `{ id, label, description, scopes, areaAccess, mode, provider }`.
 - `GET /external-access/connections`: array of Connection.
 - `POST /external-access/connections`: ConnectionInput; returns `{ connection, token }`.
 - `PATCH /external-access/connections/:id`: partial ConnectionInput; returns Connection.
@@ -20,12 +20,17 @@ are separate authentication boundaries.
   `{ id, connectionId, connectionName, action, transport, status, requestId, createdAt }`.
 
 Connection: `{ id: string, name: string, description: string, mode, provider,
-scopes: string[], allowWrites: boolean, enabled: boolean, expiresAt: string,
+scopes: string[], allowWrites: boolean, areaAccess, enabled: boolean, expiresAt: string,
 revokedAt: string|null, lastUsedAt: string|null, createdAt: string, tokenPrefix: string,
 webhookSecretConfigured: boolean }`.
+`areaAccess` is one of `none | view | edit` for each enforceable area, and every
+area is `none` unless the owner sets it.
 
 ConnectionInput: `{ name, description?, mode, provider, scopes, allowWrites?,
-expiresAt, riskAcknowledged: boolean }`.
+areaAccess?, expiresAt, riskAcknowledged: boolean }`.
+When `areaAccess` is present it is the grant. Scopes and `allowWrites` are
+derived from it and cannot add access the areas do not include. Omitting both
+`areaAccess` and `scopes` creates a connection with no business-data access.
 Modes: `api | mcp | both | webhook`. Providers: `generic | quo | ringcentral`.
 No raw secret is ever included in list/detail/audit. Tokens are shown only on
 creation or rotation, held only in component memory, and stored hashed by the API.
@@ -34,16 +39,37 @@ Acknowledgment is mandatory on creation and permission/write-access edits.
 
 ## Permissions
 
-- `customers:read`: basic customer identity and status (no contact details/notes).
-- `customers:contact`: contact details, requires customers:read.
-- `jobs:read`: basic scheduling/status information (no notes, costs, access codes).
-- `equipment:read`: basic tenant equipment (no costs, history or private notes).
-- `invoices:read`: invoice balances/status, explicitly sensitive.
-- `tasks:read`: follow-up tasks, explicitly sensitive because they contain free text.
-- `tasks:create`: create office follow-up tasks; requires allowWrites.
-- `communications:read`: call/SMS metadata; explicitly sensitive contact information.
-- `communications:content`: message text, requires communications:read.
-- `communications:ingest`: import call/SMS events; requires allowWrites.
+Each API or MCP connection has its own view or edit grant for the office areas
+this surface can enforce. Every area defaults to no access. A token cannot read
+or change business data until the owner turns an area on, and edit on one area
+does not unlock another. Office user roles are not read or changed.
+
+Stored scopes are the projection of those grants. An empty area grant does not
+fall open to a leftover scope list. OAuth clients must send an explicit `scope`;
+omitting it does not receive every scope on the connection. An access token can
+write only when it was issued with a write scope.
+
+- Customers: view is name, company, and status. Phone and email are separate
+  view grants, matching the office role controls. Notes and access codes are
+  never returned. Connections cannot edit customer records.
+- Jobs: view is schedule and status. Prices, notes, and access codes are never
+  returned. Connections cannot create or change jobs.
+- Equipment: view is the basic equipment record. Costs and private notes are
+  never returned. Connections cannot change equipment.
+- Billing: view is invoice number and status. Invoice amounts are a separate
+  view grant. Connections cannot take payment or edit invoices.
+- Tasks: view lists follow-up tasks. Edit can create a follow-up task only.
+- Communications: view is call/SMS metadata. Message text is a separate view
+  grant. Edit can import a normalized call or SMS event only.
+
+Reports, services, callbacks, job prices, costs, and the office edit actions for
+customers, jobs, equipment, and services stay in the office app. They cannot be
+granted to a connection.
+
+Legacy scope names remain on the wire as the projection of these grants:
+`customers:read`, `customers:contact`, `jobs:read`, `equipment:read`,
+`invoices:read`, `tasks:read`, `tasks:create`, `communications:read`,
+`communications:content`, and `communications:ingest`.
 
 No credential, payment method, access code, password, session, arbitrary URL fetch,
 SQL execution, delete, payment, or outbound call/message capability is exposed.

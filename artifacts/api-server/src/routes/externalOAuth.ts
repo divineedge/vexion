@@ -5,9 +5,10 @@ import {
   externalOAuthAuthorizationRequestsTable, externalOAuthAuthorizationRateLimitsTable, externalOAuthClientsTable, usersTable,
 } from "@workspace/db";
 import { appendExternalAudit, makeExternalToken, serializeConnection, validateConnectionInput, type ExternalConnectionContext, type ExternalScope } from "../lib/externalAccess";
+import { grantForConnection, type ExternalAreaAccess } from "../lib/externalAreaAccess";
 import {
   authorizationServerMetadata, isValidPkceChallenge, isValidPkceVerifier, oauthEndpoints, oauthErrorRedirect,
-  parseRequestedScopes, pkceS256, protectedResourceMetadata, randomOAuthValue, sha256, validateRedirectUris,
+  parseRequestedScopes, pkceS256, protectedResourceMetadata, randomOAuthValue, sha256, tokenAllowsWrites, validateRedirectUris,
 } from "../lib/externalOAuth";
 import { isOwnerRole } from "../lib/roles";
 import { resolveVerifiedStaffIdentity } from "../lib/verifiedStaff";
@@ -127,7 +128,7 @@ router.get("/oauth/authorize", async (req, res): Promise<void> => {
     oauthError(res, "invalid_request", "Unknown client, redirect URI, or inactive connection");
     return;
   }
-  const scopes = parseRequestedScopes(req.query.scope, row.connection.scopes);
+  const scopes = parseRequestedScopes(req.query.scope, grantForConnection(row.connection).scopes);
   if (!scopes.ok) { oauthError(res, "invalid_scope", scopes.error); return; }
   if (!await consumeAuthorizationRateLimit(clientId, req)) {
     // Do not create an audit row for each rejected public request. The bounded
@@ -231,7 +232,7 @@ router.post("/oauth/token", async (req, res): Promise<void> => {
     await tx.delete(externalOAuthAccessTokensTable).where(lt(externalOAuthAccessTokensTable.expiresAt, new Date(Date.now() - 24 * 60 * 60 * 1000)));
     await tx.insert(externalOAuthAccessTokensTable).values({
       connectionId: row.connection.id, tokenHash: sha256(token), scopes: authorizationCode.scopes,
-      allowWrites: row.connection.allowWrites, expiresAt,
+      allowWrites: tokenAllowsWrites(authorizationCode.scopes, row.connection.allowWrites), expiresAt,
     });
     return { kind: "issued" as const, row, authorizationCode, expiresAt };
   });
@@ -277,6 +278,7 @@ router.post("/external-access/oauth-mcp-connections", async (req, res): Promise<
       tenantId: identity.tenantId, createdByUserId: identity.userId, name: parsed.data.name as string,
       description: parsed.data.description as string, mode: "mcp", provider: "generic",
       scopes: parsed.data.scopes as string[], allowWrites: parsed.data.allowWrites as boolean,
+      areaAccess: parsed.data.areaAccess as ExternalAreaAccess,
       expiresAt: parsed.data.expiresAt as Date, tokenHash: bootstrap.tokenHash, tokenPrefix: "OAuth only",
     }).returning();
     await tx.insert(externalOAuthClientsTable).values({ connectionId: connection.id, clientId, clientName: clientName.trim(), redirectUris: redirectUris.value });

@@ -8545,16 +8545,51 @@ export const ExternalProvider = {
   ringcentral: 'ringcentral',
 } as const;
 
+export type ExternalAreaLevel = 'none' | 'view' | 'edit';
+
+export interface ExternalAreaAccess {
+  customers: ExternalAreaLevel;
+  customerPhone: ExternalAreaLevel;
+  customerEmail: ExternalAreaLevel;
+  jobs: ExternalAreaLevel;
+  equipment: ExternalAreaLevel;
+  billing: ExternalAreaLevel;
+  invoiceAmounts: ExternalAreaLevel;
+  tasks: ExternalAreaLevel;
+  communications: ExternalAreaLevel;
+  messageContent: ExternalAreaLevel;
+}
+
+export interface ExternalArea {
+  id: string;
+  group: string;
+  label: string;
+  description: string;
+  levels: Array<'view' | 'edit'>;
+  sensitive: boolean;
+  roleKey?: string | null;
+  requires?: string | null;
+}
+
+export interface ExternalLockedArea {
+  id: string;
+  label: string;
+  description: string;
+}
+
 export interface ExternalPreset {
   id: string;
   label: string;
   description: string;
   scopes: ExternalScope[];
+  areaAccess: ExternalAreaAccess;
   mode: ExternalMode;
   provider: ExternalProvider;
 }
 
 export interface ExternalAccessCatalog {
+  areas: ExternalArea[];
+  lockedAreas: ExternalLockedArea[];
   permissions: ExternalPermission[];
   presets: ExternalPreset[];
 }
@@ -8568,6 +8603,7 @@ export interface ExternalConnection {
   provider: ExternalProvider;
   scopes: ExternalScope[];
   allowWrites: boolean;
+  areaAccess: ExternalAreaAccess;
   enabled: boolean;
   expiresAt: string;
   /** @nullable */
@@ -8591,6 +8627,7 @@ export interface ExternalConnectionInput {
   provider: ExternalProvider;
   scopes: ExternalScope[];
   allowWrites: boolean;
+  areaAccess?: ExternalAreaAccess;
   expiresAt: string;
   riskAcknowledged: true;
 }
@@ -8607,6 +8644,7 @@ export interface ExternalConnectionUpdate {
   provider?: ExternalProvider;
   scopes?: ExternalScope[];
   allowWrites?: boolean;
+  areaAccess?: ExternalAreaAccess;
   enabled?: boolean;
   expiresAt?: string;
   riskAcknowledged?: true;

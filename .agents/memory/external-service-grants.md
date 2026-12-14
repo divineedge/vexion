@@ -17,6 +17,13 @@ route external credentials through ordinary staff middleware or infer employee
 roles from a connection. If per-record restrictions are added later, make them
 explicit connection settings rather than silently borrowing staff visibility.
 
+API and MCP connections have their own view or edit grant for each area the
+external surface can enforce. The default is no access. Do not copy office-role
+defaults, which allow many areas, onto a connection. An empty area grant must
+not fall open to every stored scope. OAuth tokens must name the scopes they
+need; omitting `scope` is not permission to use the whole connection. Office
+user roles stay independent of these grants.
+
 OAuth assistant registrations must remain explicit owner-approved connections,
 not automatic grants to any client that discovers the server.
 

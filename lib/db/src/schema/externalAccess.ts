@@ -19,6 +19,8 @@ export const externalConnectionsTable = pgTable("external_connections", {
   provider: text("provider").notNull(),
   scopes: text("scopes").array().notNull().default(sql`ARRAY[]::text[]`),
   allowWrites: boolean("allow_writes").notNull().default(false),
+  /** none | view | edit per office area. Empty means no business data access. */
+  areaAccess: jsonb("area_access").$type<Record<string, "none" | "view" | "edit">>().notNull().default({}),
   enabled: boolean("enabled").notNull().default(true),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   revokedAt: timestamp("revoked_at", { withTimezone: true }),

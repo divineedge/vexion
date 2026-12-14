@@ -21,7 +21,7 @@ router.get("/external/v1/me", async (req, res): Promise<void> => {
   const auth = await authorizeExternalRequest(req, "rest", "me");
   if (!auth.ok) { res.status(auth.status).json({ error: auth.error }); return; }
   await appendExternalAudit(auth.context, "me", "rest", "allowed", typeof req.id === "string" ? req.id : undefined);
-  res.json({ id: auth.context.id, name: auth.context.name, mode: auth.context.mode, provider: auth.context.provider, scopes: auth.context.scopes, allowWrites: auth.context.allowWrites });
+  res.json({ id: auth.context.id, name: auth.context.name, mode: auth.context.mode, provider: auth.context.provider, scopes: auth.context.scopes, allowWrites: auth.context.allowWrites, areaAccess: auth.context.areaAccess });
 });
 router.get("/external/v1/:resource", async (req, res): Promise<void> => {
   const resource = Array.isArray(req.params.resource) ? req.params.resource[0] : req.params.resource;

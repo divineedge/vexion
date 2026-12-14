@@ -98,9 +98,16 @@ export function validateRedirectUris(value: unknown): { ok: true; value: string[
   return { ok: true, value: uris };
 }
 
+const WRITE_SCOPES = new Set<string>(["tasks:create", "communications:ingest"]);
+
+/** A token may write only when the connection allows it and this token asked for a write scope. */
+export function tokenAllowsWrites(scopes: readonly string[], connectionAllowWrites: boolean): boolean {
+  return connectionAllowWrites && scopes.some((scope) => WRITE_SCOPES.has(scope));
+}
+
 export function parseRequestedScopes(value: unknown, allowed: readonly string[]): { ok: true; value: ExternalScope[] } | { ok: false; error: string } {
-  if (value != null && typeof value !== "string") return { ok: false, error: "scope must be a space-delimited string" };
-  const scopes = value?.trim() ? [...new Set(value.trim().split(/\s+/))] : [...allowed];
+  if (typeof value !== "string" || !value.trim()) return { ok: false, error: "scope must list the access this token should use" };
+  const scopes = [...new Set(value.trim().split(/\s+/))];
   if (!scopes.every((scope) => EXTERNAL_SCOPES.includes(scope as ExternalScope)) || !scopes.every((scope) => allowed.includes(scope))) {
     return { ok: false, error: "Requested scope is not approved for this connection" };
   }

@@ -109,6 +109,24 @@ describe("remote MCP OAuth consent, redirects, and authorization-code reuse", ()
     expect(validateRedirectUris(["https://assistant.example/callback#fragment"]).ok).toBe(false);
     expect(validateRedirectUris(["http://assistant.example/callback"]).ok).toBe(false);
     expect(parseRequestedScopes("customers:read invoices:read", ["customers:read"])).toMatchObject({ ok: false });
+    expect(parseRequestedScopes(undefined, ["customers:read", "tasks:create"]).ok).toBe(false);
+    expect(parseRequestedScopes("   ", ["customers:read"]).ok).toBe(false);
+    expect(parseRequestedScopes("customers:read", ["customers:read", "tasks:create"])).toMatchObject({ ok: true, value: ["customers:read"] });
+  });
+
+  it("does not issue every connection scope when the client omits scope", async () => {
+    state.connectionRows = [{
+      client: { clientId: "client-1", redirectUris: ["https://assistant.example/callback"] },
+      connection: { ...connection, scopes: ["customers:read", "tasks:create", "communications:ingest"], allowWrites: true },
+      owner: { isActive: true, role: "company_owner" },
+    }];
+    const response = await request(app()).get("/oauth/authorize").query({
+      response_type: "code", client_id: "client-1", redirect_uri: "https://assistant.example/callback",
+      resource: "https://app.example/api/external/mcp", code_challenge: pkceS256(verifier), code_challenge_method: "S256",
+    });
+    expect(response.status).toBe(400);
+    expect(response.body.error).toBe("invalid_scope");
+    expect(state.inserts).toEqual([]);
   });
 
   it("throttles public authorization requests before inserting pending consent state", async () => {
@@ -121,6 +139,7 @@ describe("remote MCP OAuth consent, redirects, and authorization-code reuse", ()
     const response = await request(app()).get("/oauth/authorize").query({
       response_type: "code", client_id: "client-1", redirect_uri: "https://assistant.example/callback",
       resource: "https://app.example/api/external/mcp", code_challenge: pkceS256(verifier), code_challenge_method: "S256",
+      scope: "customers:read",
     });
     expect(response.status).toBe(429);
     expect(response.body.error).toBe("slow_down");
@@ -155,10 +174,25 @@ describe("remote MCP OAuth consent, redirects, and authorization-code reuse", ()
     const first = await request(app()).post("/oauth/token").type("form").send(form);
     expect(first.status).toBe(200);
     expect(first.body).toMatchObject({ token_type: "Bearer", scope: "customers:read" });
+    expect(state.inserts.find((insert) => insert.target === state.accessTokens)?.values.allowWrites).toBe(false);
     expect(first.body.access_token).toMatch(/^eao_/);
     const second = await request(app()).post("/oauth/token").type("form").send(form);
     expect(second.status).toBe(400);
     expect(second.body.error).toBe("invalid_grant");
+  });
+
+  it("does not copy a connection write flag onto a token that only requested view scopes", async () => {
+    state.connectionRows = [{ connection: { ...connection, allowWrites: true, scopes: ["customers:read", "tasks:create"] }, owner: { isActive: true, role: "company_owner" } }];
+    state.codeUpdates = [{
+      connectionId: connection.id, tenantId: 7, clientId: "client-1", redirectUri: "https://assistant.example/callback", resource: "https://app.example/api/external/mcp",
+      scopes: ["customers:read"], codeChallenge: pkceS256(verifier), expiresAt: new Date(Date.now() + 60_000),
+    }];
+    const response = await request(app()).post("/oauth/token").type("form").send({
+      grant_type: "authorization_code", client_id: "client-1", code: "oac_view_only",
+      redirect_uri: "https://assistant.example/callback", resource: "https://app.example/api/external/mcp", code_verifier: verifier,
+    });
+    expect(response.status).toBe(200);
+    expect(state.inserts.find((insert) => insert.target === state.accessTokens)?.values).toMatchObject({ scopes: ["customers:read"], allowWrites: false });
   });
 
   it("rejects a wrong PKCE verifier without consuming the code, then permits its correct verifier", async () => {

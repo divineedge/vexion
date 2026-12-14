@@ -63,7 +63,8 @@ vi.mock("@workspace/db", () => {
   };
 });
 
-import { authorizeExternalRequest, createExternalTask, listExternalResource, providerEventIdempotencyKey, validateConnectionInput, validateVoipEvent } from "./externalAccess";
+import { authorizeExternalRequest, createExternalTask, listExternalResource, providerEventIdempotencyKey, requireExternalScope, validateConnectionInput, validateVoipEvent } from "./externalAccess";
+import { emptyAreaAccess, type ExternalAreaAccess } from "./externalAreaAccess";
 
 const connection = (overrides: Record<string, unknown> = {}) => ({
   id: "conn-1", tenantId: 7, createdByUserId: 4, name: "Test service", mode: "api", provider: "generic",
@@ -127,6 +128,80 @@ beforeEach(() => {
     expect(metadata?.data[0]).not.toHaveProperty("body");
     const content = await listExternalResource(connection({ scopes: ["communications:read", "communications:content"] }) as never, "communications", { limit: 10, cursor: null });
     expect(content?.data[0]).toMatchObject({ body: "private message", subject: "private" });
+  });
+
+  it("refuses a call with no bearer token", async () => {
+    const missing = { header: () => undefined, id: "request-1" } as never;
+    expect(await authorizeExternalRequest(missing, "rest", "list:customers")).toMatchObject({ ok: false, status: 401, error: "Bearer authentication required" });
+    expect(await authorizeExternalRequest(missing, "mcp", "mcp:request")).toMatchObject({ ok: false, status: 401 });
+  });
+
+  it("does not let a stored scope list read or change everything when area access is empty", async () => {
+    state.authRow = {
+      connection: connection({
+        scopes: ["customers:read", "customers:contact", "jobs:read", "equipment:read", "invoices:read", "tasks:read", "tasks:create", "communications:read", "communications:content", "communications:ingest"],
+        allowWrites: true,
+        areaAccess: emptyAreaAccess(),
+      }),
+      ownerActive: true, ownerRole: "company_owner",
+    };
+    const result = await authorizeExternalRequest(request, "rest", "list:customers");
+    expect(result.ok && result.context.scopes).toEqual([]);
+    expect(result.ok && result.context.allowWrites).toBe(false);
+  });
+
+  it("lets an edit grant change only that area", async () => {
+    const areas: ExternalAreaAccess = { ...emptyAreaAccess(), tasks: "edit", customers: "view" };
+    state.authRow = { connection: connection({ mode: "both", scopes: ["tasks:read", "tasks:create", "customers:read", "communications:ingest"], allowWrites: true, areaAccess: areas }), ownerActive: true, ownerRole: "company_owner" };
+    const result = await authorizeExternalRequest(request, "rest", "tasks:create");
+    expect(result.ok && [...result.context.scopes].sort()).toEqual(["customers:read", "tasks:create", "tasks:read"]);
+    expect(result.ok && result.context.allowWrites).toBe(true);
+    if (!result.ok) return;
+    expect(await requireExternalScope(request, result.context, "tasks:create", "tasks:create", "rest", true)).toBe(true);
+    expect(await requireExternalScope(request, result.context, "communications:ingest", "communications:ingest", "rest", true)).toBe(false);
+    const viewOnly = { ...result.context, scopes: ["customers:read", "tasks:read"] as ("customers:read" | "tasks:read")[], allowWrites: false, areaAccess: { ...areas, tasks: "view" as const } };
+    expect(await requireExternalScope(request, viewOnly, "tasks:create", "tasks:create", "rest", true)).toBe(false);
+    expect(await requireExternalScope(request, viewOnly, "tasks:read", "list:tasks", "rest")).toBe(true);
+  });
+
+  it("splits phone, email, and invoice amounts instead of returning them with a broader read", async () => {
+    state.listRows = [{ id: 2, tenantId: 7, name: "Customer", company: "Co", archivedAt: null, email: "private@example.test", phone: "+15550001", secondaryPhone: "+15550009", createdAt: new Date(), notes: "secret note", accessCode: "1234" }];
+    const phoneOnly = connection({ scopes: ["customers:read", "customers:contact"], areaAccess: { ...emptyAreaAccess(), customers: "view", customerPhone: "view" } });
+    const phone = await listExternalResource(phoneOnly as never, "customers", { limit: 10, cursor: null });
+    expect(phone?.data[0]).toMatchObject({ phone: "+15550001", secondaryPhone: "+15550009" });
+    expect(phone?.data[0]).not.toHaveProperty("email");
+    expect(phone?.data[0]).not.toHaveProperty("notes");
+    expect(phone?.data[0]).not.toHaveProperty("accessCode");
+    state.listRows = [{ id: 4, tenantId: 7, invoiceNumber: "1001", customerId: 2, status: "open", total: 80, dueDate: null, createdAt: new Date(), notes: "private" }];
+    const billingOnly = connection({ scopes: ["invoices:read"], areaAccess: { ...emptyAreaAccess(), billing: "view" } });
+    const hidden = await listExternalResource(billingOnly as never, "invoices", { limit: 10, cursor: null });
+    expect(hidden?.data[0]).toMatchObject({ invoiceNumber: "1001", status: "open" });
+    expect(hidden?.data[0]).not.toHaveProperty("total");
+    expect(hidden?.data[0]).not.toHaveProperty("balance");
+    const withAmounts = connection({ scopes: ["invoices:read"], areaAccess: { ...emptyAreaAccess(), billing: "view", invoiceAmounts: "view" } });
+    expect((await listExternalResource(withAmounts as never, "invoices", { limit: 10, cursor: null }))?.data[0]).toMatchObject({ total: 80, balance: 80 });
+    state.listRows = [{ id: 5, tenantId: 7, title: "Mow", status: "scheduled", priority: "normal", customerId: 2, propertyId: 3, scheduledAt: new Date(), estimatedDuration: 60, completedAt: null, price: 90, notes: "gate", accessCode: "9999" }];
+    const jobs = await listExternalResource(connection({ scopes: ["jobs:read"], areaAccess: { ...emptyAreaAccess(), jobs: "view" } }) as never, "jobs", { limit: 10, cursor: null });
+    expect(jobs?.data[0]).not.toHaveProperty("price");
+    expect(jobs?.data[0]).not.toHaveProperty("notes");
+    expect(jobs?.data[0]).not.toHaveProperty("accessCode");
+  });
+
+  it("defaults a new connection to no access and ignores a scope list that tries to exceed the selected areas", () => {
+    const expiresAt = new Date(Date.now() + 60_000).toISOString();
+    const untouched = validateConnectionInput({ name: "x", mode: "api", provider: "generic", expiresAt, riskAcknowledged: true });
+    expect(untouched.ok && untouched.data.scopes).toEqual([]);
+    expect(untouched.ok && untouched.data.allowWrites).toBe(false);
+    expect(untouched.ok && untouched.data.areaAccess).toMatchObject({ customers: "none", tasks: "none", communications: "none", billing: "none" });
+    const narrowed = validateConnectionInput({
+      name: "x", mode: "api", provider: "generic", expiresAt, riskAcknowledged: true, allowWrites: true,
+      scopes: ["customers:read", "tasks:create", "communications:ingest", "invoices:read"],
+      areaAccess: { ...emptyAreaAccess(), tasks: "edit" },
+    });
+    expect(narrowed.ok && narrowed.data.scopes).toEqual(["tasks:read", "tasks:create"]);
+    expect(narrowed.ok && narrowed.data.allowWrites).toBe(true);
+    expect(validateConnectionInput({ name: "x", mode: "api", provider: "generic", expiresAt, riskAcknowledged: true, areaAccess: { ...emptyAreaAccess(), customerPhone: "view" } }).ok).toBe(false);
+    expect(validateConnectionInput({ name: "x", mode: "api", provider: "generic", expiresAt, riskAcknowledged: true, areaAccess: { ...emptyAreaAccess(), customers: "edit" } }).ok).toBe(false);
   });
 
   it("rejects scope escalation and provider/mode combinations before a connection is persisted", () => {

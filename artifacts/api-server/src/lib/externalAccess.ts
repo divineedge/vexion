@@ -1,4 +1,8 @@
 import { hasSoftwareFeature } from "./softwareFeatures";
+import {
+  areaAccessAllowsWrites, areaAccessFromScopes, areaAllows, emptyAreaAccess, externalAreaCatalog, grantForConnection,
+  lockedOfficeAreas, parseAreaAccess, scopesFromAreaAccess, type ExternalAreaAccess,
+} from "./externalAreaAccess";
 import crypto from "node:crypto";
 import { and, desc, eq, gt, ilike, lt, or, sql } from "drizzle-orm";
 import {
@@ -33,7 +37,7 @@ export type NormalizedVoipEvent = {
 export type ExternalConnectionContext = {
   id: string; tenantId: number; createdByUserId: number; name: string; mode: ExternalMode;
   provider: ExternalProvider; scopes: ExternalScope[]; allowWrites: boolean; tokenHash: string;
-  webhookSecretEncrypted: string | null;
+  webhookSecretEncrypted: string | null; areaAccess?: ExternalAreaAccess;
 };
 
 const MAX_REQUESTS_PER_MINUTE = 120;
@@ -41,7 +45,12 @@ const MAX_PAGE_SIZE = 100;
 const MODES = new Set<ExternalMode>(["api", "mcp", "both", "webhook"]);
 const PROVIDERS = new Set<ExternalProvider>(["generic", "quo", "ringcentral"]);
 
+const readOnlyAreas = { ...emptyAreaAccess(), customers: "view" as const, jobs: "view" as const };
+const importAreas = { ...emptyAreaAccess(), communications: "edit" as const };
+
 export const externalAccessCatalog = {
+  areas: externalAreaCatalog,
+  lockedAreas: lockedOfficeAreas,
   permissions: [
     { id: "customers:read", label: "Customers: basic", description: "Basic customer identity and status; excludes contact details and notes.", sensitive: false, write: false },
     { id: "customers:contact", label: "Customers: contact", description: "Customer contact details. Requires Customers: basic.", sensitive: true, write: false },
@@ -55,10 +64,10 @@ export const externalAccessCatalog = {
     { id: "communications:ingest", label: "Import communications", description: "Import normalized call/SMS events only. Requires write access.", sensitive: true, write: true },
   ],
   presets: [
-    { id: "api-readonly", label: "Read-only API", description: "Minimum basic customer and job data for one trusted service. Scopes are tenant-wide, never crew filters.", scopes: ["customers:read", "jobs:read"], mode: "api", provider: "generic" },
-    { id: "mcp-readonly", label: "Read-only MCP", description: "Read-only MCP connection for a trusted assistant. Scopes are tenant-wide, never crew filters.", scopes: ["customers:read", "jobs:read"], mode: "mcp", provider: "generic" },
-    { id: "quo-webhook", label: "Quo call/SMS import", description: "Imports normalized Quo events only; no provider account is connected.", scopes: ["communications:ingest"], mode: "webhook", provider: "quo" },
-    { id: "ringcentral-webhook", label: "RingCentral call/SMS import", description: "Imports normalized RingCentral events only; no provider account is connected.", scopes: ["communications:ingest"], mode: "webhook", provider: "ringcentral" },
+    { id: "api-readonly", label: "Read-only API", description: "View-only customer and job basics for one trusted service. Nothing else is included, and it cannot make changes.", scopes: scopesFromAreaAccess(readOnlyAreas), areaAccess: readOnlyAreas, mode: "api", provider: "generic" },
+    { id: "mcp-readonly", label: "Read-only MCP", description: "View-only customer and job basics for a trusted assistant. Nothing else is included, and it cannot make changes.", scopes: scopesFromAreaAccess(readOnlyAreas), areaAccess: readOnlyAreas, mode: "mcp", provider: "generic" },
+    { id: "quo-webhook", label: "Quo call/SMS import", description: "Edit is selected only for call and SMS import. No provider account is connected, and every other area stays off.", scopes: scopesFromAreaAccess(importAreas), areaAccess: importAreas, mode: "webhook", provider: "quo" },
+    { id: "ringcentral-webhook", label: "RingCentral call/SMS import", description: "Edit is selected only for call and SMS import. No provider account is connected, and every other area stays off.", scopes: scopesFromAreaAccess(importAreas), areaAccess: importAreas, mode: "webhook", provider: "ringcentral" },
   ],
 };
 
@@ -98,14 +107,29 @@ export function validateConnectionInput(input: unknown, partial = false): { ok: 
     if (typeof raw.provider !== "string" || !PROVIDERS.has(raw.provider as ExternalProvider)) return { ok: false, error: "Invalid provider" };
     out.provider = raw.provider;
   }
-  if (!partial || "scopes" in raw) {
-    if (!Array.isArray(raw.scopes) || raw.scopes.length > EXTERNAL_SCOPES.length || raw.scopes.some((scope) => typeof scope !== "string" || !EXTERNAL_SCOPES.includes(scope as ExternalScope))) return { ok: false, error: "Invalid scopes" };
-    out.scopes = [...new Set(raw.scopes)] as ExternalScope[];
+  if ("areaAccess" in raw) {
+    const parsedAreas = parseAreaAccess(raw.areaAccess);
+    if (!parsedAreas.ok) return parsedAreas;
+    out.areaAccess = parsedAreas.value;
+    out.scopes = scopesFromAreaAccess(parsedAreas.value);
+    out.allowWrites = areaAccessAllowsWrites(parsedAreas.value);
+  } else if ("scopes" in raw || !partial) {
+    if ("allowWrites" in raw && typeof raw.allowWrites !== "boolean") return { ok: false, error: "allowWrites must be boolean" };
+    const scopeSource = "scopes" in raw ? raw.scopes : [];
+    if (!Array.isArray(scopeSource) || scopeSource.length > EXTERNAL_SCOPES.length || scopeSource.some((scope) => typeof scope !== "string" || !EXTERNAL_SCOPES.includes(scope as ExternalScope))) return { ok: false, error: "Invalid scopes" };
+    const requested = [...new Set(scopeSource)] as ExternalScope[];
+    const writesRequested = raw.allowWrites === true;
+    if (requested.includes("customers:contact") && !requested.includes("customers:read")) return { ok: false, error: "customers:contact requires customers:read" };
+    if (requested.includes("communications:content") && !requested.includes("communications:read")) return { ok: false, error: "communications:content requires communications:read" };
+    if ((requested.includes("tasks:create") || requested.includes("communications:ingest")) && !writesRequested) return { ok: false, error: "Write scopes require allowWrites" };
+    const derived = areaAccessFromScopes(requested, writesRequested);
+    out.areaAccess = derived;
+    out.scopes = scopesFromAreaAccess(derived);
+    out.allowWrites = areaAccessAllowsWrites(derived);
   }
-  if ("allowWrites" in raw) {
+  if ("allowWrites" in raw && !("areaAccess" in raw) && !("scopes" in raw)) {
     if (typeof raw.allowWrites !== "boolean") return { ok: false, error: "allowWrites must be boolean" };
-    out.allowWrites = raw.allowWrites;
-  } else if (!partial) out.allowWrites = false;
+  }
   if ("enabled" in raw && partial) {
     if (typeof raw.enabled !== "boolean") return { ok: false, error: "enabled must be boolean" };
     out.enabled = raw.enabled;
@@ -116,25 +140,20 @@ export function validateConnectionInput(input: unknown, partial = false): { ok: 
     if (Number.isNaN(expiresAt.valueOf()) || expiresAt <= new Date() || expiresAt.valueOf() > Date.now() + 366 * 24 * 60 * 60 * 1000) return { ok: false, error: "expiresAt must be in the next year" };
     out.expiresAt = expiresAt;
   }
-  const scopes = (out.scopes ?? raw.scopes) as ExternalScope[] | undefined;
   const mode = (out.mode ?? raw.mode) as ExternalMode | undefined;
   const provider = (out.provider ?? raw.provider) as ExternalProvider | undefined;
-  const allowWrites = (out.allowWrites ?? raw.allowWrites) as boolean | undefined;
-  if (scopes) {
-    if (scopes.includes("customers:contact") && !scopes.includes("customers:read")) return { ok: false, error: "customers:contact requires customers:read" };
-    if (scopes.includes("communications:content") && !scopes.includes("communications:read")) return { ok: false, error: "communications:content requires communications:read" };
-    if ((scopes.includes("tasks:create") || scopes.includes("communications:ingest")) && allowWrites !== true) return { ok: false, error: "Write scopes require allowWrites" };
-  }
   if (mode && provider && ((mode === "webhook") !== (provider !== "generic"))) return { ok: false, error: "Generic connections use API/MCP modes; provider connections use webhook mode" };
-  const permissionChanged = !partial || "scopes" in out || "allowWrites" in out;
+  const permissionChanged = !partial || "areaAccess" in out || "scopes" in out;
   if (permissionChanged && raw.riskAcknowledged !== true) return { ok: false, error: "riskAcknowledged is required for permission changes" };
   return { ok: true, data: out };
 }
 
 export function serializeConnection(row: typeof externalConnectionsTable.$inferSelect) {
+  const grant = grantForConnection(row);
   return {
     id: row.id, name: row.name, description: row.description, mode: row.mode, provider: row.provider,
-    scopes: row.scopes, allowWrites: row.allowWrites, enabled: row.enabled, expiresAt: row.expiresAt.toISOString(),
+    scopes: grant.scopes, allowWrites: grant.allowWrites, areaAccess: grant.areaAccess,
+    enabled: row.enabled, expiresAt: row.expiresAt.toISOString(),
     revokedAt: row.revokedAt?.toISOString() ?? null, lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(), tokenPrefix: row.tokenPrefix,
     webhookSecretConfigured: Boolean(row.webhookSecretEncrypted),
@@ -203,14 +222,11 @@ export async function authorizeExternalRequest(req: Request, transport: "rest" |
   const row = oauthRow ?? legacyRows[0];
   if (!row) return { ok: false, status: 401, error: oauthToken ? "OAuth access token is invalid or expired" : "Invalid external credential" };
   const connection = row.connection;
-  const grantedScopes = oauthToken
-    ? (oauthRow!.oauth.scopes as ExternalScope[]).filter((scope) => connection.scopes.includes(scope))
-    : connection.scopes as ExternalScope[];
-  const grantedWrites = oauthToken ? oauthRow!.oauth.allowWrites && connection.allowWrites : connection.allowWrites;
+  const grant = grantForConnection(connection, oauthToken ? { scopes: oauthRow!.oauth.scopes as string[], allowWrites: oauthRow!.oauth.allowWrites } : undefined);
   const context: ExternalConnectionContext = {
     id: connection.id, tenantId: connection.tenantId, createdByUserId: connection.createdByUserId, name: connection.name,
     mode: connection.mode as ExternalMode, provider: connection.provider as ExternalProvider,
-    scopes: grantedScopes, allowWrites: grantedWrites, tokenHash: connection.tokenHash,
+    scopes: grant.scopes, allowWrites: grant.allowWrites, areaAccess: grant.areaAccess, tokenHash: connection.tokenHash,
     webhookSecretEncrypted: connection.webhookSecretEncrypted,
   };
   // OAuth tokens are minted for the remote MCP protected resource, never for
@@ -247,12 +263,13 @@ export async function authorizeWebhookConnection(connectionId: string, provider:
     .where(eq(externalConnectionsTable.id, connectionId)).limit(1);
   if (!row) return { ok: false, status: 404, error: "Webhook connection not found" };
   const connection = row.connection;
+  const grant = grantForConnection(connection);
   const context: ExternalConnectionContext = {
     id: connection.id, tenantId: connection.tenantId, createdByUserId: connection.createdByUserId, name: connection.name,
-    mode: connection.mode as ExternalMode, provider: connection.provider as ExternalProvider, scopes: connection.scopes as ExternalScope[],
-    allowWrites: connection.allowWrites, tokenHash: connection.tokenHash, webhookSecretEncrypted: connection.webhookSecretEncrypted,
+    mode: connection.mode as ExternalMode, provider: connection.provider as ExternalProvider, scopes: grant.scopes,
+    allowWrites: grant.allowWrites, areaAccess: grant.areaAccess, tokenHash: connection.tokenHash, webhookSecretEncrypted: connection.webhookSecretEncrypted,
   };
-  if (connection.provider !== provider || connection.mode !== "webhook" || !connection.enabled || connection.revokedAt || connection.expiresAt <= new Date() || !row.ownerActive || row.ownerRole !== "company_owner" || !connection.allowWrites || !context.scopes.includes("communications:ingest")) {
+  if (connection.provider !== provider || connection.mode !== "webhook" || !connection.enabled || connection.revokedAt || connection.expiresAt <= new Date() || !row.ownerActive || row.ownerRole !== "company_owner" || !grant.allowWrites || grant.areaAccess.communications !== "edit" || !context.scopes.includes("communications:ingest")) {
     await appendExternalAudit(context, "communications:webhook", "webhook", "denied", requestId(req));
     return { ok: false, status: 403, error: "Webhook connection is not active" };
   }
@@ -274,7 +291,19 @@ export async function accountAuthenticatedWebhookRequest(context: ExternalConnec
 }
 
 export async function requireExternalScope(req: Request, context: ExternalConnectionContext, scope: ExternalScope, action: string, transport: "rest" | "mcp", write = false): Promise<boolean> {
-  const allowed = context.scopes.includes(scope) && (!write || context.allowWrites);
+  const areas = context.areaAccess ?? areaAccessFromScopes(context.scopes, context.allowWrites);
+  const areaAllowed = scope === "tasks:create" ? areas.tasks === "edit"
+    : scope === "communications:ingest" ? areas.communications === "edit"
+    : scope === "communications:content" ? areaAllows(areas, "messageContent", "view")
+    : scope === "customers:contact" ? areaAllows(areas, "customerPhone", "view") || areaAllows(areas, "customerEmail", "view")
+    : scope === "customers:read" ? areaAllows(areas, "customers", "view")
+    : scope === "jobs:read" ? areaAllows(areas, "jobs", "view")
+    : scope === "equipment:read" ? areaAllows(areas, "equipment", "view")
+    : scope === "invoices:read" ? areaAllows(areas, "billing", "view")
+    : scope === "tasks:read" ? areaAllows(areas, "tasks", "view")
+    : scope === "communications:read" ? areaAllows(areas, "communications", "view")
+    : false;
+  const allowed = areaAllowed && context.scopes.includes(scope) && (!write || context.allowWrites);
   if (!allowed) await appendExternalAudit(context, action, transport, "denied", requestId(req));
   return allowed;
 }
@@ -297,14 +326,23 @@ function page<T extends { id: number }>(rows: T[], limit: number) {
   return { data: trimmed, nextCursor: rows.length > limit ? String(trimmed.at(-1)?.id) : null };
 }
 
+function areasFor(context: ExternalConnectionContext): ExternalAreaAccess {
+  return context.areaAccess ?? areaAccessFromScopes(context.scopes, context.allowWrites);
+}
+
 export async function listExternalResource(context: ExternalConnectionContext, resource: string, query: { q?: string; limit: number; cursor: number | null }) {
+  const areas = areasFor(context);
   const cursor = query.cursor ? lt : undefined;
   const more = query.limit + 1;
   if (resource === "customers") {
     let where = and(eq(customersTable.tenantId, context.tenantId), query.cursor ? lt(customersTable.id, query.cursor) : undefined);
     if (query.q) where = and(where, ilike(customersTable.name, `%${query.q}%`));
     const rows = await db.select().from(customersTable).where(where).orderBy(desc(customersTable.id)).limit(more);
-    return page(rows.map((x) => ({ id: x.id, name: x.name, company: x.company ?? null, status: x.archivedAt ? "archived" : "active", createdAt: x.createdAt.toISOString(), ...(context.scopes.includes("customers:contact") ? { email: x.email, phone: x.phone, secondaryPhone: x.secondaryPhone ?? null } : {}) })), query.limit);
+    return page(rows.map((x) => ({
+      id: x.id, name: x.name, company: x.company ?? null, status: x.archivedAt ? "archived" : "active", createdAt: x.createdAt.toISOString(),
+      ...(areaAllows(areas, "customerEmail", "view") ? { email: x.email } : {}),
+      ...(areaAllows(areas, "customerPhone", "view") ? { phone: x.phone, secondaryPhone: x.secondaryPhone ?? null } : {}),
+    })), query.limit);
   }
   if (resource === "jobs") {
     let where = and(eq(jobsTable.tenantId, context.tenantId), query.cursor ? lt(jobsTable.id, query.cursor) : undefined);
@@ -322,7 +360,8 @@ export async function listExternalResource(context: ExternalConnectionContext, r
     let where = and(eq(invoicesTable.tenantId, context.tenantId), query.cursor ? lt(invoicesTable.id, query.cursor) : undefined);
     if (query.q) where = and(where, ilike(invoicesTable.invoiceNumber, `%${query.q}%`));
     const rows = await db.select().from(invoicesTable).where(where).orderBy(desc(invoicesTable.id)).limit(more);
-    return page(rows.map((x) => ({ id: x.id, invoiceNumber: x.invoiceNumber, customerId: x.customerId, status: x.status, total: x.total, balance: x.status === "paid" ? 0 : x.total, dueDate: x.dueDate?.toISOString() ?? null, createdAt: x.createdAt.toISOString() })), query.limit);
+    const showAmounts = areaAllows(areas, "invoiceAmounts", "view") && areaAllows(areas, "billing", "view");
+    return page(rows.map((x) => ({ id: x.id, invoiceNumber: x.invoiceNumber, customerId: x.customerId, status: x.status, dueDate: x.dueDate?.toISOString() ?? null, createdAt: x.createdAt.toISOString(), ...(showAmounts ? { total: x.total, balance: x.status === "paid" ? 0 : x.total } : {}) })), query.limit);
   }
   if (resource === "tasks") {
     let where = and(eq(internalTasksTable.tenantId, context.tenantId), query.cursor ? lt(internalTasksTable.id, query.cursor) : undefined);
@@ -334,7 +373,7 @@ export async function listExternalResource(context: ExternalConnectionContext, r
     let where = and(eq(communicationsLogTable.tenantId, context.tenantId), query.cursor ? lt(communicationsLogTable.id, query.cursor) : undefined);
     if (query.q) where = and(where, or(ilike(communicationsLogTable.fromAddress, `%${query.q}%`), ilike(communicationsLogTable.toAddress, `%${query.q}%`)));
     const rows = await db.select().from(communicationsLogTable).where(where).orderBy(desc(communicationsLogTable.id)).limit(more);
-    return page(rows.map((x) => ({ id: x.id, direction: x.direction, channel: x.channel, from: x.fromAddress ?? null, to: x.toAddress ?? null, status: x.status, externalId: x.externalId ?? null, messageType: x.messageType, jobId: x.jobId ?? null, createdAt: x.createdAt.toISOString(), ...(context.scopes.includes("communications:content") ? { body: x.body, subject: x.subject ?? null } : {}) })), query.limit);
+    return page(rows.map((x) => ({ id: x.id, direction: x.direction, channel: x.channel, from: x.fromAddress ?? null, to: x.toAddress ?? null, status: x.status, externalId: x.externalId ?? null, messageType: x.messageType, jobId: x.jobId ?? null, createdAt: x.createdAt.toISOString(), ...(areaAllows(areas, "messageContent", "view") ? { body: x.body, subject: x.subject ?? null } : {}) })), query.limit);
   }
   return null;
 }

@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { format } from 'date-fns';
 import { ChevronDown, Phone, Mail, Globe } from 'lucide-react';
 import { billableItems } from '@/lib/estimateSelection';
+import { cardFeeRule } from '@/lib/cardFee';
+import { CardFeeLine } from '@/components/documents/CardFeeLine';
 import { lineExtended, qtyWithUnit } from '@/lib/customLinePrice';
 
 const STATUS_COLORS: Record<string, string> = {
@@ -68,6 +70,7 @@ export function EstimateDocument({ estimate, settings, preview = true }: {
   const required = items.filter(i => !i.isOptional);
   const optional = items.filter(i => i.isOptional);
   const total = billableItems(items).reduce((s, i) => s + calcItem(i), 0);
+  const cardFee = cardFeeRule(settings);
 
   // Build category groups for preview breakdown
   const previewCatGroups = (['labor', 'parts', 'other'] as const)
@@ -184,15 +187,21 @@ export function EstimateDocument({ estimate, settings, preview = true }: {
                       </div>
                     </div>
                   )}
-                  <div className="border-t pt-3 flex justify-between items-center font-bold">
-                    <span>Total</span>
-                    <span className="text-lg">${total.toFixed(2)}</span>
+                  <div className="border-t pt-3 space-y-1">
+                    <div className="flex justify-between items-center font-bold">
+                      <span>Total</span>
+                      <span className="text-lg">${total.toFixed(2)}</span>
+                    </div>
+                    <CardFeeLine rule={cardFee} base={total} />
                   </div>
                 </div>
               ) : (
-                <div className="border-t pt-3 flex justify-between items-center font-bold">
-                  <span>Total</span>
-                  <span className="text-lg">${total.toFixed(2)}</span>
+                <div className="border-t pt-3 space-y-1">
+                  <div className="flex justify-between items-center font-bold">
+                    <span>Total</span>
+                    <span className="text-lg">${total.toFixed(2)}</span>
+                  </div>
+                  <CardFeeLine rule={cardFee} base={total} />
                 </div>
               )}
             </div>

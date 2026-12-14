@@ -50,6 +50,7 @@ import { PreviewActions, SAMPLE_NOTICE } from '@/components/documents/PreviewAct
 import { WordingField } from '@/components/documents/WordingField';
 import { buildPreviewInvoice, settingsTaxRate, normalizeWording } from '@/lib/documentPreview';
 import { InvoiceDocument, businessProfileFromSettings } from '@/components/documents/InvoiceDocument';
+import { cardFeeRule } from '@/lib/cardFee';
 import { InvoiceChemicalRecords } from '@/components/documents/InvoiceChemicalRecords';
 import InvoiceTemplatesSettings from '@/components/settings/InvoiceTemplatesSettings';
 import { Button } from '@/components/ui/button';
@@ -404,7 +405,7 @@ function CreateInvoiceSheet({ open, onClose, customers, invoiceDueDays, onSaveAn
             sampleNotice={customerId ? 'Preview of this unsaved invoice. Not saved and not sent.' : SAMPLE_NOTICE}
             renderCustomerView={() => <div className="space-y-8">{draftPreviews().map((invoice, index) => <section key={index}>
               {grouping === 'by_property' && <p className="mb-2 text-sm font-medium">Separate property invoice {index + 1} of {draftPreviews().length}</p>}
-              <InvoiceDocument invoice={invoice} businessProfile={businessProfileFromSettings(createSettings)} preview />
+              <InvoiceDocument invoice={{ ...invoice, cardFee: cardFeeRule(createSettings) }} businessProfile={businessProfileFromSettings(createSettings)} preview />
             </section>)}</div>}
             buildPrintDocument={buildDraftPrintDocument}
             testIdPrefix="create-invoice-preview"
@@ -1143,7 +1144,7 @@ function EditInvoiceSheet({ invoiceId, onClose, onRestored, autoOpenSend }: { in
               </div>
               <PreviewActions
                 title={`Preview ${(invoice as any).invoiceNumber ?? ''}`}
-                renderCustomerView={() => <InvoiceDocument invoice={livePreviewInvoice()} businessProfile={businessProfileFromSettings(tenantSettings)} preview />}
+                renderCustomerView={() => <InvoiceDocument invoice={{ ...livePreviewInvoice(), cardFee: cardFeeRule(tenantSettings) }} businessProfile={businessProfileFromSettings(tenantSettings)} preview />}
                 buildPrintDocument={() => buildInvoicePrintDocument(livePreviewInvoice() as Record<string, unknown>, (tenantSettings ?? {}) as unknown as Record<string, unknown>)}
                 testIdPrefix="invoice-preview"
               />

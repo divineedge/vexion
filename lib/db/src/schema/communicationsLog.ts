@@ -16,7 +16,7 @@ export const communicationsLogTable = pgTable("communications_log", {
   toAddress: text("to_address"),
   subject: text("subject"),
   body: text("body").notNull(),
-  /** 'queued' | 'sent' | 'delivered' | 'failed' | 'received' */
+  /** 'queued' | 'scheduled' | 'sending' | 'sent' | 'delivered' | 'failed' | 'received' | 'recorded' | 'cancelled' */
   status: text("status").notNull().default("queued"),
   /** External message ID from the provider */
   externalId: text("external_id"),
@@ -26,6 +26,8 @@ export const communicationsLogTable = pgTable("communications_log", {
   messageType: text("message_type").notNull().default("manual"),
   /** Job this message is associated with, if any */
   jobId: integer("job_id"),
+  /** When set, a scheduled text or email waits until this time. */
+  scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

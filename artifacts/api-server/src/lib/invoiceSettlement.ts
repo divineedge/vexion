@@ -32,7 +32,11 @@ export async function settleInvoiceCheckout(session:Pick<Stripe.Checkout.Session
     const attempts=await tx.execute(sql`SELECT status,payment_intent_id FROM invoice_card_attempts WHERE invoice_id=${invoiceId} AND tenant_id=${tenantId}`);
     if(attempts.rows[0]?.payment_intent_id===intentId && ["returned","disputed"].includes(String(attempts.rows[0]?.status)))return false;
     if(current.status==="paid" && current.paymentReference===intentId)return true;
-    if(current.status==="paid" || Math.round(invoiceBalance(current)*100)!==intent.amount_received){
+    const balanceCents=Math.round(invoiceBalance(current)*100);
+    const statedFee=Number(session.metadata?.cardFeeCents??0);
+    const feeCents=!isBank && Number.isSafeInteger(statedFee) && statedFee>=0 && statedFee<=10_000_000 ? statedFee : 0;
+    const bankChargedFee=isBank && Number.isFinite(statedFee) && statedFee>0;
+    if(current.status==="paid" || bankChargedFee || intent.amount_received!==balanceCents+feeCents){
       await tx.insert(activityLogTable).values({tenantId,type:"invoice_payment_attention",entityId:invoiceId,
         message:`Invoice ${current.invoiceNumber}: provider received a payment that does not match the current remaining balance. Review in the payment platform; do not charge again.`});
       await tx.execute(sql`UPDATE invoice_card_attempts SET status='unknown',payment_intent_id=${intentId},updated_at=now() WHERE invoice_id=${invoiceId} AND tenant_id=${tenantId}`);

@@ -63,7 +63,7 @@ describe("Card authorization, collection and settlement (rollback-only DB; fake 
     provider.checkout.sessions.create.mockImplementation(async()=>({id:`cs_${sequence}`,url:"https://checkout.stripe.com/fixture"}));
     provider.checkout.sessions.retrieve.mockResolvedValue({id:"cs_open",status:"open"});
     provider.checkout.sessions.expire.mockResolvedValue({});
-    await db.update(tenantsTable).set({paymentPolicy:null}).where(eq(tenantsTable.id,tenant));
+    await db.update(tenantsTable).set({paymentPolicy:null,cardFeeEnabled:false,cardFeeType:"percent",cardFeeAmount:0}).where(eq(tenantsTable.id,tenant));
     await db.update(customersTable).set({automaticPaymentAuthorizedAt:new Date("2026-01-01"),paymentAuthorizationMethodId:"pm_fixture"}).where(eq(customersTable.id,customer));
   });
   async function invoice(values:Partial<typeof invoicesTable.$inferInsert>={}){
@@ -303,5 +303,44 @@ describe("Card authorization, collection and settlement (rollback-only DB; fake 
     provider.setupIntents.retrieve.mockResolvedValue({id:"seti_bad",status:"requires_confirmation",customer:"cus_fixture",payment_method:"pm_fixture",metadata:{estimateId:"bad",saveCard:"true",authorizationVersion:CARD_AUTHORIZATION_VERSION}});
     const response=await request(app).post(`/public/estimates/${token}/respond`).send({action:"approve",paymentMethodId:"pm_fixture",setupIntentId:"seti_bad",saveCard:true,authorizationAccepted:true});
     expect(response.status).toBe(422);expect(provider.customers.update).not.toHaveBeenCalled();
+  });
+  it("adds a card fee only when paying by card, and a bank payment stays the invoice balance",async()=>{
+    await db.update(tenantsTable).set({cardFeeEnabled:true,cardFeeType:"percent",cardFeeAmount:3}).where(eq(tenantsTable.id,tenant));
+    const cardInvoice=await invoice();
+    await invoiceCheckout(tenant,customer,cardInvoice.id,false,"https://example.invalid/invoice");
+    const cardPayload=provider.checkout.sessions.create.mock.calls.at(-1)![0];
+    expect(cardPayload.payment_method_types).toEqual(["card"]);
+    expect(cardPayload.line_items.map((item:{price_data:{unit_amount:number}})=>item.price_data.unit_amount)).toEqual([10000,300]);
+    expect(cardPayload.metadata.cardFeeCents).toBe("300");
+    provider.paymentIntents.retrieve.mockResolvedValue({id:"pi_fee",status:"succeeded",amount_received:10300,currency:"usd",customer:"cus_fixture",payment_method:"pm_fixture"});
+    await settleInvoiceCheckout({id:"cs_fee",payment_status:"paid",payment_intent:"pi_fee",customer:"cus_fixture",amount_total:10300,metadata:cardPayload.metadata});
+    expect((await db.select().from(invoicesTable).where(eq(invoicesTable.id,cardInvoice.id)))[0].status).toBe("paid");
+
+    await ach("require_above",50);
+    const bankInvoice=await invoice();
+    await invoiceCheckout(tenant,customer,bankInvoice.id,false,"https://example.invalid/invoice");
+    const bankPayload=provider.checkout.sessions.create.mock.calls.at(-1)![0];
+    expect(bankPayload.payment_method_types).toEqual(["us_bank_account"]);
+    expect(bankPayload.line_items[0].price_data.unit_amount).toBe(10000);
+    expect(bankPayload.metadata.cardFeeCents).toBe("0");
+
+    await db.update(tenantsTable).set({paymentPolicy:{ach:{mode:"optional",threshold:500}},cardFeeType:"flat",cardFeeAmount:2}).where(eq(tenantsTable.id,tenant));
+    const choice=await invoice({invoiceNumber:`CARD-CHOICE-${++sequence}`});
+    await expect(invoiceCheckout(tenant,customer,choice.id,false,"https://example.invalid/invoice")).rejects.toThrow(/card or bank/);
+    await invoiceCheckout(tenant,customer,choice.id,false,"https://example.invalid/invoice","card");
+    expect(provider.checkout.sessions.create.mock.calls.at(-1)![0].line_items.map((item:{price_data:{unit_amount:number}})=>item.price_data.unit_amount)).toEqual([10000,200]);
+  });
+  it("adds the card fee to an estimate deposit without changing the required deposit",async()=>{
+    await db.update(tenantsTable).set({cardFeeEnabled:true,cardFeeType:"flat",cardFeeAmount:2,paymentPolicy:null}).where(eq(tenantsTable.id,tenant));
+    const token=`card-fee-estimate-${tenant}-${++sequence}`;
+    const [estimate]=await db.insert(estimatesTable).values({tenantId:tenant,customerId:customer,status:"sent",approvalToken:token,paymentRequirement:"deposit_fixed",depositValue:25,
+      lineItems:[{id:"base",description:"Authorized service",qty:1,unitPrice:100,markup:0,discount:0,isOptional:false}]}).returning();
+    const pay=await request(app).post(`/public/estimates/${token}/pay-deposit`).send({saveCard:false,authorizationAccepted:false,paymentMethodId:"pm_one_time",acceptedOptionalItemIds:[]});
+    expect(pay.status).toBe(200);
+    expect(pay.body.chargedAmount).toBe(27);
+    expect(provider.paymentIntents.create.mock.calls[0][0].amount).toBe(2700);
+    expect((await db.select().from(estimatesTable).where(eq(estimatesTable.id,estimate.id)))[0].depositChargedAmount).toBe(25);
+    const accept=await request(app).post(`/public/estimates/${token}/respond`).send({action:"approve",saveCard:false,authorizationAccepted:false,acceptedOptionalItemIds:[]});
+    expect(accept.status).toBe(200);
   });
 });

@@ -5,6 +5,7 @@
  * Divine Edge OS - Field Service Management Platform API
  * OpenAPI spec version: 0.1.0
  */
+import type { ExternalAreaAccess } from './externalAreaAccess';
 import type { ExternalMode } from './externalMode';
 import type { ExternalProvider } from './externalProvider';
 import type { ExternalScope } from './externalScope';
@@ -18,6 +19,7 @@ export interface ExternalConnection {
   provider: ExternalProvider;
   scopes: ExternalScope[];
   allowWrites: boolean;
+  areaAccess: ExternalAreaAccess;
   enabled: boolean;
   expiresAt: Date;
   /** @nullable */

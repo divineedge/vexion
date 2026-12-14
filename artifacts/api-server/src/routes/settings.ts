@@ -10,7 +10,7 @@ import { eq, and, sql, inArray } from "drizzle-orm";
 import { budgetServiceLinks } from "../lib/budgetServiceLinks";
 import { appendBudgetDivision, BudgetDocumentError } from "../lib/budgetDocument";
 import { getTenantId, getUserId } from "../lib/tenantHelper";
-import { isAdminRole } from "../lib/roles";
+import { AI_EMPLOYEE_ROLE, isAdminRole } from "../lib/roles";
 import { ObjectStorageService } from "../lib/objectStorage";
 import { logoContentType, logoUpload, publicLogoUrl, requestOrigin, uploadLogoToSupabase } from "../lib/companyLogo";
 import { buildGoogleAuthorizeUrl, exchangeGoogleCode } from "../lib/gmailProvider";
@@ -65,6 +65,9 @@ function formatTenant(tenant: typeof tenantsTable.$inferSelect) {
     workdayCutoffTime: tenant.workdayCutoffTime,
     overageMaterialBuffer: tenant.overageMaterialBuffer,
     stripeEnabled: tenant.stripeEnabled,
+    cardFeeEnabled: tenant.cardFeeEnabled === true,
+    cardFeeType: tenant.cardFeeType === "flat" ? "flat" : "percent",
+    cardFeeAmount: Number(tenant.cardFeeAmount ?? 0) || 0,
     quickbooksEnabled: tenant.quickbooksEnabled,
     taxRate: tenant.taxRate,
     defaultMarkupPct: tenant.defaultMarkupPct,
@@ -375,6 +378,31 @@ router.patch("/settings", async (req, res): Promise<void> => {
   if (workdayCutoffTime) updates.workdayCutoffTime = workdayCutoffTime;
   if (overageMaterialBuffer !== undefined) updates.overageMaterialBuffer = overageMaterialBuffer;
   if (stripeEnabled !== undefined) updates.stripeEnabled = stripeEnabled;
+  if (req.body.cardFeeEnabled !== undefined || req.body.cardFeeType !== undefined || req.body.cardFeeAmount !== undefined) {
+    if (req.body.cardFeeEnabled !== undefined && typeof req.body.cardFeeEnabled !== "boolean") {
+      res.status(400).json({ error: "Choose whether to charge a card fee" }); return;
+    }
+    if (req.body.cardFeeType !== undefined && req.body.cardFeeType !== "percent" && req.body.cardFeeType !== "flat") {
+      res.status(400).json({ error: "Card fee must be a percent or a flat amount" }); return;
+    }
+    if (req.body.cardFeeAmount !== undefined) {
+      const amount = Number(req.body.cardFeeAmount);
+      if (!Number.isFinite(amount) || amount < 0 || amount > 100000) {
+        res.status(400).json({ error: "Enter a card fee of zero or more" }); return;
+      }
+      let feeType = req.body.cardFeeType;
+      if (feeType === undefined) {
+        const [current] = await db.select({ cardFeeType: tenantsTable.cardFeeType }).from(tenantsTable).where(eq(tenantsTable.id, tenantId));
+        feeType = current?.cardFeeType === "flat" ? "flat" : "percent";
+      }
+      if (feeType !== "flat" && amount > 100) {
+        res.status(400).json({ error: "A percent card fee cannot be more than 100" }); return;
+      }
+      updates.cardFeeAmount = Math.round(amount * 100) / 100;
+    }
+    if (req.body.cardFeeEnabled !== undefined) updates.cardFeeEnabled = req.body.cardFeeEnabled;
+    if (req.body.cardFeeType !== undefined) updates.cardFeeType = req.body.cardFeeType;
+  }
   if (quickbooksEnabled !== undefined) updates.quickbooksEnabled = quickbooksEnabled;
   if (taxRate !== undefined) updates.taxRate = taxRate;
   if (defaultMarkupPct !== undefined) updates.defaultMarkupPct = parseFloat(defaultMarkupPct);
@@ -665,7 +693,7 @@ router.patch("/settings", async (req, res): Promise<void> => {
 
   if (quickShortcuts !== undefined) {
     const VALID_IDS = new Set([
-      'new-job', 'new-customer', 'new-invoice', 'new-estimate',
+      'new-job', 'new-customer', 'new-lead', 'new-invoice', 'new-estimate',
       'new-task', 'new-expense', 'go-calendar', 'go-reports',
     ]);
     if (!Array.isArray(quickShortcuts)) {
@@ -1027,6 +1055,7 @@ router.get("/settings/users", async (req, res): Promise<void> => {
 router.post("/settings/users", async (req, res): Promise<void> => {
   const tenantId = getTenantId(req);
   const { email, name, role, password, hourlyRate, hireDate } = req.body;
+  if (role === AI_EMPLOYEE_ROLE) { res.status(400).json({ error: "Add an AI employee from API & AI Access. They do not get a password." }); return; }
   if (!email || !name || !role || !password) { res.status(400).json({ error: "email, name, role, password required" }); return; }
   if (String(password).length < 8) { res.status(400).json({ error: "Password must be at least 8 characters" }); return; }
 
@@ -1064,6 +1093,14 @@ router.patch("/settings/users/:id", async (req, res): Promise<void> => {
   const id = parseInt(rawId, 10);
 
   const { name, role, isActive, assignedLocationId, hourlyRate, hireDate, password, applicatorLicense } = req.body;
+  if (password || role === AI_EMPLOYEE_ROLE) {
+    const [existingUser] = await db.select({ role: usersTable.role }).from(usersTable).where(and(eq(usersTable.id, id), eq(usersTable.tenantId, tenantId)));
+    const nextRole = role || existingUser?.role;
+    if (password && (nextRole === AI_EMPLOYEE_ROLE || existingUser?.role === AI_EMPLOYEE_ROLE)) {
+      res.status(400).json({ error: "AI employees do not have a password" });
+      return;
+    }
+  }
   const updates: Partial<typeof usersTable.$inferInsert> = {};
   if (name) updates.name = name;
   if (role) updates.role = role;
@@ -1080,7 +1117,7 @@ router.patch("/settings/users/:id", async (req, res): Promise<void> => {
       if(existing&&!existing.isActive)await assertSoftwareCapacity(tx,tenantId,"users");
     }
     const [record] = await tx.update(usersTable).set(updates).where(and(eq(usersTable.id, id), eq(usersTable.tenantId, tenantId))).returning();
-    if (record && (updates.passwordHash || updates.isActive === false)) {
+    if (record && (updates.passwordHash || updates.isActive === false || updates.role === AI_EMPLOYEE_ROLE)) {
       await tx.delete(staffSessionsTable).where(and(eq(staffSessionsTable.userId, id), eq(staffSessionsTable.tenantId, tenantId)));
     }
     return record;

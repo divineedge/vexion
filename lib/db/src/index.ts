@@ -30,6 +30,7 @@ export const db = drizzle(pool, { schema });
 // Classifying a linked item as a kit does not change its stock. A database that
 // does not have inventory yet skips this until the tables exist.
 await ensureInventoryKitColumn();
+await ensureAiEmployeeTables();
 
 async function ensureInventoryKitColumn(): Promise<void> {
   const ignorable = (error: unknown) => {
@@ -49,6 +50,37 @@ async function ensureInventoryKitColumn(): Promise<void> {
             AND link.tenant_id = item.tenant_id
         )
     `);
+  } catch (error) {
+    if (!ignorable(error)) throw error;
+  }
+}
+
+async function ensureAiEmployeeTables(): Promise<void> {
+  const ignorable = (error: unknown) => {
+    const message = error instanceof Error ? error.message : String(error);
+    return /does not exist/i.test(message);
+  };
+  try {
+    await pool.query(`CREATE TABLE IF NOT EXISTS ai_employee_grants (
+      user_id integer PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      tenant_id integer NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      grants jsonb NOT NULL DEFAULT '{}'::jsonb
+    )`);
+    await pool.query(`CREATE INDEX IF NOT EXISTS ai_employee_grants_tenant_idx ON ai_employee_grants (tenant_id)`);
+    await pool.query(`CREATE TABLE IF NOT EXISTS ai_provider_connections (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      tenant_id integer NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      provider text NOT NULL,
+      label text NOT NULL DEFAULT '',
+      api_key_encrypted text NOT NULL,
+      api_key_hint text NOT NULL,
+      base_url text,
+      enabled boolean NOT NULL DEFAULT true,
+      created_by_user_id integer NOT NULL REFERENCES users(id),
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now()
+    )`);
+    await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS ai_provider_connections_tenant_provider_uidx ON ai_provider_connections (tenant_id, provider)`);
   } catch (error) {
     if (!ignorable(error)) throw error;
   }

@@ -1,6 +1,7 @@
 import {
   Briefcase,
   Users,
+  UserPlus,
   FileText,
   ClipboardList,
   CheckSquare,
@@ -31,6 +32,12 @@ export const SHORTCUT_CATALOG: ShortcutDef[] = [
     label: 'New Customer',
     icon: Users,
     action: { kind: 'navigate', to: '/customers?action=create' },
+  },
+  {
+    id: 'new-lead',
+    label: 'New lead',
+    icon: UserPlus,
+    action: { kind: 'navigate', to: '/leads?action=create' },
   },
   {
     id: 'new-invoice',
@@ -76,4 +83,15 @@ export const MAX_SHORTCUTS = 6;
 
 export function getCatalogEntry(id: string): ShortcutDef | undefined {
   return SHORTCUT_CATALOG.find(s => s.id === id);
+}
+
+/** On Leads, New lead takes the New customer slot so the top-right shortcut actually renders. */
+export function shortcutIdsForLocation(ids: string[], pathname: string): string[] {
+  const onLeads = pathname === '/leads' || pathname.startsWith('/leads/');
+  const capped = ids.slice(0, MAX_SHORTCUTS);
+  if (!onLeads || capped.includes('new-lead')) return capped;
+  const next = capped.includes('new-customer')
+    ? capped.map(id => id === 'new-customer' ? 'new-lead' : id)
+    : ['new-lead', ...capped];
+  return next.slice(0, MAX_SHORTCUTS);
 }

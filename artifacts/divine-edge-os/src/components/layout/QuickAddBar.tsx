@@ -13,12 +13,14 @@ import {
   DEFAULT_SHORTCUTS,
   MAX_SHORTCUTS,
   getCatalogEntry,
+  shortcutIdsForLocation,
   type ShortcutDef,
 } from './shortcutCatalog';
 
 // ── Single shortcut button ─────────────────────────────────────────────────────
 function ShortcutButton({ def, onNavigate }: { def: ShortcutDef; onNavigate: (to: string) => void }) {
   const Icon = def.icon;
+  const showLabel = def.id === 'new-lead';
   function handleClick() {
     onNavigate(def.action.to);
   }
@@ -27,10 +29,15 @@ function ShortcutButton({ def, onNavigate }: { def: ShortcutDef; onNavigate: (to
       <TooltipTrigger asChild>
         <button
           onClick={handleClick}
-          className="h-8 w-8 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
+          className={cn(
+            'h-8 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors',
+            showLabel ? 'gap-1.5 px-2.5 text-sm font-medium' : 'w-8',
+          )}
           aria-label={def.label}
+          data-testid={`shortcut-${def.id}`}
         >
           <Icon className="h-4 w-4" />
+          {showLabel && <span>{def.label}</span>}
         </button>
       </TooltipTrigger>
       <TooltipContent side="bottom" className="text-xs">
@@ -197,7 +204,7 @@ function CustomizePanel({
 
 // ── Main component ─────────────────────────────────────────────────────────────
 export function QuickAddBar({ canCustomize }: { canCustomize: boolean }) {
-  const [, setLocation] = useLocation();
+  const [location, setLocation] = useLocation();
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const qc = useQueryClient();
 
@@ -205,7 +212,7 @@ export function QuickAddBar({ canCustomize }: { canCustomize: boolean }) {
   const { mutate: updateSettings } = useUpdateTenantSettings();
 
   const activeIds: string[] = (settings?.quickShortcuts as string[] | null | undefined) ?? DEFAULT_SHORTCUTS;
-  const activeDefs = activeIds
+  const activeDefs = shortcutIdsForLocation(activeIds, location)
     .map(id => getCatalogEntry(id))
     .filter((d): d is ShortcutDef => !!d)
     .slice(0, MAX_SHORTCUTS);

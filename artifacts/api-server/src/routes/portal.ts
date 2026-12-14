@@ -24,6 +24,8 @@ import { syncInvoicePaymentToQBO } from "../lib/quickbooksSync";
 import PDFDocument from "pdfkit";
 import { getStripeClient } from "../lib/stripeClient";
 import { platformPaymentMetadata } from "../lib/platformBillingPolicy";
+import { cardFeeCents, cardFeeRule } from "../lib/cardFee";
+import { allowedInvoiceMethods, readAchPolicy } from "../lib/achPolicy";
 import { handlePlatformBillingEvent } from "../lib/platformBillingEvents";
 import { recordPlatformPayment } from "../lib/platformPayouts";
 import { resolveStaffSession } from "./auth";
@@ -957,12 +959,16 @@ router.get("/portal/invoices/:id", requirePortalAuth, async (req: any, res): Pro
     return;
   }
 
-  const [note, chemicalApplications] = await Promise.all([
+  const [note, chemicalApplications, tenant] = await Promise.all([
     invoiceMeasurementNote(invoice),
     chemicalRecordsForInvoice(portalTenantId, invoice),
+    db.select().from(tenantsTable).where(eq(tenantsTable.id, portalTenantId)).then(rows => rows[0]),
   ]);
+  const balanceCents = Math.max(0, Math.round(invoiceBalance(invoice) * 100));
+  const methods = tenant?.stripeEnabled ? allowedInvoiceMethods(readAchPolicy(tenant.paymentPolicy), balanceCents) : [];
   res.set("Cache-Control", "private, no-store").json({
     ...formatPortalInvoice(invoice),
+    cardFee: methods.includes("card") ? cardFeeRule(tenant) : null,
     chemicalApplications,
     measurementNote: note,
   });
@@ -1954,6 +1960,10 @@ router.post("/portal/invoices/:id/pay-session", requirePortalAuth, async (req: a
   if (req.body.saveCard !== undefined && typeof req.body.saveCard !== "boolean") {res.status(400).json({error:"Invalid save-card choice"});return;}
   const saveCard = req.body.saveCard !== false;
   if(!validCardChoice(req.body)){res.status(400).json({error:"Choose whether to save your card and authorize future invoice payments."});return;}
+  const method = req.body.method;
+  if (method !== undefined && method !== "card" && method !== "us_bank_account") {
+    res.status(400).json({ error: "Choose card or bank." }); return;
+  }
   const { returnUrl } = req.body as { returnUrl?: string };
 
   if (!returnUrl) {
@@ -2005,7 +2015,7 @@ router.post("/portal/invoices/:id/pay-session", requirePortalAuth, async (req: a
     if (!payer) {res.status(404).json({error:"Customer not found"});return;}
     const {ensureStripeCustomer} = await import("../lib/stripe");
     const stripeCustomerId = await ensureStripeCustomer(payer.id,payer.name,payer.email,payer.stripeCustomerId);
-    const session = await invoiceCheckout(portalTenantId,portalCustomerId,invoiceId,saveCard,`${publicAppUrl}/portal/invoices/${invoiceId}`);
+    const session = await invoiceCheckout(portalTenantId,portalCustomerId,invoiceId,saveCard,`${publicAppUrl}/portal/invoices/${invoiceId}`, method);
     res.json(session);
   } catch (err) {
     logger.error({ err, invoiceId }, "Stripe Checkout session creation failed");
@@ -2421,18 +2431,21 @@ export const payEstimateDeposit = async (req: any, res: import("express").Respon
   // a selection-race refund with the *same* selections will return Stripe's cached
   // (but refunded) PI — we detect that below and re-issue with a fresh key.
   const lineItemsHash = crypto.createHash("sha256").update(lineItemsSnapshot).digest("hex").slice(0, 12);
-  const baseIdempotencyKey = `deposit-est-${estimateId}-cust-${portalCustomerId}-${lineItemsHash}`;
+  const depositCents = Math.round(depositAmount * 100);
+  const feeCents = cardFeeCents(cardFeeRule(tenant), depositCents);
+  const chargeCents = depositCents + feeCents;
+  const baseIdempotencyKey = `deposit-est-${estimateId}-cust-${portalCustomerId}-${lineItemsHash}-fee${feeCents}`;
 
   const piParams = {
-    amount: Math.round(depositAmount * 100), // cents
+    amount: chargeCents,
     currency: "usd",
     customer: stripeCustomerId,
     payment_method: paymentMethodId,
     confirm: true,
     off_session: true,
-    description: `Deposit for Estimate #${estimateId}`,
-    metadata: { estimateId: String(estimateId), tenantId: String(portalTenantId),
-      ...await platformPaymentMetadata(portalTenantId,Math.round(depositAmount*100)) },
+    description: feeCents > 0 ? `Deposit for Estimate #${estimateId} plus card fee` : `Deposit for Estimate #${estimateId}`,
+    metadata: { estimateId: String(estimateId), tenantId: String(portalTenantId), cardFeeCents: String(feeCents),
+      ...await platformPaymentMetadata(portalTenantId, chargeCents) },
     expand: ["latest_charge"],
   } as const;
 
@@ -2501,7 +2514,7 @@ export const payEstimateDeposit = async (req: any, res: import("express").Respon
     if (fresh?.depositPaidAt) {
       // Concurrent payment already recorded — return idempotent success
       // (the same idempotency key ensures Stripe returned the same PI).
-      res.json({ ok: true, chargedAmount: depositAmount, paymentIntentId: pi.id, alreadyPaid: true });
+      res.json({ ok: true, chargedAmount: chargeCents / 100, paymentIntentId: pi.id, alreadyPaid: true });
       return;
     }
 
@@ -2524,7 +2537,7 @@ export const payEstimateDeposit = async (req: any, res: import("express").Respon
     await stripe.paymentMethods.detach(paymentMethodId);
   }
 
-  res.json({ ok: true, chargedAmount: depositAmount, paymentIntentId: pi.id });
+  res.json({ ok: true, chargedAmount: chargeCents / 100, paymentIntentId: pi.id });
 };
 router.post("/portal/estimates/:id/pay-deposit", requirePortalAuth, payEstimateDeposit);
 

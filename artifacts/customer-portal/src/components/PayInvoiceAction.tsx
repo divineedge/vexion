@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SaveCardConsent } from "@/components/payments/CardAuthorization";
 import { verifiedCheckoutUrl } from "@/lib/checkoutUrl";
+import { asCardFeeRule, cardFeeLabel } from "@/lib/cardFee";
 
 /** Build a return URL that stays on the current tenant (preserves ?tenant= if present). */
 function buildReturnUrl(path: string): string {
@@ -62,7 +63,7 @@ export function PayInvoiceAction({ invoiceId, returnPath, label = "Pay Now", siz
   const status = options?.paymentStatus;
   const canPay = !!options && status === "available" && methods.length > 0;
 
-  async function pay(e: React.MouseEvent) {
+  async function pay(e: React.MouseEvent, method?: "card" | "us_bank_account") {
     e.preventDefault();
     e.stopPropagation();
     if (pending || !canPay) return;
@@ -72,7 +73,7 @@ export function PayInvoiceAction({ invoiceId, returnPath, label = "Pay Now", siz
       const res = await customFetch<PortalPaySessionResult>(`/api/portal/invoices/${invoiceId}/pay-session`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ returnUrl: buildReturnUrl(returnPath), saveCard, authorizationAccepted: saveCard }),
+        body: JSON.stringify({ returnUrl: buildReturnUrl(returnPath), saveCard, authorizationAccepted: saveCard, ...(method ? { method } : {}) }),
       });
       if (res?.checkoutUrl) {
         window.location.href = verifiedCheckoutUrl(res.checkoutUrl);
@@ -124,7 +125,9 @@ export function PayInvoiceAction({ invoiceId, returnPath, label = "Pay Now", siz
     );
   }
 
-  const buttonText = options.achRequired ? `${label} by bank account` : hasBank && hasCard ? `${label} by card or bank` : label;
+  const fee = asCardFeeRule(options.cardFee);
+  const split = !!(fee && fee.fee && fee.fee > 0 && hasBank && hasCard);
+  const buttonText = options.achRequired ? `${label} by bank account` : split ? `${label} by card` : hasBank && hasCard ? `${label} by card or bank` : label;
 
   return (
     <div className={`space-y-2 w-full ${className ?? ""}`} onClick={stop}>
@@ -139,10 +142,26 @@ export function PayInvoiceAction({ invoiceId, returnPath, label = "Pay Now", siz
           {options.message && <p>{options.message}</p>}
         </div>
       )}
+      {fee && fee.fee && fee.fee > 0 && (
+        <p className="text-sm" data-testid={`card-fee-line-${invoiceId}`}>
+          {cardFeeLabel(fee)} when paying by card: ${fee.fee.toFixed(2)}
+        </p>
+      )}
       <SaveCardConsent id={id} checked={saveCard} onChange={setSaveCard} disabled={pending} bankPayments={hasBank} />
-      <Button className="w-full" size={size} disabled={disabled || pending || !canPay} onClick={pay} aria-label={buttonText} data-testid={`button-pay-${invoiceId}`}>
-        {pending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Opening secure checkout…</> : <><Lock className="w-4 h-4 mr-2" />{buttonText}</>}
-      </Button>
+      {split ? (
+        <div className="grid gap-2">
+          <Button className="w-full" size={size} disabled={disabled || pending || !canPay} onClick={e => pay(e, "card")} data-testid={`button-pay-${invoiceId}`}>
+            {pending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Opening secure checkout…</> : <><Lock className="w-4 h-4 mr-2" />{buttonText}</>}
+          </Button>
+          <Button className="w-full" variant="outline" size={size} disabled={disabled || pending || !canPay} onClick={e => pay(e, "us_bank_account")} data-testid={`button-pay-bank-${invoiceId}`}>
+            Pay by bank account
+          </Button>
+        </div>
+      ) : (
+        <Button className="w-full" size={size} disabled={disabled || pending || !canPay} onClick={e => pay(e, hasCard && !hasBank ? "card" : hasBank && !hasCard ? "us_bank_account" : undefined)} aria-label={buttonText} data-testid={`button-pay-${invoiceId}`}>
+          {pending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Opening secure checkout…</> : <><Lock className="w-4 h-4 mr-2" />{buttonText}</>}
+        </Button>
+      )}
       {!compact && (
         <p className="text-[11px] text-muted-foreground flex items-center gap-1">
           <CreditCard className="w-3 h-3" /> Secure Stripe checkout. Manage saved payment methods in{" "}

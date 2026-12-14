@@ -13,4 +13,8 @@ export interface SendMessageInput {
   body: string;
   subject?: string;
   jobId?: number;
+  /** ISO date-time. The message waits until this time and is not sent early. */
+  scheduledFor?: string;
+  /** Marketing honors unsubscribe and the receive toggles. Service keeps the existing opt-out check. */
+  purpose?: 'service' | 'marketing';
 }

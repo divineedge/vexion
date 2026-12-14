@@ -111,6 +111,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const can = useCallback(
     (key: PermissionKey): boolean => {
       if (role === 'company_owner') return true;
+      if (role === 'ai_employee') return false;
       return effectivePerms[key] ?? true;
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -6,7 +6,6 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Textarea } from '@/components/ui/textarea';
@@ -31,8 +30,9 @@ import {
   type ExternalConnection,
   type ExternalMode,
   type ExternalProvider,
-  type ExternalScope,
   type ExternalConnectionInput,
+  type ExternalAreaAccess,
+  type ExternalAreaLevel,
    type ExternalAccessAuditRow,
    customFetch,
 } from '@workspace/api-client-react';
@@ -53,6 +53,38 @@ type OAuthMcpRegistrationResult = {
 };
 
 const oauthMcpConnectionsQueryKey = ['external-access', 'oauth-mcp-connections'] as const;
+
+const AREA_LABELS: Record<keyof ExternalAreaAccess, string> = {
+  customers: 'Customers',
+  customerPhone: 'Phone',
+  customerEmail: 'Email',
+  jobs: 'Jobs',
+  equipment: 'Equipment',
+  billing: 'Billing',
+  invoiceAmounts: 'Invoice amounts',
+  tasks: 'Tasks',
+  communications: 'Communications',
+  messageContent: 'Message text',
+};
+
+function blankAreaAccess(): ExternalAreaAccess {
+  return {
+    customers: 'none', customerPhone: 'none', customerEmail: 'none', jobs: 'none', equipment: 'none',
+    billing: 'none', invoiceAmounts: 'none', tasks: 'none', communications: 'none', messageContent: 'none',
+  };
+}
+
+function summarizeAccess(access?: ExternalAreaAccess): string {
+  if (!access) return 'No business data access';
+  const view: string[] = [];
+  const edit: string[] = [];
+  (Object.keys(AREA_LABELS) as Array<keyof ExternalAreaAccess>).forEach((id) => {
+    if (access[id] === 'edit') edit.push(AREA_LABELS[id]);
+    else if (access[id] === 'view') view.push(AREA_LABELS[id]);
+  });
+  if (view.length === 0 && edit.length === 0) return 'No business data access';
+  return [view.length ? `View: ${view.join(', ')}` : '', edit.length ? `Edit: ${edit.join(', ')}` : ''].filter(Boolean).join(' · ');
+}
 
 export default function ExternalAccessSettings() {
   const qc = useQueryClient();
@@ -148,7 +180,7 @@ export default function ExternalAccessSettings() {
             <CardDescription>
               Manage external third-party tools, custom VoIP integrations, and AI assistants. 
               <br />
-              <strong>Warning:</strong> Any tool you connect will have access to your company's data up to the granted permissions.
+              <strong>Warning:</strong> A new connection cannot read or change business data until you turn on View or Edit for an area. Edit on one area does not unlock the others.
             </CardDescription>
           </div>
           <Button onClick={() => { setEditingConn(null); setSheetOpen(true); }} className="shrink-0 gap-1.5">
@@ -184,6 +216,7 @@ export default function ExternalAccessSettings() {
                     <TableCell>
                       <p className="font-medium text-sm">{conn.name}</p>
                       <p className="text-xs text-muted-foreground">{conn.tokenPrefix}... • Expires {format(new Date(conn.expiresAt), 'MMM d, yyyy')}</p>
+                      <p className="text-xs text-muted-foreground">{summarizeAccess(conn.areaAccess)}</p>
                     </TableCell>
                     <TableCell>
                       <Badge variant="outline" className="capitalize text-xs font-normal">
@@ -488,6 +521,7 @@ function OAuthMcpRegistrations({
                   <div>
                     <p className="font-medium">{registration.clientName}</p>
                     <p className="text-sm text-muted-foreground">{registration.connection.name} · Expires {format(new Date(registration.connection.expiresAt), 'MMM d, yyyy')}</p>
+                    <p className="text-xs text-muted-foreground">{summarizeAccess(registration.connection.areaAccess)}</p>
                   </div>
                   {registration.connection.revokedAt ? (
                     <Badge variant="destructive">Revoked</Badge>
@@ -660,8 +694,7 @@ function ConnectionSheet({ conn, catalog, onClose, onSuccess }: { conn: External
   const [description, setDescription] = useState(conn?.description || '');
   const [mode, setMode] = useState<ExternalMode>(conn?.mode || 'both');
   const [provider, setProvider] = useState<ExternalProvider>(conn?.provider || 'generic');
-  const [scopes, setScopes] = useState<Set<ExternalScope>>(new Set(conn?.scopes || []));
-  const [allowWrites, setAllowWrites] = useState(conn?.allowWrites || false);
+  const [areaAccess, setAreaAccess] = useState<ExternalAreaAccess>(conn?.areaAccess ?? blankAreaAccess());
   const [expiresAt, setExpiresAt] = useState(conn ? conn.expiresAt.split('T')[0] : format(addYears(new Date(), 1), 'yyyy-MM-dd'));
   const [riskAcknowledged, setRiskAcknowledged] = useState(false);
   const [clientName, setClientName] = useState('');
@@ -694,8 +727,8 @@ function ConnectionSheet({ conn, catalog, onClose, onSuccess }: { conn: External
 
   const handleSubmit = () => {
     if (!name.trim()) { toast.error('Name is required'); return; }
-    if (scopes.size === 0) { toast.error('Select at least one permission scope'); return; }
     if (!riskAcknowledged) { toast.error('You must acknowledge the security risk'); return; }
+    const allowWrites = areaAccess.tasks === 'edit' || areaAccess.communications === 'edit';
 
     if (!isEditing && authentication === 'oauth') {
       const normalizedRedirectUris = redirectUris.map((uri) => uri.trim()).filter(Boolean);
@@ -723,8 +756,9 @@ function ConnectionSheet({ conn, catalog, onClose, onSuccess }: { conn: External
         body: JSON.stringify({
           name: name.trim(),
           ...(description.trim() ? { description: description.trim() } : {}),
-          scopes: Array.from(scopes),
+          scopes: [],
           allowWrites,
+          areaAccess,
           expiresAt: new Date(expiresAt).toISOString(),
           riskAcknowledged: true,
           clientName: clientName.trim(),
@@ -746,7 +780,7 @@ function ConnectionSheet({ conn, catalog, onClose, onSuccess }: { conn: External
     }
 
     const data: ExternalConnectionInput = {
-      name, description, mode, provider, scopes: Array.from(scopes), allowWrites, expiresAt: new Date(expiresAt).toISOString(), riskAcknowledged
+      name, description, mode, provider, scopes: [], allowWrites, areaAccess, expiresAt: new Date(expiresAt).toISOString(), riskAcknowledged,
     };
 
     if (isEditing) {
@@ -763,23 +797,22 @@ function ConnectionSheet({ conn, catalog, onClose, onSuccess }: { conn: External
     setDescription(preset.description);
     setMode(preset.mode);
     setProvider(preset.provider);
-    setScopes(new Set(preset.scopes as ExternalScope[]));
-    // Owner must manually enable writes and check the acknowledgment
-    setAllowWrites(false);
+    setAreaAccess({ ...blankAreaAccess(), ...(preset.areaAccess ?? {}) });
     setRiskAcknowledged(false);
   };
 
-  const toggleScope = (id: ExternalScope, isWrite: boolean) => {
-    const next = new Set(scopes);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    setScopes(next);
-    
-    // Auto-disable writes if no write scopes selected
-    if (allowWrites) {
-      const hasWrite = Array.from(next).some(s => catalog?.permissions?.find((p: any) => p.id === s)?.write);
-      if (!hasWrite) setAllowWrites(false);
-    }
+  const setAreaLevel = (id: keyof ExternalAreaAccess, level: ExternalAreaLevel) => {
+    setAreaAccess((current: ExternalAreaAccess) => {
+      const next = { ...current, [id]: level };
+      if ((id === 'customerPhone' || id === 'customerEmail') && level !== 'none' && next.customers === 'none') next.customers = 'view';
+      if (id === 'customers' && level === 'none') { next.customerPhone = 'none'; next.customerEmail = 'none'; }
+      if (id === 'invoiceAmounts' && level !== 'none' && next.billing === 'none') next.billing = 'view';
+      if (id === 'billing' && level === 'none') next.invoiceAmounts = 'none';
+      if (id === 'messageContent' && level !== 'none' && next.communications === 'none') next.communications = 'view';
+      if (id === 'communications' && level === 'none') next.messageContent = 'none';
+      return next;
+    });
+    setRiskAcknowledged(false);
   };
 
   const handleModeChange = (v: ExternalMode) => {
@@ -954,51 +987,65 @@ function ConnectionSheet({ conn, catalog, onClose, onSuccess }: { conn: External
           
           <div className="space-y-4 border-t pt-6">
             <div>
-              <h3 className="font-semibold mb-1">Access Permissions</h3>
-              <p className="text-sm text-muted-foreground mb-4">Select the specific data categories this connection can access. Permissions apply tenant-wide to all matching records.</p>
+              <h3 className="font-semibold mb-1">What this connection can access</h3>
+              <p className="text-sm text-muted-foreground mb-4">
+                Every area starts at <strong>No access</strong>. View lets it read that area. Edit lets it change only that area.
+                Grants apply across the business, not to one employee’s assigned records. Office user roles are unchanged.
+              </p>
             </div>
-            
-            <div className="space-y-3">
-              {(catalog?.permissions || []).map((perm: any) => (
-                <div key={perm.id} className={`flex items-start space-x-3 p-3 rounded-lg border ${scopes.has(perm.id) ? 'bg-primary/5 border-primary/20' : 'bg-transparent'}`}>
-                  <Checkbox 
-                    id={`perm-${perm.id}`} 
-                    checked={scopes.has(perm.id)} 
-                    onCheckedChange={() => toggleScope(perm.id, perm.write)} 
-                  />
-                  <div className="grid gap-1.5 leading-none w-full">
-                    <Label htmlFor={`perm-${perm.id}`} className="font-medium cursor-pointer flex items-center gap-2">
-                      {perm.label}
-                      {perm.sensitive && <Badge variant="destructive" className="text-[10px] px-1.5 py-0">Sensitive</Badge>}
-                      {perm.write && <Badge variant="default" className="text-[10px] px-1.5 py-0 bg-blue-100 text-blue-700 hover:bg-blue-100">Write Action</Badge>}
-                    </Label>
-                    <p className="text-sm text-muted-foreground">{perm.description}</p>
+            {(() => {
+              const catalogAreas = (catalog?.areas ?? []) as Array<{ id: keyof ExternalAreaAccess; group: string; label: string; description: string; levels: Array<'view' | 'edit'>; sensitive: boolean }>;
+              return Array.from(new Set(catalogAreas.map((area) => area.group))).map((group) => (
+              <div key={group} className="space-y-2">
+                <h4 className="text-sm font-medium">{group}</h4>
+                {catalogAreas.filter((area) => area.group === group).map((area) => (
+                  <div key={area.id} className="flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <p className="text-sm font-medium">{area.label}</p>
+                        {area.sensitive && <Badge variant="destructive" className="text-[10px] px-1.5 py-0">Sensitive</Badge>}
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-1">{area.description}</p>
+                    </div>
+                    <Select value={areaAccess[area.id] ?? 'none'} onValueChange={(value) => setAreaLevel(area.id, value as ExternalAreaLevel)}>
+                      <SelectTrigger className="w-full sm:w-36" aria-label={`${area.label} access`}><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">No access</SelectItem>
+                        {area.levels.includes('view') && <SelectItem value="view">View</SelectItem>}
+                        {area.levels.includes('edit') && <SelectItem value="edit">Edit</SelectItem>}
+                      </SelectContent>
+                    </Select>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            ));
+            })()}
+            {(catalog?.lockedAreas ?? []).length > 0 && (
+              <div className="space-y-2">
+                <h4 className="text-sm font-medium">Stays in the office app</h4>
+                <p className="text-xs text-muted-foreground">These are the other areas office roles can control. An API or MCP connection cannot be given them.</p>
+                {(catalog.lockedAreas as Array<{ id: string; label: string; description: string }>).map((area) => (
+                  <div key={area.id} className="flex items-start justify-between gap-3 rounded-lg border border-dashed p-3">
+                    <div>
+                      <p className="text-sm font-medium">{area.label}</p>
+                      <p className="text-xs text-muted-foreground mt-1">{area.description}</p>
+                    </div>
+                    <Badge variant="secondary" className="shrink-0">No access</Badge>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
           
           <div className="space-y-4 border-t pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <Label className="text-base font-semibold">Enable Write Operations</Label>
-                <p className="text-sm text-muted-foreground">Allow this connection to modify data or ingest events.</p>
-              </div>
-              <Switch 
-                checked={allowWrites} 
-                onCheckedChange={setAllowWrites}
-                disabled={!Array.from(scopes).some(s => catalog?.permissions?.find((p: any) => p.id === s)?.write)}
-              />
-            </div>
-            
             <div className="p-4 bg-red-50 border border-red-200 rounded-lg">
               <div className="flex items-start gap-3">
                 <AlertTriangle className="w-5 h-5 text-red-600 mt-0.5 shrink-0" />
                 <div>
                   <h4 className="font-semibold text-red-800">Security Acknowledgment</h4>
                   <p className="text-sm text-red-700 mt-1 mb-3">
-                    By granting this access, you understand that external services may retain copied data, and AI systems may make mistakes. 
+                    By granting this access, you understand that external services may retain copied data, and AI systems may make mistakes.
+                    This connection can read only the areas set to View or Edit, and can change only the areas set to Edit.
                     Revoking access will stop future requests but cannot recall data already transmitted.
                   </p>
                   <label className="flex items-center space-x-2 cursor-pointer">

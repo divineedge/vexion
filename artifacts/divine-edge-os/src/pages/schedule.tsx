@@ -336,6 +336,8 @@ export default function SchedulePage() {
   const [chemFormOpen, setChemFormOpen] = useState(false);
   const [editingChemAppId, setEditingChemAppId] = useState<number | null>(null);
   const [chemForm, setChemForm] = useState({ ...EMPTY_CHEMICAL_FORM });
+  const [chemWeatherNote, setChemWeatherNote] = useState("");
+  const [chemWeatherSource, setChemWeatherSource] = useState("");
   const [chemFormErrors, setChemFormErrors] = useState<Record<string, string>>({});
   const [chemServiceId, setChemServiceId] = useState('');
 
@@ -3316,8 +3318,15 @@ export default function SchedulePage() {
                         applicatorLicenseNumber: license || f.applicatorLicenseNumber,
                       }));
                       if (selectedJobId) {
-                        customFetch<{ weather: { temperatureF: number | null; windMph: number | null; windDirection: string | null; humidityPct: number | null; precipitationChance: number | null; rainStatus: string } | null; treatedAreaSqft: number | null }>(`/api/jobs/${selectedJobId}/chemical-conditions`)
+                        customFetch<{ weather: { temperatureF: number | null; windMph: number | null; windDirection: string | null; humidityPct: number | null; precipitationChance: number | null; rainStatus: string; source?: string; note?: string | null } | null; weatherError?: string | null; treatedAreaSqft: number | null }>(`/api/jobs/${selectedJobId}/chemical-conditions`)
                           .then(conditions => {
+                            if (conditions.weatherError) {
+                              setChemWeatherNote(conditions.weatherError);
+                              setChemWeatherSource("");
+                            } else if (conditions.weather?.source) {
+                              setChemWeatherSource(conditions.weather.source);
+                              setChemWeatherNote(conditions.weather.note ? `${conditions.weather.source}. ${conditions.weather.note}` : conditions.weather.source);
+                            }
                             setChemForm(current => ({
                               ...current,
                               treatedArea: current.treatedArea || (conditions.treatedAreaSqft ? String(Math.round(conditions.treatedAreaSqft)) : ''),
@@ -3332,6 +3341,8 @@ export default function SchedulePage() {
                           })
                           .catch(() => undefined);
                       }
+                      setChemWeatherNote("");
+                      setChemWeatherSource("");
                       setChemFormErrors({});
                       setChemFormOpen(true);
                     }} title="Log a chemical application for this job">
@@ -3347,6 +3358,8 @@ export default function SchedulePage() {
                               <span className="font-medium" title={app.mixtureName ?? app.productName ?? undefined}>{app.mixtureName ?? app.productName ?? 'Unknown'}</span>
                               <span className="text-xs text-muted-foreground ml-2" title={`Volume applied: ${app.volumeApplied} ${app.volumeUnit}`}>{app.volumeApplied} {app.volumeUnit}</span>
                               {app.serviceName && <span className="block text-xs text-muted-foreground" data-testid={`text-chem-service-${app.id}`}>For {app.serviceName}</span>}
+                              {app.weatherSource && <span className="block text-xs text-muted-foreground" data-testid={`text-chem-weather-${app.id}`}>Weather: {app.weatherSource}</span>}
+                              {app.rainfastWatch?.message && <span className="block text-xs text-muted-foreground" data-testid={`text-chem-rainfast-${app.id}`}>{app.rainfastWatch.message}</span>}
                             </div>
                             {canManageJobs && (
                               <div className="flex items-center gap-2">
@@ -3387,6 +3400,8 @@ export default function SchedulePage() {
                                       applicatorLicenseNumber: source.applicatorLicenseNumber ?? '',
                                       notes: source.notes ?? '',
                                     });
+                                    setChemWeatherSource(app.weatherSource ?? "");
+                                    setChemWeatherNote([app.weatherSource, app.rainfastWatch?.message].filter(Boolean).join(". "));
                                     setChemFormErrors({});
                                     setChemFormOpen(true);
                                   }}
@@ -3851,6 +3866,7 @@ export default function SchedulePage() {
                 {chemFormErrors.windDirection && <p className="text-xs text-destructive">{chemFormErrors.windDirection}</p>}
               </div>
               <div className="space-y-1.5">
+                {chemWeatherNote && <p className="text-xs text-muted-foreground md:col-span-2" data-testid="text-chem-weather-source">{chemWeatherNote}</p>}
                 <label className="text-sm font-medium">Temp (°F) {chemicalFieldIsRequired('temperature') && <span className="text-destructive">*</span>}</label>
                 <Input type="number" title="Temperature at time of application (°F)" placeholder="72" value={chemForm.temperature} onChange={e => setChemForm(f => ({ ...f, temperature: e.target.value }))} />
                 {chemFormErrors.temperature && <p className="text-xs text-destructive">{chemFormErrors.temperature}</p>}
@@ -3942,6 +3958,7 @@ export default function SchedulePage() {
                     applicatorName: chemForm.applicatorName.trim() || undefined,
                     applicatorLicenseNumber: chemForm.applicatorLicenseNumber || undefined,
                     notes: chemForm.notes || undefined,
+                    weatherSource: chemWeatherSource || undefined,
                     treatedArea: chemForm.treatedArea ? parseFloat(chemForm.treatedArea) : undefined,
                     areaUnit: chemForm.areaUnit || undefined,
                     treatedZoneName: chemForm.treatedZoneName.trim() || undefined,

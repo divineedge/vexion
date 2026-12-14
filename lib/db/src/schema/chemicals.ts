@@ -132,6 +132,10 @@ export const chemicalApplicationsTable = pgTable("chemical_applications", {
   inventoryDeductions: jsonb("inventory_deductions").default("[]"),
 
   notes: text("notes"),
+  /** Label of the weather source used when this application was recorded. */
+  weatherSource: text("weather_source"),
+  /** Station watch until rainfastUntil: recorded rain, or a message when a station could not be reached. */
+  rainfastWatch: jsonb("rainfast_watch"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 });

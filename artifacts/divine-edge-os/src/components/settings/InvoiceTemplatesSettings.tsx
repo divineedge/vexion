@@ -23,6 +23,7 @@ import { invoiceLinePayload, lineSaveError } from '@/lib/lineEntry';
 import { TemplateLinesEditor, emptyTemplateLine, templateLineFromStored, type TemplateLine } from '@/components/billing/TemplateLinesEditor';
 import { PreviewActions, SAMPLE_NOTICE } from '@/components/documents/PreviewActions';
 import { InvoiceDocument, businessProfileFromSettings } from '@/components/documents/InvoiceDocument';
+import { cardFeeRule } from '@/lib/cardFee';
 import { buildInvoicePrintDocument } from '@/lib/printUtils';
 import { buildPreviewInvoice, settingsTaxRate } from '@/lib/documentPreview';
 
@@ -374,7 +375,7 @@ export default function InvoiceTemplatesSettings() {
             <PreviewActions
               title={`Template preview: ${form.name || 'Untitled'}`}
               sampleNotice={SAMPLE_NOTICE}
-              renderCustomerView={() => <InvoiceDocument invoice={previewInvoice()} businessProfile={businessProfileFromSettings(settings)} preview />}
+              renderCustomerView={() => <InvoiceDocument invoice={{ ...previewInvoice(), cardFee: cardFeeRule(settings) }} businessProfile={businessProfileFromSettings(settings)} preview />}
               buildPrintDocument={() => buildInvoicePrintDocument(previewInvoice() as any, (settings ?? {}) as Record<string, unknown>)}
               testIdPrefix="invoice-template-preview"
             />

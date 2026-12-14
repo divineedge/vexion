@@ -8,8 +8,29 @@ import { hasSoftwareFeature } from "../lib/softwareFeatures";
 import { sendSms, type SmsProviderConfig } from "../lib/smsProvider";
 import { sendEmail, type EmailProviderConfig } from "../lib/emailProvider";
 import { listQuoCalls, getQuoCallById, verifyQuoSignature } from "../lib/quoClient";
+import { deliverMarketingMessage, parseScheduledFor } from "../lib/scheduledCustomerMessages";
 
 const router: IRouter = Router();
+
+function presentLog(log: typeof communicationsLogTable.$inferSelect, error?: string) {
+  return {
+    id: log.id,
+    direction: log.direction,
+    channel: log.channel,
+    fromAddress: log.fromAddress ?? null,
+    toAddress: log.toAddress ?? null,
+    subject: log.subject ?? null,
+    body: log.body,
+    status: log.status,
+    externalId: log.externalId ?? null,
+    errorNote: log.errorNote ?? null,
+    messageType: log.messageType,
+    jobId: log.jobId ?? null,
+    scheduledAt: log.scheduledAt ? log.scheduledAt.toISOString() : null,
+    createdAt: log.createdAt.toISOString(),
+    ...(error ? { error } : {}),
+  };
+}
 
 // ---------------------------------------------------------------------------
 // GET /communications/customers/:customerId — conversation thread for a customer
@@ -29,20 +50,7 @@ router.get("/communications/customers/:customerId", async (req, res): Promise<vo
     )
     .orderBy(desc(communicationsLogTable.createdAt));
 
-  res.json(rows.map(r => ({
-    id: r.id,
-    direction: r.direction,
-    channel: r.channel,
-    fromAddress: r.fromAddress ?? null,
-    toAddress: r.toAddress ?? null,
-    subject: r.subject ?? null,
-    body: r.body,
-    status: r.status,
-    externalId: r.externalId ?? null,
-    messageType: r.messageType,
-    jobId: r.jobId ?? null,
-    createdAt: r.createdAt.toISOString(),
-  })));
+  res.json(rows.map(r => presentLog(r)));
 });
 
 // ---------------------------------------------------------------------------
@@ -50,13 +58,21 @@ router.get("/communications/customers/:customerId", async (req, res): Promise<vo
 // ---------------------------------------------------------------------------
 router.post("/communications/send", async (req, res): Promise<void> => {
   const tenantId = getTenantId(req);
-  const { customerId, channel, body, subject, jobId } = req.body as {
+  const { customerId, channel, body, subject, jobId, scheduledFor, purpose: rawPurpose } = req.body as {
     customerId?: number;
     channel?: string;
     body?: string;
     subject?: string;
     jobId?: number;
+    scheduledFor?: string;
+    purpose?: string;
   };
+  const purpose = rawPurpose === "marketing" ? "marketing" : "service";
+  const schedule = parseScheduledFor(scheduledFor);
+  if (!schedule.ok) {
+    res.status(400).json({ error: schedule.error });
+    return;
+  }
 
   if (!customerId || !channel || !body) {
     res.status(400).json({ error: "customerId, channel, and body are required" });
@@ -79,23 +95,58 @@ router.post("/communications/send", async (req, res): Promise<void> => {
     return;
   }
 
-  if (channel === "sms" && customer.smsOptOut) {
-    res.status(422).json({ error: "Customer has opted out of SMS" });
-    return;
+  // Service messages keep the opt-out block. Marketing is rechecked at send time against unsubscribe and the receive toggles.
+  if (purpose !== "marketing") {
+    if (channel === "sms" && customer.smsOptOut) {
+      res.status(422).json({ error: "Customer has opted out of SMS" });
+      return;
+    }
+    if (channel === "sms" && !await hasSoftwareFeature(tenantId, "phone_integration")) {
+      res.status(403).json({ error: "Business phone/SMS integration is not included in this software plan." });
+      return;
+    }
+    if (channel === "email" && customer.emailOptOut) {
+      res.status(422).json({ error: "Customer has opted out of email" });
+      return;
+    }
   }
-  if(channel==="sms" && !await hasSoftwareFeature(tenantId,"phone_integration")){
-    res.status(403).json({error:"Business phone/SMS integration is not included in this software plan."});return;
-  }
-  if (channel === "email" && customer.emailOptOut) {
-    res.status(422).json({ error: "Customer has opted out of email" });
+
+  const toAddress = channel === "sms" ? customer.phone : customer.email;
+  const fromAddress = channel === "sms"
+    ? (tenant.mainPhoneNumber ?? null)
+    : ((tenant.emailProviderConfig as Record<string, string>)?.["fromAddress"] ?? null);
+
+  if (schedule.at || purpose === "marketing") {
+    const [log] = await db.insert(communicationsLogTable).values({
+      tenantId,
+      customerId,
+      direction: "outbound",
+      channel,
+      fromAddress,
+      toAddress,
+      subject: subject ?? null,
+      body,
+      status: schedule.at ? "scheduled" : "sending",
+      messageType: purpose === "marketing" ? "marketing" : "manual",
+      jobId: jobId ?? null,
+      scheduledAt: schedule.at,
+    }).returning();
+    if (schedule.at) {
+      res.status(201).json(presentLog(log));
+      return;
+    }
+    await deliverMarketingMessage(log, getUserId(req));
+    const [saved] = await db.select().from(communicationsLogTable).where(and(
+      eq(communicationsLogTable.id, log.id),
+      eq(communicationsLogTable.tenantId, tenantId),
+    ));
+    res.status(201).json(presentLog(saved ?? log));
     return;
   }
 
   let result;
-  let toAddress: string;
 
   if (channel === "sms") {
-    toAddress = customer.phone;
     const smsConfig: SmsProviderConfig = {
       platform: (tenant.phonePlatform as "openphone" | "grasshopper" | "twilio" | "quo" | null) ?? null,
       config: (tenant.phonePlatformConfig as Record<string, string>) ?? {},
@@ -103,7 +154,6 @@ router.post("/communications/send", async (req, res): Promise<void> => {
     };
     result = await sendSms(smsConfig, toAddress, body,{tenantId});
   } else {
-    toAddress = customer.email;
     const emailConfig: EmailProviderConfig = {
       provider: (tenant.emailProvider as "smtp" | "sendgrid" | "mailgun" | "resend" | null) ?? null,
       config: (tenant.emailProviderConfig as Record<string, string>) ?? {},
@@ -117,7 +167,7 @@ router.post("/communications/send", async (req, res): Promise<void> => {
     customerId,
     direction: "outbound",
     channel,
-    fromAddress: channel === "sms" ? (tenant.mainPhoneNumber ?? null) : ((tenant.emailProviderConfig as Record<string, string>)?.["fromAddress"] ?? null),
+    fromAddress,
     toAddress,
     subject: subject ?? null,
     body,
@@ -127,16 +177,26 @@ router.post("/communications/send", async (req, res): Promise<void> => {
     jobId: jobId ?? null,
   }).returning();
 
-  res.status(result.success ? 201 : 500).json({
-    id: log.id,
-    direction: log.direction,
-    channel: log.channel,
-    toAddress: log.toAddress,
-    body: log.body,
-    status: log.status,
-    createdAt: log.createdAt.toISOString(),
-    error: result.success ? undefined : result.error,
-  });
+  res.status(result.success ? 201 : 500).json(presentLog(log, result.success ? undefined : result.error));
+});
+
+router.post("/communications/:id/cancel", async (req, res): Promise<void> => {
+  const tenantId = getTenantId(req);
+  const id = parseInt(req.params.id, 10);
+  if (!Number.isInteger(id)) { res.status(400).json({ error: "Invalid message id" }); return; }
+  const [row] = await db.select().from(communicationsLogTable).where(and(
+    eq(communicationsLogTable.id, id),
+    eq(communicationsLogTable.tenantId, tenantId),
+  ));
+  if (!row) { res.status(404).json({ error: "Message not found" }); return; }
+  if (row.status !== "scheduled") { res.status(409).json({ error: "Only a scheduled message can be cancelled" }); return; }
+  const [updated] = await db.update(communicationsLogTable).set({ status: "cancelled" }).where(and(
+    eq(communicationsLogTable.id, id),
+    eq(communicationsLogTable.tenantId, tenantId),
+    eq(communicationsLogTable.status, "scheduled"),
+  )).returning();
+  if (!updated) { res.status(409).json({ error: "This message already started sending" }); return; }
+  res.json(presentLog(updated));
 });
 
 // ---------------------------------------------------------------------------

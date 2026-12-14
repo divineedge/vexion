@@ -15,6 +15,8 @@ import { loadStripe, type Stripe as StripeInstance } from '@stripe/stripe-js';
 import { Elements, CardElement, useStripe, useElements } from '@stripe/react-stripe-js';
 
 import { billableItems, toggleOptionalSelection } from '@/lib/estimateSelection';
+import { asCardFeeRule, cardFeeCents } from '@/lib/cardFee';
+import { CardFeeLine } from '@/components/documents/CardFeeLine';
 import { lineExtended, qtyWithUnit } from '@/lib/customLinePrice';
 
 interface LineItem {
@@ -54,6 +56,7 @@ interface PaymentFormProps {
   acceptedOptionalItemIds: string[];
   grandTotal: number;
   requiredPayment: number;
+  cardFee?: unknown;
   requireCardOnAcceptance?: boolean;
   requirePrepaymentOnAcceptance?: boolean;
   onApproved: (charged: number) => void;
@@ -64,7 +67,7 @@ function errMsg(e: any, fallback: string): string {
   return e?.data?.error ?? e?.data?.message ?? e?.message ?? fallback;
 }
 
-function PaymentForm({ token, acceptedOptionalItemIds, grandTotal, requiredPayment, requireCardOnAcceptance, requirePrepaymentOnAcceptance, onApproved, marketing }: PaymentFormProps) {
+function PaymentForm({ token, acceptedOptionalItemIds, grandTotal, requiredPayment, cardFee, requireCardOnAcceptance, requirePrepaymentOnAcceptance, onApproved, marketing }: PaymentFormProps) {
   const stripe = useStripe();
   const elements = useElements();
   const respond = useRespondToEstimate();
@@ -156,7 +159,8 @@ function PaymentForm({ token, acceptedOptionalItemIds, grandTotal, requiredPayme
           </CardTitle>
           <div className="text-sm space-y-1 pt-1">
             <div className="flex justify-between"><span className="text-muted-foreground">Estimate total</span><span data-testid="text-estimate-total">${grandTotal.toFixed(2)}</span></div>
-            <div className="flex justify-between font-semibold"><span>Charged today</span><span data-testid="text-charged-today">${requiredPayment.toFixed(2)}</span></div>
+            <CardFeeLine rule={cardFee} base={requiredPayment} />
+            <div className="flex justify-between font-semibold"><span>Charged today</span><span data-testid="text-charged-today">${(requiredPayment + cardFeeCents(asCardFeeRule(cardFee), Math.round(requiredPayment * 100)) / 100).toFixed(2)}</span></div>
             {requiredPayment === 0 && <p className="text-xs text-muted-foreground">Nothing is charged today. You will be invoiced after the work is done.</p>}
           </div>
         </CardHeader>
@@ -506,6 +510,7 @@ export default function EstimatePublicPage() {
                       <span>Total</span>
                       <span className="text-xl">${grandTotal.toFixed(2)}</span>
                     </div>
+                    <CardFeeLine rule={(estimate as { cardFee?: unknown }).cardFee} base={grandTotal} />
                   </>
                 )}
               </CardContent>
@@ -562,6 +567,7 @@ export default function EstimatePublicPage() {
                   <span>Total</span>
                   <span className="text-xl">${grandTotal.toFixed(2)}</span>
                 </div>
+                <CardFeeLine rule={(estimate as { cardFee?: unknown }).cardFee} base={grandTotal} />
               </div>
             </CardContent>
           </Card>
@@ -589,6 +595,7 @@ export default function EstimatePublicPage() {
                       acceptedOptionalItemIds={Array.from(accepted)}
                       grandTotal={grandTotal}
                       requiredPayment={requiredPayment}
+                      cardFee={(estimate as { cardFee?: unknown }).cardFee}
                       requireCardOnAcceptance={requireCardOnAcceptance}
                       requirePrepaymentOnAcceptance={requirePrepaymentOnAcceptance}
                       onApproved={charged => { setChargedToday(charged); setResponded('approved'); }}

@@ -209,6 +209,20 @@ export type WeatherLocationsSettingsLocationsItem = {
 export interface WeatherLocationsSettings {
   /** @maxItems 30 */
   locations: WeatherLocationsSettingsLocationsItem[];
+  source?: "estimated" | "combined" | "stations";
+  outsideAccess?: boolean;
+  stationApps?: Array<{
+    id: string;
+    name: string;
+    connected: boolean;
+    keyHint?: string | null;
+    fields: Array<{ name: string; label: string }>;
+    disconnect?: boolean;
+    applicationKey?: string;
+    apiKey?: string;
+    token?: string;
+    apiSecret?: string;
+  }>;
 }
 
 export interface SoftwareFeatureDefinition {
@@ -270,6 +284,7 @@ export interface PortalPushSubscription {
 export interface CardPaymentChoice {
   saveCard: boolean;
   authorizationAccepted: boolean;
+  method?: "card" | "us_bank_account";
 }
 
 export interface EstimateCardPaymentChoice {
@@ -422,6 +437,25 @@ export interface ScheduleForecastHour {
   humidityPct: number | null;
 }
 
+export interface ScheduleForecastObservation {
+  id: string;
+  name: string;
+  provider: string;
+  observedAt: string;
+  /** @nullable */
+  temperatureF?: number | null;
+  /** @nullable */
+  windMph?: number | null;
+  /** @nullable */
+  windDirectionDeg?: number | null;
+  /** @nullable */
+  humidityPct?: number | null;
+  /** @nullable */
+  rainInches?: number | null;
+  /** @nullable */
+  distanceMiles?: number | null;
+}
+
 export interface ScheduleForecast {
   /** @nullable */
   propertyId: number | null;
@@ -431,6 +465,9 @@ export interface ScheduleForecast {
   timezone: string;
   fetchedAt: string;
   source: string;
+  /** @nullable */
+  note?: string | null;
+  observations?: ScheduleForecastObservation[];
   daily: ScheduleForecastDay[];
   hourly: ScheduleForecastHour[];
 }
@@ -1368,6 +1405,7 @@ export interface InvoicePaymentOptions {
   achRequired: boolean;
   paymentStatus: InvoicePaymentOptionsPaymentStatus;
   message: string;
+  cardFee?: { type: "percent" | "flat"; amount: number; fee: number } | null;
 }
 
 export type InvoiceStatus = typeof InvoiceStatus[keyof typeof InvoiceStatus];
@@ -1506,6 +1544,7 @@ export type PublicEstimate = Estimate & ({
   stripeEnabled?: boolean;
   /** @nullable */
   stripePublishableKey?: string | null;
+  cardFee?: { type: "percent" | "flat"; amount: number } | null;
   businessProfile?: PublicEstimateBusinessProfile;
 });
 
@@ -5135,6 +5174,10 @@ export interface TenantSettings {
   workdayCutoffTime?: string;
   overageMaterialBuffer?: number;
   stripeEnabled?: boolean;
+  /** When true, and an amount is set, a card fee is shown on invoices and estimates and added only to card payments. */
+  cardFeeEnabled?: boolean;
+  cardFeeType?: "percent" | "flat";
+  cardFeeAmount?: number;
   quickbooksEnabled?: boolean;
   taxRate?: number;
   /** Default markup percentage applied to inventory cost prices. */
@@ -5636,6 +5679,10 @@ export interface TenantSettingsUpdate {
   workdayCutoffTime?: string;
   overageMaterialBuffer?: number;
   stripeEnabled?: boolean;
+  /** When true, and an amount is set, a card fee is shown on invoices and estimates and added only to card payments. */
+  cardFeeEnabled?: boolean;
+  cardFeeType?: "percent" | "flat";
+  cardFeeAmount?: number;
   quickbooksEnabled?: boolean;
   taxRate?: number;
   defaultMarkupPct?: number;
@@ -6118,6 +6165,18 @@ export interface ChemicalApplication {
   /** @nullable */
   notes?: string | null;
   /** @nullable */
+  weatherSource?: string | null;
+  /** @nullable */
+  rainfastWatch?: {
+    status?: string;
+    message?: string;
+    checkedAt?: string;
+    alertedAt?: string | null;
+    stationName?: string | null;
+    observedAt?: string | null;
+    rainInches?: number | null;
+  } | null;
+  /** @nullable */
   jobTitle?: string | null;
   /** @nullable */
   propertyAddress?: string | null;
@@ -6149,6 +6208,7 @@ export type ChemicalApplicationInput = (unknown & {
   applicatorName?: string;
   applicatorLicenseNumber?: string;
   notes?: string;
+  weatherSource?: string;
 }) | (unknown & {
   serviceId?: number;
   mixtureId?: number;
@@ -6170,6 +6230,7 @@ export type ChemicalApplicationInput = (unknown & {
   applicatorName?: string;
   applicatorLicenseNumber?: string;
   notes?: string;
+  weatherSource?: string;
 });
 
 export interface Equipment {
@@ -7144,6 +7205,7 @@ export interface PortalPaySessionInput {
   saveCard?: boolean;
   authorizationAccepted?: boolean;
   returnUrl: string;
+  method?: "card" | "us_bank_account";
 }
 
 export interface PortalPaySessionResult {
@@ -7403,10 +7465,14 @@ export type CommunicationsLogEntryStatus = typeof CommunicationsLogEntryStatus[k
 
 export const CommunicationsLogEntryStatus = {
   queued: 'queued',
+  scheduled: 'scheduled',
+  sending: 'sending',
   sent: 'sent',
   delivered: 'delivered',
   failed: 'failed',
   received: 'received',
+  recorded: 'recorded',
+  cancelled: 'cancelled',
 } as const;
 
 export interface CommunicationsLogEntry {
@@ -7423,9 +7489,13 @@ export interface CommunicationsLogEntry {
   status: CommunicationsLogEntryStatus;
   /** @nullable */
   externalId?: string | null;
+  /** @nullable */
+  errorNote?: string | null;
   messageType: string;
   /** @nullable */
   jobId?: number | null;
+  /** When a scheduled text or email is set to go out. */
+  scheduledAt?: string | null;
   createdAt: string;
 }
 
@@ -7443,6 +7513,10 @@ export interface SendMessageInput {
   body: string;
   subject?: string;
   jobId?: number;
+  /** ISO date-time. The message waits until this time and is not sent early. */
+  scheduledFor?: string;
+  /** Marketing honors unsubscribe and the receive-texts / receive-emails choices. Service messages keep their existing opt-out check. */
+  purpose?: 'service' | 'marketing';
 }
 
 export type SendReminderInputChannel = typeof SendReminderInputChannel[keyof typeof SendReminderInputChannel];
@@ -8495,16 +8569,51 @@ export const ExternalProvider = {
   ringcentral: 'ringcentral',
 } as const;
 
+export type ExternalAreaLevel = 'none' | 'view' | 'edit';
+
+export interface ExternalAreaAccess {
+  customers: ExternalAreaLevel;
+  customerPhone: ExternalAreaLevel;
+  customerEmail: ExternalAreaLevel;
+  jobs: ExternalAreaLevel;
+  equipment: ExternalAreaLevel;
+  billing: ExternalAreaLevel;
+  invoiceAmounts: ExternalAreaLevel;
+  tasks: ExternalAreaLevel;
+  communications: ExternalAreaLevel;
+  messageContent: ExternalAreaLevel;
+}
+
+export interface ExternalArea {
+  id: string;
+  group: string;
+  label: string;
+  description: string;
+  levels: Array<'view' | 'edit'>;
+  sensitive: boolean;
+  roleKey?: string | null;
+  requires?: string | null;
+}
+
+export interface ExternalLockedArea {
+  id: string;
+  label: string;
+  description: string;
+}
+
 export interface ExternalPreset {
   id: string;
   label: string;
   description: string;
   scopes: ExternalScope[];
+  areaAccess: ExternalAreaAccess;
   mode: ExternalMode;
   provider: ExternalProvider;
 }
 
 export interface ExternalAccessCatalog {
+  areas: ExternalArea[];
+  lockedAreas: ExternalLockedArea[];
   permissions: ExternalPermission[];
   presets: ExternalPreset[];
 }
@@ -8518,6 +8627,7 @@ export interface ExternalConnection {
   provider: ExternalProvider;
   scopes: ExternalScope[];
   allowWrites: boolean;
+  areaAccess: ExternalAreaAccess;
   enabled: boolean;
   expiresAt: string;
   /** @nullable */
@@ -8541,6 +8651,7 @@ export interface ExternalConnectionInput {
   provider: ExternalProvider;
   scopes: ExternalScope[];
   allowWrites: boolean;
+  areaAccess?: ExternalAreaAccess;
   expiresAt: string;
   riskAcknowledged: true;
 }
@@ -8557,6 +8668,7 @@ export interface ExternalConnectionUpdate {
   provider?: ExternalProvider;
   scopes?: ExternalScope[];
   allowWrites?: boolean;
+  areaAccess?: ExternalAreaAccess;
   enabled?: boolean;
   expiresAt?: string;
   riskAcknowledged?: true;

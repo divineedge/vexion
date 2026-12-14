@@ -3,6 +3,17 @@
  * Uses window.print() so the browser's native PDF / print dialog handles output.
  */
 
+import { cardFeeCents, cardFeeLabel, cardFeeRule } from '@/lib/cardFee';
+
+function cardFeePrintRow(settings: Record<string, unknown>, base: number, columns: number): string {
+  const rule = cardFeeRule(settings as { stripeEnabled?: boolean; cardFeeEnabled?: boolean; cardFeeType?: string | null; cardFeeAmount?: number | null });
+  if (!rule || base <= 0) return '';
+  const cents = cardFeeCents(rule, Math.round(base * 100));
+  if (cents <= 0) return '';
+  const span = columns > 1 ? ` colspan="${columns - 1}"` : '';
+  return `<tr data-testid="card-fee-line"><td${span}>${cardFeeLabel(rule)} when paying by card</td><td class="right">$${(cents / 100).toFixed(2)}</td></tr>`;
+}
+
 function base64Logo(tenantId: number, apiBase: string): string {
   return `${apiBase}/api/public/tenants/${tenantId}/logo`;
 }
@@ -107,7 +118,7 @@ export function buildEstimatePrintDocument(estimate: Record<string, unknown>, se
     <table>
       <thead><tr><th>Service</th><th class="center" style="width:60px;">Qty</th><th class="right" style="width:100px;">Price</th></tr></thead>
       <tbody>${requiredRows}${optionalRows}</tbody>
-      <tfoot><tr><td colspan="2" class="right">Total</td><td class="right">${fmt$(total)}</td></tr></tfoot>
+      <tfoot><tr><td colspan="2" class="right">Total</td><td class="right">${fmt$(total)}</td></tr>${cardFeePrintRow(settings, total, 3)}</tfoot>
     </table>
     ${estTerms.trim() ? `<div class="section" style="margin-top:16px;"><div style="font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:#9ca3af;font-weight:600;margin-bottom:4px;">Terms &amp; Conditions</div><div style="white-space:pre-wrap;color:#4b5563;font-size:12px;">${escapeHtml(estTerms)}</div></div>` : ''}
     ${(settings?.invoiceFooterText as string) ? `<div class="footer">${settings.invoiceFooterText}</div>` : ''}
@@ -173,6 +184,7 @@ export function buildInvoicePrintDocument(invoice: Record<string, unknown>, sett
         ${creditApplied > 0 ? `<tr style="color:#047857;"><td>Prepaid credit applied</td><td class="right">-${fmt$(creditApplied)}</td></tr>` : ''}
         ${depositApplied > 0 ? `<tr style="color:#047857;"><td>Deposit received</td><td class="right">-${fmt$(depositApplied)}</td></tr>` : ''}
         ${creditApplied > 0 || depositApplied > 0 ? `<tr style="font-weight:700;font-size:15px;"><td>Balance due</td><td class="right">${fmt$(balanceDue)}</td></tr>` : ''}
+        ${invoice.status === 'paid' || invoice.status === 'cancelled' ? '' : cardFeePrintRow(settings, balanceDue, 2)}
       </tbody>
     </table>
     ${chemicalApplicationBlock(invoice)}

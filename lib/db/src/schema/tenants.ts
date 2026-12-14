@@ -10,6 +10,8 @@ const bytea = customType<{ data: Buffer; driverData: Buffer }>({
 
 export const tenantsTable = pgTable("tenants", {
   scheduleWeatherLocations: jsonb("schedule_weather_locations"),
+  /** 'estimated' | 'combined' | 'stations' — where schedule and chemical weather are read. */
+  weatherSource: text("weather_source").notNull().default("estimated"),
   acquisitionSettings: jsonb("acquisition_settings"),
   paymentPolicy: jsonb("payment_policy"),
   invoiceDeliveryMode: text("invoice_delivery_mode").notNull().default("review"),
@@ -23,6 +25,11 @@ export const tenantsTable = pgTable("tenants", {
   slug: text("slug").unique(),
   planTier: text("plan_tier").notNull().default("starter"),
   stripeEnabled: boolean("stripe_enabled").notNull().default(false),
+  /** Off until the business turns it on. Percent or flat, added only when a card is charged. */
+  cardFeeEnabled: boolean("card_fee_enabled").notNull().default(false),
+  /** 'percent' | 'flat' */
+  cardFeeType: text("card_fee_type").notNull().default("percent"),
+  cardFeeAmount: real("card_fee_amount").notNull().default(0),
   quickbooksEnabled: boolean("quickbooks_enabled").notNull().default(false),
   timezone: text("timezone").notNull().default("America/Denver"),
   workdayCutoffTime: text("workday_cutoff_time").notNull().default("18:00"),

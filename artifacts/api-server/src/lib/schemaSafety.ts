@@ -11,6 +11,9 @@ export { isMissingColumnError };
 
 /** Additive statements only. Each one keeps every existing row and settings key. */
 const ADDITIVE_SETTINGS_SQL = [
+  `ALTER TABLE tenants ADD COLUMN IF NOT EXISTS weather_source text NOT NULL DEFAULT 'estimated'`,
+  `ALTER TABLE chemical_applications ADD COLUMN IF NOT EXISTS weather_source text`,
+  `ALTER TABLE chemical_applications ADD COLUMN IF NOT EXISTS rainfast_watch jsonb`,
   `ALTER TABLE tenants ADD COLUMN IF NOT EXISTS estimate_reminder_settings jsonb DEFAULT '{"enabled":false,"rules":[]}'::jsonb`,
   `ALTER TABLE tenants ADD COLUMN IF NOT EXISTS service_reminders_mode text NOT NULL DEFAULT 'enabled'`,
   `ALTER TABLE tenants ADD COLUMN IF NOT EXISTS excluded_reminder_service_ids integer[] NOT NULL DEFAULT '{}'`,
@@ -165,6 +168,9 @@ const ADDITIVE_SETTINGS_SQL = [
   `ALTER TABLE tenants ADD COLUMN IF NOT EXISTS engagement_quiet_amount integer`,
   `ALTER TABLE tenants ADD COLUMN IF NOT EXISTS engagement_quiet_unit text NOT NULL DEFAULT 'days'`,
   `ALTER TABLE tenants ADD COLUMN IF NOT EXISTS customer_measurement_hover text NOT NULL DEFAULT 'both'`,
+  `ALTER TABLE tenants ADD COLUMN IF NOT EXISTS card_fee_enabled boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE tenants ADD COLUMN IF NOT EXISTS card_fee_type text NOT NULL DEFAULT 'percent'`,
+  `ALTER TABLE tenants ADD COLUMN IF NOT EXISTS card_fee_amount real NOT NULL DEFAULT 0`,
   `CREATE TABLE IF NOT EXISTS ads (
     id serial PRIMARY KEY,
     tenant_id integer NOT NULL REFERENCES tenants(id),
@@ -191,6 +197,8 @@ const ADDITIVE_SETTINGS_SQL = [
     created_at timestamptz NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS ad_uploads_ad_idx ON ad_uploads (ad_id, created_at DESC)`,
+  `ALTER TABLE communications_log ADD COLUMN IF NOT EXISTS scheduled_at timestamptz`,
+  `CREATE INDEX IF NOT EXISTS communications_log_scheduled_idx ON communications_log (scheduled_at) WHERE status = 'scheduled'`,
   ...INVENTORY_KIT_SQL,
   INVENTORY_KIT_CLASSIFY_SQL,
   ...LINE_CATALOG_SQL,

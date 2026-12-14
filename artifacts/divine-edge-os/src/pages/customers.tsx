@@ -717,12 +717,12 @@ export default function CustomersPage() {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500" data-testid={directory === 'leads' ? 'page-leads' : 'page-customers'}>
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">{directory === 'leads' ? 'Leads' : 'Customers'}</h1>
           <p className="text-muted-foreground mt-1">{directory === 'leads' ? 'People who contacted the company for work. They become active customers when they accept an estimate, a job is scheduled or performed, or an invoice is paid. Declined work stays a lead.' : 'People who accepted an estimate, have a scheduled or performed job, or paid an invoice, plus customers added directly.'}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           {directory === 'customers' && (
           <ImportExportControls
             entity="customers"
@@ -1414,7 +1414,7 @@ export default function CustomersPage() {
               <Button variant="outline" onClick={() => setCreating(false)}>Cancel</Button>
               <Button onClick={() => void handleCreate()} disabled={creating_busy} className="gap-2">
                 <Save className="w-4 h-4" />
-                {creating_busy ? 'Creating...' : 'Create Customer'}
+                {creating_busy ? 'Creating...' : createKind === 'lead' ? 'Create lead' : 'Create Customer'}
               </Button>
             </div>
           </div>

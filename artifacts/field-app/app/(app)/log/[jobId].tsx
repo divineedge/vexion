@@ -465,6 +465,7 @@ export default function LogApplicationScreen() {
   const [weatherBusy, setWeatherBusy] = useState(false);
   const [weatherError, setWeatherError] = useState('');
   const [weatherObservedAt, setWeatherObservedAt] = useState<string | null>(null);
+  const [weatherSource, setWeatherSource] = useState('');
   const applicationTimeEdited = useRef(false);
 
   const loadCurrentWeather = useCallback(async (replace = true) => {
@@ -481,8 +482,12 @@ export default function LogApplicationScreen() {
       setWindDirection(previous => replace ? current.windDirection : previous || current.windDirection);
       if (replace) setAppliedAt(localDateTimeValue());
       setWeatherObservedAt(current.observedAt);
-    } catch {
-      setWeatherError('Current weather unavailable. Check connectivity and the property map pin, or enter observed conditions manually.');
+      setWeatherSource(current.source);
+    } catch (error) {
+      const message = error instanceof Error ? error.message.replace(/^HTTP \d+ [^:]+:\s*/, '') : '';
+      setWeatherError(/could not be reached|outside weather access|more than one station|did not report/i.test(message)
+        ? message
+        : 'Current weather unavailable. Check connectivity and the property map pin, or enter observed conditions manually.');
     } finally {
       setWeatherBusy(false);
     }
@@ -623,7 +628,8 @@ export default function LogApplicationScreen() {
       if (temperature && !isNaN(Number(temperature))) body.temperature = Number(temperature);
       if (applicatorName.trim()) body.applicatorName = applicatorName.trim();
       if (licenseNumber.trim()) body.applicatorLicenseNumber = licenseNumber.trim();
-      const weatherReference = weatherObservedAt ? `Weather reference: Open-Meteo estimated conditions at ${weatherObservedAt}; readings may be adjusted by the applicator.` : '';
+      const weatherReference = weatherObservedAt ? `Weather reference: ${weatherSource || 'estimated weather'} at ${weatherObservedAt}; readings may be adjusted by the applicator.` : '';
+      if (weatherSource) body.weatherSource = weatherSource;
       if (notes.trim() || weatherReference) body.notes = [notes.trim(), weatherReference].filter(Boolean).join('\n');
 
       const created = await createMutation.mutateAsync({
@@ -640,7 +646,7 @@ export default function LogApplicationScreen() {
     }
   }, [validate, volumeApplied, volumeUnit, appliedAt, treatedArea, areaUnit, mode, selectedMixture, selectedProduct,
       treatedZoneName, targetPest, applicationMethod, windSpeed, windDirection, temperature, applicatorName,
-      licenseNumber, notes, numJobId, createMutation, weatherObservedAt]);
+      licenseNumber, notes, numJobId, createMutation, weatherObservedAt, weatherSource]);
 
   const handleDone = useCallback(() => {
     router.back();
@@ -926,7 +932,7 @@ export default function LogApplicationScreen() {
           </TouchableOpacity>
           <Text style={{ color: colors.mutedForeground, marginBottom: 12 }}>
             {weatherError || (weatherObservedAt
-              ? `Open-Meteo estimated conditions as of ${new Date(weatherObservedAt).toLocaleString()}. Verify on site; you can edit these readings. Not based on the scheduled day.`
+              ? `${weatherSource || 'Estimated weather'} as of ${new Date(weatherObservedAt).toLocaleString()}. Verify on site; you can edit these readings. Not based on the scheduled day.`
               : 'Enter conditions observed at the actual application time.')}
           </Text>
 

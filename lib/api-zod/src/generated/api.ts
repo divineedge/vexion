@@ -734,12 +734,28 @@ export const getWeatherLocationsResponseLocationsMax = 30;
 
 
 
+const weatherStationApp = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "connected": zod.boolean(),
+  "keyHint": zod.string().nullish(),
+  "fields": zod.array(zod.object({ "name": zod.string(), "label": zod.string() })),
+  "disconnect": zod.boolean().optional(),
+  "applicationKey": zod.string().optional(),
+  "apiKey": zod.string().optional(),
+  "token": zod.string().optional(),
+  "apiSecret": zod.string().optional()
+}).partial({ fields: true, name: true, connected: true });
+
 export const GetWeatherLocationsResponse = zod.object({
   "locations": zod.array(zod.object({
   "id": zod.string().min(1).max(getWeatherLocationsResponseLocationsItemIdMax),
   "label": zod.string().min(getWeatherLocationsResponseLocationsItemLabelMin).max(getWeatherLocationsResponseLocationsItemLabelMax),
   "query": zod.string().min(getWeatherLocationsResponseLocationsItemQueryMin).max(getWeatherLocationsResponseLocationsItemQueryMax)
-})).max(getWeatherLocationsResponseLocationsMax)
+})).max(getWeatherLocationsResponseLocationsMax),
+  "source": zod.enum(["estimated", "combined", "stations"]).optional(),
+  "outsideAccess": zod.boolean().optional(),
+  "stationApps": zod.array(weatherStationApp).optional()
 })
 
 
@@ -760,7 +776,9 @@ export const UpdateWeatherLocationsBody = zod.object({
   "id": zod.string().min(1).max(updateWeatherLocationsBodyLocationsItemIdMax),
   "label": zod.string().min(updateWeatherLocationsBodyLocationsItemLabelMin).max(updateWeatherLocationsBodyLocationsItemLabelMax),
   "query": zod.string().min(updateWeatherLocationsBodyLocationsItemQueryMin).max(updateWeatherLocationsBodyLocationsItemQueryMax)
-})).max(updateWeatherLocationsBodyLocationsMax)
+})).max(updateWeatherLocationsBodyLocationsMax),
+  "source": zod.enum(["estimated", "combined", "stations"]).optional(),
+  "stationApps": zod.array(weatherStationApp).optional()
 })
 
 export const updateWeatherLocationsResponseLocationsItemIdMax = 160;
@@ -780,7 +798,10 @@ export const UpdateWeatherLocationsResponse = zod.object({
   "id": zod.string().min(1).max(updateWeatherLocationsResponseLocationsItemIdMax),
   "label": zod.string().min(updateWeatherLocationsResponseLocationsItemLabelMin).max(updateWeatherLocationsResponseLocationsItemLabelMax),
   "query": zod.string().min(updateWeatherLocationsResponseLocationsItemQueryMin).max(updateWeatherLocationsResponseLocationsItemQueryMax)
-})).max(updateWeatherLocationsResponseLocationsMax)
+})).max(updateWeatherLocationsResponseLocationsMax),
+  "source": zod.enum(["estimated", "combined", "stations"]).optional(),
+  "outsideAccess": zod.boolean().optional(),
+  "stationApps": zod.array(weatherStationApp).optional()
 })
 
 
@@ -808,6 +829,19 @@ export const GetScheduleWeatherResponse = zod.object({
   "timezone": zod.string(),
   "fetchedAt": zod.coerce.date(),
   "source": zod.string(),
+  "note": zod.string().nullish(),
+  "observations": zod.array(zod.object({
+    "id": zod.string(),
+    "name": zod.string(),
+    "provider": zod.string(),
+    "observedAt": zod.string(),
+    "temperatureF": zod.number().nullish(),
+    "windMph": zod.number().nullish(),
+    "windDirectionDeg": zod.number().nullish(),
+    "humidityPct": zod.number().nullish(),
+    "rainInches": zod.number().nullish(),
+    "distanceMiles": zod.number().nullish()
+  })).optional(),
   "daily": zod.array(zod.object({
   "date": zod.string().regex(getScheduleWeatherResponseDailyItemDateRegExp),
   "weatherCode": zod.int().nullable(),
@@ -1875,10 +1909,12 @@ export const ListCustomerMessagesResponseItem = zod.object({
   "toAddress": zod.string().nullish(),
   "subject": zod.string().nullish(),
   "body": zod.string(),
-  "status": zod.enum(['queued', 'sent', 'delivered', 'failed', 'received']),
+  "status": zod.enum(['queued', 'scheduled', 'sending', 'sent', 'delivered', 'failed', 'received', 'recorded', 'cancelled']),
   "externalId": zod.string().nullish(),
+  "errorNote": zod.string().nullish(),
   "messageType": zod.string(),
   "jobId": zod.int().nullish(),
+  "scheduledAt": zod.string().nullish(),
   "createdAt": zod.string()
 })
 export const ListCustomerMessagesResponse = zod.array(ListCustomerMessagesResponseItem)
@@ -1892,7 +1928,9 @@ export const SendMessageBody = zod.object({
   "channel": zod.enum(['sms', 'email']),
   "body": zod.string(),
   "subject": zod.string().optional(),
-  "jobId": zod.int().optional()
+  "jobId": zod.int().optional(),
+  "scheduledFor": zod.string().optional(),
+  "purpose": zod.enum(['service', 'marketing']).optional()
 })
 
 export const SendMessageResponse = zod.object({
@@ -1903,10 +1941,12 @@ export const SendMessageResponse = zod.object({
   "toAddress": zod.string().nullish(),
   "subject": zod.string().nullish(),
   "body": zod.string(),
-  "status": zod.enum(['queued', 'sent', 'delivered', 'failed', 'received']),
+  "status": zod.enum(['queued', 'scheduled', 'sending', 'sent', 'delivered', 'failed', 'received', 'recorded', 'cancelled']),
   "externalId": zod.string().nullish(),
+  "errorNote": zod.string().nullish(),
   "messageType": zod.string(),
   "jobId": zod.int().nullish(),
+  "scheduledAt": zod.string().nullish(),
   "createdAt": zod.string()
 })
 
@@ -7389,6 +7429,9 @@ export const GetTenantSettingsResponse = zod.object({
   "workdayCutoffTime": zod.string().optional(),
   "overageMaterialBuffer": zod.number().optional(),
   "stripeEnabled": zod.boolean().optional(),
+  "cardFeeEnabled": zod.boolean().optional(),
+  "cardFeeType": zod.enum(["percent", "flat"]).optional(),
+  "cardFeeAmount": zod.number().optional(),
   "quickbooksEnabled": zod.boolean().optional(),
   "taxRate": zod.number().optional(),
   "defaultMarkupPct": zod.number().optional().describe('Default markup percentage applied to inventory cost prices.'),
@@ -7537,6 +7580,9 @@ export const UpdateTenantSettingsBody = zod.object({
   "workdayCutoffTime": zod.string().optional(),
   "overageMaterialBuffer": zod.number().optional(),
   "stripeEnabled": zod.boolean().optional(),
+  "cardFeeEnabled": zod.boolean().optional(),
+  "cardFeeType": zod.enum(["percent", "flat"]).optional(),
+  "cardFeeAmount": zod.number().optional(),
   "quickbooksEnabled": zod.boolean().optional(),
   "taxRate": zod.number().optional(),
   "defaultMarkupPct": zod.number().optional(),
@@ -7664,6 +7710,9 @@ export const UpdateTenantSettingsResponse = zod.object({
   "workdayCutoffTime": zod.string().optional(),
   "overageMaterialBuffer": zod.number().optional(),
   "stripeEnabled": zod.boolean().optional(),
+  "cardFeeEnabled": zod.boolean().optional(),
+  "cardFeeType": zod.enum(["percent", "flat"]).optional(),
+  "cardFeeAmount": zod.number().optional(),
   "quickbooksEnabled": zod.boolean().optional(),
   "taxRate": zod.number().optional(),
   "defaultMarkupPct": zod.number().optional().describe('Default markup percentage applied to inventory cost prices.'),
@@ -8261,6 +8310,16 @@ export const ListJobChemicalApplicationsResponseItem = zod.object({
   "ratePer1000Sqft": zod.number().nullish()
 })),
   "notes": zod.string().nullish(),
+  "weatherSource": zod.string().nullish(),
+  "rainfastWatch": zod.object({
+    "status": zod.string().optional(),
+    "message": zod.string().optional(),
+    "checkedAt": zod.string().optional(),
+    "alertedAt": zod.string().nullish(),
+    "stationName": zod.string().nullish(),
+    "observedAt": zod.string().nullish(),
+    "rainInches": zod.number().nullish()
+  }).nullish(),
   "jobTitle": zod.string().nullish(),
   "propertyAddress": zod.string().nullish(),
   "createdAt": zod.string(),
@@ -8293,7 +8352,8 @@ export const CreateJobChemicalApplicationBody = zod.union([zod.object({
   "appliedAt": zod.coerce.date().optional(),
   "applicatorName": zod.string().optional(),
   "applicatorLicenseNumber": zod.string().optional(),
-  "notes": zod.string().optional()
+  "notes": zod.string().optional(),
+  "weatherSource": zod.string().optional()
 }),zod.object({
   "serviceId": zod.int().optional(),
   "mixtureId": zod.int().optional(),
@@ -8311,7 +8371,8 @@ export const CreateJobChemicalApplicationBody = zod.union([zod.object({
   "appliedAt": zod.coerce.date().optional(),
   "applicatorName": zod.string().optional(),
   "applicatorLicenseNumber": zod.string().optional(),
-  "notes": zod.string().optional()
+  "notes": zod.string().optional(),
+  "weatherSource": zod.string().optional()
 })]).and(zod.object({
   "serviceId": zod.int().optional(),
   "mixtureId": zod.int().optional(),
@@ -10755,7 +10816,8 @@ export const PortalCreatePaySessionParams = zod.object({
 export const PortalCreatePaySessionBody = zod.object({
   "saveCard": zod.boolean().optional(),
   "authorizationAccepted": zod.boolean().optional(),
-  "returnUrl": zod.string()
+  "returnUrl": zod.string(),
+  "method": zod.enum(["card", "us_bank_account"]).optional()
 })
 
 export const PortalCreatePaySessionResponse = zod.object({
@@ -18338,7 +18400,8 @@ export const CreatePublicInvoicePaymentParams = zod.object({
 
 export const CreatePublicInvoicePaymentBody = zod.object({
   "saveCard": zod.boolean(),
-  "authorizationAccepted": zod.boolean()
+  "authorizationAccepted": zod.boolean(),
+  "method": zod.enum(["card", "us_bank_account"]).optional()
 })
 
 export const CreatePublicInvoicePaymentResponse = zod.object({
@@ -18386,7 +18449,12 @@ export const GetPortalInvoicePaymentOptionsResponse = zod.object({
   "methods": zod.array(zod.enum(['card', 'us_bank_account'])),
   "achRequired": zod.boolean(),
   "paymentStatus": zod.enum(['available', 'processing', 'review', 'paid']),
-  "message": zod.string()
+  "message": zod.string(),
+  "cardFee": zod.object({
+    "type": zod.enum(["percent", "flat"]),
+    "amount": zod.number(),
+    "fee": zod.number()
+  }).nullable().optional()
 })
 
 
@@ -18398,7 +18466,12 @@ export const GetPublicInvoicePaymentOptionsResponse = zod.object({
   "methods": zod.array(zod.enum(['card', 'us_bank_account'])),
   "achRequired": zod.boolean(),
   "paymentStatus": zod.enum(['available', 'processing', 'review', 'paid']),
-  "message": zod.string()
+  "message": zod.string(),
+  "cardFee": zod.object({
+    "type": zod.enum(["percent", "flat"]),
+    "amount": zod.number(),
+    "fee": zod.number()
+  }).nullable().optional()
 })
 
 

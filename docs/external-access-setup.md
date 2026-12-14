@@ -6,9 +6,15 @@ Use **Settings → API & AI Access** while signed in as the company owner.
 Create a separate connection for each assistant, phone service, or automation.
 Do not share an employee password or staff session.
 
-Select only the permissions needed. Permissions apply to the selected categories
-across your business, not selected customers or crews. Customer contact details,
-invoice balances, task text, and communication content are sensitive.
+Choose View or Edit for each area. A new connection starts with no access, so it
+cannot read or change business data until you turn an area on. Edit applies only
+to that area. Phone, email, and invoice amounts are separate from the basic
+customer and billing views. Reports, services, callbacks, prices, costs, and
+office edit actions stay in the office app.
+
+Grants apply to the selected areas across the business, not to one employee's
+assigned records. Customer contact details, invoice amounts, task text, and
+message content are sensitive.
 
 Third parties can retain data after receiving it. Pausing, rotating, or revoking
 credentials prevents future access but cannot recall previously shared copies.

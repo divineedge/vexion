@@ -5,10 +5,14 @@
  * Divine Edge OS - Field Service Management Platform API
  * OpenAPI spec version: 0.1.0
  */
+import type { ExternalArea } from './externalArea';
+import type { ExternalLockedArea } from './externalLockedArea';
 import type { ExternalPermission } from './externalPermission';
 import type { ExternalPreset } from './externalPreset';
 
 export interface ExternalAccessCatalog {
+  areas: ExternalArea[];
+  lockedAreas: ExternalLockedArea[];
   permissions: ExternalPermission[];
   presets: ExternalPreset[];
 }

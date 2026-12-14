@@ -19247,6 +19247,47 @@ components:
         isRead: { type: boolean }
         createdAt: { type: string }
 
+    ExternalAreaLevel:
+      type: string
+      enum: [none, view, edit]
+    ExternalAreaAccess:
+      type: object
+      additionalProperties: false
+      required: [customers, customerPhone, customerEmail, jobs, equipment, billing, invoiceAmounts, tasks, communications, messageContent]
+      properties:
+        customers: { $ref: "#/components/schemas/ExternalAreaLevel" }
+        customerPhone: { $ref: "#/components/schemas/ExternalAreaLevel" }
+        customerEmail: { $ref: "#/components/schemas/ExternalAreaLevel" }
+        jobs: { $ref: "#/components/schemas/ExternalAreaLevel" }
+        equipment: { $ref: "#/components/schemas/ExternalAreaLevel" }
+        billing: { $ref: "#/components/schemas/ExternalAreaLevel" }
+        invoiceAmounts: { $ref: "#/components/schemas/ExternalAreaLevel" }
+        tasks: { $ref: "#/components/schemas/ExternalAreaLevel" }
+        communications: { $ref: "#/components/schemas/ExternalAreaLevel" }
+        messageContent: { $ref: "#/components/schemas/ExternalAreaLevel" }
+    ExternalArea:
+      type: object
+      additionalProperties: false
+      required: [id, group, label, description, levels, sensitive]
+      properties:
+        id: { type: string }
+        group: { type: string }
+        label: { type: string }
+        description: { type: string }
+        levels:
+          type: array
+          items: { type: string, enum: [view, edit] }
+        sensitive: { type: boolean }
+        roleKey: { type: ["string", "null"] }
+        requires: { type: ["string", "null"] }
+    ExternalLockedArea:
+      type: object
+      additionalProperties: false
+      required: [id, label, description]
+      properties:
+        id: { type: string }
+        label: { type: string }
+        description: { type: string }
     ExternalPermission:
       type: object
       additionalProperties: false
@@ -19260,7 +19301,7 @@ components:
     ExternalPreset:
       type: object
       additionalProperties: false
-      required: [id, label, description, scopes, mode, provider]
+      required: [id, label, description, scopes, areaAccess, mode, provider]
       properties:
         id: { type: string }
         label: { type: string }
@@ -19268,13 +19309,20 @@ components:
         scopes:
           type: array
           items: { $ref: "#/components/schemas/ExternalScope" }
+        areaAccess: { $ref: "#/components/schemas/ExternalAreaAccess" }
         mode: { $ref: "#/components/schemas/ExternalMode" }
         provider: { $ref: "#/components/schemas/ExternalProvider" }
     ExternalAccessCatalog:
       type: object
       additionalProperties: false
-      required: [permissions, presets]
+      required: [areas, lockedAreas, permissions, presets]
       properties:
+        areas:
+          type: array
+          items: { $ref: "#/components/schemas/ExternalArea" }
+        lockedAreas:
+          type: array
+          items: { $ref: "#/components/schemas/ExternalLockedArea" }
         permissions:
           type: array
           items: { $ref: "#/components/schemas/ExternalPermission" }
@@ -19293,7 +19341,7 @@ components:
     ExternalConnection:
       type: object
       additionalProperties: false
-      required: [id, name, description, mode, provider, scopes, allowWrites, enabled, expiresAt, revokedAt, lastUsedAt, createdAt, tokenPrefix, webhookSecretConfigured]
+      required: [id, name, description, mode, provider, scopes, allowWrites, areaAccess, enabled, expiresAt, revokedAt, lastUsedAt, createdAt, tokenPrefix, webhookSecretConfigured]
       properties:
         id: { type: string, pattern: "^[0-9a-fA-F-]{36}$" }
         name: { type: string }
@@ -19304,6 +19352,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/ExternalScope" }
         allowWrites: { type: boolean }
+        areaAccess: { $ref: "#/components/schemas/ExternalAreaAccess" }
         enabled: { type: boolean }
         expiresAt: { type: string, format: date-time }
         revokedAt: { type: ["string", "null"], format: date-time }
@@ -19324,6 +19373,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/ExternalScope" }
         allowWrites: { type: boolean }
+        areaAccess: { $ref: "#/components/schemas/ExternalAreaAccess" }
         expiresAt: { type: string, format: date-time }
         riskAcknowledged: { type: boolean, const: true }
     ExternalConnectionUpdate:
@@ -19338,6 +19388,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/ExternalScope" }
         allowWrites: { type: boolean }
+        areaAccess: { $ref: "#/components/schemas/ExternalAreaAccess" }
         enabled: { type: boolean }
         expiresAt: { type: string, format: date-time }
         riskAcknowledged: { type: boolean, const: true }

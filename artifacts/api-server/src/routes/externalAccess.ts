@@ -7,6 +7,7 @@ import { requireVerifiedStaff, verifiedStaffIdentity } from "../lib/verifiedStaf
 import {
   appendExternalAudit, externalAccessCatalog, makeExternalToken, serializeConnection, validateConnectionInput,
 } from "../lib/externalAccess";
+import type { ExternalAreaAccess } from "../lib/externalAreaAccess";
 
 const router: IRouter = Router();
 
@@ -48,6 +49,7 @@ router.post("/external-access/connections", async (req, res): Promise<void> => {
     tenantId: identity.tenantId, createdByUserId: identity.userId, name: parsed.data.name as string,
     description: parsed.data.description as string, mode: parsed.data.mode as string, provider: parsed.data.provider as string,
     scopes: parsed.data.scopes as string[], allowWrites: parsed.data.allowWrites as boolean,
+    areaAccess: parsed.data.areaAccess as ExternalAreaAccess,
     expiresAt: parsed.data.expiresAt as Date, tokenHash: generated.tokenHash, tokenPrefix: generated.tokenPrefix,
   }).returning();
   await auditStaffConnection(connection, "connection.created", req);
@@ -70,15 +72,17 @@ router.patch("/external-access/connections/:id", async (req, res): Promise<void>
     name: raw.name ?? existing.name, description: raw.description ?? existing.description,
     mode: raw.mode ?? existing.mode, provider: raw.provider ?? existing.provider, scopes: raw.scopes ?? existing.scopes,
     allowWrites: raw.allowWrites ?? existing.allowWrites, expiresAt: raw.expiresAt ?? existing.expiresAt.toISOString(),
-    // Pause/name/description/expiry changes do not broaden access. Scope/write
-    // changes must carry a fresh explicit acknowledgment.
-    riskAcknowledged: "scopes" in raw || "allowWrites" in raw ? raw.riskAcknowledged : true,
+    ...("areaAccess" in raw || existing.areaAccess != null ? { areaAccess: "areaAccess" in raw ? raw.areaAccess : existing.areaAccess } : {}),
+    // Pause/name/description/expiry changes do not broaden access. Area, scope,
+    // or write changes must carry a fresh explicit acknowledgment.
+    riskAcknowledged: "areaAccess" in raw || "scopes" in raw || "allowWrites" in raw ? raw.riskAcknowledged : true,
   };
   const parsed = validateConnectionInput(merged);
   if (!parsed.ok) { res.status(400).json({ error: parsed.error }); return; }
   const update: Partial<typeof externalConnectionsTable.$inferInsert> = {
     name: parsed.data.name as string, description: parsed.data.description as string, mode: parsed.data.mode as string,
     provider: parsed.data.provider as string, scopes: parsed.data.scopes as string[], allowWrites: parsed.data.allowWrites as boolean,
+    areaAccess: parsed.data.areaAccess as ExternalAreaAccess,
     expiresAt: parsed.data.expiresAt as Date,
   };
   if ("enabled" in raw) {

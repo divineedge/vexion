@@ -12618,6 +12618,9 @@ components:
         primaryPropertyAddress:
           type: ["string", "null"]
           description: "Most-used active property address for customer selection displays"
+        listAddress:
+          type: ["string", "null"]
+          description: "Address shown on the customer list. One active property uses that property. More than one uses the customer's default service address only. Archived or sold properties that are off the active profile are omitted."
         createdPropertyId:
           type: integer
           description: Property created from the physical address during customer creation

@@ -59,16 +59,21 @@ function isSameListedProperty(left: CountableProperty, right: CountableProperty)
   return left.id === right.id || sameImportedServiceAddress(left, right);
 }
 
-/** Each listed property counts once. An archived row, a null archive flag, or the same imported address is not a second property. */
-export function listedPropertyCount(rows: readonly CountableProperty[], customerId?: number): number {
-  const listed: CountableProperty[] = [];
+/** Active profile properties: not archived, and one row per imported service address. */
+export function listedProfileProperties<T extends CountableProperty>(rows: readonly T[], customerId?: number): T[] {
+  const listed: T[] = [];
   for (const row of rows) {
     if (customerId != null && row.customerId !== customerId) continue;
     if (!isListedProperty(row)) continue;
     if (listed.some(existing => isSameListedProperty(existing, row))) continue;
     listed.push(row);
   }
-  return listed.length;
+  return listed;
+}
+
+/** Each listed property counts once. An archived row, a null archive flag, or the same imported address is not a second property. */
+export function listedPropertyCount(rows: readonly CountableProperty[], customerId?: number): number {
+  return listedProfileProperties(rows, customerId).length;
 }
 
 export function listedPropertyCounts(rows: readonly CountableProperty[]): Map<number, number> {

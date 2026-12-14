@@ -1000,6 +1000,12 @@ export default function CustomersPage() {
                           )}
                         </div>
                         {customer.company && <div className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5" title={`Company: ${customer.company}`}><Building className="w-3 h-3" />{customer.company}</div>}
+                        {customer.listAddress && (
+                          <div className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5" title={customer.listAddress} data-testid={`text-customer-address-${customer.id}`}>
+                            <MapPin className="w-3 h-3 shrink-0" />
+                            <span className="truncate max-w-[240px]">{customer.listAddress}</span>
+                          </div>
+                        )}
                         {((customer as any).tags ?? []).length > 0 && (
                           <div className="flex flex-wrap gap-1 mt-1">
                             {((customer as any).tags as string[]).slice(0, 3).map((tag: string) => (

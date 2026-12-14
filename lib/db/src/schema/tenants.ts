@@ -10,6 +10,8 @@ const bytea = customType<{ data: Buffer; driverData: Buffer }>({
 
 export const tenantsTable = pgTable("tenants", {
   scheduleWeatherLocations: jsonb("schedule_weather_locations"),
+  /** 'estimated' | 'combined' | 'stations' — where schedule and chemical weather are read. */
+  weatherSource: text("weather_source").notNull().default("estimated"),
   acquisitionSettings: jsonb("acquisition_settings"),
   paymentPolicy: jsonb("payment_policy"),
   invoiceDeliveryMode: text("invoice_delivery_mode").notNull().default("review"),

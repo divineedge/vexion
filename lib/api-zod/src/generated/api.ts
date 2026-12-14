@@ -734,12 +734,28 @@ export const getWeatherLocationsResponseLocationsMax = 30;
 
 
 
+const weatherStationApp = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "connected": zod.boolean(),
+  "keyHint": zod.string().nullish(),
+  "fields": zod.array(zod.object({ "name": zod.string(), "label": zod.string() })),
+  "disconnect": zod.boolean().optional(),
+  "applicationKey": zod.string().optional(),
+  "apiKey": zod.string().optional(),
+  "token": zod.string().optional(),
+  "apiSecret": zod.string().optional()
+}).partial({ fields: true, name: true, connected: true });
+
 export const GetWeatherLocationsResponse = zod.object({
   "locations": zod.array(zod.object({
   "id": zod.string().min(1).max(getWeatherLocationsResponseLocationsItemIdMax),
   "label": zod.string().min(getWeatherLocationsResponseLocationsItemLabelMin).max(getWeatherLocationsResponseLocationsItemLabelMax),
   "query": zod.string().min(getWeatherLocationsResponseLocationsItemQueryMin).max(getWeatherLocationsResponseLocationsItemQueryMax)
-})).max(getWeatherLocationsResponseLocationsMax)
+})).max(getWeatherLocationsResponseLocationsMax),
+  "source": zod.enum(["estimated", "combined", "stations"]).optional(),
+  "outsideAccess": zod.boolean().optional(),
+  "stationApps": zod.array(weatherStationApp).optional()
 })
 
 
@@ -760,7 +776,9 @@ export const UpdateWeatherLocationsBody = zod.object({
   "id": zod.string().min(1).max(updateWeatherLocationsBodyLocationsItemIdMax),
   "label": zod.string().min(updateWeatherLocationsBodyLocationsItemLabelMin).max(updateWeatherLocationsBodyLocationsItemLabelMax),
   "query": zod.string().min(updateWeatherLocationsBodyLocationsItemQueryMin).max(updateWeatherLocationsBodyLocationsItemQueryMax)
-})).max(updateWeatherLocationsBodyLocationsMax)
+})).max(updateWeatherLocationsBodyLocationsMax),
+  "source": zod.enum(["estimated", "combined", "stations"]).optional(),
+  "stationApps": zod.array(weatherStationApp).optional()
 })
 
 export const updateWeatherLocationsResponseLocationsItemIdMax = 160;
@@ -780,7 +798,10 @@ export const UpdateWeatherLocationsResponse = zod.object({
   "id": zod.string().min(1).max(updateWeatherLocationsResponseLocationsItemIdMax),
   "label": zod.string().min(updateWeatherLocationsResponseLocationsItemLabelMin).max(updateWeatherLocationsResponseLocationsItemLabelMax),
   "query": zod.string().min(updateWeatherLocationsResponseLocationsItemQueryMin).max(updateWeatherLocationsResponseLocationsItemQueryMax)
-})).max(updateWeatherLocationsResponseLocationsMax)
+})).max(updateWeatherLocationsResponseLocationsMax),
+  "source": zod.enum(["estimated", "combined", "stations"]).optional(),
+  "outsideAccess": zod.boolean().optional(),
+  "stationApps": zod.array(weatherStationApp).optional()
 })
 
 
@@ -808,6 +829,19 @@ export const GetScheduleWeatherResponse = zod.object({
   "timezone": zod.string(),
   "fetchedAt": zod.coerce.date(),
   "source": zod.string(),
+  "note": zod.string().nullish(),
+  "observations": zod.array(zod.object({
+    "id": zod.string(),
+    "name": zod.string(),
+    "provider": zod.string(),
+    "observedAt": zod.string(),
+    "temperatureF": zod.number().nullish(),
+    "windMph": zod.number().nullish(),
+    "windDirectionDeg": zod.number().nullish(),
+    "humidityPct": zod.number().nullish(),
+    "rainInches": zod.number().nullish(),
+    "distanceMiles": zod.number().nullish()
+  })).optional(),
   "daily": zod.array(zod.object({
   "date": zod.string().regex(getScheduleWeatherResponseDailyItemDateRegExp),
   "weatherCode": zod.int().nullable(),
@@ -8261,6 +8295,16 @@ export const ListJobChemicalApplicationsResponseItem = zod.object({
   "ratePer1000Sqft": zod.number().nullish()
 })),
   "notes": zod.string().nullish(),
+  "weatherSource": zod.string().nullish(),
+  "rainfastWatch": zod.object({
+    "status": zod.string().optional(),
+    "message": zod.string().optional(),
+    "checkedAt": zod.string().optional(),
+    "alertedAt": zod.string().nullish(),
+    "stationName": zod.string().nullish(),
+    "observedAt": zod.string().nullish(),
+    "rainInches": zod.number().nullish()
+  }).nullish(),
   "jobTitle": zod.string().nullish(),
   "propertyAddress": zod.string().nullish(),
   "createdAt": zod.string(),
@@ -8293,7 +8337,8 @@ export const CreateJobChemicalApplicationBody = zod.union([zod.object({
   "appliedAt": zod.coerce.date().optional(),
   "applicatorName": zod.string().optional(),
   "applicatorLicenseNumber": zod.string().optional(),
-  "notes": zod.string().optional()
+  "notes": zod.string().optional(),
+  "weatherSource": zod.string().optional()
 }),zod.object({
   "serviceId": zod.int().optional(),
   "mixtureId": zod.int().optional(),
@@ -8311,7 +8356,8 @@ export const CreateJobChemicalApplicationBody = zod.union([zod.object({
   "appliedAt": zod.coerce.date().optional(),
   "applicatorName": zod.string().optional(),
   "applicatorLicenseNumber": zod.string().optional(),
-  "notes": zod.string().optional()
+  "notes": zod.string().optional(),
+  "weatherSource": zod.string().optional()
 })]).and(zod.object({
   "serviceId": zod.int().optional(),
   "mixtureId": zod.int().optional(),

@@ -37,7 +37,10 @@ function positiveOrNull(value: unknown): number | null {
   const number = Number(value);
   return Number.isFinite(number) && number > 0 ? number : null;
 }
-import { parseCurrentChemicalWeather } from "../lib/chemicalWeather";
+import { chemicalReadingForChoice, sourceLabel } from "../lib/applicationWeather";
+import { connectedApps, readWeatherSettings } from "../lib/weatherSettings";
+import { outsideWeatherAccess } from "../lib/weatherSource";
+import { resolveWeatherTown } from "../lib/weatherLocations";
 
 router.get("/jobs/:id/chemical-weather", async (req, res): Promise<void> => {
   const tenantId = getTenantId(req);
@@ -49,10 +52,19 @@ router.get("/jobs/:id/chemical-weather", async (req, res): Promise<void> => {
     res.status(422).json({ error: "Set the job property's map location to load current weather, or enter observed conditions manually." }); return;
   }
   try {
-    const params = new URLSearchParams({ latitude: String(row.lat), longitude: String(row.lng), current: "temperature_2m,wind_speed_10m,wind_direction_10m", temperature_unit: "fahrenheit", wind_speed_unit: "mph", timezone: "UTC" });
-    const response = await fetch(`https://api.open-meteo.com/v1/forecast?${params}`, { signal: AbortSignal.timeout(10000), cache: "no-store" });
-    if (!response.ok) throw new Error("Weather provider is unavailable. Enter observed conditions manually.");
-    res.json(parseCurrentChemicalWeather(await response.json()));
+    const settings = await readWeatherSettings(tenantId);
+    const towns = [];
+    for (const location of settings?.locations ?? []) {
+      try { towns.push(await resolveWeatherTown(location.query, settings?.state)); } catch { /* skip unresolved towns */ }
+    }
+    const reading = await chemicalReadingForChoice({
+      choice: settings?.source ?? "estimated",
+      outsideAccess: await outsideWeatherAccess(),
+      property: { lat: row.lat, lng: row.lng },
+      towns,
+      apps: connectedApps(settings?.apps ?? []),
+    });
+    res.json(reading);
   } catch (err) {
     res.status(503).json({ error: err instanceof Error ? err.message : "Weather is unavailable. Enter observed conditions manually." });
   }
@@ -555,6 +567,17 @@ async function writeJobChemicalApplication(req: Request, res: Response, jobId: n
     .select({ chemicalRecordRequirements: tenantsTable.chemicalRecordRequirements, chemicalRecordConfig: tenantsTable.chemicalRecordConfig })
     .from(tenantsTable)
     .where(eq(tenantsTable.id, tenantId));
+  const weatherSettings = await readWeatherSettings(tenantId);
+  const choice = weatherSettings?.source ?? "estimated";
+  const connectedNames = connectedApps(weatherSettings?.apps ?? []).map(app => app.id === "ambient" ? "Ambient Weather" : app.id === "wunderground" ? "Weather Underground" : app.id === "tempest" ? "WeatherFlow Tempest" : app.id === "ecowitt" ? "Ecowitt" : app.id === "davis" ? "Davis WeatherLink" : app.id);
+  const requestedSource = typeof req.body.weatherSource === "string" ? req.body.weatherSource.trim() : "";
+  const fallbackSource = sourceLabel(choice, connectedNames);
+  const weatherSource = (
+    choice === "stations" && connectedNames.length > 0 && connectedNames.some(name => requestedSource.startsWith(name))
+    || choice === "stations" && connectedNames.length === 0 && (requestedSource === "Average estimated weather" || requestedSource.includes("Open-Meteo"))
+    || choice === "combined" && (requestedSource === "Combined stations" || requestedSource === "Average estimated weather")
+    || choice === "estimated" && requestedSource.includes("Open-Meteo")
+  ) ? requestedSource.slice(0, 200) : fallbackSource;
   const requirements = normalizeChemicalRecordRequirements(tenant?.chemicalRecordRequirements);
   const recordConfig = coerceChemicalRecordConfig(tenant?.chemicalRecordConfig, tenant?.chemicalRecordRequirements);
   const requirementErrors = {
@@ -671,6 +694,7 @@ async function writeJobChemicalApplication(req: Request, res: Response, jobId: n
     appliedAt: parsedAppliedAt,
     breakdown,
     notes: typeof notes === "string" ? notes.trim() : null,
+    weatherSource,
   };
   try {
     const app = await commitChemicalUse(tenantId, draft, existingId);

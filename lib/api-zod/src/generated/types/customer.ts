@@ -60,6 +60,11 @@ export interface Customer {
      * @nullable
      */
   primaryPropertyAddress?: string | null;
+  /**
+   * Address shown on the customer list. One active property uses that property. More than one uses the customer's default service address only.
+   * @nullable
+   */
+  listAddress?: string | null;
   /** Property created from the physical address during customer creation */
   createdPropertyId?: number;
   totalSpend?: number;

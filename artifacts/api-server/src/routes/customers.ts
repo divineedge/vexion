@@ -1,5 +1,6 @@
 import { assertSoftwareCapacity, withSoftwareCapacity } from "../lib/experienceCore";
 import { customerListPage } from "../lib/customerListPage";
+import { customerListAddress } from "../lib/customerListAddress";
 import { listedPropertyCount, listedPropertyCounts, matchingImportedPropertyId, normalizeServiceStreet } from "../lib/listedProperties";
 import { assertCustomerPlanLimit, CustomerPlanLimitError, readCustomerPlanUsage } from "../lib/customerCapacity";
 import { parseEngagement } from "../lib/leadRelationship";
@@ -942,6 +943,12 @@ router.get("/customers", async (req, res): Promise<void> => {
   ]);
 
   const propMap = listedPropertyCounts(propertyRows);
+  const propertiesByCustomer = new Map<number, typeof propertyRows>();
+  for (const property of propertyRows) {
+    const group = propertiesByCustomer.get(property.customerId);
+    if (group) group.push(property);
+    else propertiesByCustomer.set(property.customerId, [property]);
+  }
   const primaryPropertyMap = Object.fromEntries(primaryProperties.rows.map(property => [property.customer_id, property.address]));
   const lastServiceMap = Object.fromEntries(lastServiceRows.map(r => [r.customerId, r.lastDate]));
   const referrerMap = Object.fromEntries(referrers.map(r => [r.id, r.name]));

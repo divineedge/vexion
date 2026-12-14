@@ -1,4 +1,4 @@
-import { pgTable, text, serial, timestamp, integer } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, timestamp, integer, uniqueIndex } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { tenantsTable } from "./tenants";
@@ -22,7 +22,7 @@ export const businessTagsTable = pgTable("business_tags", {
   /** Hex colour, e.g. "#ef4444" */
   color: text("color").notNull().default("#6b7280"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, table => [uniqueIndex("business_tags_tenant_slug_uidx").on(table.tenantId, table.slug)]);
 
 export const insertBusinessTagSchema = createInsertSchema(businessTagsTable).omit({ id: true, createdAt: true });
 export type InsertBusinessTag = z.infer<typeof insertBusinessTagSchema>;

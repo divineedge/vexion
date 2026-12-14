@@ -11,8 +11,12 @@ export type CommunicationsLogEntryStatus = typeof CommunicationsLogEntryStatus[k
 
 export const CommunicationsLogEntryStatus = {
   queued: 'queued',
+  scheduled: 'scheduled',
+  sending: 'sending',
   sent: 'sent',
   delivered: 'delivered',
   failed: 'failed',
   received: 'received',
+  recorded: 'recorded',
+  cancelled: 'cancelled',
 } as const;

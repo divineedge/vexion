@@ -7403,10 +7403,14 @@ export type CommunicationsLogEntryStatus = typeof CommunicationsLogEntryStatus[k
 
 export const CommunicationsLogEntryStatus = {
   queued: 'queued',
+  scheduled: 'scheduled',
+  sending: 'sending',
   sent: 'sent',
   delivered: 'delivered',
   failed: 'failed',
   received: 'received',
+  recorded: 'recorded',
+  cancelled: 'cancelled',
 } as const;
 
 export interface CommunicationsLogEntry {
@@ -7423,9 +7427,13 @@ export interface CommunicationsLogEntry {
   status: CommunicationsLogEntryStatus;
   /** @nullable */
   externalId?: string | null;
+  /** @nullable */
+  errorNote?: string | null;
   messageType: string;
   /** @nullable */
   jobId?: number | null;
+  /** When a scheduled text or email is set to go out. */
+  scheduledAt?: string | null;
   createdAt: string;
 }
 
@@ -7443,6 +7451,10 @@ export interface SendMessageInput {
   body: string;
   subject?: string;
   jobId?: number;
+  /** ISO date-time. The message waits until this time and is not sent early. */
+  scheduledFor?: string;
+  /** Marketing honors unsubscribe and the receive-texts / receive-emails choices. Service messages keep their existing opt-out check. */
+  purpose?: 'service' | 'marketing';
 }
 
 export type SendReminderInputChannel = typeof SendReminderInputChannel[keyof typeof SendReminderInputChannel];

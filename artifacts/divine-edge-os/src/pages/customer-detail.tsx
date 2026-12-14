@@ -41,7 +41,7 @@ import { Switch } from '@/components/ui/switch';
 import {
   ArrowLeft, Building, Phone, Mail, Edit, Plus, Calendar, MapPin,
   Save, X, User, FileText, Tag, DollarSign, Home, Briefcase, Megaphone, AlertTriangle, Link as LinkIcon,
-  MessageSquare, Send, PhoneOff, MailMinus, ChevronRight, PlayCircle, ClipboardList, Eye, RefreshCw,
+  MessageSquare, Send, PhoneOff, MailMinus, ChevronRight, PlayCircle, ClipboardList, Eye, RefreshCw, Clock,
   MailWarning, CreditCard, Pencil, Archive, ArchiveRestore, Trash2, EyeOff,
 } from 'lucide-react';
 import { Link } from 'wouter';
@@ -253,6 +253,11 @@ function requestStatus(error: unknown): number | undefined {
     : undefined;
 }
 
+function toDatetimeLocal(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 export default function CustomerDetailPage() {
   const params = useParams();
   const id = customerRouteId(params.id);
@@ -280,6 +285,9 @@ export default function CustomerDetailPage() {
   const [composeChannel, setComposeChannel] = useState<'sms' | 'email'>('sms');
   const [composeBody, setComposeBody] = useState('');
   const [composeSubject, setComposeSubject] = useState('');
+  const [composePurpose, setComposePurpose] = useState<'service' | 'marketing'>('service');
+  const [composeWhen, setComposeWhen] = useState<'now' | 'later'>('now');
+  const [composeScheduledFor, setComposeScheduledFor] = useState('');
   const [resendingReminder, setResendingReminder] = useState(false);
   const [resendingInvoice, setResendingInvoice] = useState<number | null>(null);
 
@@ -1754,21 +1762,45 @@ export default function CustomerDetailPage() {
                             {msg.direction} · {msg.channel.toUpperCase()}
                           </span>
                           {msg.subject && <span className="text-xs text-muted-foreground">· {msg.subject}</span>}
+                          {msg.messageType === 'marketing' && <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Marketing</span>}
                           <Badge
                             variant="outline"
                             title={`Message status: ${msg.status}`}
                             className={`text-[10px] px-1.5 py-0 ml-auto ${
                               msg.status === 'sent' || msg.status === 'delivered' ? 'text-emerald-600 border-emerald-200' :
                               msg.status === 'received' ? 'text-blue-600 border-blue-200' :
-                              msg.status === 'failed' ? 'text-red-600 border-red-200' : 'text-muted-foreground'
+                              msg.status === 'failed' ? 'text-red-600 border-red-200' :
+                              msg.status === 'recorded' ? 'text-amber-700 border-amber-200' : 'text-muted-foreground'
                             }`}
                           >
-                            {msg.status}
+                            {msg.status === 'recorded' ? 'Not delivered' : msg.status === 'scheduled' ? 'Scheduled' : msg.status}
                           </Badge>
+                          {msg.status === 'scheduled' && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-6 px-2 text-xs"
+                              data-testid={`button-cancel-message-${msg.id}`}
+                              onClick={async () => {
+                                try {
+                                  await customFetch(`/api/communications/${msg.id}/cancel`, { method: 'POST' });
+                                  toast.success('Scheduled message cancelled');
+                                  qc.invalidateQueries({ queryKey: getListCustomerMessagesQueryKey(id) });
+                                } catch {
+                                  toast.error('Could not cancel this message');
+                                }
+                              }}
+                            >
+                              Cancel
+                            </Button>
+                          )}
                         </div>
                         <p className="text-sm whitespace-pre-wrap">{msg.body}</p>
+                        {msg.errorNote && <p className="text-xs text-muted-foreground mt-1">{msg.errorNote}</p>}
                         <p className="text-xs text-muted-foreground mt-1" title={new Date(msg.createdAt).toLocaleString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })}>
-                          {new Date(msg.createdAt).toLocaleString()}
+                          {msg.status === 'scheduled' && msg.scheduledAt
+                            ? `Goes out ${new Date(msg.scheduledAt).toLocaleString()}`
+                            : new Date(msg.createdAt).toLocaleString()}
                         </p>
                       </div>
                     </div>
@@ -2088,11 +2120,11 @@ export default function CustomerDetailPage() {
       </Tabs>
 
       {/* Compose Message Sheet */}
-      <Sheet open={composeOpen} onOpenChange={open => { if (!open) { setComposeOpen(false); setComposeBody(''); setComposeSubject(''); } }}>
-        <SheetContent className="w-full sm:max-w-md">
+      <Sheet open={composeOpen} onOpenChange={open => { if (!open) { setComposeOpen(false); setComposeBody(''); setComposeSubject(''); setComposePurpose('service'); setComposeWhen('now'); setComposeScheduledFor(''); } }}>
+        <SheetContent className="w-full sm:max-w-md overflow-y-auto">
           <SheetHeader className="pb-4">
             <SheetTitle>Send Message to {customer.name}</SheetTitle>
-            <SheetDescription>Choose SMS or Email and compose your message.</SheetDescription>
+            <SheetDescription>Send a text or email now, or choose a time. It will not go out early.</SheetDescription>
           </SheetHeader>
           <div className="space-y-4 pb-6">
             <div className="space-y-1.5">
@@ -2113,6 +2145,19 @@ export default function CustomerDetailPage() {
                   <Mail className="w-3.5 h-3.5" /> Email
                 </button>
               </div>
+            </div>
+
+            <div className="space-y-1.5" data-testid="message-purpose">
+              <label className="text-sm font-medium">Kind</label>
+              <div className="flex rounded-md border bg-muted/50 p-1 gap-1 w-fit">
+                <button type="button" data-testid="button-message-service" onClick={() => setComposePurpose('service')} className={`px-3 py-1.5 rounded text-sm font-medium ${composePurpose === 'service' ? 'bg-background shadow text-foreground' : 'text-muted-foreground'}`}>Service</button>
+                <button type="button" data-testid="button-message-marketing" onClick={() => setComposePurpose('marketing')} className={`px-3 py-1.5 rounded text-sm font-medium ${composePurpose === 'marketing' ? 'bg-background shadow text-foreground' : 'text-muted-foreground'}`}>Marketing</button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {composePurpose === 'marketing'
+                  ? 'Marketing follows unsubscribe and the receive texts / receive emails choices. If no provider is connected, the send is recorded as not delivered and nobody is messaged.'
+                  : 'Service messages keep the current opt-out check. Schedule-change notices on the schedule page stay as they are.'}
+              </p>
             </div>
 
             {composeChannel === 'sms' && (customer as any).smsOptOut && (
@@ -2159,27 +2204,59 @@ export default function CustomerDetailPage() {
               )}
             </div>
 
+            <div className="space-y-2" data-testid="message-when">
+              <label className="text-sm font-medium">When</label>
+              <div className="flex gap-2">
+                <Button type="button" size="sm" variant={composeWhen === 'now' ? 'default' : 'outline'} onClick={() => setComposeWhen('now')} data-testid="button-message-now">Send now</Button>
+                <Button type="button" size="sm" variant={composeWhen === 'later' ? 'default' : 'outline'} className="gap-1.5" onClick={() => setComposeWhen('later')} data-testid="button-message-later">
+                  <Clock className="w-3.5 h-3.5" /> Schedule
+                </Button>
+              </div>
+              {composeWhen === 'later' && (
+                <Input
+                  type="datetime-local"
+                  data-testid="input-message-schedule"
+                  title="Date and time this text or email should go out"
+                  min={toDatetimeLocal(new Date(Date.now() + 5 * 60 * 1000))}
+                  value={composeScheduledFor}
+                  onChange={e => setComposeScheduledFor(e.target.value)}
+                />
+              )}
+            </div>
+
             <Separator />
             <div className="flex gap-3 justify-end">
               <Button variant="outline" onClick={() => setComposeOpen(false)}>Cancel</Button>
               <Button
-                disabled={!composeBody.trim() || sendMessage.isPending}
+                data-testid="button-send-customer-message"
+                disabled={!composeBody.trim() || sendMessage.isPending || (composeWhen === 'later' && !composeScheduledFor)}
                 onClick={() => {
+                  if (composeWhen === 'later') {
+                    if (!composeScheduledFor) { toast.error('Pick a date and time'); return; }
+                    if (new Date(composeScheduledFor) <= new Date()) { toast.error('Scheduled time must be in the future'); return; }
+                  }
                   sendMessage.mutate(
                     {
                       data: {
                         customerId: id,
                         channel: composeChannel,
+                        purpose: composePurpose,
                         body: composeBody.trim(),
                         ...(composeChannel === 'email' && composeSubject ? { subject: composeSubject } : {}),
+                        ...(composeWhen === 'later' && composeScheduledFor ? { scheduledFor: new Date(composeScheduledFor).toISOString() } : {}),
                       },
                     },
                     {
-                      onSuccess: () => {
-                        toast.success('Message sent');
+                      onSuccess: (data) => {
+                        if (data.status === 'scheduled') toast.success('Scheduled. It will not send before that time.');
+                        else if (data.status === 'recorded') toast.warning(data.errorNote || 'Recorded as not delivered. Nobody was messaged.');
+                        else toast.success('Message sent');
                         setComposeOpen(false);
                         setComposeBody('');
                         setComposeSubject('');
+                        setComposePurpose('service');
+                        setComposeWhen('now');
+                        setComposeScheduledFor('');
                         qc.invalidateQueries({ queryKey: getListCustomerMessagesQueryKey(id) });
                       },
                       onError: (err: any) => {
@@ -2192,7 +2269,7 @@ export default function CustomerDetailPage() {
                 className="gap-2"
               >
                 <Send className="w-4 h-4" />
-                {sendMessage.isPending ? 'Sending...' : `Send ${composeChannel.toUpperCase()}`}
+                {sendMessage.isPending ? 'Saving...' : composeWhen === 'later' ? `Schedule ${composeChannel === 'sms' ? 'text' : 'email'}` : `Send ${composeChannel.toUpperCase()}`}
               </Button>
             </div>
           </div>

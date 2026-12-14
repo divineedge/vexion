@@ -23,8 +23,12 @@ export interface CommunicationsLogEntry {
   status: CommunicationsLogEntryStatus;
   /** @nullable */
   externalId?: string | null;
+  /** @nullable */
+  errorNote?: string | null;
   messageType: string;
   /** @nullable */
   jobId?: number | null;
+  /** When a scheduled text or email is set to go out. */
+  scheduledAt?: string | null;
   createdAt: string;
 }

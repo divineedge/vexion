@@ -447,7 +447,26 @@ paths:
               $ref: "#/components/schemas/SendMessageInput"
       responses:
         "201":
-          description: Message sent
+          description: Message sent, scheduled, or recorded as not delivered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommunicationsLogEntry"
+
+  /communications/{id}/cancel:
+    post:
+      operationId: cancelScheduledMessage
+      tags: [communications]
+      summary: Cancel a text or email that has not been sent yet
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Message cancelled
           content:
             application/json:
               schema:
@@ -18191,13 +18210,18 @@ components:
           type: string
         status:
           type: string
-          enum: [queued, sent, delivered, failed, received]
+          enum: [queued, scheduled, sending, sent, delivered, failed, received, recorded, cancelled]
         externalId:
+          type: ["string", "null"]
+        errorNote:
           type: ["string", "null"]
         messageType:
           type: string
         jobId:
           type: ["integer", "null"]
+        scheduledAt:
+          type: ["string", "null"]
+          description: When a scheduled text or email is set to go out.
         createdAt:
           type: string
 
@@ -18216,6 +18240,13 @@ components:
           type: string
         jobId:
           type: integer
+        scheduledFor:
+          type: string
+          description: ISO date-time. The message waits until this time and is not sent early.
+        purpose:
+          type: string
+          enum: [service, marketing]
+          description: Marketing honors unsubscribe and the receive-texts / receive-emails choices. Service messages keep their existing opt-out check. Schedule-change notices are not sent here.
 
     SendReminderInput:
       type: object

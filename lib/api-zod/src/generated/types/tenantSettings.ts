@@ -44,6 +44,10 @@ export interface TenantSettings {
   workdayCutoffTime?: string;
   overageMaterialBuffer?: number;
   stripeEnabled?: boolean;
+  /** When true, and an amount is set, a card fee is shown on invoices and estimates and added only to card payments. */
+  cardFeeEnabled?: boolean;
+  cardFeeType?: "percent" | "flat";
+  cardFeeAmount?: number;
   quickbooksEnabled?: boolean;
   taxRate?: number;
   /** Default markup percentage applied to inventory cost prices. */

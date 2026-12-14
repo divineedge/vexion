@@ -270,6 +270,7 @@ export interface PortalPushSubscription {
 export interface CardPaymentChoice {
   saveCard: boolean;
   authorizationAccepted: boolean;
+  method?: "card" | "us_bank_account";
 }
 
 export interface EstimateCardPaymentChoice {
@@ -1368,6 +1369,7 @@ export interface InvoicePaymentOptions {
   achRequired: boolean;
   paymentStatus: InvoicePaymentOptionsPaymentStatus;
   message: string;
+  cardFee?: { type: "percent" | "flat"; amount: number; fee: number } | null;
 }
 
 export type InvoiceStatus = typeof InvoiceStatus[keyof typeof InvoiceStatus];
@@ -1506,6 +1508,7 @@ export type PublicEstimate = Estimate & ({
   stripeEnabled?: boolean;
   /** @nullable */
   stripePublishableKey?: string | null;
+  cardFee?: { type: "percent" | "flat"; amount: number } | null;
   businessProfile?: PublicEstimateBusinessProfile;
 });
 
@@ -5135,6 +5138,10 @@ export interface TenantSettings {
   workdayCutoffTime?: string;
   overageMaterialBuffer?: number;
   stripeEnabled?: boolean;
+  /** When true, and an amount is set, a card fee is shown on invoices and estimates and added only to card payments. */
+  cardFeeEnabled?: boolean;
+  cardFeeType?: "percent" | "flat";
+  cardFeeAmount?: number;
   quickbooksEnabled?: boolean;
   taxRate?: number;
   /** Default markup percentage applied to inventory cost prices. */
@@ -5636,6 +5643,10 @@ export interface TenantSettingsUpdate {
   workdayCutoffTime?: string;
   overageMaterialBuffer?: number;
   stripeEnabled?: boolean;
+  /** When true, and an amount is set, a card fee is shown on invoices and estimates and added only to card payments. */
+  cardFeeEnabled?: boolean;
+  cardFeeType?: "percent" | "flat";
+  cardFeeAmount?: number;
   quickbooksEnabled?: boolean;
   taxRate?: number;
   defaultMarkupPct?: number;
@@ -7144,6 +7155,7 @@ export interface PortalPaySessionInput {
   saveCard?: boolean;
   authorizationAccepted?: boolean;
   returnUrl: string;
+  method?: "card" | "us_bank_account";
 }
 
 export interface PortalPaySessionResult {

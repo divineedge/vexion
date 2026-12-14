@@ -2,6 +2,8 @@ import { hasSoftwareFeature } from "../lib/softwareFeatures";
 import { sendDocumentEmail } from "../lib/documentDelivery";
 import { chargeInvoiceCard } from "../lib/invoiceCardPayments";
 import { creditedInvoiceInsert, invoiceBalance, voidCreditedInvoice } from "../lib/customerCredit";
+import { cardFeeRule } from "../lib/cardFee";
+import { allowedInvoiceMethods, readAchPolicy } from "../lib/achPolicy";
 import { Router, type IRouter } from "express";
 import { db, invoicesTable, customersTable, jobsTable, activityLogTable, tenantsTable, integrationSyncLogsTable, customerPlansTable, stopServiceFlagsTable, invoiceTemplatesTable, propertiesTable, servicesTable, billingEmailQueueTable } from "@workspace/db";
 import { invoiceServiceDate } from "../lib/invoiceServiceDate";
@@ -1201,9 +1203,12 @@ router.get("/public/invoices/:token", async (req, res): Promise<void> => {
         .filter(Boolean).join(", ") || physicalAddress;
 
   const note = await invoiceMeasurementNote(row.invoice);
+  const balanceCents = Math.max(0, Math.round(invoiceBalance(row.invoice) * 100));
+  const methods = tenant?.stripeEnabled ? allowedInvoiceMethods(readAchPolicy(tenant.paymentPolicy), balanceCents) : [];
   const body = {
     ...formatInvoice(row.invoice, row.customerName),
     publicToken: undefined, // don't expose token in response
+    cardFee: methods.includes("card") ? cardFeeRule(tenant) : null,
     measurementNote: note,
     businessProfile: {
       companyName: tenant?.name ?? null,

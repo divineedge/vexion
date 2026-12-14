@@ -38,6 +38,7 @@ import { CustomerMethodSettings } from '@/components/settings/CustomerMethodSett
 import { methodsFromSettings, type CustomerMethodOptions } from '@/lib/customerMethods';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
+import { CardFeeSettings } from '@/components/settings/CardFeeSettings';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
@@ -1365,17 +1366,20 @@ export default function SettingsPage() {
               <CardDescription>Connect Stripe to accept card and, where your rules allow, bank (ACH) payments on online invoices.</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="flex items-center justify-between p-4 border rounded-lg">
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 bg-[#635BFF]/10 rounded-xl flex items-center justify-center">
-                    <span className="text-[#635BFF] font-bold text-xl">S</span>
+              <div className="p-4 border rounded-lg space-y-4" data-testid="credit-card-acceptance">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-4">
+                    <div className="w-12 h-12 bg-[#635BFF]/10 rounded-xl flex items-center justify-center">
+                      <span className="text-[#635BFF] font-bold text-xl">S</span>
+                    </div>
+                    <div>
+                      <h3 className="font-semibold text-[#635BFF]">Stripe</h3>
+                      <p className="text-sm text-muted-foreground">Accept credit cards and ACH</p>
+                    </div>
                   </div>
-                  <div>
-                    <h3 className="font-semibold text-[#635BFF]">Stripe</h3>
-                    <p className="text-sm text-muted-foreground">Accept credit cards and ACH</p>
-                  </div>
+                  <Switch title={settings?.stripeEnabled ? 'Stripe is enabled — click to disable credit card and ACH payments' : 'Enable Stripe to accept credit card and ACH payments'} checked={settings?.stripeEnabled} onCheckedChange={v => updateSettings.mutate({ data: { stripeEnabled: v } }, { onSuccess: () => qc.invalidateQueries({ queryKey: getGetTenantSettingsQueryKey() }) })} />
                 </div>
-                <Switch title={settings?.stripeEnabled ? 'Stripe is enabled — click to disable credit card and ACH payments' : 'Enable Stripe to accept credit card and ACH payments'} checked={settings?.stripeEnabled} onCheckedChange={v => updateSettings.mutate({ data: { stripeEnabled: v } }, { onSuccess: () => qc.invalidateQueries({ queryKey: getGetTenantSettingsQueryKey() }) })} />
+                <CardFeeSettings settings={settings} />
               </div>
             </CardContent>
           </Card>

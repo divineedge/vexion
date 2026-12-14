@@ -165,6 +165,9 @@ const ADDITIVE_SETTINGS_SQL = [
   `ALTER TABLE tenants ADD COLUMN IF NOT EXISTS engagement_quiet_amount integer`,
   `ALTER TABLE tenants ADD COLUMN IF NOT EXISTS engagement_quiet_unit text NOT NULL DEFAULT 'days'`,
   `ALTER TABLE tenants ADD COLUMN IF NOT EXISTS customer_measurement_hover text NOT NULL DEFAULT 'both'`,
+  `ALTER TABLE tenants ADD COLUMN IF NOT EXISTS card_fee_enabled boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE tenants ADD COLUMN IF NOT EXISTS card_fee_type text NOT NULL DEFAULT 'percent'`,
+  `ALTER TABLE tenants ADD COLUMN IF NOT EXISTS card_fee_amount real NOT NULL DEFAULT 0`,
   `CREATE TABLE IF NOT EXISTS ads (
     id serial PRIMARY KEY,
     tenant_id integer NOT NULL REFERENCES tenants(id),

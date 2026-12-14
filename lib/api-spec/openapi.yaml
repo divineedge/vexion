@@ -10336,6 +10336,9 @@ components:
       properties:
         saveCard: { type: boolean }
         authorizationAccepted: { type: boolean }
+        method:
+          type: string
+          enum: [card, us_bank_account]
     EstimateCardPaymentChoice:
       type: object
       required: [saveCard, authorizationAccepted]
@@ -11207,12 +11210,33 @@ components:
           enum: [available, processing, review, paid]
         message:
           type: string
+        cardFee:
+          nullable: true
+          description: Present only when the business has turned on a card fee and card payment is available for this invoice.
+          allOf:
+            - $ref: "#/components/schemas/CardFeeRule"
+    CardFeeRule:
+      type: object
+      required: [type, amount]
+      properties:
+        type:
+          type: string
+          enum: [percent, flat]
+        amount:
+          type: number
+        fee:
+          type: number
+          description: Dollar amount of the fee on the current balance. Omitted on documents that compute it from the displayed total.
     PublicInvoice:
       allOf:
         - $ref: "#/components/schemas/Invoice"
       properties:
         businessProfile:
           $ref: "#/components/schemas/PublicInvoiceBusinessProfile"
+        cardFee:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/CardFeeRule"
 
     PublicEstimateBusinessProfile:
       type: object
@@ -11253,6 +11277,10 @@ components:
           type: boolean
         stripePublishableKey:
           type: ["string", "null"]
+        cardFee:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/CardFeeRule"
         businessProfile:
           $ref: "#/components/schemas/PublicEstimateBusinessProfile"
 
@@ -15419,6 +15447,15 @@ components:
           type: number
         stripeEnabled:
           type: boolean
+        cardFeeEnabled:
+          type: boolean
+          description: "When true, a percent or flat card fee can be shown on invoices and estimates. It stays off those documents until this is on and cardFeeAmount is greater than zero."
+        cardFeeType:
+          type: string
+          enum: [percent, flat]
+        cardFeeAmount:
+          type: number
+          description: "Percent or flat dollar amount chosen by the business."
         quickbooksEnabled:
           type: boolean
         taxRate:
@@ -16018,6 +16055,13 @@ components:
           type: number
         stripeEnabled:
           type: boolean
+        cardFeeEnabled:
+          type: boolean
+        cardFeeType:
+          type: string
+          enum: [percent, flat]
+        cardFeeAmount:
+          type: number
         quickbooksEnabled:
           type: boolean
         taxRate:
@@ -17905,6 +17949,9 @@ components:
       properties:
         saveCard: { type: boolean }
         authorizationAccepted: { type: boolean }
+        method:
+          type: string
+          enum: [card, us_bank_account]
         returnUrl:
           type: string
 

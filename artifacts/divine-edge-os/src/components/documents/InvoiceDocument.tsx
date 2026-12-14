@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Phone, Mail, Globe, Building2, Download, FileText, AlertCircle, ScrollText } from 'lucide-react';
 import { PartsInvoiceLine, partsOnInvoiceLine } from '@/components/documents/PartsInvoiceLine';
+import { CardFeeLine } from '@/components/documents/CardFeeLine';
 import { format, differenceInDays, parseISO } from 'date-fns';
 
 export interface InvoiceBusinessProfile {
@@ -395,6 +396,10 @@ export function InvoiceDocument({ invoice, businessProfile, preview = false, hid
           <CleanLineItems items={lineItems} subtotal={subtotal} tax={tax} total={total} />
         ) : (
           <DetailedLineItems items={lineItems} subtotal={subtotal} tax={tax} total={total} />
+        )}
+
+        {inv.status !== 'paid' && inv.status !== 'cancelled' && (
+          <CardFeeLine rule={inv.cardFee} base={balanceDue} />
         )}
 
         {(creditApplied > 0 || depositApplied > 0) && (

@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
 import { formatCurrency, formatDate } from "@/lib/format";
+import { asCardFeeRule, cardFeeCents, cardFeeLabel } from "@/lib/cardFee";
 import { ArrowLeft, CheckCircle2, AlertCircle, FileText, Calendar, Hash } from "lucide-react";
 import { Link } from "wouter";
 
@@ -281,6 +282,18 @@ export default function InvoiceDetail() {
                 </div>
               </>
             )}
+            {invoice.status !== "paid" && invoice.status !== "cancelled" && (() => {
+              const rule = asCardFeeRule((invoice as { cardFee?: unknown }).cardFee);
+              const base = (invoice as { balanceDue?: number }).balanceDue ?? invoice.total;
+              const cents = cardFeeCents(rule, Math.round(Number(base) * 100));
+              if (!rule || cents <= 0) return null;
+              return (
+                <div className="flex justify-between text-sm" data-testid="card-fee-line">
+                  <span className="text-muted-foreground">{cardFeeLabel(rule)} when paying by card</span>
+                  <span data-testid="card-fee-amount">{formatCurrency(cents / 100)}</span>
+                </div>
+              );
+            })()}
           </div>
         </CardContent>
       </Card>

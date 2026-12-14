@@ -50,6 +50,7 @@ export async function installVendorCategoriesSchema(){
  await db.execute(sql`CREATE TABLE IF NOT EXISTS expense_categories(tenant_id integer NOT NULL REFERENCES tenants(id),key text NOT NULL,name text NOT NULL,PRIMARY KEY(tenant_id,key))`);
  await db.execute(sql`ALTER TABLE expense_categories ADD COLUMN IF NOT EXISTS deleted_at timestamptz`);
  await db.execute(sql`ALTER TABLE plans ADD COLUMN IF NOT EXISTS max_customers integer`);
+ await db.execute(sql`ALTER TABLE properties ADD COLUMN IF NOT EXISTS archived_at timestamptz`);
  await db.execute(sql`ALTER TABLE properties ADD COLUMN IF NOT EXISTS is_archived boolean NOT NULL DEFAULT false`);
  await db.execute(sql`UPDATE properties SET is_archived = true WHERE archived_at IS NOT NULL AND is_archived = false`);
  await db.execute(sql`ALTER TABLE quotes ADD COLUMN IF NOT EXISTS detached_customer_id integer`);

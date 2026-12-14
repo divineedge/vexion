@@ -3,6 +3,7 @@ import { Router, type IRouter, type Request, type Response, type NextFunction } 
 import { db, propertiesTable, customersTable, propertyOwnershipHistoryTable, propertyServiceLogsTable, activityLogTable, jobsTable, estimatesTable, tenantsTable, usersTable, quotesTable, customerPlansTable, jobRequestsTable, websiteIntakeSubmissionsTable, servicesTable, visitsTable, invoicesTable, blueprintsTable } from "@workspace/db";
 import { eq, and, ilike, sql, desc, isNull, isNotNull, or } from "drizzle-orm";
 import { completedServiceLogDrafts } from "../lib/propertyTransfer";
+import { propertyReuseDecision } from "../lib/propertyArchive";
 import { matchingImportedPropertyId, uniqueListedServiceProperties } from "../lib/listedProperties";
 import { getTenantId, getUserId } from "../lib/tenantHelper";
 import { isAdminRole } from "../lib/roles";
@@ -603,11 +604,74 @@ router.post("/properties", async (req, res): Promise<void> => {
     res.status(400).json({ error: "customerId must be a positive integer" });
     return;
   }
-  const [customer] = await db.select({ id: customersTable.id }).from(customersTable)
+  const [customer] = await db.select({ id: customersTable.id, name: customersTable.name }).from(customersTable)
     .where(and(eq(customersTable.id, parsedCustomerId), eq(customersTable.tenantId, tenantId), isNull(customersTable.archivedAt)))
     .limit(1);
   if (!customer) {
     res.status(404).json({ error: "Active customer not found" });
+    return;
+  }
+
+  const candidates = await db.select({
+    id: propertiesTable.id,
+    customerId: propertiesTable.customerId,
+    address: propertiesTable.address,
+    city: propertiesTable.city,
+    state: propertiesTable.state,
+    zip: propertiesTable.zip,
+    isArchived: propertiesTable.isArchived,
+    archivedAt: propertiesTable.archivedAt,
+  }).from(propertiesTable).where(eq(propertiesTable.tenantId, tenantId));
+  const reuse = propertyReuseDecision(candidates, {
+    address,
+    city: city ?? null,
+    state: state ?? null,
+    zip: zip ?? null,
+  }, parsedCustomerId);
+  if (reuse.action !== "create") {
+    const userId = getUserId(req);
+    if (reuse.action === "restore" && !(await isAdminRole(tenantId, userId))) {
+      res.status(403).json({ error: "Restricted to owner/office/department manager roles" });
+      return;
+    }
+    if (reuse.action === "restore" && !reuse.sameCustomer) {
+      const moved = await movePropertyToCustomer({
+        tenantId,
+        userId,
+        propertyId: reuse.propertyId,
+        newCustomerId: parsedCustomerId,
+        newCustomerName: customer.name,
+        notes: "Restored archived property onto this customer",
+      });
+      if (!moved.ok) {
+        res.status(moved.status).json({ error: moved.error });
+        return;
+      }
+      res.status(200).json({ ...formatProperty(moved.property, customer.name), reused: "restored", geocodeStatus: "skipped" });
+      return;
+    }
+    if (reuse.action === "restore") {
+      const restored = await restoreArchivedProperty({
+        tenantId,
+        userId,
+        propertyId: reuse.propertyId,
+        customerId: parsedCustomerId,
+      });
+      if (!restored.ok) {
+        res.status(restored.status).json({ error: restored.error });
+        return;
+      }
+      res.status(200).json({ ...formatProperty(restored.property, customer.name), reused: "restored", geocodeStatus: "skipped" });
+      return;
+    }
+    const [existing] = await db.select().from(propertiesTable)
+      .where(and(eq(propertiesTable.id, reuse.propertyId), eq(propertiesTable.tenantId, tenantId)))
+      .limit(1);
+    if (!existing) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    res.status(200).json({ ...formatProperty(existing, customer.name), reused: "existing", geocodeStatus: "skipped" });
     return;
   }
 
@@ -892,27 +956,52 @@ router.patch("/properties/:id/geofence", async (req, res): Promise<void> => {
   res.json(formatProperty(updated, row?.customerName));
 });
 
+// Bring an archived property back onto the customer who still owns it.
+// Measurements, notes, jobs, and the property id stay untouched.
+async function restoreArchivedProperty(input: {
+  tenantId: number;
+  userId: number;
+  propertyId: number;
+  customerId: number;
+}) {
+  return db.transaction(async (tx) => {
+    const [property] = await tx.select().from(propertiesTable)
+      .where(and(eq(propertiesTable.id, input.propertyId), eq(propertiesTable.tenantId, input.tenantId)))
+      .for("update");
+    if (!property) return { ok: false as const, status: 404 as const, error: "Property not found" };
+    if (property.customerId !== input.customerId) {
+      return { ok: false as const, status: 409 as const, error: "Property is archived under another customer" };
+    }
+    if (!(property.isArchived || property.archivedAt)) return { ok: true as const, property };
+    await assertSoftwareCapacity(tx, input.tenantId, "properties");
+    const [updated] = await tx.update(propertiesTable)
+      .set({ isArchived: false, archivedAt: null })
+      .where(and(eq(propertiesTable.id, input.propertyId), eq(propertiesTable.tenantId, input.tenantId)))
+      .returning();
+    if (!updated) return { ok: false as const, status: 404 as const, error: "Property not found" };
+    await tx.insert(activityLogTable).values({
+      tenantId: input.tenantId,
+      userId: input.userId,
+      type: "property_restored",
+      message: `Property "${updated.address}" restored. Measurements, notes, jobs, and service history stayed on this property.`,
+      entityId: updated.id,
+    });
+    return { ok: true as const, property: updated };
+  });
+}
+
 // Move the property row and every record scoped to it. The same property id is kept.
 // Invoices and the previous customer's own messages stay on that customer.
-router.post("/properties/:id/transfer", async (req, res): Promise<void> => {
-  const tenantId = getTenantId(req);
-  const userId = getUserId(req);
-  if (!(await isAdminRole(tenantId, userId))) {
-    res.status(403).json({ error: "Restricted to owner/office/department manager roles" });
-    return;
-  }
-  const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-  const id = parseInt(rawId, 10);
-
-  const { newCustomerId, notes } = req.body;
-  if (!newCustomerId) { res.status(400).json({ error: "newCustomerId is required" }); return; }
-
-  const newCustId = parseInt(String(newCustomerId), 10);
-  if (!Number.isInteger(newCustId)) { res.status(400).json({ error: "newCustomerId is required" }); return; }
-  const [newCustomer] = await db.select().from(customersTable).where(and(eq(customersTable.id, newCustId), eq(customersTable.tenantId, tenantId)));
-  if (!newCustomer) { res.status(404).json({ error: "New customer not found" }); return; }
-
-  const result = await db.transaction(async (tx) => {
+async function movePropertyToCustomer(input: {
+  tenantId: number;
+  userId: number;
+  propertyId: number;
+  newCustomerId: number;
+  newCustomerName: string;
+  notes?: string | null;
+}) {
+  const { tenantId, userId, propertyId: id, newCustomerId: newCustId, newCustomerName, notes } = input;
+  return db.transaction(async (tx) => {
     const [property] = await tx.select().from(propertiesTable)
       .where(and(eq(propertiesTable.id, id), eq(propertiesTable.tenantId, tenantId)))
       .for("update");
@@ -1006,7 +1095,7 @@ router.post("/properties/:id/transfer", async (req, res): Promise<void> => {
     await tx.insert(activityLogTable).values({
       tenantId, userId,
       type: "property_transferred",
-      message: `Property "${updated.address}" transferred to ${newCustomer.name}. Measurements, notes, jobs, estimates, and blueprints stayed with the property. Invoices and messages stayed with the previous owner.`,
+      message: `Property "${updated.address}" transferred to ${newCustomerName}. Measurements, notes, jobs, estimates, and blueprints stayed with the property. Invoices and messages stayed with the previous owner.`,
       entityId: id,
     });
 
@@ -1026,6 +1115,36 @@ router.post("/properties/:id/transfer", async (req, res): Promise<void> => {
         invoicesKept: invoiceCount?.invoicesKept ?? 0,
       },
     };
+  });
+}
+
+// Move the property row and every record scoped to it. The same property id is kept.
+// Invoices and the previous customer's own messages stay on that customer.
+router.post("/properties/:id/transfer", async (req, res): Promise<void> => {
+  const tenantId = getTenantId(req);
+  const userId = getUserId(req);
+  if (!(await isAdminRole(tenantId, userId))) {
+    res.status(403).json({ error: "Restricted to owner/office/department manager roles" });
+    return;
+  }
+  const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const id = parseInt(rawId, 10);
+
+  const { newCustomerId, notes } = req.body;
+  if (!newCustomerId) { res.status(400).json({ error: "newCustomerId is required" }); return; }
+
+  const newCustId = parseInt(String(newCustomerId), 10);
+  if (!Number.isInteger(newCustId)) { res.status(400).json({ error: "newCustomerId is required" }); return; }
+  const [newCustomer] = await db.select().from(customersTable).where(and(eq(customersTable.id, newCustId), eq(customersTable.tenantId, tenantId)));
+  if (!newCustomer) { res.status(404).json({ error: "New customer not found" }); return; }
+
+  const result = await movePropertyToCustomer({
+    tenantId,
+    userId,
+    propertyId: id,
+    newCustomerId: newCustId,
+    newCustomerName: newCustomer.name,
+    notes: notes ?? null,
   });
 
   if (!result.ok) {

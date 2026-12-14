@@ -104,9 +104,14 @@ export default function PropertiesPage() {
         lng: form.lng ?? undefined,
       } as Parameters<typeof createProperty.mutate>[0]['data'],
     }, {
-      onSuccess: (prop) => {
+        onSuccess: (prop) => {
         const geocodeStatus = (prop as unknown as { geocodeStatus?: string }).geocodeStatus;
-        if (geocodeStatus === 'failed') {
+        const reused = (prop as unknown as { reused?: string }).reused;
+        if (reused === 'restored') {
+          toast.success('Archived property restored with its history');
+        } else if (reused === 'existing') {
+          toast.success('This customer already has that property');
+        } else if (geocodeStatus === 'failed') {
           toast.warning('Property saved, but the address could not be found on the map. Open the Satellite Map tab to place the pin manually.');
         } else {
           toast.success('Property added');
@@ -297,7 +302,7 @@ export default function PropertiesPage() {
               {addressMatches.length > 0 && (
                 <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm">
                   <p className="font-medium">This address already exists</p>
-                  <p className="mt-1 text-muted-foreground">Transfer the existing property instead of creating a second record. Measurements, drawings, notes, and job history move with the land. Invoices stay with the current owner.</p>
+                  <p className="mt-1 text-muted-foreground">An archived address is restored with its measurements and service history. An active property can be transferred. Invoices stay with the current owner.</p>
                   {addressMatches.slice(0, 3).map(match => (
                     <p key={match.id} className="mt-1">{match.address}{match.customerName ? ` · ${match.customerName}` : ''}{(match.isArchived || match.archivedAt) ? ' · archived' : ''}</p>
                   ))}
@@ -307,9 +312,25 @@ export default function PropertiesPage() {
                       size="sm"
                       className="mt-2"
                       onClick={async () => {
-                        const match = addressMatches[0];
+                        const match = addressMatches.find(row => row.isArchived || row.archivedAt) ?? addressMatches[0];
                         if (Number(form.customerId) === match.customerId) {
-                          toast.error('That customer already owns this property');
+                          if (!(match.isArchived || match.archivedAt)) {
+                            toast.error('That customer already owns this property');
+                            return;
+                          }
+                          try {
+                            await customFetch(`/api/properties/${match.id}`, {
+                              method: 'PATCH',
+                              body: JSON.stringify({ isArchived: false }),
+                            });
+                            toast.success('Property restored with its history');
+                            qc.invalidateQueries({ queryKey: getListPropertiesQueryKey() });
+                            setAddOpen(false);
+                            setForm(EMPTY_FORM);
+                            setLocation(`/properties/${match.id}`);
+                          } catch (error) {
+                            toast.error((error as { data?: { error?: string } }).data?.error || 'Restore failed');
+                          }
                           return;
                         }
                         try {
@@ -317,7 +338,7 @@ export default function PropertiesPage() {
                             method: 'POST',
                             body: JSON.stringify({ newCustomerId: Number(form.customerId) }),
                           });
-                          toast.success('Property transferred');
+                          toast.success((match.isArchived || match.archivedAt) ? 'Archived property restored with its history' : 'Property transferred');
                           qc.invalidateQueries({ queryKey: getListPropertiesQueryKey() });
                           setAddOpen(false);
                           setForm(EMPTY_FORM);
@@ -327,7 +348,7 @@ export default function PropertiesPage() {
                         }
                       }}
                     >
-                      Transfer existing property
+                      {(addressMatches.some(row => row.isArchived || row.archivedAt)) ? 'Restore property' : 'Transfer existing property'}
                     </Button>
                   )}
                 </div>
@@ -394,7 +415,7 @@ export default function PropertiesPage() {
             <div className="flex gap-3 justify-end">
               <Button variant="outline" onClick={() => { setAddOpen(false); setForm(EMPTY_FORM); }}>Cancel</Button>
               <Button onClick={handleCreate} disabled={createProperty.isPending}>
-                {createProperty.isPending ? 'Adding...' : 'Add Property'}
+                {createProperty.isPending ? 'Saving...' : addressMatches.some(row => row.isArchived || row.archivedAt) ? 'Restore property' : 'Add Property'}
               </Button>
             </div>
           </div>

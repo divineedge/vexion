@@ -5,6 +5,8 @@ import { assertCustomerPlanLimit, CustomerPlanLimitError, readCustomerPlanUsage 
 import { parseEngagement } from "../lib/leadRelationship";
 import { importedCustomerAddresses, importedServiceProperty } from "../lib/customerImportAddress";
 import { saveAcquisitionAttribution } from "../lib/acquisitionRewards";
+import { loadTagLibrary } from "../lib/customerTagAttach";
+import { attachSettingsTags, reconcileCustomerTags } from "../lib/customerTags";
 import {customerMergePreview,mergeCustomers} from '../lib/customerMerge';
 import { duplicateCustomerConflict, explicitDuplicateOverride, formatPostalAddress } from '../lib/customerDuplicate';
 import { HrError } from '../lib/hrAccess';
@@ -175,6 +177,18 @@ function textOrNull(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
+async function tagsForStorage(tenantId: number, incoming: unknown, preserved: string[] = [], keepUnlisted = false): Promise<string[]> {
+  const libraryNames = await loadTagLibrary(tenantId);
+  const reconciled = reconcileCustomerTags({
+    incoming: incoming === undefined || incoming === null ? [] : incoming,
+    libraryNames,
+    preserved,
+    keepUnlisted,
+  });
+  if (!reconciled.ok) throw new HrError(reconciled.error);
+  return reconciled.tags;
+}
+
 async function insertIncomingCustomer(tenantId: number, values: Record<string, unknown>, primaryCustomerId?: number): Promise<number> {
   const name = textOrNull(values.name);
   if (!name) throw new HrError("Customer name is required");
@@ -198,7 +212,7 @@ async function insertIncomingCustomer(tenantId: number, values: Record<string, u
       physicalState: textOrNull(values.physicalState),
       physicalZip: textOrNull(values.physicalZip),
       notes: textOrNull(values.notes),
-      tags: Array.isArray(values.tags) ? values.tags.filter((tag): tag is string => typeof tag === "string") : [],
+      tags: await tagsForStorage(tenantId, values.tags, []),
       smsOptOut: values.smsOptOut === true,
       emailOptOut: values.emailOptOut === true,
     }).returning({ id: customersTable.id });
@@ -487,6 +501,7 @@ const customersImportExportConfig: ImportExportEntityConfig = {
     return existing?.id ?? null;
   },
   insert: async (tenantId, values) => {
+    values.tags = await tagsForStorage(tenantId, values.tags, [], true);
     const rowId = await db.transaction(async (tx) => {
       await assertCustomerPlanLimit(tenantId, 1, tx);
       const [row] = await tx.insert(customersTable).values({ tenantId, ...values } as typeof customersTable.$inferInsert).returning({ id: customersTable.id });
@@ -496,6 +511,9 @@ const customersImportExportConfig: ImportExportEntityConfig = {
     return rowId;
   },
   update: async (tenantId, id, values) => {
+    const [current] = await db.select({ tags: customersTable.tags }).from(customersTable)
+      .where(and(eq(customersTable.id, id), eq(customersTable.tenantId, tenantId))).limit(1);
+    values.tags = await tagsForStorage(tenantId, values.tags, current?.tags ?? [], true);
     await db.update(customersTable).set(values as Partial<typeof customersTable.$inferInsert>)
       .where(and(eq(customersTable.id, id), eq(customersTable.tenantId, tenantId)));
     await ensureImportedServiceProperty(tenantId, id, values);
@@ -669,8 +687,9 @@ type LastReminderFailure = {
 
 function formatCustomer(
   c: typeof customersTable.$inferSelect,
-  extras?: { propertyCount?: number; createdPropertyId?: number; primaryPropertyAddress?: string | null; thisYearSpend?: number; lastYearSpend?: number; paymentStanding?: PaymentStanding; lastReminderFailure?: LastReminderFailure; referringCustomerName?: string | null }
+  extras?: { propertyCount?: number; createdPropertyId?: number; primaryPropertyAddress?: string | null; thisYearSpend?: number; lastYearSpend?: number; paymentStanding?: PaymentStanding; lastReminderFailure?: LastReminderFailure; referringCustomerName?: string | null; tagLibrary?: string[] }
 ) {
+  const storedTags = c.tags ?? [];
   return {
     id: c.id,
     tenantId: c.tenantId,
@@ -694,7 +713,7 @@ function formatCustomer(
     physicalState: c.physicalState ?? null,
     physicalZip: c.physicalZip ?? null,
     notes: c.notes ?? null,
-    tags: c.tags ?? [],
+    tags: extras?.tagLibrary ? attachSettingsTags(storedTags, extras.tagLibrary) : storedTags,
     customFieldValues: (c.customFieldValues as Record<string, unknown>) ?? {},
     totalSpend: c.totalSpend,
     acquiredFromCampaignId: c.acquiredFromCampaignId ?? null,
@@ -724,6 +743,15 @@ function formatCustomer(
     engagement: c.engagement === "cold" || c.engagement === "warm" ? c.engagement : "active",
     createdAt: c.createdAt.toISOString(),
   };
+}
+
+async function formatCustomerForTenant(
+  tenantId: number,
+  customer: typeof customersTable.$inferSelect,
+  extras?: Parameters<typeof formatCustomer>[1],
+) {
+  const tagLibrary = extras?.tagLibrary ?? await loadTagLibrary(tenantId);
+  return formatCustomer(customer, { ...extras, tagLibrary });
 }
 
 /**
@@ -919,12 +947,14 @@ router.get("/customers", async (req, res): Promise<void> => {
   const referrerMap = Object.fromEntries(referrers.map(r => [r.id, r.name]));
 
   const planUsage = await readCustomerPlanUsage(tenantId);
+  const tagLibrary = await loadTagLibrary(tenantId);
   res.json({
     items: rows.map(c => ({ ...formatCustomer(c, {
       propertyCount: propMap.get(c.id) ?? 0,
       primaryPropertyAddress: primaryPropertyMap[c.id] ?? null,
       lastReminderFailure: failureMap.get(c.id) ?? null,
       referringCustomerName: c.referringCustomerId ? referrerMap[c.referringCustomerId] ?? null : null,
+      tagLibrary,
     }), lastServiceDate: lastServiceMap[c.id] ?? null })),
     total: Number(count),
     page: pageNum,
@@ -1013,6 +1043,13 @@ router.post("/customers", async (req, res): Promise<void> => {
     res.status((error as { status?: number }).status ?? 400).json({ error: (error as Error).message });
     return;
   }
+  let nextTags: string[];
+  try {
+    nextTags = await tagsForStorage(tenantId, tags);
+  } catch (error) {
+    if (error instanceof HrError) { res.status(error.status).json({ error: error.message }); return; }
+    throw error;
+  }
 
   let physicalCoordinates: { lat: number; lng: number } | null = null;
   if (serviceAddress) {
@@ -1036,7 +1073,7 @@ router.post("/customers", async (req, res): Promise<void> => {
       billingState: billingState ?? null, billingZip: billingZip ?? null,
       physicalAddress: serviceAddress || null, physicalCity: physicalCity ?? null,
       physicalState: physicalState ?? null, physicalZip: physicalZip ?? null,
-      notes: notes ?? null, tags: tags ?? [], customFieldValues: customFieldValues ?? {},
+      notes: notes ?? null, tags: nextTags, customFieldValues: customFieldValues ?? {},
       acquiredFromCampaignId: acquiredFromCampaignId ? parseInt(acquiredFromCampaignId, 10) : null,
       receiveTexts: req.body?.receiveTexts !== false,
       receiveEmails: req.body?.receiveEmails !== false,
@@ -1068,7 +1105,7 @@ router.post("/customers", async (req, res): Promise<void> => {
   await db.insert(activityLogTable).values({ tenantId, userId, type: "customer_added", message: `New ${creatingLead ? "lead" : "customer"} "${name}" added${duplicate ? ` as a separate account after duplicate warning (matching record ${duplicate.id})` : ""}`, entityId: customer.id });
   void syncCustomerToMailchimp(tenantId, customer);
 
-  res.status(201).json(formatCustomer(customer, { propertyCount: createdPropertyId ? 1 : 0, createdPropertyId, referringCustomerName: referrer?.name ?? null }));
+  res.status(201).json(await formatCustomerForTenant(tenantId, customer, { propertyCount: createdPropertyId ? 1 : 0, createdPropertyId, referringCustomerName: referrer?.name ?? null }));
 });
 
 router.get("/customers/:id", async (req, res): Promise<void> => {
@@ -1105,7 +1142,7 @@ router.get("/customers/:id", async (req, res): Promise<void> => {
       : Promise.resolve([]),
   ]);
 
-  res.json(formatCustomer(customer, {
+  res.json(await formatCustomerForTenant(tenantId, customer, {
     propertyCount: propRows[0]?.count ?? 0,
     thisYearSpend: thisYearRows[0]?.total ?? 0,
     lastYearSpend: lastYearRows[0]?.total ?? 0,
@@ -1142,7 +1179,7 @@ router.post("/customers/:id/promote", async (req, res): Promise<void> => {
   await db.insert(activityLogTable).values({
     tenantId, userId, type: "lead_promoted", message: `Lead "${updated.name}" moved to customers`, entityId: id,
   });
-  res.json(formatCustomer(updated));
+  res.json(await formatCustomerForTenant(tenantId, updated));
 });
 
 router.patch("/customers/:id", async (req, res): Promise<void> => {
@@ -1216,7 +1253,14 @@ router.patch("/customers/:id", async (req, res): Promise<void> => {
   if (physicalState !== undefined) updates.physicalState = physicalState;
   if (physicalZip !== undefined) updates.physicalZip = physicalZip;
   if (notes !== undefined) updates.notes = notes;
-  if (tags !== undefined) updates.tags = tags;
+  if (tags !== undefined) {
+    try {
+      updates.tags = await tagsForStorage(tenantId, tags, existing.tags ?? []);
+    } catch (error) {
+      if (error instanceof HrError) { res.status(error.status).json({ error: error.message }); return; }
+      throw error;
+    }
+  }
   if (customFieldValues !== undefined) updates.customFieldValues = customFieldValues;
   if (acquiredFromCampaignId !== undefined) {
     updates.acquiredFromCampaignId = acquiredFromCampaignId ? parseInt(acquiredFromCampaignId, 10) : null;
@@ -1341,7 +1385,7 @@ router.patch("/customers/:id", async (req, res): Promise<void> => {
   if (tags !== undefined) void syncCustomerToMailchimp(tenantId, updated);
 
   const count = await countListedProperties(tenantId, id);
-  res.json(formatCustomer(updated, { propertyCount: count, referringCustomerName: referrer?.name ?? null }));
+  res.json(await formatCustomerForTenant(tenantId, updated, { propertyCount: count, referringCustomerName: referrer?.name ?? null }));
 });
 
 router.delete("/customers/:id", async (req, res): Promise<void> => {
@@ -1378,7 +1422,7 @@ async function setCustomerHidden(req: import("express").Request, res: import("ex
     .where(and(eq(customersTable.id, id), eq(customersTable.tenantId, tenantId)))
     .returning();
   if (!updated) { res.status(404).json({ error: "Not found" }); return; }
-  res.json(formatCustomer(updated));
+  res.json(await formatCustomerForTenant(tenantId, updated));
 }
 
 router.post("/customers/:id/hide", async (req, res): Promise<void> => {
@@ -1518,7 +1562,7 @@ router.post("/customers/:id/attach-payment-method", async (req, res): Promise<vo
 
   if(req.body.authorizationAccepted===true)await authorizeSavedCard(tenantId,id,paymentMethodId,"staff-confirmed-customer-authorization");
   const count = await countListedProperties(tenantId, id);
-  res.json(formatCustomer(updated, { propertyCount: count }));
+  res.json(await formatCustomerForTenant(tenantId, updated, { propertyCount: count }));
 });
 
 // ── PAYMENT METHOD ────────────────────────────────────────────────────────────
@@ -1788,7 +1832,7 @@ router.post("/customers/:id/resume-service", async (req, res): Promise<void> => 
 
   const propCount = await countListedProperties(tenantId, id);
   const paymentStanding = await computePaymentStanding(tenantId, id);
-  res.json(formatCustomer(customer, { propertyCount: propCount, paymentStanding }));
+  res.json(await formatCustomerForTenant(tenantId, customer, { propertyCount: propCount, paymentStanding }));
 });
 
 // ---------------------------------------------------------------------------

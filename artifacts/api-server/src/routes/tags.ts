@@ -7,15 +7,20 @@ import { Router, type IRouter } from "express";
 import { db, businessTagsTable } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 import { getTenantId } from "../lib/tenantHelper";
+import { slugify } from "../lib/customerTags";
+import { findSettingsTagConflict, isUniqueTagViolation, rewriteCustomerTagLabels, settingsTagById } from "../lib/customerTagAttach";
+import { logger } from "../lib/logger";
 
 const router: IRouter = Router();
 
-/** Normalise a tag name to a slug: lowercase, alphanumeric + hyphens only */
-export function slugify(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
+export { slugify };
+
+async function attachCustomerLabels(tenantId: number, fromName: string, toName: string): Promise<void> {
+  try {
+    await rewriteCustomerTagLabels(tenantId, fromName, toName);
+  } catch (error) {
+    logger.error({ err: error, tenantId }, "Customer tag labels were not rewritten. Existing labels were left in place.");
+  }
 }
 
 // GET /tags — list all tags for the tenant
@@ -39,18 +44,14 @@ router.post("/tags", async (req, res): Promise<void> => {
     return;
   }
 
-  const slug = slugify(name.trim());
+  const trimmed = name.trim();
+  const slug = slugify(trimmed);
   if (!slug) {
     res.status(400).json({ error: "Tag name must contain at least one letter or number" });
     return;
   }
 
-  // Dedup check
-  const [existing] = await db
-    .select({ id: businessTagsTable.id, name: businessTagsTable.name })
-    .from(businessTagsTable)
-    .where(and(eq(businessTagsTable.tenantId, tenantId), eq(businessTagsTable.slug, slug)));
-
+  const existing = await findSettingsTagConflict(tenantId, trimmed, slug);
   if (existing) {
     res.status(409).json({
       error: `A tag with this name already exists: "${existing.name}". It looks the same — use it instead of creating a new one.`,
@@ -59,12 +60,19 @@ router.post("/tags", async (req, res): Promise<void> => {
     return;
   }
 
-  const [tag] = await db
-    .insert(businessTagsTable)
-    .values({ tenantId, name: name.trim(), slug, color: color ?? "#6b7280" })
-    .returning();
-
-  res.status(201).json(tag);
+  try {
+    const [tag] = await db
+      .insert(businessTagsTable)
+      .values({ tenantId, name: trimmed, slug, color: color ?? "#6b7280" })
+      .returning();
+    await attachCustomerLabels(tenantId, trimmed, tag.name);
+    res.status(201).json(tag);
+  } catch (error) {
+    if (!isUniqueTagViolation(error)) throw error;
+    res.status(409).json({
+      error: "A tag with this name already exists. It looks the same — use it instead of creating a new one.",
+    });
+  }
 });
 
 // PATCH /tags/:id — rename or recolor a tag
@@ -72,6 +80,8 @@ router.patch("/tags/:id", async (req, res): Promise<void> => {
   const tenantId = getTenantId(req);
   const id = parseInt(req.params.id, 10);
   const { name, color } = req.body as { name?: string; color?: string };
+  const current = await settingsTagById(tenantId, id);
+  if (!current) { res.status(404).json({ error: "Not found" }); return; }
 
   const updates: Partial<typeof businessTagsTable.$inferInsert> = {};
 
@@ -79,15 +89,11 @@ router.patch("/tags/:id", async (req, res): Promise<void> => {
     const trimmed = name.trim();
     if (!trimmed) { res.status(400).json({ error: "name cannot be empty" }); return; }
     const newSlug = slugify(trimmed);
+    if (!newSlug) { res.status(400).json({ error: "Tag name must contain at least one letter or number" }); return; }
 
-    // Check another tag doesn't already have this slug
-    const [conflict] = await db
-      .select({ id: businessTagsTable.id })
-      .from(businessTagsTable)
-      .where(and(eq(businessTagsTable.tenantId, tenantId), eq(businessTagsTable.slug, newSlug)));
-
-    if (conflict && conflict.id !== id) {
-      res.status(409).json({ error: `Another tag normalises to the same name. Use that one instead.` });
+    const conflict = await findSettingsTagConflict(tenantId, trimmed, newSlug, id);
+    if (conflict) {
+      res.status(409).json({ error: "Another tag normalises to the same name. Use that one instead." });
       return;
     }
 
@@ -102,14 +108,20 @@ router.patch("/tags/:id", async (req, res): Promise<void> => {
     return;
   }
 
-  const [updated] = await db
-    .update(businessTagsTable)
-    .set(updates)
-    .where(and(eq(businessTagsTable.id, id), eq(businessTagsTable.tenantId, tenantId)))
-    .returning();
+  try {
+    const [updated] = await db
+      .update(businessTagsTable)
+      .set(updates)
+      .where(and(eq(businessTagsTable.id, id), eq(businessTagsTable.tenantId, tenantId)))
+      .returning();
 
-  if (!updated) { res.status(404).json({ error: "Not found" }); return; }
-  res.json(updated);
+    if (!updated) { res.status(404).json({ error: "Not found" }); return; }
+    if (updates.name && updates.name !== current.name) await attachCustomerLabels(tenantId, current.name, updated.name);
+    res.json(updated);
+  } catch (error) {
+    if (!isUniqueTagViolation(error)) throw error;
+    res.status(409).json({ error: "Another tag normalises to the same name. Use that one instead." });
+  }
 });
 
 // DELETE /tags/:id — remove a tag from the library

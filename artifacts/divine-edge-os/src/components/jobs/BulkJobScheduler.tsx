@@ -18,6 +18,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { buildRecurrenceRule, DAY_LABELS, EMPTY_JOB, type NewJobForm } from '@/components/jobs/JobFormFields';
+import { personPickerLabel } from '@/lib/personPickerLabel';
 import { useDebounce } from '@/hooks/use-debounce';
 import { cn } from '@/lib/utils';
 import { Check, ChevronLeft, ChevronsUpDown, Plus, RefreshCw, Trash2 } from 'lucide-react';
@@ -117,7 +118,7 @@ function CustomerJobRow({
   const [pickerOpen, setPickerOpen] = React.useState(false);
   const [search, setSearch] = React.useState('');
   const debouncedSearch = useDebounce(search, 250);
-  const customerParams = { q: debouncedSearch || undefined, limit: 50 };
+  const customerParams = { q: debouncedSearch || undefined, limit: 50, recordKind: 'all' as const };
   const { data: customers, isFetching } = useListCustomers(customerParams, {
     query: { enabled: pickerOpen, queryKey: getListCustomersQueryKey(customerParams) },
   });
@@ -141,30 +142,30 @@ function CustomerJobRow({
           <PopoverTrigger asChild>
             <Button type="button" variant="outline" role="combobox" className="w-full justify-between font-normal" disabled={disabled}>
               <span className={cn('truncate', !row.customerId && 'text-muted-foreground')}>
-                {row.customerName || 'Search customer name...'}
+                {row.customerName || 'Search customers and leads...'}
               </span>
               <ChevronsUpDown className="w-4 h-4 opacity-50" />
             </Button>
           </PopoverTrigger>
           <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0 z-[1300]" align="start">
             <Command shouldFilter={false}>
-              <CommandInput value={search} onValueChange={setSearch} placeholder="Type a customer name..." />
+              <CommandInput value={search} onValueChange={setSearch} placeholder="Type a customer or lead name..." />
               <CommandList>
-                <CommandEmpty>{isFetching ? 'Searching...' : 'No customers found.'}</CommandEmpty>
+                <CommandEmpty>{isFetching ? 'Searching...' : 'No customers or leads found.'}</CommandEmpty>
                 <CommandGroup>
                   {(customers?.items ?? []).map(customer => (
                     <CommandItem
                       key={customer.id}
                       value={`${customer.name} ${customer.id}`}
                       onSelect={() => {
-                        onChange({ customerId: String(customer.id), customerName: customer.name, propertyId: '' });
+                        onChange({ customerId: String(customer.id), customerName: personPickerLabel(customer), propertyId: '' });
                         setSearch('');
                         setPickerOpen(false);
                       }}
                     >
                       <Check className={cn('w-4 h-4', row.customerId === String(customer.id) ? 'opacity-100' : 'opacity-0')} />
                       <span className="min-w-0">
-                        <span className="block truncate">{customer.name}</span>
+                        <span className="block truncate">{personPickerLabel(customer)}</span>
                         {(customer.physicalAddress || customer.primaryPropertyAddress) && (
                           <span className="block truncate text-xs text-muted-foreground">{customer.physicalAddress || customer.primaryPropertyAddress}</span>
                         )}

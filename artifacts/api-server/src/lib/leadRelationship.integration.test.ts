@@ -1,6 +1,7 @@
 /**
- * Leads stay out of the customer list until accepted work is done or paid,
- * or an admin moves them by hand. Marketing to leads uses the same unsubscribe path.
+ * A lead becomes an active customer when they accept an estimate, a job is
+ * scheduled or performed, or an invoice is paid. Declined work stays a lead.
+ * An admin can still move a lead by hand. Typed search returns both kinds.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import express from "express";
@@ -24,6 +25,7 @@ import broadcastsRouter from "../routes/broadcasts";
 import outreachPreferencesRouter from "../routes/outreachPreferences";
 import jobsRouter from "../routes/jobs";
 import invoicesRouter from "../routes/invoices";
+import estimatesRouter from "../routes/estimates";
 
 const RUN = !!process.env.DATABASE_URL;
 
@@ -48,6 +50,7 @@ describe.sequential.skipIf(!RUN)("lead groups, campaigns, and promotion", () => 
   app.use("/api", outreachPreferencesRouter);
   app.use("/api", jobsRouter);
   app.use("/api", invoicesRouter);
+  app.use("/api", estimatesRouter);
 
   beforeAll(async () => {
     await pool.query(readFileSync(new URL("../../../../lib/db/drizzle/0122_customer_leads.sql", import.meta.url), "utf8"));
@@ -75,8 +78,22 @@ describe.sequential.skipIf(!RUN)("lead groups, campaigns, and promotion", () => 
         WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relname <> 'tenants'
       `);
       await client.query("BEGIN");
-      for (const table of tables.rows) {
-        await client.query(`DELETE FROM ${client.escapeIdentifier(table.relname)} WHERE tenant_id = $1`, [tenantId]);
+      const pending = tables.rows.map(table => table.relname);
+      for (let pass = 0; pending.length && pass < 8; pass++) {
+        const stuck: string[] = [];
+        for (const relname of pending) {
+          await client.query("SAVEPOINT wipe");
+          try {
+            await client.query(`DELETE FROM ${client.escapeIdentifier(relname)} WHERE tenant_id = $1`, [tenantId]);
+            await client.query("RELEASE SAVEPOINT wipe");
+          } catch {
+            await client.query("ROLLBACK TO SAVEPOINT wipe");
+            await client.query("RELEASE SAVEPOINT wipe");
+            stuck.push(relname);
+          }
+        }
+        if (stuck.length === pending.length) throw new Error(`Could not clear tenant rows in ${stuck.join(", ")}`);
+        pending.splice(0, pending.length, ...stuck);
       }
       await client.query("DELETE FROM tenants WHERE id = $1", [tenantId]);
       await client.query("COMMIT");
@@ -233,6 +250,67 @@ describe.sequential.skipIf(!RUN)("lead groups, campaigns, and promotion", () => 
     const movedCustomer = await request(app).patch(`/api/customers/${promoted.body.id}`).send({ engagement: "warm" });
     expect(movedCustomer.body).toMatchObject({ recordKind: "customer", engagement: "warm" });
     expect((await request(app).patch(`/api/customers/${promoted.body.id}`).send({ engagement: "hot" })).status).toBe(400);
+  });
+
+  it("makes a lead an active customer when they accept an estimate or a job is scheduled, and a typed search returns both", async () => {
+    const token = randomUUID().slice(0, 8);
+    const accepted = await request(app).post("/api/customers").send({
+      name: `Finder ${token} Accepted`, email: `accepted-${token}@example.test`, phone: "555-0180", recordKind: "lead", engagement: "warm",
+    });
+    const booked = await request(app).post("/api/customers").send({
+      name: `Finder ${token} Booked`, email: `booked-${token}@example.test`, phone: "555-0181", recordKind: "lead", engagement: "cold",
+    });
+    const performed = await request(app).post("/api/customers").send({
+      name: `Finder ${token} Performed`, email: `performed-${token}@example.test`, phone: "555-0182", recordKind: "lead",
+    });
+    const declined = await request(app).post("/api/customers").send({
+      name: `Finder ${token} Declined`, email: `declined-${token}@example.test`, phone: "555-0183", recordKind: "lead", engagement: "warm",
+    });
+    const buyer = await request(app).post("/api/customers").send({
+      name: `Finder ${token} Buyer`, email: `buyer-${token}@example.test`, phone: "555-0184",
+    });
+    expect(accepted.status).toBe(201);
+    expect(buyer.body.recordKind).toBe("customer");
+
+    const [sent] = await db.insert(estimatesTable).values({
+      tenantId, customerId: accepted.body.id, status: "sent", total: 55,
+    }).returning();
+    const approved = await request(app).patch(`/api/estimates/${sent.id}`).send({ status: "approved" });
+    expect(approved.status).toBe(200);
+    expect(await person(accepted.body.id)).toMatchObject({ recordKind: "customer", engagement: "active" });
+
+    const [pendingJob] = await db.insert(jobsTable).values({
+      tenantId, customerId: booked.body.id, title: "Book the visit", status: "pending", scheduledAt: new Date(), totalAmount: 25,
+    }).returning();
+    const scheduled = await request(app).patch(`/api/jobs/${pendingJob.id}`).send({ status: "scheduled" });
+    expect(scheduled.status).toBe(200);
+    expect(await person(booked.body.id)).toMatchObject({ recordKind: "customer", engagement: "active" });
+
+    const [openJob] = await db.insert(jobsTable).values({
+      tenantId, customerId: performed.body.id, title: "Do the visit", status: "pending", scheduledAt: new Date(), totalAmount: 30,
+    }).returning();
+    const finished = await request(app).post(`/api/jobs/${openJob.id}/complete`).send({});
+    expect(finished.status).toBe(200);
+    expect(await person(performed.body.id)).toMatchObject({ recordKind: "customer", engagement: "active" });
+
+    const [turnedDown] = await db.insert(estimatesTable).values({
+      tenantId, customerId: declined.body.id, status: "sent", total: 15,
+    }).returning();
+    const rejected = await request(app).patch(`/api/estimates/${turnedDown.id}`).send({ status: "declined" });
+    expect(rejected.status).toBe(200);
+    expect(await person(declined.body.id)).toMatchObject({ recordKind: "lead", engagement: "warm" });
+
+    const found = await request(app).get("/api/customers").query({ q: `Finder ${token}`, recordKind: "all", limit: "20" });
+    expect(found.status).toBe(200);
+    const foundIds = found.body.items.map((row: { id: number }) => row.id);
+    expect(foundIds).toEqual(expect.arrayContaining([accepted.body.id, buyer.body.id, declined.body.id]));
+    const typed = await request(app).get("/api/customers").query({ q: `Finder ${token}`, limit: "20" });
+    const typedIds = typed.body.items.map((row: { id: number }) => row.id);
+    expect(typedIds).toContain(declined.body.id);
+    expect(typedIds).toContain(buyer.body.id);
+    const customersOnly = await request(app).get("/api/customers").query({ q: `Finder ${token}`, recordKind: "customer", limit: "20" });
+    expect(customersOnly.body.items.map((row: { id: number }) => row.id)).not.toContain(declined.body.id);
+    expect(customersOnly.body.items.map((row: { id: number }) => row.id)).toContain(buyer.body.id);
   });
 
   it("does not count leads toward the customer plan", async () => {

@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { cn } from '@/lib/utils';
+import { personPickerLabel } from '@/lib/personPickerLabel';
 import { Check, ChevronsUpDown, RefreshCw, MessageSquare, Tag, X, Snowflake } from 'lucide-react';
 import { applyServiceToJobPrice, editJobPrice, normalizeInvoiceFrequency, type InvoiceFrequency, type ServiceRateSource } from '@/lib/jobServicePrice';
 import type { MeasuredProperty } from '@/lib/pricingMatrix';
@@ -159,7 +160,7 @@ export function buildRecurrenceRule(form: NewJobForm): RecurrenceRule | undefine
 export interface JobFormFieldsProps {
   form: NewJobForm;
   setForm: React.Dispatch<React.SetStateAction<NewJobForm>>;
-  customers: { id: number; name: string; physicalAddress?: string | null; primaryPropertyAddress?: string | null }[];
+  customers: { id: number; name: string; physicalAddress?: string | null; primaryPropertyAddress?: string | null; recordKind?: string | null }[];
   /** Properties for the selected customer. Pass an empty array when none are loaded yet. */
   properties: ({ id: number; address: string } & MeasuredProperty)[];
   users: { id: number; name: string; role: string }[];
@@ -365,7 +366,7 @@ export function JobFormFields({ form, setForm, customers, properties, users, cre
               data-testid="button-job-customer-picker"
             >
               <span className={cn('truncate', !form.customerId && 'text-muted-foreground')}>
-                {form.customerId ? selectedCustomerName || `Customer #${form.customerId}` : 'Search customer name...'}
+                {form.customerId ? selectedCustomerName || `Person #${form.customerId}` : 'Search customers and leads...'}
               </span>
               <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
             </Button>
@@ -373,19 +374,19 @@ export function JobFormFields({ form, setForm, customers, properties, users, cre
           <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0 z-[1300]" align="start">
             <Command shouldFilter={false}>
               <CommandInput
-                placeholder="Type a customer name..."
+                placeholder="Type a customer or lead name..."
                 onValueChange={value => onCustomerSearch?.(value)}
                 data-testid="input-job-customer-search"
               />
               <CommandList>
-                <CommandEmpty>{customerSearchPending ? 'Searching...' : 'No customers found.'}</CommandEmpty>
+                <CommandEmpty>{customerSearchPending ? 'Searching...' : 'No customers or leads found.'}</CommandEmpty>
                 <CommandGroup>
                   {customers.map(customer => (
                     <CommandItem
                       key={customer.id}
                       value={`${customer.name} ${customer.id}`}
                       onSelect={() => {
-                        setSelectedCustomerName(customer.name);
+                        setSelectedCustomerName(personPickerLabel(customer));
                         setForm(current => ({ ...current, customerId: String(customer.id), propertyId: '' }));
                         onCustomerSearch?.('');
                         setCustomerPickerOpen(false);
@@ -394,7 +395,7 @@ export function JobFormFields({ form, setForm, customers, properties, users, cre
                     >
                       <Check className={cn('mr-2 h-4 w-4', form.customerId === String(customer.id) ? 'opacity-100' : 'opacity-0')} />
                       <span className="min-w-0">
-                        <span className="block truncate">{customer.name}</span>
+                        <span className="block truncate">{personPickerLabel(customer)}</span>
                         {(customer.physicalAddress || customer.primaryPropertyAddress) && (
                           <span className="block truncate text-xs text-muted-foreground">{customer.physicalAddress || customer.primaryPropertyAddress}</span>
                         )}

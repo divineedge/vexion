@@ -1,6 +1,8 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { customersTable, db } from "@workspace/db";
 
+type CustomerStore = Pick<typeof db, "execute" | "update">;
+
 export const ENGAGEMENTS = ["cold", "warm", "active"] as const;
 export type Engagement = (typeof ENGAGEMENTS)[number];
 export type RecordKind = "lead" | "customer";
@@ -10,33 +12,47 @@ export function parseEngagement(value: unknown): Engagement | null {
 }
 
 /**
- * A lead becomes a customer when an approved estimate is tied to their job
- * and that job is completed or has a paid invoice. The stage becomes active.
- * Returns true only when this call changed a lead into a customer.
+ * A lead becomes an active customer when they accept an estimate, a job for
+ * them is scheduled or performed, or a paid invoice is on file. Declined work
+ * does not count. Returns true only when this call changed a lead into a customer.
  */
-export async function promoteLeadAfterAcceptedWork(tenantId: number, customerId: number | null | undefined): Promise<boolean> {
+export async function promoteLeadAfterAcceptedWork(
+  tenantId: number,
+  customerId: number | null | undefined,
+  store: CustomerStore = db,
+): Promise<boolean> {
   if (!customerId || !Number.isInteger(customerId)) return false;
-  const qualified = await db.execute(sql`
+  const qualified = await store.execute(sql`
     SELECT 1
-    FROM jobs j
-    INNER JOIN estimates e
-      ON e.id = j.estimate_id
-      AND e.tenant_id = j.tenant_id
-      AND e.status = 'approved'
-    LEFT JOIN invoices i
-      ON i.tenant_id = j.tenant_id
-      AND i.archived_at IS NULL
-      AND i.status = 'paid'
-      AND (i.id = j.invoice_id OR i.job_id = j.id)
-    WHERE j.tenant_id = ${tenantId}
-      AND j.customer_id = ${customerId}
-      AND j.archived_at IS NULL
-      AND j.status <> 'cancelled'
-      AND (j.status = 'completed' OR i.id IS NOT NULL)
+    WHERE EXISTS (
+      SELECT 1 FROM estimates e
+      WHERE e.tenant_id = ${tenantId}
+        AND e.customer_id = ${customerId}
+        AND e.status = 'approved'
+        AND e.archived_at IS NULL
+    )
+    OR EXISTS (
+      SELECT 1 FROM jobs j
+      LEFT JOIN estimates e
+        ON e.id = j.estimate_id
+        AND e.tenant_id = j.tenant_id
+      WHERE j.tenant_id = ${tenantId}
+        AND j.customer_id = ${customerId}
+        AND j.archived_at IS NULL
+        AND j.status IN ('scheduled', 'in_progress', 'completed')
+        AND (j.estimate_id IS NULL OR e.status IS DISTINCT FROM 'declined')
+    )
+    OR EXISTS (
+      SELECT 1 FROM invoices i
+      WHERE i.tenant_id = ${tenantId}
+        AND i.customer_id = ${customerId}
+        AND i.archived_at IS NULL
+        AND i.status = 'paid'
+    )
     LIMIT 1
   `);
   if (!qualified.rows.length) return false;
-  const [updated] = await db.update(customersTable).set({
+  const [updated] = await store.update(customersTable).set({
     recordKind: "customer",
     engagement: "active",
     updatedAt: new Date(),

@@ -5,6 +5,8 @@ import { creditBalance, creditedInvoiceInsert, invoiceBalance } from "./customer
 import { enforceCrewCapacity,type CapacityApproval } from "./crewCapacity";
 import { invoiceDocumentDefaults } from "./invoiceDocumentDefaults";
 import { randomUUID } from "node:crypto";
+import { promoteLeadAfterAcceptedWork } from "./leadRelationship";
+import { logger } from "./logger";
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export type PaymentPolicy = { depositType: "none" | "fixed" | "percent" | "full" | null; depositValue: number | null; requirePrepay: boolean | null; requireCard: boolean | null };
 export const emptyPaymentPolicy: PaymentPolicy = { depositType: null, depositValue: null, requirePrepay: null, requireCard: null };
@@ -230,8 +232,22 @@ export async function recordScheduleNoCardAcknowledgment(tx: Tx, tenantId: numbe
 export function paymentGuardedJobInsert(handle: Tx | typeof db, options: GuardedJobInsertOptions = {}) {
   return { values(input: typeof jobsTable.$inferInsert) {
     const promise = handle.transaction(async tx => {
+      const rememberAcceptedWork = async (job: { id: number; tenantId: number; customerId: number | null; status: string } | undefined) => {
+        if (!job?.customerId || job.status === "cancelled") return;
+        try {
+          await tx.transaction(async inner => {
+            await promoteLeadAfterAcceptedWork(job.tenantId, job.customerId, inner);
+          });
+        } catch (error) {
+          logger.error({ err: error, jobId: job.id, customerId: job.customerId }, "Could not move this lead to customers after the job was saved");
+        }
+      };
       // Historical completed/cancelled imports do not place work on the schedule.
-      if (["completed","cancelled"].includes(input.status ?? "")) return tx.insert(jobsTable).values(input).returning();
+      if (["completed","cancelled"].includes(input.status ?? "")) {
+        const imported = await tx.insert(jobsTable).values(input).returning();
+        await rememberAcceptedWork(imported[0]);
+        return imported;
+      }
       await settleSchedulePaymentHolds(tx, input.tenantId, input.customerId);
       const checked = await enforceCrewCapacity(tx, input, options);
       // The schedule dialog posts this with the job. It is recorded before the card check, in the same transaction.
@@ -243,7 +259,9 @@ export function paymentGuardedJobInsert(handle: Tx | typeof db, options: Guarded
         ...checked,
         ...(payment.hold ? { paymentHoldUntil: payment.hold.until, paymentHoldKind: payment.hold.kind, paymentHoldReleasedAt: null } : {}),
       }).returning();
-      return [await ensureScheduledJobPayment(tx, job)];
+      const saved = await ensureScheduledJobPayment(tx, job);
+      await rememberAcceptedWork(saved);
+      return [saved];
     });
     return Object.assign(promise, { returning: (..._args: unknown[]) => promise });
   } };

@@ -302,7 +302,7 @@ function calcTotals(lineItems: EstimateLineItem[]) {
 /** Allowed status transitions for the PATCH endpoint (admin use) */
 const ALLOWED_TRANSITIONS: Record<string, string[]> = {
   draft:    ["sent", "expired"],
-  sent:     ["draft", "expired"],
+  sent:     ["draft", "expired", "approved", "declined"],
   approved: [],   // terminal — use /convert to progress further
   declined: [],   // terminal
   expired:  [],   // terminal
@@ -612,6 +612,7 @@ router.patch("/estimates/:id", async (req, res): Promise<void> => {
       return;
     }
     updateData.status = status;
+    if (status === "approved") updateData.approvedAt = new Date();
     if (status === "declined") updateData.declinedAt = new Date();
   }
   if (estimatedDurationMin !== undefined) updateData.estimatedDurationMin = estimatedDurationMin != null ? parseInt(String(estimatedDurationMin), 10) : null;
@@ -658,6 +659,7 @@ router.patch("/estimates/:id", async (req, res): Promise<void> => {
       .set({ isArchived: true, archivedAt: new Date() })
       .where(and(eq(blueprintsTable.id, updated.blueprintId), eq(blueprintsTable.tenantId, updated.tenantId)));
   }
+  if (updateData.status === "approved") await promoteLeadAfterAcceptedWork(tenantId, updated.customerId);
 
   res.json(formatEstimate(updated));
 });
@@ -1631,6 +1633,7 @@ router.post("/public/estimates/:token/respond", async (req, res): Promise<void> 
     ? await db.select().from(customersTable).where(eq(customersTable.id, updated.customerId)).then(r => r[0])
     : undefined;
 
+  if (isApproved) await promoteLeadAfterAcceptedWork(updated.tenantId, updated.customerId);
   if (isApproved && customer) {
     if (tenant?.reviewRequestOnEstimateApproved) {
       sendReviewRequest({ tenant, customer, estimateId: updated.id })

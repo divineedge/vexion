@@ -44,9 +44,11 @@ export default function PropertyTransferDialog({
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const debouncedCustomerSearch = useDebounce(customerSearch, 250);
+  const peopleParams = { q: debouncedCustomerSearch || undefined, limit: 50, recordKind: 'all' as const };
   const { data: customers } = useListCustomers(
-    { limit: 100 },
-    { query: { enabled: open && !presetCustomerId, queryKey: getListCustomersQueryKey({ limit: 100 }) } },
+    peopleParams,
+    { query: { enabled: open && !presetCustomerId, queryKey: getListCustomersQueryKey(peopleParams) } },
   );
 
   useEffect(() => {
@@ -147,7 +149,7 @@ export default function PropertyTransferDialog({
           ) : (
             <div className="space-y-1.5">
               <label className="text-sm font-medium">New customer</label>
-              <Input title="Filter the customer list" placeholder="Search customers" value={customerSearch} onChange={event => setCustomerSearch(event.target.value)} />
+              <Input title="Search customers and leads" placeholder="Search customers and leads" aria-label="Search customers and leads" value={customerSearch} onChange={event => setCustomerSearch(event.target.value)} />
               <div className="max-h-32 overflow-y-auto rounded-md border">
                 {filteredCustomers.slice(0, 40).map(customer => (
                   <button
@@ -156,7 +158,7 @@ export default function PropertyTransferDialog({
                     className={`block w-full px-3 py-2 text-left text-sm hover:bg-muted ${customerId === String(customer.id) ? 'bg-muted' : ''}`}
                     onClick={() => setCustomerId(String(customer.id))}
                   >
-                    {customer.name}
+                    {(customer as { recordKind?: string }).recordKind === 'lead' ? `${customer.name} (Lead)` : customer.name}
                   </button>
                 ))}
               </div>

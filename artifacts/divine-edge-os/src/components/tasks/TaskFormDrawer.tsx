@@ -49,7 +49,8 @@ export function TaskFormDrawer({ open, onOpenChange, lockedContext, onCreated, i
   const [assignee, setAssignee] = useState<string>(''); // encoded as "user:<id>" or "role:<bucket>"
 
   const { data: users = [] } = useListUsers({ query: { enabled: open, queryKey: getListUsersQueryKey() } });
-  const { data: customersResponse } = useListCustomers(undefined, { query: { enabled: open && contextType === 'customer', queryKey: getListCustomersQueryKey() } });
+  const taskPeopleParams = { q: undefined, recordKind: 'all' as const };
+  const { data: customersResponse } = useListCustomers(taskPeopleParams, { query: { enabled: open && contextType === 'customer', queryKey: getListCustomersQueryKey(taskPeopleParams) } });
   const customers = customersResponse?.items ?? [];
   const { data: jobs = [] } = useListJobs(undefined, { query: { enabled: open && contextType === 'job', queryKey: getListJobsQueryKey() } });
   const { data: properties = [] } = useListProperties(undefined, { query: { enabled: open && contextType === 'property', queryKey: getListPropertiesQueryKey() } });
@@ -131,7 +132,7 @@ export function TaskFormDrawer({ open, onOpenChange, lockedContext, onCreated, i
     users.filter(u => u.role === 'crew_manager').forEach(u => assigneeOptions.push({ value: `user:${u.id}`, label: `${u.name} (my manager)` }));
   }
 
-  const contextOptions: { id: number; label: string }[] = contextType === 'customer' ? customers.map(c => ({ id: c.id, label: c.name }))
+  const contextOptions: { id: number; label: string }[] = contextType === 'customer' ? customers.map(c => ({ id: c.id, label: (c as { recordKind?: string }).recordKind === 'lead' ? `${c.name} (Lead)` : c.name }))
     : contextType === 'job' ? jobs.map(j => ({ id: j.id, label: j.title }))
     : contextType === 'property' ? properties.map(p => ({ id: p.id, label: p.address }))
     : contextType === 'equipment' ? equipmentList.map(e => ({ id: e.id, label: e.name }))

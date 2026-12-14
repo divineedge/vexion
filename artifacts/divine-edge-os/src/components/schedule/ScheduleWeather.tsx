@@ -3,7 +3,7 @@ import {
   useGetScheduleWeather, getGetScheduleWeatherQueryKey,
   useGetWeatherLocations, getGetWeatherLocationsQueryKey,
 } from '@workspace/api-client-react';
-import type { ScheduleForecastDay } from '@workspace/api-client-react';
+import type { ScheduleForecast, ScheduleForecastDay } from '@workspace/api-client-react';
 import { CloudSun, MapPin, RefreshCw, AlertTriangle, ChevronDown, ChevronUp, Navigation } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -59,7 +59,8 @@ export function ScheduleWeather({ tenantId, referenceDate, onNavigateDate, view,
   const activeHidden = activeKey != null && view.minimizedDays.includes(activeKey);
   const outOfRange = days.length > 0 && (refKey < days[0].date || refKey > days[days.length - 1].date);
 
-  const errStatus = (weather.error as { status?: number } | null)?.status;
+  const errStatus = (weather.error as { status?: number; message?: string } | null)?.status;
+  const errText = weather.error instanceof Error ? weather.error.message.replace(/^HTTP \d+ [^:]+:\s*/, "") : "";
   const selectDay = (d: ScheduleForecastDay) => onNavigateDate(dateKeyToLocalDate(d.date));
 
   return (
@@ -160,15 +161,20 @@ export function ScheduleWeather({ tenantId, referenceDate, onNavigateDate, view,
             <SkeletonStrip />
           ) : weather.isError ? (
             <ErrorRow
-              message={errStatus === 422 ? 'Check this town or ZIP code in Settings.'
+              message={errText || (errStatus === 422 ? 'Check this town or ZIP code in Settings.'
                 : errStatus === 503 ? 'The forecast provider is temporarily unavailable.'
-                : 'Could not load the forecast.'}
+                : 'Could not load the forecast.')}
               onRetry={() => weather.refetch()}
             />
-          ) : !fc || days.length === 0 ? (
+          ) : !fc ? (
             <ErrorRow message="The provider returned no forecast days." onRetry={() => weather.refetch()} />
+          ) : days.length === 0 && (fc.observations?.length ?? 0) > 0 ? (
+            <StationReadings forecast={fc} />
+          ) : days.length === 0 ? (
+            <ErrorRow message={fc.note || "The provider returned no forecast days."} onRetry={() => weather.refetch()} />
           ) : (
             <>
+              {fc.note && <p className="text-[11px] text-muted-foreground" data-testid="text-weather-note">{fc.note}</p>}
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
                 <span className="font-medium text-foreground" data-testid="text-weather-location">
                   {fc.location}{isDefault ? ' · company default' : ''}
@@ -283,6 +289,25 @@ export function ScheduleWeather({ tenantId, referenceDate, onNavigateDate, view,
         </div>
       )}
     </Card>
+  );
+}
+
+function StationReadings({ forecast }: { forecast: ScheduleForecast }) {
+  return (
+    <div className="space-y-2" data-testid="panel-station-readings">
+      {forecast.note && <p className="text-[11px] text-muted-foreground">{forecast.note}</p>}
+      <p className="text-xs text-muted-foreground">Nearest station readings. These are not a 14-day forecast, and missing values are left blank.</p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {(forecast.observations ?? []).map(observation => (
+          <div key={`${observation.provider}-${observation.id}`} className="rounded-md border p-2 text-[11px]" data-testid={`station-reading-${observation.id}`}>
+            <div className="font-medium text-xs">{observation.provider} · {observation.name}</div>
+            <div className="text-muted-foreground">{observation.distanceMiles != null ? `${observation.distanceMiles} mi` : "Distance not reported"} · {new Date(observation.observedAt).toLocaleString()}</div>
+            <div>Temp {fmtNum(observation.temperatureF ?? null, 0, "°F")} · Wind {fmtNum(observation.windMph ?? null, 0, " mph")} {compassDirection(observation.windDirectionDeg ?? null)}</div>
+            <div>Humidity {fmtNum(observation.humidityPct ?? null, 0, "%")} · Rain {fmtNum(observation.rainInches ?? null, 2, " in")}</div>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 

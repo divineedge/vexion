@@ -4,7 +4,10 @@ import { db, jobsTable, propertiesTable, servicesTable, tenantsTable } from "@wo
 import { getTenantId, getUserId } from "../lib/tenantHelper";
 import { isAdminRole } from "../lib/roles";
 import { requireVerifiedStaff } from "../lib/verifiedStaff";
-import { fetchCurrentConditions } from "../lib/currentWeather";
+import { chemicalReadingForChoice } from "../lib/applicationWeather";
+import { connectedApps, readWeatherSettings } from "../lib/weatherSettings";
+import { outsideWeatherAccess } from "../lib/weatherSource";
+import { resolveWeatherTown } from "../lib/weatherLocations";
 import { checkRainBeforeWindow } from "../lib/weatherCheck";
 import { logger } from "../lib/logger";
 
@@ -29,12 +32,39 @@ router.get("/jobs/:id/chemical-conditions", async (req, res): Promise<void> => {
   const lat = row.lat ?? row.geofenceLat;
   const lng = row.lng ?? row.geofenceLng;
   let weather = null;
+  let weatherError: string | null = null;
   if (lat != null && lng != null) {
-    try { weather = await fetchCurrentConditions(lat, lng); }
-    catch (error) { logger.warn({ err: error, jobId }, "Current weather was not available"); }
+    try {
+      const settings = await readWeatherSettings(tenantId);
+      const towns = [];
+      for (const location of settings?.locations ?? []) {
+        try { towns.push(await resolveWeatherTown(location.query, settings?.state)); } catch { /* skip unresolved towns */ }
+      }
+      const reading = await chemicalReadingForChoice({
+        choice: settings?.source ?? "estimated",
+        outsideAccess: await outsideWeatherAccess(),
+        property: { lat, lng },
+        towns,
+        apps: connectedApps(settings?.apps ?? []),
+      });
+      weather = {
+        temperatureF: reading.temperature,
+        windMph: reading.windSpeed,
+        windDirection: reading.windDirection,
+        humidityPct: reading.humidityPct,
+        precipitationChance: reading.precipitationChance,
+        rainStatus: reading.rainInches != null && reading.rainInches > 0 ? "rain" : reading.rainInches === 0 ? "dry" : "",
+        source: reading.source,
+        observedAt: reading.observedAt,
+        note: reading.note,
+      };
+    } catch (error) {
+      weatherError = error instanceof Error ? error.message : "Current weather was not available";
+      logger.warn({ err: error, jobId }, "Current weather was not available");
+    }
   }
   const treatedAreaSqft = row.serviceableAreaSqft ?? (row.sizeUnit === "acres" && row.size ? row.size * 43560 : row.size ?? null);
-  res.json({ weather, treatedAreaSqft, areaUnit: "sqft" });
+  res.json({ weather, weatherError, treatedAreaSqft, areaUnit: "sqft" });
 });
 
 router.get("/schedule/rain-risk", async (req, res): Promise<void> => {

@@ -6,6 +6,9 @@ import { getTenantId, getUserId } from "../lib/tenantHelper";
 import { loadScheduleForecast } from "../lib/scheduleWeather";
 import { normalizeForecastView, readForecastView, writeForecastView } from "../lib/scheduleForecastView";
 import { savedWeatherLocations,resolveWeatherTown } from "../lib/weatherLocations";
+import { scheduleReadingForChoice } from "../lib/applicationWeather";
+import { connectedApps, readWeatherSettings } from "../lib/weatherSettings";
+import { outsideWeatherAccess } from "../lib/weatherSource";
 
 const router: IRouter = Router();
 const forecastRoles = new Set(["company_owner", "office_manager", "department_manager", "crew_manager"]);
@@ -32,6 +35,39 @@ router.get("/schedule/weather", async (req, res): Promise<void> => {
   ));
   if (!user || !forecastRoles.has(user.role)) {
     res.status(403).json({ error: "Only company admins and managers can view the scheduling forecast." }); return;
+  }
+  const settings = await readWeatherSettings(tenantId);
+  if (settings && settings.source !== "estimated") {
+    const params = GetScheduleWeatherQueryParams.safeParse(req.query);
+    const chosen = params.success && params.data.locationId
+      ? settings.locations.find(location => location.id === params.data.locationId) ?? settings.locations[0]
+      : settings.locations[0];
+    try {
+      const towns = [];
+      for (const location of settings.locations) {
+        try {
+          const coords = await resolveWeatherTown(location.query, settings.state);
+          towns.push({ ...coords, label: location.label });
+        } catch { /* a town that cannot be resolved is left out */ }
+      }
+      const center = chosen ? towns.find(town => town.label === chosen.label) ?? towns[0] ?? null : towns[0] ?? null;
+      const reading = await scheduleReadingForChoice({
+        choice: settings.source,
+        outsideAccess: await outsideWeatherAccess(),
+        timezone: settings.timezone,
+        center,
+        towns,
+        apps: connectedApps(settings.apps),
+        loadForecast: location => loadScheduleForecast({
+          tenantId, propertyId: null, address: location.label, lat: location.lat, lng: location.lng, timezone: settings.timezone,
+        }),
+      });
+      res.json(GetScheduleWeatherResponse.parse(reading));
+    } catch (error) {
+      req.log?.warn({ errorType: (error as Error).name }, "Chosen forecast unavailable");
+      res.status(503).json({ error: error instanceof Error ? error.message : "Forecast unavailable. The crew schedule remains available." });
+    }
+    return;
   }
   const params = GetScheduleWeatherQueryParams.safeParse(req.query);
   if(params.success && params.data.locationId){

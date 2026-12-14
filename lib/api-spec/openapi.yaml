@@ -10410,6 +10410,31 @@ components:
               id: {type: string, minLength: 1, maxLength: 160}
               label: {type: string, minLength: 2, maxLength: 160}
               query: {type: string, minLength: 2, maxLength: 160}
+        source: {type: string, enum: [estimated, combined, stations]}
+        outsideAccess: {type: boolean}
+        stationApps:
+          type: array
+          items:
+            type: object
+            required: [id, name, connected, fields]
+            properties:
+              id: {type: string}
+              name: {type: string}
+              connected: {type: boolean}
+              keyHint: {type: string, nullable: true}
+              fields:
+                type: array
+                items:
+                  type: object
+                  required: [name, label]
+                  properties:
+                    name: {type: string}
+                    label: {type: string}
+              disconnect: {type: boolean}
+              applicationKey: {type: string}
+              apiKey: {type: string}
+              token: {type: string}
+              apiSecret: {type: string}
     SoftwareFeatureDefinition:
       type: object
       required: [key, label, description, appPaths]
@@ -10556,6 +10581,23 @@ components:
         timezone: { type: string }
         fetchedAt: { type: string, format: date-time }
         source: { type: string }
+        note: { type: string, nullable: true }
+        observations:
+          type: array
+          items:
+            type: object
+            required: [id, name, provider, observedAt]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              provider: { type: string }
+              observedAt: { type: string }
+              temperatureF: { type: number, nullable: true }
+              windMph: { type: number, nullable: true }
+              windDirectionDeg: { type: number, nullable: true }
+              humidityPct: { type: number, nullable: true }
+              rainInches: { type: number, nullable: true }
+              distanceMiles: { type: number, nullable: true }
         daily:
           type: array
           items: { $ref: "#/components/schemas/ScheduleForecastDay" }
@@ -16942,6 +16984,20 @@ components:
             $ref: "#/components/schemas/ChemicalApplicationBreakdownItem"
         notes:
           type: ["string", "null"]
+        weatherSource:
+          type: ["string", "null"]
+          description: "Where the recorded conditions were pulled from. Missing when the record predates the company weather choice."
+        rainfastWatch:
+          type: ["object", "null"]
+          description: "Station watch until rainfastUntil. A message is recorded when rain was measured or when the station could not be reached. No message is invented."
+          properties:
+            status: { type: string }
+            message: { type: string }
+            checkedAt: { type: string }
+            alertedAt: { type: ["string", "null"] }
+            stationName: { type: ["string", "null"] }
+            observedAt: { type: ["string", "null"] }
+            rainInches: { type: ["number", "null"] }
         jobTitle:
           type: ["string", "null"]
         propertyAddress:
@@ -16996,6 +17052,9 @@ components:
           type: string
         notes:
           type: string
+        weatherSource:
+          type: string
+          description: "Source label returned with the conditions. The server keeps it only when it matches the company weather choice."
 
     Equipment:
       type: object

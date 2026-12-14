@@ -16,6 +16,7 @@ import { startBroadcastScheduler } from "./lib/broadcastScheduler";
 import { startCardExpiryReminderScheduler } from "./lib/cardExpiryReminderScheduler";
 import { startSupplyShortageScheduler } from "./lib/supplyShortageScheduler";
 import { startEngagementQuietScheduler } from "./lib/engagementQuietScheduler";
+import { startRainfastWatch } from "./lib/rainfastWatch";
 import { startExpoPushReceiptPolling, startStaffPushRecoveryPolling } from "./lib/pushNotifications";
 
 const app: Express = express();
@@ -99,6 +100,7 @@ startSupplyShortageScheduler();
 
 // Move leads and customers down a stage after the company's quiet period
 startEngagementQuietScheduler();
+startRainfastWatch();
 startExpoPushReceiptPolling();
 startStaffPushRecoveryPolling();
 }

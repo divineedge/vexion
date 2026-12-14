@@ -10,4 +10,20 @@ import type { WeatherLocationsSettingsLocationsItem } from './weatherLocationsSe
 export interface WeatherLocationsSettings {
   /** @maxItems 30 */
   locations: WeatherLocationsSettingsLocationsItem[];
+  source?: "estimated" | "combined" | "stations";
+  outsideAccess?: boolean;
+  stationApps?: WeatherStationApp[];
 }
+
+export type WeatherStationApp = {
+  id: string;
+  name: string;
+  connected: boolean;
+  keyHint?: string | null;
+  fields: Array<{ name: string; label: string }>;
+  disconnect?: boolean;
+  applicationKey?: string;
+  apiKey?: string;
+  token?: string;
+  apiSecret?: string;
+};

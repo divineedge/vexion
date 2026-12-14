@@ -43,6 +43,7 @@ import { enqueueInvoiceEmail } from "../lib/billingScheduler";
 import { sendEmail, type EmailProviderConfig } from "../lib/emailProvider";
 import { sendSms, type SmsProviderConfig } from "../lib/smsProvider";
 import { checkRainBeforeWindow } from "../lib/weatherCheck";
+import { companyUsesLiveStations, watchRainfastWindows } from "../lib/rainfastWatch";
 import { datedJobInvoiceItems } from "../lib/invoiceServiceDate";
 import { subtotalWithUsedParts } from "../lib/jobPartsInvoice";
 import { hourlyChargeForJob, saveHourlyJobCharge } from "../lib/hourlyBilling";
@@ -1388,6 +1389,8 @@ async function runJobCompletionSideEffects(params: {
   // Runs fire-and-forget so it never blocks the completion response.
   void (async () => {
     try {
+      void watchRainfastWindows().catch(err => logger.warn({ err, jobId: id }, "Rainfast station watch failed"));
+      if (await companyUsesLiveStations(tenantId)) return;
       if (!propertyId) return;
       const [property] = await db
         .select({ lat: propertiesTable.lat, lng: propertiesTable.lng })

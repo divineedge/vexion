@@ -209,6 +209,20 @@ export type WeatherLocationsSettingsLocationsItem = {
 export interface WeatherLocationsSettings {
   /** @maxItems 30 */
   locations: WeatherLocationsSettingsLocationsItem[];
+  source?: "estimated" | "combined" | "stations";
+  outsideAccess?: boolean;
+  stationApps?: Array<{
+    id: string;
+    name: string;
+    connected: boolean;
+    keyHint?: string | null;
+    fields: Array<{ name: string; label: string }>;
+    disconnect?: boolean;
+    applicationKey?: string;
+    apiKey?: string;
+    token?: string;
+    apiSecret?: string;
+  }>;
 }
 
 export interface SoftwareFeatureDefinition {
@@ -422,6 +436,25 @@ export interface ScheduleForecastHour {
   humidityPct: number | null;
 }
 
+export interface ScheduleForecastObservation {
+  id: string;
+  name: string;
+  provider: string;
+  observedAt: string;
+  /** @nullable */
+  temperatureF?: number | null;
+  /** @nullable */
+  windMph?: number | null;
+  /** @nullable */
+  windDirectionDeg?: number | null;
+  /** @nullable */
+  humidityPct?: number | null;
+  /** @nullable */
+  rainInches?: number | null;
+  /** @nullable */
+  distanceMiles?: number | null;
+}
+
 export interface ScheduleForecast {
   /** @nullable */
   propertyId: number | null;
@@ -431,6 +464,9 @@ export interface ScheduleForecast {
   timezone: string;
   fetchedAt: string;
   source: string;
+  /** @nullable */
+  note?: string | null;
+  observations?: ScheduleForecastObservation[];
   daily: ScheduleForecastDay[];
   hourly: ScheduleForecastHour[];
 }
@@ -6118,6 +6154,18 @@ export interface ChemicalApplication {
   /** @nullable */
   notes?: string | null;
   /** @nullable */
+  weatherSource?: string | null;
+  /** @nullable */
+  rainfastWatch?: {
+    status?: string;
+    message?: string;
+    checkedAt?: string;
+    alertedAt?: string | null;
+    stationName?: string | null;
+    observedAt?: string | null;
+    rainInches?: number | null;
+  } | null;
+  /** @nullable */
   jobTitle?: string | null;
   /** @nullable */
   propertyAddress?: string | null;
@@ -6149,6 +6197,7 @@ export type ChemicalApplicationInput = (unknown & {
   applicatorName?: string;
   applicatorLicenseNumber?: string;
   notes?: string;
+  weatherSource?: string;
 }) | (unknown & {
   serviceId?: number;
   mixtureId?: number;
@@ -6170,6 +6219,7 @@ export type ChemicalApplicationInput = (unknown & {
   applicatorName?: string;
   applicatorLicenseNumber?: string;
   notes?: string;
+  weatherSource?: string;
 });
 
 export interface Equipment {

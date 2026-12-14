@@ -23,12 +23,14 @@ import { Badge } from '@/components/ui/badge';
 import {
   Briefcase, Users, ScrollText, Clock, Clock3, Percent, Download, Printer, Settings,
   RefreshCw, ShieldAlert, Package, Search, X, ShoppingCart, Building2, CheckSquare, Square, AlertTriangle,
-  TrendingUp, Gauge, ThumbsDown,
+  TrendingUp, Gauge, ThumbsDown, Repeat,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { downloadCsv } from '@/lib/csvExport';
 import EstimateDeclinesReport from '@/components/reports/EstimateDeclinesReport';
 import ClockedTimeReport from '@/components/reports/ClockedTimeReport';
+import ServiceTenureReport from '@/components/reports/ServiceTenureReport';
+import { initialReportId } from '@/lib/serviceTenureView';
 
 function defaultRange() {
   const now = new Date();
@@ -203,11 +205,18 @@ const REPORTS = [
   { id: 'clocked-time', label: 'Clocked Time', icon: Clock, description: 'Clocked hours by service and shop task, for the company or one employee.' },
   { id: 'estimate-declines', label: 'Estimate Declines', icon: ThumbsDown, description: 'Why customers decline estimates, counted by reason with comments.' },
   { id: 'service-categories', label: 'Service Categories', icon: Briefcase, description: 'Revenue, job volume, and profit grouped by service category.' },
+  { id: 'service-tenure', label: 'Customer Tenure', icon: Repeat, description: 'Stay, cost, acquisition cost, and turn for recurring and one-time service. Monthly, yearly, and past periods.' },
 ] as const;
 
 export default function ReportsPage() {
   const { canManageOffice } = useAuth();
-  const [active, setActive] = useState<(typeof REPORTS)[number]['id']>('job-profitability');
+  const [active, setActive] = useState<(typeof REPORTS)[number]['id']>(() => initialReportId(typeof window === 'undefined' ? '' : window.location.search, REPORTS.map(report => report.id), 'job-profitability') as (typeof REPORTS)[number]['id']);
+  const openReport = (id: (typeof REPORTS)[number]['id']) => {
+    setActive(id);
+    const params = new URLSearchParams(window.location.search);
+    params.set('report', id);
+    window.history.replaceState(null, '', `${window.location.pathname}?${params.toString()}${window.location.hash}`);
+  };
 
   if (!canManageOffice) {
     return (
@@ -223,7 +232,7 @@ export default function ReportsPage() {
     <div className="space-y-6 animate-in fade-in duration-500 print:space-y-2">
       <div className="print:hidden">
         <h1 className="text-3xl font-bold tracking-tight">Business Reports</h1>
-        <p className="text-muted-foreground mt-1">Job profitability, payroll, P&amp;L, aging, and sales tax — all in one matrix.</p>
+        <p className="text-muted-foreground mt-1">Job profitability, payroll, P&amp;L, aging, sales tax, and customer tenure. Recurring and one-time stay separate.</p>
       </div>
 
       {/* Report matrix */}
@@ -233,7 +242,8 @@ export default function ReportsPage() {
             key={r.id}
             className={`cursor-pointer transition-colors hover:border-primary/50 ${active === r.id ? 'border-primary ring-1 ring-primary' : ''}`}
             title={r.description}
-            onClick={() => setActive(r.id)}
+            onClick={() => openReport(r.id)}
+            data-testid={`report-card-${r.id}`}
           >
             <CardContent className="p-4 space-y-2">
               <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${active === r.id ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}`}>
@@ -246,7 +256,7 @@ export default function ReportsPage() {
         ))}
       </div>
 
-      <Tabs value={active} onValueChange={v => setActive(v as typeof active)}>
+      <Tabs value={active} onValueChange={v => openReport(v as typeof active)}>
         <TabsList className="hidden">
           {REPORTS.map(r => <TabsTrigger key={r.id} value={r.id}>{r.label}</TabsTrigger>)}
         </TabsList>
@@ -261,6 +271,7 @@ export default function ReportsPage() {
         <TabsContent value="clocked-time"><ClockedTimeReport /></TabsContent>
         <TabsContent value="estimate-declines"><EstimateDeclinesReport /></TabsContent>
         <TabsContent value="service-categories"><ServiceCategoryReport /></TabsContent>
+        <TabsContent value="service-tenure"><ServiceTenureReport /></TabsContent>
       </Tabs>
     </div>
   );

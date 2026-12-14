@@ -1,3 +1,4 @@
+ALTER TABLE "properties" ADD COLUMN IF NOT EXISTS "archived_at" timestamp with time zone;
 ALTER TABLE "properties" ADD COLUMN IF NOT EXISTS "is_archived" boolean DEFAULT false NOT NULL;
 UPDATE "properties" SET "is_archived" = true WHERE "archived_at" IS NOT NULL AND "is_archived" = false;
 ALTER TABLE "quotes" ADD COLUMN IF NOT EXISTS "detached_customer_id" integer;

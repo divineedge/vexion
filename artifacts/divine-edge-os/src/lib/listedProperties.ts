@@ -41,12 +41,27 @@ function sameImportedAddress(left: ListedProperty, right: ListedProperty): boole
   return placeAgrees(left.city, right.city) && placeAgrees(left.state, right.state) && placeAgrees(left.zip, right.zip, true);
 }
 
+function isArchivedRow(row: ListedProperty): boolean {
+  return row.isArchived === true || (row.archivedAt != null && row.archivedAt !== "");
+}
+
+/** Properties kept after a sale or move. They stay off the active profile. */
+export function archivedProperties<T extends ListedProperty>(rows: readonly T[] | null | undefined): T[] {
+  const archived: T[] = [];
+  for (const row of rows ?? []) {
+    if (!isArchivedRow(row)) continue;
+    if (archived.some(existing => existing.id === row.id)) continue;
+    archived.push(row);
+  }
+  return archived;
+}
+
 /** Properties the customer page should count and list: active, one row per imported service address. */
 export function listedProperties<T extends ListedProperty>(rows: readonly T[] | null | undefined): T[] {
   const listed: T[] = [];
   for (const row of rows ?? []) {
     const flags = row as ListedProperty;
-    if (flags.isArchived === true || (flags.archivedAt != null && flags.archivedAt !== "")) continue;
+    if (isArchivedRow(flags)) continue;
     if (listed.some(existing => existing.id === flags.id || sameImportedAddress(existing, flags))) continue;
     listed.push(row);
   }

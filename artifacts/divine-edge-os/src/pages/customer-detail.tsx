@@ -1,7 +1,7 @@
 import { StaffAuthorizationCheckbox } from '@/components/payments/CardAuthorization';
 import React, { useState, useRef, useCallback, useEffect, forwardRef, useImperativeHandle } from 'react';
 import { usePermissions } from '@/hooks/usePermissions';
-import { listedProperties } from '@/lib/listedProperties';
+import { archivedProperties, listedProperties } from '@/lib/listedProperties';
 import { loadStripe, type Stripe as StripeInstance } from '@stripe/stripe-js';
 import { Elements, CardElement, useStripe, useElements } from '@stripe/react-stripe-js';
 import {
@@ -139,6 +139,8 @@ interface DuplicateProperty {
   state: string | null;
   customerId: number;
   customerName: string | null;
+  isArchived?: boolean;
+  archivedAt?: string | null;
 }
 
 interface Campaign {
@@ -274,6 +276,7 @@ export default function CustomerDetailPage() {
   // Edit customer state
   const [editing, setEditing] = useState(false);
   const [archiveDialogOpen, setArchiveDialogOpen] = useState(false);
+  const [propertyToArchive, setPropertyToArchive] = useState<{ id: number; address: string } | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleteBlocked, setDeleteBlocked] = useState<string | null>(null);
   const [deletePropertiesConfirmed, setDeletePropertiesConfirmed] = useState(false);
@@ -407,11 +410,13 @@ export default function CustomerDetailPage() {
     enabled: Number.isFinite(id) && id > 0,
     queryFn: () => customFetch<{ id: number; name: string; address: string | null; planningLocked: boolean; planningLockedReason: string | null }[]>(`/api/blueprint-planning/customers/${id}/blueprints`),
   });
+  const propertyParams = { customerId: id, includeArchived: true };
   const { data: propertyRows } = useListProperties(
-    { customerId: id },
-    { query: { enabled: !!id, queryKey: getListPropertiesQueryKey({ customerId: id }) } },
+    propertyParams,
+    { query: { enabled: !!id, queryKey: getListPropertiesQueryKey(propertyParams) } },
   );
   const properties = listedProperties(propertyRows);
+  const soldProperties = archivedProperties(propertyRows);
   const { data: jobs } = useListJobs(
     { customerId: id },
     { query: { enabled: !!id, queryKey: getListJobsQueryKey({ customerId: id }) } },
@@ -458,8 +463,9 @@ export default function CustomerDetailPage() {
     enabled: addPropertyOpen && debouncedAddress.trim().length >= 4,
   });
 
-  // Filter out properties already belonging to THIS customer
-  const externalDuplicates = (duplicateCheck ?? []).filter(d => d.customerId !== id);
+  const addressMatches = duplicateCheck ?? [];
+  const archivedMatches = addressMatches.filter(d => d.isArchived || d.archivedAt);
+  const externalDuplicates = addressMatches.filter(d => d.customerId !== id && !(d.isArchived || d.archivedAt));
 
   const updateCustomer = useUpdateCustomer();
   const resumeService = useResumeCustomerService();
@@ -750,11 +756,79 @@ export default function CustomerDetailPage() {
     setAddPropertyOpen(true);
   };
 
+  const refreshProperties = () => {
+    qc.invalidateQueries({ queryKey: getListPropertiesQueryKey(propertyParams) });
+    qc.invalidateQueries({ queryKey: getGetCustomerQueryKey(id) });
+  };
+  const handleRestoreProperty = async (propertyId: number) => {
+    setRecordActionBusy(true);
+    try {
+      await customFetch(`/api/properties/${propertyId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isArchived: false }),
+      });
+      toast.success('Property restored with its measurements and service history');
+      refreshProperties();
+      setAddPropertyOpen(false);
+      setPropForm(BLANK_PROPERTY);
+    } catch (error) {
+      toast.error(backendError(error, 'Unable to restore property'));
+    } finally {
+      setRecordActionBusy(false);
+    }
+  };
+  const handleArchiveSoldProperty = async () => {
+    if (!propertyToArchive) return;
+    setRecordActionBusy(true);
+    try {
+      await customFetch(`/api/properties/${propertyToArchive.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isArchived: true }),
+      });
+      toast.success('Property archived. This customer stays, and the property history stays on that record.');
+      refreshProperties();
+      setPropertyToArchive(null);
+    } catch (error) {
+      toast.error(backendError(error, 'Unable to archive property'));
+    } finally {
+      setRecordActionBusy(false);
+    }
+  };
+  const handleTransferProperty = async (dup: DuplicateProperty) => {
+    try {
+      await customFetch(`/api/properties/${dup.id}/transfer`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ newCustomerId: id }),
+      });
+      toast.success((dup.isArchived || dup.archivedAt)
+        ? `Restored ${dup.address} with its history`
+        : `Property transferred from ${dup.customerName ?? 'previous customer'}`);
+      refreshProperties();
+      setTransferTarget(null);
+      setAddPropertyOpen(false);
+      setPropForm(BLANK_PROPERTY);
+    } catch {
+      toast.error('Failed to transfer property');
+    }
+  };
   const handleAddProperty = async () => {
     if (!propForm.address.trim()) { toast.error('Address is required'); return; }
+    const sameArchived = archivedMatches.find(match => match.customerId === id);
+    const otherArchived = archivedMatches.find(match => match.customerId !== id);
+    if (sameArchived) {
+      await handleRestoreProperty(sameArchived.id);
+      return;
+    }
+    if (otherArchived) {
+      await handleTransferProperty(otherArchived);
+      return;
+    }
     setAddingProperty(true);
     try {
-      await customFetch('/api/properties', {
+      const created = await customFetch<{ reused?: string }>('/api/properties', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -770,33 +844,18 @@ export default function CustomerDetailPage() {
           tags: propForm.tags.length ? propForm.tags : undefined,
         }),
       });
-      toast.success('Property added');
-      qc.invalidateQueries({ queryKey: getListPropertiesQueryKey({ customerId: id }) });
-      qc.invalidateQueries({ queryKey: getGetCustomerQueryKey(id) });
+      toast.success(created.reused === 'restored'
+        ? 'Archived property restored with its history'
+        : created.reused === 'existing'
+          ? 'This customer already has that property'
+          : 'Property added');
+      refreshProperties();
       setAddPropertyOpen(false);
       setPropForm(BLANK_PROPERTY);
     } catch {
       toast.error('Failed to add property');
     } finally {
       setAddingProperty(false);
-    }
-  };
-
-  const handleTransferProperty = async (dup: DuplicateProperty) => {
-    try {
-      await customFetch(`/api/properties/${dup.id}/transfer`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ newCustomerId: id }),
-      });
-      toast.success(`Property transferred from ${dup.customerName ?? 'previous customer'}`);
-      qc.invalidateQueries({ queryKey: getListPropertiesQueryKey({ customerId: id }) });
-      qc.invalidateQueries({ queryKey: getGetCustomerQueryKey(id) });
-      setTransferTarget(null);
-      setAddPropertyOpen(false);
-      setPropForm(BLANK_PROPERTY);
-    } catch {
-      toast.error('Failed to transfer property');
     }
   };
 
@@ -1677,7 +1736,7 @@ export default function CustomerDetailPage() {
             <CardHeader className="flex flex-row items-center justify-between pb-3">
               <div>
                 <CardTitle>Properties</CardTitle>
-                <CardDescription>Properties currently associated with this customer.</CardDescription>
+                <CardDescription>Properties on this customer's active profile. Archiving one keeps the customer and the property's history.</CardDescription>
               </div>
               <Button size="sm" className="gap-2" title="Link a new property to this customer" onClick={openAddProperty}>
                 <Plus className="w-4 h-4" /> Add Property
@@ -1685,6 +1744,7 @@ export default function CustomerDetailPage() {
             </CardHeader>
             <CardContent className="p-0">
               {!properties?.length ? (
+                soldProperties.length > 0 ? null : (
                 <div className="text-center py-12 text-muted-foreground">
                   <Home className="w-10 h-10 mx-auto mb-3 opacity-30" />
                   <p>No properties linked to this customer.</p>
@@ -1692,6 +1752,7 @@ export default function CustomerDetailPage() {
                     <Plus className="w-4 h-4" /> Add First Property
                   </Button>
                 </div>
+                )
               ) : (
                 <Table>
                   <TableHeader>
@@ -1725,14 +1786,50 @@ export default function CustomerDetailPage() {
                           ) : <span className="text-xs text-muted-foreground" title="No geofence configured">Not set</span>}
                         </TableCell>
                         <TableCell>
-                          <Button variant="ghost" size="sm" title="View property details" onClick={e => { e.stopPropagation(); setLocation(`/properties/${p.id}`); }}>
-                            View →
-                          </Button>
+                          <div className="flex items-center justify-end gap-1">
+                            {canManageOffice && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                title="Archive this property. The customer stays, and measurements, jobs, notes, and service history stay on the property."
+                                onClick={e => { e.stopPropagation(); setPropertyToArchive({ id: p.id, address: p.address }); }}
+                              >
+                                <Archive className="w-4 h-4" />
+                              </Button>
+                            )}
+                            <Button variant="ghost" size="sm" title="View property details" onClick={e => { e.stopPropagation(); setLocation(`/properties/${p.id}`); }}>
+                              View →
+                            </Button>
+                          </div>
                         </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
                 </Table>
+              )}
+              {soldProperties.length > 0 && (
+                <div className="border-t px-6 py-4 space-y-3">
+                  <div>
+                    <p className="text-sm font-medium">Archived properties</p>
+                    <p className="text-xs text-muted-foreground">Sold or no longer on this profile. Measurements, jobs, notes, and service history stay on the property.</p>
+                  </div>
+                  {soldProperties.map(property => (
+                    <div key={property.id} className="flex items-center justify-between gap-3">
+                      <button type="button" className="min-w-0 text-left" onClick={() => setLocation(`/properties/${property.id}`)}>
+                        <div className="text-sm font-medium truncate">{property.address}</div>
+                        <div className="text-xs text-muted-foreground">{[property.city, property.state, property.zip].filter(Boolean).join(', ')}</div>
+                      </button>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <Badge variant="outline">Archived</Badge>
+                        {canManageOffice && (
+                          <Button size="sm" variant="outline" disabled={recordActionBusy} onClick={() => handleRestoreProperty(property.id)}>
+                            Restore
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               )}
             </CardContent>
           </Card>
@@ -2357,6 +2454,21 @@ export default function CustomerDetailPage() {
         </SheetContent>
       </Sheet>
 
+      <Dialog open={!!propertyToArchive} onOpenChange={open => { if (!open) setPropertyToArchive(null); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Archive property?</DialogTitle>
+            <DialogDescription>
+              Archive {propertyToArchive?.address}? This customer stays a customer. Measurements, jobs, notes, and service history stay on the property. It leaves their active profile until it is restored.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPropertyToArchive(null)}>Cancel</Button>
+            <Button disabled={recordActionBusy} onClick={handleArchiveSoldProperty}>{recordActionBusy ? 'Saving…' : 'Archive property'}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={archiveDialogOpen} onOpenChange={setArchiveDialogOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -2448,6 +2560,35 @@ export default function CustomerDetailPage() {
               />
               {propForm.lat !== null && propForm.lng !== null && <p className="mt-1 text-xs text-muted-foreground">Location selected: {propForm.lat.toFixed(5)}, {propForm.lng.toFixed(5)}</p>}
             </div>
+
+            {archivedMatches.length > 0 && (
+              <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 space-y-2">
+                <div className="flex items-start gap-2">
+                  <ArchiveRestore className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
+                  <div>
+                    <p className="text-sm font-semibold text-amber-800">This address is archived</p>
+                    <p className="text-xs text-amber-700 mt-0.5">Restore the existing property so its measurements, notes, and service history come back. A new blank property is not created.</p>
+                  </div>
+                </div>
+                {archivedMatches.map(match => (
+                  <div key={match.id} className="flex items-center justify-between bg-white rounded border border-amber-200 px-3 py-2">
+                    <div>
+                      <p className="text-xs font-medium">{match.address}</p>
+                      <p className="text-xs text-muted-foreground">{match.customerId === id ? 'Archived on this customer' : `Archived under ${match.customerName ?? 'another customer'}`}</p>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="text-xs h-7 border-amber-300 text-amber-700 hover:bg-amber-50"
+                      disabled={recordActionBusy}
+                      onClick={() => match.customerId === id ? handleRestoreProperty(match.id) : setTransferTarget(match)}
+                    >
+                      Restore
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
 
             {/* Duplicate warning */}
             {externalDuplicates.length > 0 && (
@@ -2541,8 +2682,8 @@ export default function CustomerDetailPage() {
             <Separator />
             <div className="flex gap-3 justify-end">
               <Button variant="outline" onClick={() => setAddPropertyOpen(false)}>Cancel</Button>
-              <Button onClick={handleAddProperty} disabled={addingProperty}>
-                {addingProperty ? 'Adding...' : 'Add Property'}
+              <Button onClick={handleAddProperty} disabled={addingProperty || recordActionBusy}>
+                {addingProperty || recordActionBusy ? 'Saving...' : archivedMatches.length > 0 ? 'Restore property' : 'Add Property'}
               </Button>
             </div>
           </div>
@@ -2553,17 +2694,19 @@ export default function CustomerDetailPage() {
       <Dialog open={!!transferTarget} onOpenChange={open => { if (!open) setTransferTarget(null); }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Transfer Property</DialogTitle>
+            <DialogTitle>{(transferTarget?.isArchived || transferTarget?.archivedAt) ? 'Restore property' : 'Transfer Property'}</DialogTitle>
             <DialogDescription>
-              This will move <strong>{transferTarget?.address}</strong> from{' '}
+              {(transferTarget?.isArchived || transferTarget?.archivedAt)
+                ? <>Restore <strong>{transferTarget?.address}</strong> onto <strong>{customer.name}</strong>. The same property comes back, including measurements, notes, and service history.</>
+                : <>This will move <strong>{transferTarget?.address}</strong> from{' '}
               <strong>{transferTarget?.customerName ?? 'its current owner'}</strong> to{' '}
-              <strong>{customer.name}</strong>. Measurements, notes, and job history move with the address. Invoices stay with the previous customer.
+              <strong>{customer.name}</strong>. Measurements, notes, and job history move with the address. Invoices stay with the previous customer.</>}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setTransferTarget(null)}>Cancel</Button>
             <Button onClick={() => transferTarget && handleTransferProperty(transferTarget)}>
-              Confirm Transfer
+              {(transferTarget?.isArchived || transferTarget?.archivedAt) ? 'Restore property' : 'Confirm Transfer'}
             </Button>
           </DialogFooter>
         </DialogContent>

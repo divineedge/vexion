@@ -34,6 +34,7 @@ const privateRouterPaths = [
   ["timeTracking", "/time-tracking/master-clock"],
   ["blueprints", "/blueprints"],
   ["settings", "/settings"],
+  ["aiEmployees", "/ai-employees"],
   ["plans", "/plans"],
   ["servicePlans", "/customer-plans"],
   ["efficiency", "/efficiency"],

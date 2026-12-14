@@ -1,6 +1,7 @@
 - [Navigation homes](navigation-homes.md) — Dashboard is the only fixed top link; other pages have section homes and optional bookmarks; Team belongs under Employees.
 - [Settings autosave](settings-autosave.md) — all Settings tabs save edits automatically; preserve pending drafts on tab changes and keep failed saves retryable.
 - [Employee records policy](employee-record-policy.md) — owner/designated-HR privacy, website and staff hiring intake, and human-reviewed employment evidence.
+- [AI employees](ai-employees.md) — an AI employee is a user with no staff login; area access starts off and uses the existing role and external-access keys; provider keys stay on the server for that business.
 - [Acquisition reward policy](acquisition-reward-policy.md) — first paid invoice earns rewards; business portal links survive company renames.
 - [Update and fixture safety](update-and-fixture-safety.md) — preserve production records during updates; roll back payroll-related test fixtures instead of deleting them.
 - [Job form policy](job-form-policy.md) — required forms block completion, not clock-in; template edits must preserve existing job questions and responses.

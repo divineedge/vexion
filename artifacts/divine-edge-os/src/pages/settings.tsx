@@ -650,7 +650,7 @@ export default function SettingsPage() {
           {isOwner && <TabsTrigger value="roles"><Shield className="w-4 h-4 mr-2" />Roles</TabsTrigger>}
           <p className="w-full text-[11px] font-semibold uppercase tracking-wide text-muted-foreground px-2 pt-3 first:pt-1">Customers</p>
           <TabsTrigger value="customer-fields" data-testid="tab-customer-fields"><SettingsIcon className="w-4 h-4 mr-2" />Customer Fields</TabsTrigger>
-          <TabsTrigger value="tags"><Tag className="w-4 h-4 mr-2" />Tags</TabsTrigger>
+          <TabsTrigger value="tags" data-testid="tab-tags"><Tag className="w-4 h-4 mr-2" />Tags</TabsTrigger>
           <TabsTrigger value="reviews"><StarIcon className="w-4 h-4 mr-2" />Reviews</TabsTrigger>
           <TabsTrigger value="followups"><PhoneMissedIcon className="w-4 h-4 mr-2" />Follow-Ups</TabsTrigger>
           {canKpis && <TabsTrigger value="kpis" data-testid="tab-kpis"><TrendingUp className="w-4 h-4 mr-2" />KPIs</TabsTrigger>}
@@ -2998,7 +2998,7 @@ export default function SettingsPage() {
         </TabsContent>
 
         {/* ── Tags ── */}
-        <TabsContent value="tags" className="space-y-6 focus-visible:outline-none">
+        <TabsContent value="tags" className="space-y-6 focus-visible:outline-none" data-testid="settings-tags">
           <Card>
             <CardHeader>
               <CardTitle>Business Tags</CardTitle>
@@ -3018,6 +3018,7 @@ export default function SettingsPage() {
                   title="Choose tag color"
                 />
                 <Input
+                  data-testid="settings-tag-name"
                   placeholder="Tag name, e.g. Commercial, Priority, Irrigation"
                   value={newTagName}
                   onChange={e => setNewTagName(e.target.value)}
@@ -3025,24 +3026,19 @@ export default function SettingsPage() {
                     if (e.key === 'Enter' && newTagName.trim()) {
                       createTag.mutate({ data: { name: newTagName.trim(), color: newTagColor } }, {
                         onSuccess: () => { toast.success('Tag created'); setNewTagName(''); setNewTagColor('#6b7280'); qc.invalidateQueries({ queryKey: getListTagsQueryKey() }); },
-                        onError: (err: unknown) => {
-                          const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? 'Failed to create tag';
-                          toast.error(msg);
-                        },
+                        onError: (err: unknown) => toast.error(err instanceof Error ? err.message : 'Failed to create tag'),
                       });
                     }
                   }}
                 />
                 <Button
+                  data-testid="settings-add-tag"
                   disabled={!newTagName.trim() || createTag.isPending}
                   onClick={() => {
                     if (!newTagName.trim()) return;
                     createTag.mutate({ data: { name: newTagName.trim(), color: newTagColor } }, {
                       onSuccess: () => { toast.success('Tag created'); setNewTagName(''); setNewTagColor('#6b7280'); qc.invalidateQueries({ queryKey: getListTagsQueryKey() }); },
-                      onError: (err: unknown) => {
-                        const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? 'Failed to create tag';
-                        toast.error(msg);
-                      },
+                      onError: (err: unknown) => toast.error(err instanceof Error ? err.message : 'Failed to create tag'),
                     });
                   }}
                 >
@@ -3054,7 +3050,7 @@ export default function SettingsPage() {
               {bizTags.length === 0 ? (
                 <p className="text-sm text-muted-foreground">No tags yet. Create your first tag above.</p>
               ) : (
-                <div className="divide-y rounded-md border">
+                <div className="divide-y rounded-md border" data-testid="settings-tag-list">
                   {bizTags.map(tag => (
                     <div key={tag.id} className="flex items-center gap-3 px-3 py-2.5">
                       {editingTagId === tag.id ? (
@@ -3075,7 +3071,7 @@ export default function SettingsPage() {
                               if (e.key === 'Enter') {
                                 updateTagMutation.mutate({ id: tag.id, data: { name: editingTagName, color: editingTagColor } }, {
                                   onSuccess: () => { toast.success('Tag updated'); setEditingTagId(null); qc.invalidateQueries({ queryKey: getListTagsQueryKey() }); },
-                                  onError: () => toast.error('Failed to update tag'),
+                                  onError: (err: unknown) => toast.error(err instanceof Error ? err.message : 'Failed to update tag'),
                                 });
                               }
                             }}

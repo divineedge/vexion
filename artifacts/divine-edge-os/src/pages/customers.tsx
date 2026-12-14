@@ -36,6 +36,7 @@ import { getActiveCustomerFields, isCustomerFieldVisible } from '@/lib/fieldConf
 import { ImportExportControls } from '@/components/data-io/ImportExportControls';
 import { CustomerDuplicateDialog, type DuplicateCustomerDetails } from '@/components/customer/CustomerDuplicateDialog';
 import { AddressAutocomplete, type AddressSuggestion } from '@/components/shared/AddressAutocomplete';
+import { attachSettingsTags, findSettingsTag, libraryTagSelected, tagMatchKey, toggleLibraryTag } from '@/lib/customerTags';
 import { CUSTOMER_REFERRAL_SOURCE, ReferringCustomerPicker } from '@/components/customer/ReferringCustomerPicker';
 import { AcquisitionAttributionFields } from '@/components/customer/AcquisitionAttributionFields';
 import { EMPLOYEE_ACQUISITION_SOURCE, DOOR_HANGER_SOURCE, sourceLabel } from '@/lib/acquisition';
@@ -317,7 +318,6 @@ export default function CustomersPage() {
   const [creating, setCreating] = useState(false);
   const [transferCustomer, setTransferCustomer] = useState<{ id: number; name: string } | null>(null);
   const [form, setForm] = useState<FormData>(BLANK);
-  const [tagInput, setTagInput] = useState('');
   const [createCampaignId, setCreateCampaignId] = useState('');
   const [availableCampaigns, setAvailableCampaigns] = useState<{ id: number; name: string }[]>([]);
 
@@ -458,7 +458,7 @@ export default function CustomersPage() {
     })
     .filter(c => typeFilter === 'all' || (c as any).customerType === typeFilter)
     .filter(c => !openBalanceFilter || ((c as any).paymentStanding?.overdueAmount ?? 0) > 0)
-    .filter(c => tagFilter === '__all__' || ((c as any).tags ?? []).includes(tagFilter))
+    .filter(c => tagFilter === '__all__' || ((c as any).tags ?? []).some((tag: string) => tagMatchKey(tag) === tagMatchKey(tagFilter)))
     .filter(c => !noCardFilter || (!(c as any).hasPaymentMethod && !(c as any).noCardAlertSilenced))
     .sort((a, b) => {
       let cmp = 0;
@@ -515,15 +515,7 @@ export default function CustomersPage() {
   };
 
   const setField = (key: string, val: string | boolean) => setForm(f => ({ ...f, [key]: val }));
-
-  const addTag = () => {
-    const t = tagInput.trim();
-    if (!t) return;
-    const cur = (form.tags as string[]) ?? [];
-    if (!cur.includes(t)) setForm(f => ({ ...f, tags: [...cur, t] }));
-    setTagInput('');
-  };
-  const removeTag = (tag: string) => setForm(f => ({ ...f, tags: ((f.tags as string[]) ?? []).filter(t => t !== tag) }));
+  const removeTag = (tag: string) => setForm(f => ({ ...f, tags: toggleLibraryTag((f.tags as string[]) ?? [], tag) }));
 
   const [creating_busy, setCreatingBusy] = useState(false);
   const [duplicateCustomer, setDuplicateCustomer] = useState<{ existing: DuplicateCustomerDetails; incoming: DuplicateCustomerDetails } | null>(null);
@@ -847,7 +839,8 @@ export default function CustomersPage() {
               No Card
             </Button>
             {(() => {
-              const allTags = Array.from(new Set((data?.items ?? []).flatMap(c => (c as any).tags ?? []))).sort() as string[];
+              const libraryNames = (bizTags as Array<{ name: string }>).map(tag => tag.name);
+              const allTags = attachSettingsTags((data?.items ?? []).flatMap(c => (c as any).tags ?? []) as string[], libraryNames).sort((a, b) => a.localeCompare(b));
               return allTags.length > 0 ? (
                 <Select value={tagFilter} onValueChange={setTagFilter}>
                   <SelectTrigger className="h-9 w-36 text-sm" title="Filter by customer tag">
@@ -1000,22 +993,19 @@ export default function CustomersPage() {
                           )}
                         </div>
                         {customer.company && <div className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5" title={`Company: ${customer.company}`}><Building className="w-3 h-3" />{customer.company}</div>}
-                        {customer.listAddress && (
-                          <div className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5" title={customer.listAddress} data-testid={`text-customer-address-${customer.id}`}>
-                            <MapPin className="w-3 h-3 shrink-0" />
-                            <span className="truncate max-w-[240px]">{customer.listAddress}</span>
-                          </div>
-                        )}
-                        {((customer as any).tags ?? []).length > 0 && (
+                        {(() => {
+                          const rowTags = attachSettingsTags((customer as any).tags ?? [], (bizTags as Array<{ name: string }>).map(tag => tag.name));
+                          return rowTags.length > 0 && (
                           <div className="flex flex-wrap gap-1 mt-1">
-                            {((customer as any).tags as string[]).slice(0, 3).map((tag: string) => (
+                            {rowTags.slice(0, 3).map((tag: string) => (
                               <Badge key={tag} variant="outline" className="text-[10px] px-1.5 py-0 bg-violet-50 text-violet-700 border-violet-200 cursor-pointer hover:bg-violet-100" title={`Filter by tag: ${tag}`} onClick={e => { e.stopPropagation(); setTagFilter(tag); }}>{tag}</Badge>
                             ))}
-                            {((customer as any).tags as string[]).length > 3 && (
-                              <Badge variant="outline" className="text-[10px] px-1.5 py-0 text-muted-foreground" title={(customer as any).tags.slice(3).join(', ')}>+{((customer as any).tags as string[]).length - 3}</Badge>
+                            {rowTags.length > 3 && (
+                              <Badge variant="outline" className="text-[10px] px-1.5 py-0 text-muted-foreground" title={rowTags.slice(3).join(', ')}>+{rowTags.length - 3}</Badge>
                             )}
                           </div>
-                        )}
+                          );
+                        })()}
                       </TableCell>
                       <TableCell>
                         <div className="text-sm flex flex-col gap-0.5">
@@ -1321,17 +1311,16 @@ export default function CustomersPage() {
 
             {activeFields.some(f => f.key === 'tags' && f.visible) && (
               <Section title="Tags" icon={<Tag className="w-4 h-4" />}>
-                {/* Canonical tags from Settings — click to toggle */}
-                {(bizTags as Array<{ id: number; name: string; color: string }>).length > 0 && (
+                {(bizTags as Array<{ id: number; name: string; color: string }>).length > 0 ? (
                   <div className="flex flex-wrap gap-1.5 mb-3">
                     {(bizTags as Array<{ id: number; name: string; color: string }>).map(bt => {
-                      const selected = ((form.tags as string[]) ?? []).includes(bt.name);
+                      const selected = libraryTagSelected((form.tags as string[]) ?? [], bt.name);
                       return (
                         <button
                           key={bt.id}
                           type="button"
                           title={selected ? `Remove tag "${bt.name}"` : `Add tag "${bt.name}"`}
-                          onClick={() => selected ? removeTag(bt.name) : setForm(f => ({ ...f, tags: [...((f.tags as string[]) ?? []), bt.name] }))}
+                          onClick={() => setForm(f => ({ ...f, tags: toggleLibraryTag((f.tags as string[]) ?? [], bt.name) }))}
                           className={`px-2.5 py-0.5 rounded-full text-xs font-medium border transition-all ${selected ? 'text-white border-transparent shadow-sm' : 'bg-transparent text-muted-foreground border-border hover:border-primary/50'}`}
                           style={selected ? { backgroundColor: bt.color, borderColor: bt.color } : {}}
                         >
@@ -1340,26 +1329,23 @@ export default function CustomersPage() {
                       );
                     })}
                   </div>
+                ) : (
+                  <p className="text-xs text-muted-foreground">Add tags in Settings, under Tags, then pick them here.</p>
                 )}
-                {/* Selected tags display */}
                 {((form.tags as string[]) ?? []).length > 0 && (
                   <div className="flex flex-wrap gap-1.5 mb-2">
                     {((form.tags as string[]) ?? []).map(tag => {
-                      const canonical = (bizTags as Array<{ id: number; name: string; color: string }>).find(bt => bt.name === tag);
+                      const canonical = findSettingsTag(bizTags as Array<{ id: number; name: string; color: string }>, tag);
+                      const label = canonical?.name ?? tag;
                       return (
-                        <Badge key={tag} variant="secondary" className="gap-1 pr-1 text-white" style={canonical ? { backgroundColor: canonical.color } : {}}>
-                          {tag}
-                          <button onClick={() => removeTag(tag)} title={`Remove tag "${tag}"`} className="ml-1 hover:opacity-70"><X className="w-3 h-3" /></button>
+                        <Badge key={label} variant="secondary" className="gap-1 pr-1 text-white" style={canonical ? { backgroundColor: canonical.color } : {}}>
+                          {label}
+                          <button onClick={() => removeTag(label)} title={`Remove tag "${label}"`} className="ml-1 hover:opacity-70"><X className="w-3 h-3" /></button>
                         </Badge>
                       );
                     })}
                   </div>
                 )}
-                {/* Free-text fallback for custom tags */}
-                <div className="flex gap-2">
-                  <Input title="Type a custom tag and press Enter" placeholder="Custom tag..." value={tagInput} onChange={e => setTagInput(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addTag(); } }} className="flex-1 h-8 text-sm" />
-                  <Button variant="outline" size="sm" title="Add custom tag" onClick={addTag} type="button">Add</Button>
-                </div>
               </Section>
             )}
 

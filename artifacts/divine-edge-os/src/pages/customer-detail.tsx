@@ -65,6 +65,7 @@ import { EMPLOYEE_ACQUISITION_SOURCE, DOOR_HANGER_SOURCE, sourceLabel } from '@/
 import { sourceChoiceLabel, useAds } from '@/lib/ads';
 import { CustomerMethodChoices } from '@/components/customers/CustomerMethodChoices';
 import { methodName, methodsFromSettings } from '@/lib/customerMethods';
+import { attachSettingsTags, libraryTagSelected, tagMatchKey, toggleLibraryTag } from '@/lib/customerTags';
 
 interface CardSetupInlineHandle {
   setupCard: (customerId: number) => Promise<void>;
@@ -278,7 +279,9 @@ export default function CustomerDetailPage() {
   const [deletePropertiesConfirmed, setDeletePropertiesConfirmed] = useState(false);
   const [recordActionBusy, setRecordActionBusy] = useState(false);
   const [form, setForm] = useState<FormData>({});
-  const [tagInput, setTagInput] = useState('');
+  const [editingTags, setEditingTags] = useState(false);
+  const [tagDraft, setTagDraft] = useState<string[]>([]);
+  useEffect(() => { setEditingTags(false); }, [id]);
 
   // Messaging state
   const [composeOpen, setComposeOpen] = useState(false);
@@ -725,14 +728,20 @@ export default function CustomerDetailPage() {
     }
   };
 
-  const addTag = () => {
-    const t = tagInput.trim();
-    if (!t) return;
-    const cur = (form.tags as string[]) ?? [];
-    if (!cur.includes(t)) setForm(f => ({ ...f, tags: [...cur, t] }));
-    setTagInput('');
+  const saveCustomerTags = () => {
+    updateCustomer.mutate(
+      { id, data: { tags: tagDraft } },
+      {
+        onSuccess: () => {
+          toast.success('Tags updated');
+          setForm(current => ({ ...current, tags: tagDraft }));
+          qc.invalidateQueries({ queryKey: getGetCustomerQueryKey(id) });
+          setEditingTags(false);
+        },
+        onError: (error) => toast.error(error instanceof Error ? error.message : 'Failed to update tags'),
+      },
+    );
   };
-  const removeTag = (tag: string) => setForm(f => ({ ...f, tags: ((f.tags as string[]) ?? []).filter(t => t !== tag) }));
   const setField = (key: string, val: string) => setForm(f => ({ ...f, [key]: val }));
 
   const openAddProperty = () => {
@@ -1278,38 +1287,110 @@ export default function CustomerDetailPage() {
           </Card>
 
           {/* Tags */}
-          <Card>
+          <Card data-testid="customer-tags-card">
             <CardHeader className="pb-2">
               <div className="flex items-center justify-between">
                 <CardTitle className="text-base flex items-center gap-2"><Tag className="w-4 h-4" />Tags</CardTitle>
-                {canManageOffice && (
-                  <Button variant="ghost" size="sm" title="Edit customer tags" className="h-7 text-xs gap-1" onClick={() => setEditing(true)}>
+                {canManageOffice && !editingTags && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    title="Edit customer tags"
+                    data-testid="customer-tags-edit"
+                    className="h-7 text-xs gap-1"
+                    onClick={() => {
+                      setTagDraft(attachSettingsTags(customer.tags ?? [], bizTags.map(tag => tag.name)));
+                      setEditingTags(true);
+                    }}
+                  >
                     <Pencil className="w-3 h-3" /> Edit
                   </Button>
                 )}
               </div>
             </CardHeader>
             <CardContent>
-              {(customer.tags ?? []).length === 0 ? (
+              {editingTags ? (
+                <div className="space-y-3" data-testid="customer-tag-editor">
+                  <div className="flex flex-wrap gap-2">
+                    {tagDraft.length === 0 ? (
+                      <p className="text-sm text-muted-foreground">No tags.</p>
+                    ) : tagDraft.map(tag => {
+                      const canonical = bizTags.find(item => tagMatchKey(item.name) === tagMatchKey(tag));
+                      const label = canonical?.name ?? tag;
+                      return (
+                        <span
+                          key={label}
+                          title={`Tag: ${label}`}
+                          className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full border"
+                          style={canonical ? { backgroundColor: canonical.color + '22', borderColor: canonical.color + '66', color: canonical.color } : undefined}
+                        >
+                          {canonical && <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: canonical.color }} />}
+                          {label}
+                          <button
+                            type="button"
+                            className="ml-0.5 hover:opacity-70"
+                            title={`Remove tag "${label}"`}
+                            onClick={() => setTagDraft(current => canonical ? toggleLibraryTag(current, canonical.name) : current.filter(item => item !== tag))}
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </span>
+                      );
+                    })}
+                  </div>
+                  {bizTags.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {bizTags.filter(tag => !libraryTagSelected(tagDraft, tag.name)).map(tag => (
+                        <button
+                          key={tag.id}
+                          type="button"
+                          data-testid={`customer-tag-option-${tag.id}`}
+                          title={`Add tag "${tag.name}"`}
+                          onClick={() => setTagDraft(current => toggleLibraryTag(current, tag.name))}
+                          className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border border-dashed hover:border-solid transition-all"
+                          style={{ borderColor: tag.color + '88', color: tag.color + 'cc' }}
+                        >
+                          <Plus className="w-2.5 h-2.5" /> {tag.name}
+                        </button>
+                      ))}
+                      {bizTags.every(tag => libraryTagSelected(tagDraft, tag.name)) && (
+                        <p className="text-xs text-muted-foreground">All tags applied</p>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">Add tags in Settings, under Tags, then pick them here.</p>
+                  )}
+                  <p className="text-xs text-muted-foreground">
+                    Tags are shared. Manage the list in <button type="button" className="underline" onClick={() => { window.location.href = '/settings?tab=tags'; }}>Settings → Tags</button>.
+                  </p>
+                  <div className="flex gap-2 justify-end">
+                    <Button variant="outline" size="sm" onClick={() => setEditingTags(false)}>Cancel</Button>
+                    <Button size="sm" data-testid="customer-tags-save" title="Save tags for this customer" onClick={saveCustomerTags} disabled={updateCustomer.isPending}>
+                      {updateCustomer.isPending ? 'Saving...' : 'Save tags'}
+                    </Button>
+                  </div>
+                </div>
+              ) : (attachSettingsTags(customer.tags ?? [], bizTags.map(tag => tag.name)).length === 0 ? (
                 <p className="text-sm text-muted-foreground">No tags.</p>
               ) : (
                 <div className="flex flex-wrap gap-2">
-                  {(customer.tags ?? []).map(tag => {
-                    const canonical = bizTags.find(t => t.name === tag);
+                  {attachSettingsTags(customer.tags ?? [], bizTags.map(tag => tag.name)).map(tag => {
+                    const canonical = bizTags.find(item => tagMatchKey(item.name) === tagMatchKey(tag));
+                    const label = canonical?.name ?? tag;
                     return (
                       <span
-                        key={tag}
-                        title={`Tag: ${tag}`}
+                        key={label}
+                        title={`Tag: ${label}`}
                         className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full border"
                         style={canonical ? { backgroundColor: canonical.color + '22', borderColor: canonical.color + '66', color: canonical.color } : undefined}
                       >
                         {canonical && <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: canonical.color }} />}
-                        {tag}
+                        {label}
                       </span>
                     );
                   })}
                 </div>
-              )}
+              ))}
             </CardContent>
           </Card>
 
@@ -2643,16 +2724,17 @@ export default function CustomerDetailPage() {
               <Section title="Tags" icon={<Tag className="w-4 h-4" />}>
                 <div className="flex flex-wrap gap-2 mb-3">
                   {((form.tags as string[]) ?? []).map(tag => {
-                    const canonical = bizTags.find(t => t.name === tag);
+                    const canonical = bizTags.find(item => tagMatchKey(item.name) === tagMatchKey(tag));
+                    const label = canonical?.name ?? tag;
                     return (
                       <span
-                        key={tag}
+                        key={label}
                         className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full border"
                         style={canonical ? { backgroundColor: canonical.color + '22', borderColor: canonical.color + '66', color: canonical.color } : undefined}
                       >
                         {canonical && <span className="w-2 h-2 rounded-full" style={{ backgroundColor: canonical.color }} />}
-                        {tag}
-                        <button onClick={() => removeTag(tag)} className="ml-0.5 hover:opacity-70" title={`Remove tag "${tag}"`}>
+                        {label}
+                        <button onClick={() => setForm(f => ({ ...f, tags: canonical ? toggleLibraryTag((f.tags as string[]) ?? [], canonical.name) : ((f.tags as string[]) ?? []).filter(item => item !== tag) }))} className="ml-0.5 hover:opacity-70" title={`Remove tag "${label}"`}>
                           <X className="w-3 h-3" />
                         </button>
                       </span>
@@ -2661,34 +2743,28 @@ export default function CustomerDetailPage() {
                 </div>
                 {bizTags.length > 0 ? (
                   <div className="flex flex-wrap gap-1.5">
-                    {bizTags.filter(t => !((form.tags as string[]) ?? []).includes(t.name)).map(t => (
+                    {bizTags.filter(t => !libraryTagSelected((form.tags as string[]) ?? [], t.name)).map(t => (
                       <button
                         key={t.id}
                         type="button"
                         title={`Add tag "${t.name}"`}
-                        onClick={() => { const cur = (form.tags as string[]) ?? []; if (!cur.includes(t.name)) setForm(f => ({ ...f, tags: [...cur, t.name] })); }}
+                        onClick={() => setForm(f => ({ ...f, tags: toggleLibraryTag((f.tags as string[]) ?? [], t.name) }))}
                         className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border border-dashed hover:border-solid transition-all"
                         style={{ borderColor: t.color + '88', color: t.color + 'cc' }}
                       >
                         <Plus className="w-2.5 h-2.5" /> {t.name}
                       </button>
                     ))}
-                    {bizTags.every(t => ((form.tags as string[]) ?? []).includes(t.name)) && (
+                    {bizTags.every(t => libraryTagSelected((form.tags as string[]) ?? [], t.name)) && (
                       <p className="text-xs text-muted-foreground">All tags applied</p>
                     )}
                   </div>
                 ) : (
-                  <div className="flex gap-2">
-                    <Input placeholder="Add tag…" value={tagInput} onChange={e => setTagInput(e.target.value)}
-                      onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addTag(); } }} className="flex-1" />
-                    <Button variant="outline" size="sm" onClick={addTag} type="button">Add</Button>
-                  </div>
+                  <p className="text-xs text-muted-foreground">Add tags in Settings, under Tags, then pick them here.</p>
                 )}
-                {bizTags.length > 0 && (
-                  <p className="text-xs text-muted-foreground mt-2">
-                    Manage your tag library in <button type="button" className="underline" onClick={() => window.location.href = '/settings?tab=tags'}>Settings → Tags</button>.
-                  </p>
-                )}
+                <p className="text-xs text-muted-foreground mt-2">
+                  Manage your tag library in <button type="button" className="underline" onClick={() => window.location.href = '/settings?tab=tags'}>Settings → Tags</button>.
+                </p>
               </Section>
             )}
 

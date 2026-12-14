@@ -197,6 +197,8 @@ const ADDITIVE_SETTINGS_SQL = [
     created_at timestamptz NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS ad_uploads_ad_idx ON ad_uploads (ad_id, created_at DESC)`,
+  `ALTER TABLE communications_log ADD COLUMN IF NOT EXISTS scheduled_at timestamptz`,
+  `CREATE INDEX IF NOT EXISTS communications_log_scheduled_idx ON communications_log (scheduled_at) WHERE status = 'scheduled'`,
   ...INVENTORY_KIT_SQL,
   INVENTORY_KIT_CLASSIFY_SQL,
   ...LINE_CATALOG_SQL,

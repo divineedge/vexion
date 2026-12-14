@@ -12,6 +12,7 @@ import { eq, and, lte } from "drizzle-orm";
 import { resolveProspectiveRecipients, resolveRecipients } from "../routes/broadcasts";
 import { parseOutreachAudience } from "./outreachAccess";
 import { deliverBroadcast, type OutreachPerson } from "./outreachDelivery";
+import { dispatchDueCustomerMessages, scheduledSendIsDue } from "./scheduledCustomerMessages";
 import { logger } from "./logger";
 import { sendEmail, type EmailProviderConfig } from "./emailProvider";
 
@@ -82,8 +83,7 @@ export async function notifyBroadcastFailed(
   }
 }
 
-async function claimScheduledBroadcast(broadcastId: number): Promise<boolean> {
-  const now = new Date();
+async function claimScheduledBroadcast(broadcastId: number, asOf: Date): Promise<boolean> {
   const result = await db
     .update(broadcastsTable)
     .set({ status: "sending" })
@@ -91,29 +91,27 @@ async function claimScheduledBroadcast(broadcastId: number): Promise<boolean> {
       and(
         eq(broadcastsTable.id, broadcastId),
         eq(broadcastsTable.status, "scheduled"),
-        lte(broadcastsTable.scheduledFor, now),
+        lte(broadcastsTable.scheduledFor, asOf),
       )
     )
     .returning({ id: broadcastsTable.id });
   return result.length > 0;
 }
 
-async function processScheduledBroadcasts() {
-  const now = new Date();
-
-  // Find all due scheduled broadcasts
+export async function dispatchDueBroadcasts(asOf = new Date()) {
   const due = await db
     .select()
     .from(broadcastsTable)
     .where(
       and(
         eq(broadcastsTable.status, "scheduled"),
-        lte(broadcastsTable.scheduledFor, now),
+        lte(broadcastsTable.scheduledFor, asOf),
       )
     );
 
   for (const broadcast of due) {
-    const claimed = await claimScheduledBroadcast(broadcast.id);
+    if (!scheduledSendIsDue(broadcast.scheduledFor, asOf)) continue;
+    const claimed = await claimScheduledBroadcast(broadcast.id, asOf);
     if (!claimed) continue; // Another instance claimed it
 
     logger.info({ broadcastId: broadcast.id, scheduledFor: broadcast.scheduledFor }, "Dispatching scheduled broadcast");
@@ -155,16 +153,18 @@ async function processScheduledBroadcasts() {
       );
     }
   }
+
+  await dispatchDueCustomerMessages(asOf);
 }
 
 export function startBroadcastScheduler() {
   logger.info("Starting broadcast scheduler (runs every minute)");
 
-  // Run immediately on startup, then every minute
-  void processScheduledBroadcasts().catch(err => logger.error({ err }, "Broadcast scheduler error"));
+  const run = () => dispatchDueBroadcasts().catch(err => logger.error({ err }, "Broadcast scheduler error"));
+  void run();
 
   const interval = setInterval(() => {
-    void processScheduledBroadcasts().catch(err => logger.error({ err }, "Broadcast scheduler error"));
+    void run();
   }, 60 * 1000);
 
   interval.unref();

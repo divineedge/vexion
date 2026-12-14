@@ -1909,10 +1909,12 @@ export const ListCustomerMessagesResponseItem = zod.object({
   "toAddress": zod.string().nullish(),
   "subject": zod.string().nullish(),
   "body": zod.string(),
-  "status": zod.enum(['queued', 'sent', 'delivered', 'failed', 'received']),
+  "status": zod.enum(['queued', 'scheduled', 'sending', 'sent', 'delivered', 'failed', 'received', 'recorded', 'cancelled']),
   "externalId": zod.string().nullish(),
+  "errorNote": zod.string().nullish(),
   "messageType": zod.string(),
   "jobId": zod.int().nullish(),
+  "scheduledAt": zod.string().nullish(),
   "createdAt": zod.string()
 })
 export const ListCustomerMessagesResponse = zod.array(ListCustomerMessagesResponseItem)
@@ -1926,7 +1928,9 @@ export const SendMessageBody = zod.object({
   "channel": zod.enum(['sms', 'email']),
   "body": zod.string(),
   "subject": zod.string().optional(),
-  "jobId": zod.int().optional()
+  "jobId": zod.int().optional(),
+  "scheduledFor": zod.string().optional(),
+  "purpose": zod.enum(['service', 'marketing']).optional()
 })
 
 export const SendMessageResponse = zod.object({
@@ -1937,10 +1941,12 @@ export const SendMessageResponse = zod.object({
   "toAddress": zod.string().nullish(),
   "subject": zod.string().nullish(),
   "body": zod.string(),
-  "status": zod.enum(['queued', 'sent', 'delivered', 'failed', 'received']),
+  "status": zod.enum(['queued', 'scheduled', 'sending', 'sent', 'delivered', 'failed', 'received', 'recorded', 'cancelled']),
   "externalId": zod.string().nullish(),
+  "errorNote": zod.string().nullish(),
   "messageType": zod.string(),
   "jobId": zod.int().nullish(),
+  "scheduledAt": zod.string().nullish(),
   "createdAt": zod.string()
 })
 

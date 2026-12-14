@@ -11,6 +11,7 @@ import { notifyBroadcastFailed } from "../lib/broadcastScheduler";
 import { marketingEmailAllowed, validateCampaignDestination } from "../lib/campaignPreferences";
 import { decideOutreachSend, parseOutreachAudience, type OutreachAudience, type OutreachPurpose } from "../lib/outreachAccess";
 import { deliverBroadcast, emptyProviderMessage, type OutreachPerson } from "../lib/outreachDelivery";
+import { parseScheduledFor } from "../lib/scheduledCustomerMessages";
 
 const router: IRouter = Router();
 
@@ -203,12 +204,9 @@ router.post("/broadcasts/send", async (req, res): Promise<void> => {
     catch (error: any) { res.status(400).json({ error: error.message }); return; }
   }
 
-  let scheduledDate: Date | null = null;
-  if (scheduledFor) {
-    scheduledDate = new Date(scheduledFor);
-    if (isNaN(scheduledDate.getTime())) { res.status(400).json({ error: "scheduledFor must be a valid ISO date string" }); return; }
-    if (scheduledDate <= new Date()) { res.status(400).json({ error: "scheduledFor must be in the future" }); return; }
-  }
+  const schedule = parseScheduledFor(scheduledFor);
+  if (!schedule.ok) { res.status(400).json({ error: schedule.error }); return; }
+  const scheduledDate = schedule.at;
 
   const people: OutreachPerson[] = audience === "prospective"
     ? (await resolveProspectiveRecipients(tenantId, channel)).map(person => ({ kind: "prospective", id: person.id, name: person.name, phone: person.phone, email: person.email }))
@@ -313,10 +311,9 @@ router.patch("/broadcasts/:id", async (req, res): Promise<void> => {
     updates.subject = subject ?? null;
   }
   if (scheduledFor !== undefined) {
-    const scheduledDate = new Date(scheduledFor);
-    if (isNaN(scheduledDate.getTime())) { res.status(400).json({ error: "scheduledFor must be a valid ISO date string" }); return; }
-    if (scheduledDate <= new Date()) { res.status(400).json({ error: "scheduledFor must be in the future" }); return; }
-    updates.scheduledFor = scheduledDate;
+    const parsed = parseScheduledFor(scheduledFor);
+    if (!parsed.ok || !parsed.at) { res.status(400).json({ error: parsed.ok ? "scheduledFor must be a valid ISO date string" : parsed.error }); return; }
+    updates.scheduledFor = parsed.at;
   }
 
   if (Object.keys(updates).length === 0) { res.status(400).json({ error: "No updatable fields provided" }); return; }

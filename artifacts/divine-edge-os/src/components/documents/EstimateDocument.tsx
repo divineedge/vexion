@@ -115,7 +115,7 @@ export function EstimateDocument({ estimate, settings, preview = true }: {
               </div>
               <div className="grid grid-cols-2 gap-3 text-sm">
                 {estimate.customerName && (
-                  <div><p className="text-xs text-muted-foreground uppercase tracking-wide font-medium mb-0.5">Customer</p>{(estimate as any).customerId ? <a href={`${import.meta.env.BASE_URL}customers/${(estimate as any).customerId}`} className="font-medium text-primary hover:underline">{estimate.customerName}</a> : <p className="font-medium">{estimate.customerName}</p>}</div>
+                  <div><p className="text-xs text-muted-foreground uppercase tracking-wide font-medium mb-0.5">Customer</p>{(estimate as any).customerId ? <a href={`${import.meta.env.BASE_URL}customers/${(estimate as any).customerId}`} className="font-medium text-primary hover:underline">{estimate.customerName}</a> : <p className="font-medium">{estimate.customerName}</p>}{(estimate as any).callContactName ? <p className="text-sm text-muted-foreground" data-testid="who-to-call">Call {(estimate as any).callContactName}{(estimate as any).callContactPhone ? ` · ${(estimate as any).callContactPhone}` : ''}</p> : null}</div>
                 )}
                 {estimate.propertyAddress && (
                   <div><p className="text-xs text-muted-foreground uppercase tracking-wide font-medium mb-0.5">Property</p>{(estimate as any).propertyId ? <a href={`${import.meta.env.BASE_URL}properties/${(estimate as any).propertyId}`} className="font-medium text-primary hover:underline">{estimate.propertyAddress}</a> : <p>{estimate.propertyAddress}</p>}</div>

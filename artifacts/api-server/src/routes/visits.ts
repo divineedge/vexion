@@ -8,6 +8,7 @@ import { getCallerRole } from "../lib/roles";
 import { requireVerifiedStaff } from "../lib/verifiedStaff";
 import { resolveJobAssignmentRecipientIds, resolveVisitAssignmentRecipientIds, sendStaffPush } from "../lib/pushNotifications";
 import { canAccessVisit } from "../lib/visitAccess";
+import { applyCallContacts } from "../lib/customerContacts";
 
 const router: IRouter = Router();
 router.get("/visits/clock-active",requireVerifiedStaff,async(req,res):Promise<void>=>{
@@ -99,12 +100,12 @@ router.get("/visits", requireVerifiedStaff, async (req, res): Promise<void> => {
     .where(where)
     .orderBy(desc(visitsTable.createdAt));
 
-  res.json(rows.map(r => formatVisit(r.visit, {
+  res.json(await applyCallContacts(tenantId, rows.map(r => formatVisit(r.visit, {
     customerName: r.customerName,
     assigneeName: r.assigneeName,
     propertyAddress: r.propertyAddress,
     propertyLat:r.propertyLat,propertyLng:r.propertyLng,
-  })));
+  }))));
 });
 
 // ── CREATE ────────────────────────────────────────────────────────────────────
@@ -170,7 +171,8 @@ router.get("/visits/:id", requireVerifiedStaff, async (req, res): Promise<void> 
     .where(and(eq(visitsTable.id, id), eq(visitsTable.tenantId, tenantId)));
 
   if (!row) { res.status(404).json({ error: "Not found" }); return; }
-  res.json(formatVisit(row.visit, { customerName: row.customerName, assigneeName: row.assigneeName, propertyAddress: row.propertyAddress,propertyLat:row.propertyLat,propertyLng:row.propertyLng }));
+  const visitPayload = formatVisit(row.visit, { customerName: row.customerName, assigneeName: row.assigneeName, propertyAddress: row.propertyAddress,propertyLat:row.propertyLat,propertyLng:row.propertyLng });
+  res.json((await applyCallContacts(tenantId, [visitPayload]))[0]);
 });
 
 // ── UPDATE ────────────────────────────────────────────────────────────────────

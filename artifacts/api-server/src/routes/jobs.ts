@@ -9,6 +9,7 @@ import { Router, type IRouter } from "express";
 import {publicParts,setJobPart} from '../lib/inventoryCosting';
 import { getStripeClient } from "../lib/stripeClient";
 import { logger } from "../lib/logger";
+import { applyCallContacts } from "../lib/customerContacts";
 
 // Supply item validation — strips items that could not have come from a
 // legitimate picker (non-integer ID, non-positive quantity, empty name).
@@ -635,7 +636,7 @@ router.get("/jobs", async (req, res): Promise<void> => {
     rows = await loadRows();
   }
 
-  res.json(rows.map(r => formatJob(r.job, { customerName: r.customerName, customerPhone: r.customerPhone, customerNotes: r.customerNotes, assigneeName: r.assigneeName, propertyAddress: r.propertyAddress, propertyLat:r.propertyLat,propertyLng:r.propertyLng,propertyNotes: r.propertyNotes, crewName: r.crewName, planName: r.planName, routeName: r.routeName, serviceName: r.serviceName, fieldRequirements: r.fieldRequirements })));
+  res.json(await applyCallContacts(tenantId, rows.map(r => formatJob(r.job, { customerName: r.customerName, customerPhone: r.customerPhone, customerNotes: r.customerNotes, assigneeName: r.assigneeName, propertyAddress: r.propertyAddress, propertyLat:r.propertyLat,propertyLng:r.propertyLng,propertyNotes: r.propertyNotes, crewName: r.crewName, planName: r.planName, routeName: r.routeName, serviceName: r.serviceName, fieldRequirements: r.fieldRequirements }))));
 });
 
 // ── Recurring series list ────────────────────────────────────────────────────
@@ -923,7 +924,8 @@ router.get("/jobs/:id", requireVerifiedStaff, async (req, res): Promise<void> =>
 
   if (!row) { res.status(404).json({ error: "Not found" }); return; }
   const scheduleDeposit = await jobScheduleDepositWarning(tenantId, row.job);
-  res.json(formatJob(row.job, { customerName: row.customerName, customerPhone: row.customerPhone, customerNotes: row.customerNotes, assigneeName: row.assigneeName, propertyAddress: row.propertyAddress, propertyLat:row.propertyLat,propertyLng:row.propertyLng,propertyNotes: row.propertyNotes, crewName: row.crewName, planName: row.planName, routeName: row.routeName, serviceName: row.serviceName, fieldRequirements: row.fieldRequirements, scheduleDepositWarning: scheduleDeposit?.message ?? null, scheduleDepositInvoiceId: scheduleDeposit?.invoiceId ?? null, scheduleDepositAmount: scheduleDeposit?.amount ?? null }));
+  const jobPayload = formatJob(row.job, { customerName: row.customerName, customerPhone: row.customerPhone, customerNotes: row.customerNotes, assigneeName: row.assigneeName, propertyAddress: row.propertyAddress, propertyLat:row.propertyLat,propertyLng:row.propertyLng,propertyNotes: row.propertyNotes, crewName: row.crewName, planName: row.planName, routeName: row.routeName, serviceName: row.serviceName, fieldRequirements: row.fieldRequirements, scheduleDepositWarning: scheduleDeposit?.message ?? null, scheduleDepositInvoiceId: scheduleDeposit?.invoiceId ?? null, scheduleDepositAmount: scheduleDeposit?.amount ?? null });
+  res.json((await applyCallContacts(tenantId, [jobPayload]))[0]);
 });
 
 router.patch("/jobs/:id", async (req, res): Promise<void> => {

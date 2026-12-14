@@ -60,6 +60,7 @@ import { getActiveCustomerFields, isCustomerFieldVisible } from '@/lib/fieldConf
 import { useDebounce } from '@/hooks/use-debounce';
 import { AddressAutocomplete } from '@/components/shared/AddressAutocomplete';
 import { CUSTOMER_REFERRAL_SOURCE, ReferringCustomerPicker } from '@/components/customer/ReferringCustomerPicker';
+import { AccountContactsEditor, BusinessAccountSwitch, WhoToCall, contactsFromCustomer, type AccountContactDraft, type AccountKind } from '@/components/customer/BusinessContacts';
 import { AcquisitionAttributionFields } from '@/components/customer/AcquisitionAttributionFields';
 import { EMPLOYEE_ACQUISITION_SOURCE, DOOR_HANGER_SOURCE, sourceLabel } from '@/lib/acquisition';
 import { sourceChoiceLabel, useAds } from '@/lib/ads';
@@ -285,6 +286,8 @@ export default function CustomerDetailPage() {
   const [editingTags, setEditingTags] = useState(false);
   const [tagDraft, setTagDraft] = useState<string[]>([]);
   useEffect(() => { setEditingTags(false); }, [id]);
+  const [accountKind, setAccountKind] = useState<AccountKind>('person');
+  const [contacts, setContacts] = useState<AccountContactDraft[]>([]);
 
   // Messaging state
   const [composeOpen, setComposeOpen] = useState(false);
@@ -631,6 +634,8 @@ export default function CustomerDetailPage() {
       acquiredFromCampaignId: String((customer as any).acquiredFromCampaignId ?? ''),
       ...Object.fromEntries(Object.entries(cf).map(([k, v]) => [`cf_${k}`, v])),
     });
+    setAccountKind((customer as { accountKind?: string }).accountKind === 'business' ? 'business' : 'person');
+    setContacts(contactsFromCustomer(customer as { contacts?: Array<Partial<AccountContactDraft>> }));
     setEditing(true);
   };
 
@@ -644,6 +649,8 @@ export default function CustomerDetailPage() {
       else body[k] = v;
     }
     body.customFieldValues = customFieldValues;
+    body.accountKind = accountKind;
+    if (accountKind === 'business') body.contacts = contacts;
     body.referringCustomerId = form.referringCustomerId ? Number(form.referringCustomerId) : null;
     delete body.referringCustomerName;
     body.acquiredByEmployeeId = form.acquiredByEmployeeId ? Number(form.acquiredByEmployeeId) : null;
@@ -1026,6 +1033,7 @@ export default function CustomerDetailPage() {
 
           <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1.5 text-sm text-muted-foreground">
             {customer.company && <span className="flex items-center gap-1 min-w-0 break-all" title={customer.company}><Building className="w-4 h-4" />{customer.company}</span>}
+            <WhoToCall name={(customer as { callContactName?: string | null }).callContactName} phone={(customer as { callContactPhone?: string | null }).callContactPhone} email={(customer as { callContactEmail?: string | null }).callContactEmail} />
             {can('customerInfo.phone') && <span className="flex items-center gap-1 min-w-0 break-all" title={customer.phone}><Phone className="w-4 h-4" />{customer.phone}</span>}
             {can('customerInfo.email') && <span className="flex items-center gap-1 min-w-0 break-all" title={customer.email}><Mail className="w-4 h-4" />{customer.email}</span>}
             {customer.paymentStanding && (customer.paymentStanding.overdueAmount ?? 0) > 0 && customer.paymentStanding.status !== 'overdue' && (
@@ -1237,7 +1245,13 @@ export default function CustomerDetailPage() {
             <Card>
               <CardHeader><CardTitle className="text-base flex items-center gap-2"><User className="w-4 h-4" />Contact Information</CardTitle></CardHeader>
               <CardContent className="space-y-3 text-sm">
-                <Row label="Name" value={customer.name} />
+                <Row label={(customer as { accountKind?: string }).accountKind === 'business' ? 'Business name' : 'Name'} value={customer.name} />
+                {((customer as { accountKind?: string; contacts?: Array<{ id?: number; name: string; phone?: string | null; email?: string | null; role?: string | null; isCallContact?: boolean }> }).accountKind === 'business'
+                  ? (customer as { contacts?: Array<{ id?: number; name: string; phone?: string | null; email?: string | null; role?: string | null; isCallContact?: boolean }> }).contacts ?? []
+                  : []
+                ).map(contact => (
+                  <Row key={contact.id ?? contact.name} label={contact.isCallContact ? 'Who to call' : (contact.role || 'Contact')} value={[contact.name, contact.phone, contact.email].filter(Boolean).join(' · ')} />
+                ))}
                 {can('customerInfo.email') && (customer.email
                   ? <div className="flex justify-between"><span className="text-muted-foreground">Email</span><a href={`mailto:${customer.email}`} title={`Send email to ${customer.email}`} className="hover:underline text-primary">{customer.email}</a></div>
                   : <Row label="Email" value={customer.email} />)}
@@ -2722,9 +2736,11 @@ export default function CustomerDetailPage() {
 
           <div className="space-y-6 pb-6">
             <Section title="Contact Information" icon={<User className="w-4 h-4" />}>
-              <Field label="Full Name" required>
-                <Input title="Customer's full name" value={form.name as string} onChange={e => setField('name', e.target.value)} placeholder="Jane Smith" />
+              <Field label={accountKind === 'business' ? 'Business name' : 'Full Name'} required>
+                <Input title={accountKind === 'business' ? 'Business name shown on jobs, the schedule, and invoices' : "Customer's full name"} value={form.name as string} onChange={e => setField('name', e.target.value)} placeholder={accountKind === 'business' ? 'Acme Corp' : 'Jane Smith'} data-testid="input-customer-name" />
               </Field>
+              <BusinessAccountSwitch business={accountKind === 'business'} onChange={business => setAccountKind(business ? 'business' : 'person')} testId="switch-business-account" />
+              {accountKind === 'business' && <AccountContactsEditor contacts={contacts} onChange={setContacts} />}
               <div className="grid grid-cols-2 gap-4">
                 <Field label="Email" required>
                   <Input type="email" title="Customer's email address" value={form.email as string} onChange={e => setField('email', e.target.value)} placeholder="jane@example.com" />

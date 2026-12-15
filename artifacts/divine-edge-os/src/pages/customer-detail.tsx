@@ -628,6 +628,7 @@ export default function CustomerDetailPage() {
       preferredInvoiceDelivery: (customer as any).preferredInvoiceDelivery ?? '',
       preferredEstimateDelivery: (customer as any).preferredEstimateDelivery ?? '',
       preferredContactMethod: (customer as any).preferredContactMethod ?? '',
+      requirePrepayment: (customer as any).requirePrepayment === true,
       acquiredFromCampaignId: String((customer as any).acquiredFromCampaignId ?? ''),
       ...Object.fromEntries(Object.entries(cf).map(([k, v]) => [`cf_${k}`, v])),
     });
@@ -644,6 +645,7 @@ export default function CustomerDetailPage() {
       else body[k] = v;
     }
     body.customFieldValues = customFieldValues;
+    if (!canManageOffice) delete body.requirePrepayment;
     body.referringCustomerId = form.referringCustomerId ? Number(form.referringCustomerId) : null;
     delete body.referringCustomerName;
     body.acquiredByEmployeeId = form.acquiredByEmployeeId ? Number(form.acquiredByEmployeeId) : null;
@@ -1249,6 +1251,10 @@ export default function CustomerDetailPage() {
                 <Row label="Invoice delivery" value={methodName(methodsFromSettings(settings).deliveryMethods, (customer as any).preferredInvoiceDelivery)} />
                 <Row label="Estimate delivery" value={methodName(methodsFromSettings(settings).deliveryMethods, (customer as any).preferredEstimateDelivery)} />
                 <Row label="Preferred contact" value={methodName(methodsFromSettings(settings).contactMethods, (customer as any).preferredContactMethod)} />
+                <div className="flex gap-2" data-testid="text-customer-require-prepayment">
+                  <span className="text-muted-foreground min-w-[140px] shrink-0">Prepayment</span>
+                  <span className="font-medium">{customer.requirePrepayment === true ? 'Required on every job' : 'Company amount'}</span>
+                </div>
                 {customer.customerType && <Row label="Customer Type" value={customer.customerType} />}
                 {customer.referralSource && (
                   <Row
@@ -2976,6 +2982,21 @@ export default function CustomerDetailPage() {
                     onCheckedChange={v => setField('autoInvoiceOnCompletion', v as any)}
                   />
                 </div>
+                {canManageOffice && (
+                  <div className="flex items-center justify-between rounded-lg border p-3" data-testid="customer-require-prepayment-control">
+                    <div>
+                      <p className="text-sm font-medium">Require prepayment</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        This customer's jobs require prepayment even when the price is under the company amount in Settings, Estimates. Scheduling uses that rule's hold or block. Other customers stay on the company amount.
+                      </p>
+                    </div>
+                    <Switch
+                      checked={form.requirePrepayment !== undefined ? !!form.requirePrepayment : customer.requirePrepayment === true}
+                      onCheckedChange={v => setField('requirePrepayment', v as any)}
+                      data-testid="switch-customer-require-prepayment"
+                    />
+                  </div>
+                )}
                 <CustomerMethodChoices
                   delivery={methodsFromSettings(settings).deliveryMethods}
                   contact={methodsFromSettings(settings).contactMethods}

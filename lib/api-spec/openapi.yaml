@@ -12633,6 +12633,9 @@ components:
         autoInvoiceOnCompletion:
           type: boolean
           description: "Automatically create and email an invoice when a job for this customer is marked complete"
+        requirePrepayment:
+          type: boolean
+          description: "When true, this customer's jobs require prepayment even under the company job amount. Scheduling still uses the company hold or block mode. Unmarked customers follow the company amount."
         profilePhotoUrl:
           type: ["string", "null"]
         acquiredFromCampaignId:
@@ -12807,6 +12810,9 @@ components:
           type: boolean
         autoInvoiceOnCompletion:
           type: boolean
+        requirePrepayment:
+          type: boolean
+          description: "When true, this customer's jobs require prepayment even under the company job amount. Office only."
         noCardAlertSilenced:
           type: boolean
         archivedAt:

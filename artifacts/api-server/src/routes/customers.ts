@@ -962,7 +962,7 @@ router.get("/customers", async (req, res): Promise<void> => {
       lastReminderFailure: failureMap.get(c.id) ?? null,
       referringCustomerName: c.referringCustomerId ? referrerMap[c.referringCustomerId] ?? null : null,
       tagLibrary,
-    }), lastServiceDate: lastServiceMap[c.id] ?? null })),
+    }), lastServiceDate: lastServiceMap[c.id] ?? null, listAddress: customerListAddress(propertiesByCustomer.get(c.id) ?? [], c, c.id) })),
     total: Number(count),
     page: pageNum,
     limit: limitNum ?? Number(count),

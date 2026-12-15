@@ -245,6 +245,7 @@ schemas:
       customerId: {type: integer, minimum: 1}
       propertyId: {type: integer, minimum: 1}
       confirmCustomerChoice: {type: boolean}
+      confirmPropertyTransfer: {type: boolean}
       customerChoice: {type: [string, "null"], enum: [existing, created, null], readOnly: true}
       propertyChoice: {type: [string, "null"], enum: [existing, created, null], readOnly: true}
       notes: {type: string}

@@ -4,7 +4,8 @@ import { db, propertiesTable, customersTable, propertyOwnershipHistoryTable, pro
 import { eq, and, ilike, sql, desc, isNull, isNotNull, or } from "drizzle-orm";
 import { completedServiceLogDrafts } from "../lib/propertyTransfer";
 import { propertyReuseDecision } from "../lib/propertyArchive";
-import { matchingImportedPropertyId, uniqueListedServiceProperties } from "../lib/listedProperties";
+import { addressMatchesProperty, matchingImportedPropertyId, uniqueListedServiceProperties } from "../lib/listedProperties";
+import { findPropertyAddressMatch, propertyExistsBody } from "../lib/propertyMatch";
 import { getTenantId, getUserId } from "../lib/tenantHelper";
 import { isAdminRole } from "../lib/roles";
 import { isMissingColumnError } from "../lib/settingsFallback";
@@ -55,6 +56,7 @@ const propertiesImportExportConfig: ImportExportEntityConfig = {
   fields: [
     { key: "customerEmail", header: "Customer Email", required: true, hint: "Looked up against existing customers" },
     { key: "address", header: "Address", hint: "Physical address, or use the selected customer-address fallback" },
+    { key: "nickname", header: "Nickname", hint: "Optional short name. The street address is still required." },
     { key: "city", header: "City" },
     { key: "state", header: "State" },
     { key: "zip", header: "Zip" },
@@ -68,6 +70,7 @@ const propertiesImportExportConfig: ImportExportEntityConfig = {
     { key: "customerName", header: "Customer Name" },
     { key: "customerEmail", header: "Customer Email" },
     { key: "address", header: "Address" },
+    { key: "nickname", header: "Nickname" },
     { key: "city", header: "City" },
     { key: "state", header: "State" },
     { key: "zip", header: "Zip" },
@@ -80,7 +83,7 @@ const propertiesImportExportConfig: ImportExportEntityConfig = {
   buildExportRows: async (tenantId, query) => {
     let where = eq(propertiesTable.tenantId, tenantId) as ReturnType<typeof eq>;
     if (query.customerId) where = and(where, eq(propertiesTable.customerId, parseInt(query.customerId, 10))) as typeof where;
-    if (query.q) where = and(where, ilike(propertiesTable.address, `%${query.q}%`)) as typeof where;
+    if (query.q) where = and(where, or(ilike(propertiesTable.address, `%${query.q}%`), ilike(propertiesTable.nickname, `%${query.q}%`))) as typeof where;
 
     const rows = await db
       .select({ property: propertiesTable, customerName: customersTable.name, customerEmail: customersTable.email })
@@ -97,6 +100,7 @@ const propertiesImportExportConfig: ImportExportEntityConfig = {
       customerName: r.customerName ?? "",
       customerEmail: r.customerEmail ?? "",
       address: r.property.address,
+      nickname: r.property.nickname ?? "",
       city: r.property.city ?? "",
       state: r.property.state ?? "",
       zip: r.property.zip ?? "",
@@ -142,6 +146,7 @@ const propertiesImportExportConfig: ImportExportEntityConfig = {
         state: optionalString(raw.state) ?? (fromCustomer ? customer.physicalAddress ? customer.physicalState : customer.billingState : null),
         zip: optionalString(raw.zip) ?? (fromCustomer ? customer.physicalAddress ? customer.physicalZip : customer.billingZip : null),
         type: optionalString(raw.type) ?? null,
+        nickname: optionalString(raw.nickname) ?? null,
         size: size ?? null,
         sizeUnit: optionalString(raw.sizeUnit) ?? "sqft",
         notes: optionalString(raw.notes) ?? null,
@@ -173,6 +178,17 @@ const propertiesImportExportConfig: ImportExportEntityConfig = {
     });
   },
   insert: async (tenantId, values) => {
+    const match = await findPropertyAddressMatch(tenantId, {
+      address: values.address as string,
+      city: (values.city as string | null) ?? null,
+      state: (values.state as string | null) ?? null,
+      zip: (values.zip as string | null) ?? null,
+    });
+    if (match) {
+      throw new Error(match.isArchived
+        ? "This address matches an archived property. Restore that record instead of importing a new one."
+        : "This address is already a property for another customer. Transfer it instead of importing a second one.");
+    }
     const [row] = await withSoftwareCapacity(tenantId, "properties", async tx => tx.insert(propertiesTable).values({
       tenantId,
       ...values,
@@ -525,7 +541,7 @@ function formatProperty(p: typeof propertiesTable.$inferSelect, customerName?: s
 // GET /properties/check — find existing properties matching an address (duplicate detection)
 router.get("/properties/check", async (req, res): Promise<void> => {
   const tenantId = getTenantId(req);
-  const { address } = req.query as Record<string, string>;
+  const { address, city, state, zip, match } = req.query as Record<string, string>;
 
   if (!address || address.trim().length < 4) {
     res.json([]);
@@ -542,15 +558,28 @@ router.get("/properties/check", async (req, res): Promise<void> => {
       eq(propertiesTable.customerId, customersTable.id),
       eq(customersTable.tenantId, tenantId),
     ))
-    .where(and(
-      eq(propertiesTable.tenantId, tenantId),
-      ilike(propertiesTable.address, `%${address.trim()}%`),
-    ))
+    .where(eq(propertiesTable.tenantId, tenantId))
     .orderBy(propertiesTable.createdAt);
 
-  res.json(rows.map(r => ({
+  const incoming = { address: address.trim(), city: city ?? null, state: state ?? null, zip: zip ?? null };
+  const exact = rows.filter(row => addressMatchesProperty(row.property, incoming));
+  const needle = address.trim().toLowerCase();
+  const loose = match === "exact" ? [] : rows.filter(row =>
+    row.property.address.toLowerCase().includes(needle)
+    || (row.property.nickname ?? "").toLowerCase().includes(needle));
+  const seen = new Set<number>();
+  const combined = [...exact, ...loose].filter(row => {
+    if (seen.has(row.property.id)) return false;
+    seen.add(row.property.id);
+    return true;
+  });
+
+  res.json(combined.map(r => ({
     ...formatProperty(r.property, r.customerName),
     customerId: r.property.customerId,
+    hasMeasurements: (r.property.serviceableAreaSqft ?? 0) > 0
+      || (r.property.perimeterLinearFeet ?? 0) > 0
+      || (Array.isArray(r.property.measurementPolygons) && r.property.measurementPolygons.length > 0),
   })));
 });
 
@@ -570,7 +599,7 @@ router.get("/properties", async (req, res): Promise<void> => {
     baseWhere = and(baseWhere, eq(propertiesTable.customerId, cid)) as typeof baseWhere;
   }
   if (q) {
-    baseWhere = and(baseWhere, ilike(propertiesTable.address, `%${q}%`)) as typeof baseWhere;
+    baseWhere = and(baseWhere, or(ilike(propertiesTable.address, `%${q}%`), ilike(propertiesTable.nickname, `%${q}%`))) as typeof baseWhere;
   }
 
   const rows = await db
@@ -595,7 +624,7 @@ router.get("/properties", async (req, res): Promise<void> => {
 
 router.post("/properties", async (req, res): Promise<void> => {
   const tenantId = getTenantId(req);
-  const { customerId, address, city, state, zip, lat, lng, notes, type, size, sizeUnit } = req.body;
+  const { customerId, address, city, state, zip, lat, lng, notes, type, size, sizeUnit, nickname } = req.body;
   if (!customerId || !address) {
     res.status(400).json({ error: "customerId and address are required" });
     return;
@@ -629,42 +658,35 @@ router.post("/properties", async (req, res): Promise<void> => {
     state: state ?? null,
     zip: zip ?? null,
   }, parsedCustomerId);
+  if (reuse.action === "transfer" || reuse.action === "restore") {
+    const match = await findPropertyAddressMatch(tenantId, { address, city: city ?? null, state: state ?? null, zip: zip ?? null });
+    const chosenId = match?.id ?? reuse.propertyId;
+    const [hit] = await db.select({ property: propertiesTable, customerName: customersTable.name }).from(propertiesTable)
+      .leftJoin(customersTable, and(eq(customersTable.id, propertiesTable.customerId), eq(customersTable.tenantId, tenantId)))
+      .where(and(eq(propertiesTable.id, chosenId), eq(propertiesTable.tenantId, tenantId)))
+      .limit(1);
+    if (!hit) { res.status(404).json({ error: "Not found" }); return; }
+    const body = propertyExistsBody({
+      id: hit.property.id,
+      customerId: hit.property.customerId,
+      customerName: hit.customerName ?? null,
+      address: hit.property.address,
+      city: hit.property.city,
+      state: hit.property.state,
+      zip: hit.property.zip,
+      nickname: hit.property.nickname,
+      isArchived: hit.property.isArchived || hit.property.archivedAt != null,
+      archivedAt: hit.property.archivedAt,
+      hasMeasurements: (hit.property.serviceableAreaSqft ?? 0) > 0 || (hit.property.perimeterLinearFeet ?? 0) > 0 || (Array.isArray(hit.property.measurementPolygons) && hit.property.measurementPolygons.length > 0),
+      measurementPolygons: hit.property.measurementPolygons,
+      serviceableAreaSqft: hit.property.serviceableAreaSqft,
+      perimeterLinearFeet: hit.property.perimeterLinearFeet,
+      notes: hit.property.notes,
+    }, reuse.action === "restore" ? "restore" : "transfer");
+    res.status(409).json(body);
+    return;
+  }
   if (reuse.action !== "create") {
-    const userId = getUserId(req);
-    if (reuse.action === "restore" && !(await isAdminRole(tenantId, userId))) {
-      res.status(403).json({ error: "Restricted to owner/office/department manager roles" });
-      return;
-    }
-    if (reuse.action === "restore" && !reuse.sameCustomer) {
-      const moved = await movePropertyToCustomer({
-        tenantId,
-        userId,
-        propertyId: reuse.propertyId,
-        newCustomerId: parsedCustomerId,
-        newCustomerName: customer.name,
-        notes: "Restored archived property onto this customer",
-      });
-      if (!moved.ok) {
-        res.status(moved.status).json({ error: moved.error });
-        return;
-      }
-      res.status(200).json({ ...formatProperty(moved.property, customer.name), reused: "restored", geocodeStatus: "skipped" });
-      return;
-    }
-    if (reuse.action === "restore") {
-      const restored = await restoreArchivedProperty({
-        tenantId,
-        userId,
-        propertyId: reuse.propertyId,
-        customerId: parsedCustomerId,
-      });
-      if (!restored.ok) {
-        res.status(restored.status).json({ error: restored.error });
-        return;
-      }
-      res.status(200).json({ ...formatProperty(restored.property, customer.name), reused: "restored", geocodeStatus: "skipped" });
-      return;
-    }
     const [existing] = await db.select().from(propertiesTable)
       .where(and(eq(propertiesTable.id, reuse.propertyId), eq(propertiesTable.tenantId, tenantId)))
       .limit(1);
@@ -705,6 +727,7 @@ router.post("/properties", async (req, res): Promise<void> => {
     lat: resolvedLat,
     lng: resolvedLng,
     notes: notes ?? null,
+    nickname: typeof nickname === "string" && nickname.trim() ? nickname.trim().slice(0, 80) : null,
     type: type ?? null,
     size: size != null ? parseFloat(size) : null,
     sizeUnit: sizeUnit ?? null,
@@ -775,7 +798,11 @@ router.patch("/properties/:id", async (req, res): Promise<void> => {
   const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const id = parseInt(rawId, 10);
 
-  const { address, city, state, zip, lat, lng, notes, type, measurementPolygons, serviceableAreaSqft, size, sizeUnit, tags, archivedAt, isArchived } = req.body;
+  const { address, city, state, zip, lat, lng, notes, type, measurementPolygons, serviceableAreaSqft, size, sizeUnit, tags, archivedAt, isArchived, nickname } = req.body;
+  if (nickname !== undefined && nickname !== null && (typeof nickname !== "string" || nickname.trim().length > 80)) {
+    res.status(400).json({ error: "Nickname must be 80 characters or fewer" });
+    return;
+  }
   const archiveRequested = archivedAt !== undefined || isArchived !== undefined;
 
   if (archiveRequested) {
@@ -848,6 +875,7 @@ router.patch("/properties/:id", async (req, res): Promise<void> => {
       ...(resolvedLat !== undefined && { lat: resolvedLat }),
       ...(resolvedLng !== undefined && { lng: resolvedLng }),
       ...(notes !== undefined && { notes }),
+      ...(nickname !== undefined && { nickname: typeof nickname === "string" && nickname.trim() ? nickname.trim() : null }),
       ...(type !== undefined && { type }),
       ...(resolvedPolygons !== undefined && { measurementPolygons: resolvedPolygons }),
       ...(serviceableAreaSqft !== undefined && { serviceableAreaSqft }),
@@ -1016,7 +1044,18 @@ async function restoreArchivedProperty(input: {
 
 // Move the property row and every record scoped to it. The same property id is kept.
 // Invoices and the previous customer's own messages stay on that customer.
-async function movePropertyToCustomer(input: {
+export async function movePropertyToCustomer(input: {
+  tenantId: number;
+  userId: number;
+  propertyId: number;
+  newCustomerId: number;
+  newCustomerName: string;
+  notes?: string | null;
+}) {
+  return db.transaction(async (tx) => movePropertyWithin(tx, input));
+}
+
+export async function movePropertyWithin(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], input: {
   tenantId: number;
   userId: number;
   propertyId: number;
@@ -1025,7 +1064,6 @@ async function movePropertyToCustomer(input: {
   notes?: string | null;
 }) {
   const { tenantId, userId, propertyId: id, newCustomerId: newCustId, newCustomerName, notes } = input;
-  return db.transaction(async (tx) => {
     const [property] = await tx.select().from(propertiesTable)
       .where(and(eq(propertiesTable.id, id), eq(propertiesTable.tenantId, tenantId)))
       .for("update");
@@ -1139,7 +1177,6 @@ async function movePropertyToCustomer(input: {
         invoicesKept: invoiceCount?.invoicesKept ?? 0,
       },
     };
-  });
 }
 
 // Move the property row and every record scoped to it. The same property id is kept.

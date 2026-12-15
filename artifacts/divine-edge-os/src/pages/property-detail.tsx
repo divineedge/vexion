@@ -213,6 +213,7 @@ export default function PropertyDetailPage() {
   React.useEffect(() => {
     if (property) {
       setForm({
+        nickname: (property as { nickname?: string | null }).nickname ?? '',
         address: property.address ?? '',
         city: property.city ?? '',
         state: property.state ?? '',
@@ -501,13 +502,16 @@ export default function PropertyDetailPage() {
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-3">
             <MapPin className="w-6 h-6 text-primary shrink-0" />
+            <div className="min-w-0">
+            {(property as { nickname?: string | null }).nickname ? <p className="text-sm font-medium text-muted-foreground truncate">{(property as { nickname?: string | null }).nickname}</p> : null}
             <a
               href={directionsUrl({ lat: (property as any).lat, lng: (property as any).lng, address: property.address, city: property.city, state: property.state, zip: property.zip }) ?? undefined}
               target="_blank"
               rel="noopener noreferrer"
               title="Open in Google Maps"
-              className="text-3xl font-bold tracking-tight truncate hover:underline text-foreground"
+              className="block text-3xl font-bold tracking-tight truncate hover:underline text-foreground"
             >{property.address}</a>
+            </div>
           </div>
           <div className="flex items-center gap-4 mt-2 text-sm text-muted-foreground flex-wrap">
             <span>{[property.city, property.state, property.zip].filter(Boolean).join(', ')}</span>
@@ -732,6 +736,7 @@ export default function PropertyDetailPage() {
             <Card>
               <CardHeader><CardTitle>Property Information</CardTitle></CardHeader>
               <CardContent className="space-y-3 text-sm">
+                {(property as { nickname?: string | null }).nickname ? <Row label="Nickname" value={(property as { nickname?: string | null }).nickname} /> : null}
                 <Row label="Address" value={property.address} href={directionsUrl({ lat: (property as any).lat, lng: (property as any).lng, address: property.address, city: property.city, state: property.state, zip: property.zip }) ?? undefined} />
                 <Row label="City" value={property.city} />
                 <Row label="State" value={property.state} />
@@ -1489,6 +1494,10 @@ export default function PropertyDetailPage() {
             <SheetDescription>Update property details and address information.</SheetDescription>
           </SheetHeader>
           <div className="space-y-4 pb-6">
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium">Nickname</label>
+              <Input data-testid="input-property-nickname" title="Optional short name shown with the street address" value={form.nickname ?? ''} maxLength={80} onChange={e => setForm(f => ({ ...f, nickname: e.target.value }))} placeholder="Optional name, such as North pasture" />
+            </div>
             <div className="space-y-1.5">
               <label className="text-sm font-medium">Street Address <span className="text-destructive">*</span></label>
               <Input title="Property street address" value={form.address} onChange={e => setForm(f => ({ ...f, address: e.target.value }))} placeholder="123 Main St" />

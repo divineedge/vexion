@@ -1001,7 +1001,7 @@ export default function EstimatesPage() {
                   <SelectContent>
                     {((properties as any)?.items ?? properties ?? [])
                       .filter((p: any) => String(p.customerId) === form.customerId)
-                      .map((p: any) => <SelectItem key={p.id} value={String(p.id)}>{p.address || `Property #${p.id}`}</SelectItem>)}
+                      .map((p: any) => <SelectItem key={p.id} value={String(p.id)}>{p.nickname ? `${p.nickname} · ` : ''}{p.address || `Property #${p.id}`}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
@@ -2153,7 +2153,7 @@ export default function EstimatesPage() {
               <label className="text-sm font-medium">Visit property</label>
               <Select value={scheduleForm.propertyId} onValueChange={propertyId => setScheduleForm(form => ({ ...form, propertyId }))}>
                 <SelectTrigger><SelectValue placeholder="Choose a property" /></SelectTrigger>
-                <SelectContent>{((bookingProperties as any)?.items ?? bookingProperties ?? []).filter((property: any) => Number(property.customerId) === Number(selectedEstimate?.customerId)).map((property: any) => <SelectItem key={property.id} value={String(property.id)}>{property.address}</SelectItem>)}</SelectContent>
+                <SelectContent>{((bookingProperties as any)?.items ?? bookingProperties ?? []).filter((property: any) => Number(property.customerId) === Number(selectedEstimate?.customerId)).map((property: any) => <SelectItem key={property.id} value={String(property.id)}>{property.nickname ? `${property.nickname} · ${property.address}` : property.address}</SelectItem>)}</SelectContent>
               </Select>
             </div>}
             {scheduleForm.scheduleAs === 'job' && <div className="space-y-1.5">

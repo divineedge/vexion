@@ -11,6 +11,7 @@ import { useDebounce } from '@/hooks/use-debounce';
 interface PropertyMatch {
   id: number;
   address: string;
+  nickname?: string | null;
   city: string | null;
   state: string | null;
   zip: string | null;
@@ -133,7 +134,7 @@ export default function PropertyTransferDialog({
                     className={`block w-full px-3 py-2 text-left text-sm hover:bg-muted ${selectedRow ? 'bg-muted' : ''}`}
                     onClick={() => setSelectedPropertyId(property.id)}
                   >
-                    <span className="font-medium">{property.address}</span>
+                    <span className="font-medium">{property.nickname ? `${property.nickname} · ${property.address}` : property.address}</span>
                     <span className="mt-0.5 block text-xs text-muted-foreground">
                       {[property.city, property.state, property.zip].filter(Boolean).join(', ')}
                       {property.customerName ? ` · ${property.customerName}` : ''}

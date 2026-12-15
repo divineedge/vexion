@@ -13,7 +13,7 @@ const router: IRouter = Router();
 
 function sendError(res: { status: (code: number) => { json: (body: unknown) => void } }, error: unknown): void {
   if (error instanceof RouteActionError) {
-    res.status(error.status).json({ error: error.message });
+    res.status(error.status).json({ error: error.message, ...(error.details ?? {}) });
     return;
   }
   console.error(error);

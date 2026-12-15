@@ -316,8 +316,20 @@ async function acceptQuote(form: typeof websiteFormTemplatesTable.$inferSelect, 
     }
     let propertyId: number | null = null;
     if (address) {
-      const [property] = await tx.insert(propertiesTable).values({ tenantId: form.tenantId, customerId: customer.id, address }).returning();
-      propertyId = property.id;
+      const { findPropertyAddressMatch } = await import("../lib/propertyMatch");
+      const match = await findPropertyAddressMatch(form.tenantId, { address }, tx);
+      if (match && match.customerId === customer.id) {
+        if (match.isArchived) {
+          await tx.update(propertiesTable).set({ isArchived: false, archivedAt: null }).where(and(
+            eq(propertiesTable.id, match.id),
+            eq(propertiesTable.tenantId, form.tenantId),
+          ));
+        }
+        propertyId = match.id;
+      } else if (!match) {
+        const [property] = await tx.insert(propertiesTable).values({ tenantId: form.tenantId, customerId: customer.id, address }).returning();
+        propertyId = property.id;
+      }
     }
     const [service] = form.serviceId
       ? await tx.select().from(servicesTable).where(and(eq(servicesTable.id, form.serviceId), eq(servicesTable.tenantId, form.tenantId)))

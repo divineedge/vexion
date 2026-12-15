@@ -25,6 +25,14 @@ describe("listedProperties", () => {
     expect(listed.map(property => property.id)).toEqual([11, 13]);
   });
 
+  it("lists one property for 68 North 180 West and 68 N 180 W in Ephraim", () => {
+    const listed = listedProperties([
+      { id: 21, address: "68 North 180 West", city: "Ephraim", state: "UT", zip: "84627", isArchived: false, archivedAt: null },
+      { id: 22, address: "68 N 180 W", city: "Ephraim", state: "UT", zip: "84627", isArchived: false, archivedAt: null },
+    ]);
+    expect(listed.map(property => property.id)).toEqual([21]);
+  });
+
   it("lists one imported property when the street was imported twice", () => {
     const listed = listedProperties([
       { id: 11, address: "123 Main Street", city: "Boise", state: "ID", zip: "83702", isArchived: false, archivedAt: null },

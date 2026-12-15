@@ -1,4 +1,5 @@
-import { isListedProperty, sameImportedServiceAddress, type CountableProperty, type ServiceAddress } from "./listedProperties";
+import { addressMatchesProperty, isListedProperty, type CountableProperty, type ServiceAddress } from "./listedProperties";
+import { chooseKeptProperty, type MeasuredProperty } from "./propertyKeep";
 
 export function isArchivedProperty(property: {
   isArchived?: boolean | null;
@@ -10,6 +11,7 @@ export function isArchivedProperty(property: {
 export type PropertyReuseDecision =
   | { action: "create" }
   | { action: "already-active"; propertyId: number }
+  | { action: "transfer"; propertyId: number }
   | { action: "restore"; propertyId: number; sameCustomer: boolean };
 
 function archivedTime(value: Date | string | null | undefined): number {
@@ -19,19 +21,23 @@ function archivedTime(value: Date | string | null | undefined): number {
 }
 
 /**
- * When a service address is entered again, bring back the archived property
- * instead of inserting a blank one. An active property that already belongs
- * to this customer stays as it is. An active property owned by someone else
- * is left for the existing transfer action.
+ * When a service address is entered again, do not insert a second property.
+ * An active property on this customer stays. An active property owned by
+ * someone else is offered for transfer. An archived match is offered for restore.
  */
-export function propertyReuseDecision<T extends CountableProperty>(
+export function propertyReuseDecision<T extends CountableProperty & Partial<MeasuredProperty>>(
   rows: readonly T[],
   incoming: ServiceAddress,
   customerId: number,
 ): PropertyReuseDecision {
-  const matches = rows.filter(row => sameImportedServiceAddress(row, incoming));
+  const matches = rows.filter(row => addressMatchesProperty(row, incoming));
   const activeHere = matches.find(row => row.customerId === customerId && isListedProperty(row));
   if (activeHere) return { action: "already-active", propertyId: activeHere.id };
+
+  const activeElsewhere = matches.filter(row => row.customerId !== customerId && isListedProperty(row));
+  if (activeElsewhere.length > 0) {
+    return { action: "transfer", propertyId: chooseKeptProperty(activeElsewhere).id };
+  }
 
   const archived = matches.filter(row => isArchivedProperty(row));
   const owned = archived.filter(row => row.customerId === customerId);

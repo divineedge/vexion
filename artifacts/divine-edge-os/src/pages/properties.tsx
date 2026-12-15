@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Separator } from '@/components/ui/separator';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Search, Plus, Navigation, GitMerge } from 'lucide-react';
@@ -27,6 +28,7 @@ import { AddressAutocomplete } from '@/components/shared/AddressAutocomplete';
 
 type NewPropertyForm = {
   customerId: string;
+  nickname: string;
   address: string;
   city: string;
   state: string;
@@ -40,8 +42,10 @@ type NewPropertyForm = {
 };
 
 const EMPTY_FORM: NewPropertyForm = {
-  customerId: '', address: '', city: '', state: '', zip: '', type: '', notes: '', size: '', sizeUnit: 'sqft', lat: null, lng: null,
+  customerId: '', nickname: '', address: '', city: '', state: '', zip: '', type: '', notes: '', size: '', sizeUnit: 'sqft', lat: null, lng: null,
 };
+
+type AddressMatch = { id: number; address: string; customerName: string | null; customerId: number; nickname?: string | null; isArchived?: boolean; archivedAt?: string | null; hasMeasurements?: boolean };
 
 export default function PropertiesPage() {
   const [search, setSearch] = useState('');
@@ -57,7 +61,8 @@ export default function PropertiesPage() {
   const [sizeSortDir, setSizeSortDir] = useState<'none' | 'asc' | 'desc'>('none');
   const [archiveView, setArchiveView] = useState<'active' | 'archived'>('active');
   const [transferOpen, setTransferOpen] = useState(false);
-  const [addressMatches, setAddressMatches] = useState<Array<{ id: number; address: string; customerName: string | null; customerId: number; isArchived?: boolean; archivedAt?: string | null }>>([]);
+  const [addressMatches, setAddressMatches] = useState<AddressMatch[]>([]);
+  const [confirmMatch, setConfirmMatch] = useState<AddressMatch | null>(null);
 
   const listParams = { q: debouncedSearch || undefined, includeArchived: archiveView === 'archived' ? true : undefined };
   const { data, isLoading } = useListProperties(
@@ -78,20 +83,72 @@ export default function PropertiesPage() {
       return;
     }
     let cancelled = false;
-    customFetch<typeof addressMatches>(`/api/properties/check?address=${encodeURIComponent(form.address.trim())}`)
+    const params = new URLSearchParams({
+      match: 'exact',
+      address: form.address.trim(),
+      city: form.city,
+      state: form.state,
+      zip: form.zip,
+    });
+    customFetch<typeof addressMatches>(`/api/properties/check?${params.toString()}`)
       .then(rows => { if (!cancelled) setAddressMatches(rows); })
       .catch(() => { if (!cancelled) setAddressMatches([]); });
     return () => { cancelled = true; };
-  }, [addOpen, form.address]);
+  }, [addOpen, form.address, form.city, form.state, form.zip]);
+
+  const confirmExisting = (match: AddressMatch) => {
+    if (Number(form.customerId) === match.customerId && !(match.isArchived || match.archivedAt)) {
+      toast.error('That customer already owns this property');
+      return;
+    }
+    setConfirmMatch(match);
+  };
+
+  const applyExisting = async () => {
+    if (!confirmMatch || !form.customerId) return;
+    try {
+      if (Number(form.customerId) === confirmMatch.customerId) {
+        await customFetch(`/api/properties/${confirmMatch.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ isArchived: false }),
+        });
+        toast.success('Archived property restored with its history');
+      } else {
+        await customFetch(`/api/properties/${confirmMatch.id}/transfer`, {
+          method: 'POST',
+          body: JSON.stringify({ newCustomerId: Number(form.customerId) }),
+        });
+        toast.success((confirmMatch.isArchived || confirmMatch.archivedAt) ? 'Archived property restored with its history' : 'Property transferred');
+      }
+      qc.invalidateQueries({ queryKey: getListPropertiesQueryKey() });
+      setConfirmMatch(null);
+      setAddOpen(false);
+      setForm(EMPTY_FORM);
+      setLocation(`/properties/${confirmMatch.id}`);
+    } catch (error) {
+      toast.error((error as { data?: { error?: string } }).data?.error || 'Could not use the existing property');
+    }
+  };
 
   const handleCreate = () => {
     if (!form.address || !form.customerId) {
       toast.error('Customer and address are required');
       return;
     }
+    const ownActive = addressMatches.find(match => match.customerId === Number(form.customerId) && !(match.isArchived || match.archivedAt));
+    if (ownActive) {
+      toast.error('That customer already owns this property');
+      return;
+    }
+    const existing = addressMatches[0];
+    if (existing) {
+      confirmExisting(existing);
+      return;
+    }
     createProperty.mutate({
       data: {
         customerId: parseInt(form.customerId, 10),
+        nickname: form.nickname.trim() || undefined,
         address: form.address,
         city: form.city || undefined,
         state: form.state || undefined,
@@ -121,7 +178,14 @@ export default function PropertiesPage() {
         setForm(EMPTY_FORM);
         setLocation(`/properties/${prop.id}`);
       },
-      onError: () => toast.error('Failed to add property'),
+      onError: (error) => {
+        const conflict = error as { status?: number; data?: { code?: string; property?: AddressMatch } };
+        if (conflict.status === 409 && conflict.data?.code === 'property_exists' && conflict.data.property) {
+          setConfirmMatch(conflict.data.property);
+          return;
+        }
+        toast.error('Failed to add property');
+      },
     });
   };
 
@@ -230,6 +294,7 @@ export default function PropertiesPage() {
                       <div className="flex items-start gap-2">
                         <PropertyThumbnail profilePhotoUrl={(property as any).profilePhotoUrl} />
                         <div>
+                          {property.nickname ? <div className="text-xs font-medium text-muted-foreground">{property.nickname}</div> : null}
                           <a
                             href={directionsUrl({ lat: (property as any).lat, lng: (property as any).lng, address: property.address, city: property.city, state: property.state }) ?? undefined}
                             target="_blank"
@@ -296,59 +361,29 @@ export default function PropertiesPage() {
             </div>
 
             <div className="space-y-1.5">
+              <label className="text-sm font-medium">Nickname</label>
+              <Input data-testid="input-property-nickname" title="Optional short name" placeholder="Optional name, such as North pasture" maxLength={80} value={form.nickname} onChange={e => setForm(f => ({ ...f, nickname: e.target.value }))} />
+            </div>
+            <div className="space-y-1.5">
               <label className="text-sm font-medium">Street Address <span className="text-destructive">*</span></label>
               <AddressAutocomplete title="Property street address" placeholder="123 Main St" value={form.address} onChange={address => setForm(f => ({ ...f, address, lat: null, lng: null }))} onSelect={item => setForm(f => ({ ...f, address: item.address, city: item.city ?? '', state: item.state ?? '', zip: item.zip ?? '', lat: item.lat, lng: item.lng }))} />
               {form.lat !== null && form.lng !== null && <p className="text-xs text-muted-foreground mt-1">Location selected: {form.lat.toFixed(5)}, {form.lng.toFixed(5)}</p>}
               {addressMatches.length > 0 && (
-                <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm">
+                <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm" data-testid="alert-duplicate-property">
                   <p className="font-medium">This address already exists</p>
-                  <p className="mt-1 text-muted-foreground">An archived address is restored with its measurements and service history. An active property can be transferred. Invoices stay with the current owner.</p>
+                  <p className="mt-1 text-muted-foreground">An archived address can be brought back with its measurements and service history. An active property can be transferred after you confirm. Nothing moves until you confirm.</p>
                   {addressMatches.slice(0, 3).map(match => (
-                    <p key={match.id} className="mt-1">{match.address}{match.customerName ? ` · ${match.customerName}` : ''}{(match.isArchived || match.archivedAt) ? ' · archived' : ''}</p>
+                    <p key={match.id} className="mt-1">{match.nickname ? `${match.nickname} · ` : ''}{match.address}{match.customerName ? ` · ${match.customerName}` : ''}{(match.isArchived || match.archivedAt) ? ' · archived' : ''}</p>
                   ))}
                   {canManageOffice && form.customerId && (
                     <Button
                       type="button"
                       size="sm"
                       className="mt-2"
-                      onClick={async () => {
-                        const match = addressMatches.find(row => row.isArchived || row.archivedAt) ?? addressMatches[0];
-                        if (Number(form.customerId) === match.customerId) {
-                          if (!(match.isArchived || match.archivedAt)) {
-                            toast.error('That customer already owns this property');
-                            return;
-                          }
-                          try {
-                            await customFetch(`/api/properties/${match.id}`, {
-                              method: 'PATCH',
-                              body: JSON.stringify({ isArchived: false }),
-                            });
-                            toast.success('Property restored with its history');
-                            qc.invalidateQueries({ queryKey: getListPropertiesQueryKey() });
-                            setAddOpen(false);
-                            setForm(EMPTY_FORM);
-                            setLocation(`/properties/${match.id}`);
-                          } catch (error) {
-                            toast.error((error as { data?: { error?: string } }).data?.error || 'Restore failed');
-                          }
-                          return;
-                        }
-                        try {
-                          await customFetch(`/api/properties/${match.id}/transfer`, {
-                            method: 'POST',
-                            body: JSON.stringify({ newCustomerId: Number(form.customerId) }),
-                          });
-                          toast.success((match.isArchived || match.archivedAt) ? 'Archived property restored with its history' : 'Property transferred');
-                          qc.invalidateQueries({ queryKey: getListPropertiesQueryKey() });
-                          setAddOpen(false);
-                          setForm(EMPTY_FORM);
-                          setLocation(`/properties/${match.id}`);
-                        } catch (error) {
-                          toast.error((error as { data?: { error?: string } }).data?.error || 'Transfer failed');
-                        }
-                      }}
+                      data-testid="button-confirm-property-transfer"
+                      onClick={() => confirmExisting(addressMatches.find(row => row.isArchived || row.archivedAt) ?? addressMatches[0])}
                     >
-                      {(addressMatches.some(row => row.isArchived || row.archivedAt)) ? 'Restore property' : 'Transfer existing property'}
+                      Review existing property
                     </Button>
                   )}
                 </div>
@@ -415,12 +450,30 @@ export default function PropertiesPage() {
             <div className="flex gap-3 justify-end">
               <Button variant="outline" onClick={() => { setAddOpen(false); setForm(EMPTY_FORM); }}>Cancel</Button>
               <Button onClick={handleCreate} disabled={createProperty.isPending}>
-                {createProperty.isPending ? 'Saving...' : addressMatches.some(row => row.isArchived || row.archivedAt) ? 'Restore property' : 'Add Property'}
+                {createProperty.isPending ? 'Saving...' : addressMatches.length > 0 ? 'Use existing property' : 'Add Property'}
               </Button>
             </div>
           </div>
         </SheetContent>
       </Sheet>
+      <Dialog open={!!confirmMatch} onOpenChange={open => { if (!open) setConfirmMatch(null); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{(confirmMatch?.isArchived || confirmMatch?.archivedAt) ? 'Bring this property back' : 'Transfer this property'}</DialogTitle>
+            <DialogDescription>
+              {(confirmMatch?.isArchived || confirmMatch?.archivedAt)
+                ? 'The archived record comes back with its satellite measurements, notes, and service history. A new blank property is not created.'
+                : 'The existing property moves to this customer, including its satellite measurements. Invoices stay with the previous customer. Nothing moves until you confirm.'}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmMatch(null)}>Cancel</Button>
+            <Button data-testid="button-confirm-property-transfer" onClick={() => void applyExisting()}>
+              {(confirmMatch?.isArchived || confirmMatch?.archivedAt) ? 'Restore property' : 'Confirm transfer'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <PropertyTransferDialog
         open={transferOpen}
         onOpenChange={setTransferOpen}

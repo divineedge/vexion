@@ -93,6 +93,8 @@ function ReviewSheet({ kind, sub, onClose }: { kind: Kind; sub: WebsiteSubmissio
   const [length, setLength] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const [linkChoice, setLinkChoice] = useState<CustomerLinkChoice>({ confirmCustomerChoice: false });
+  const [confirmPropertyTransfer, setConfirmPropertyTransfer] = useState(false);
+  const [needsPropertyConfirm, setNeedsPropertyConfirm] = useState(false);
   const [choiceReady, setChoiceReady] = useState(false);
   const customerCorrections = useMemo(() => {
     if (!sub) return undefined;
@@ -103,7 +105,7 @@ function ReviewSheet({ kind, sub, onClose }: { kind: Kind; sub: WebsiteSubmissio
     setNotes(sub?.reviewNotes ?? ''); setErr(null); setArea(''); setLength('');
     setCust({ name: '', email: '', phone: '', address: '', city: '', state: '', zip: '' });
     setCreateEstimate(!!sub?.preview?.items?.length);
-    setLinkChoice({ confirmCustomerChoice: false }); setChoiceReady(false);
+    setLinkChoice({ confirmCustomerChoice: false }); setChoiceReady(false); setConfirmPropertyTransfer(false); setNeedsPropertyConfirm(false);
   }, [sub?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const m = useMutation({
@@ -112,6 +114,7 @@ function ReviewSheet({ kind, sub, onClose }: { kind: Kind; sub: WebsiteSubmissio
         action, notes,
         ...(kind === 'quote' && action === 'approve' ? {
           ...linkChoice,
+          confirmPropertyTransfer,
           customer: !linkChoice.customerId ? customerCorrections : undefined, createEstimate: createEstimate && canEstimate,
           areaSqft: area ? Number(area) : undefined, lengthFt: length ? Number(length) : undefined,
         } : {}),
@@ -124,7 +127,15 @@ function ReviewSheet({ kind, sub, onClose }: { kind: Kind; sub: WebsiteSubmissio
         qc.invalidateQueries({ predicate: query => typeof query.queryKey[0] === 'string' && query.queryKey[0].startsWith(path) });
       }
     },
-    onError: e => setErr(errMsg(e, 'Could not save this review.')),
+    onError: e => {
+      const data = (e as { data?: { code?: string; error?: string } }).data;
+      if (data?.code === 'property_exists') {
+        setNeedsPropertyConfirm(true);
+        setErr(data.error || 'This address is already a property. Confirm the transfer to keep its satellite measurements.');
+        return;
+      }
+      setErr(errMsg(e, 'Could not save this review.'));
+    },
   });
 
   const snap = sub?.snapshot;
@@ -228,6 +239,7 @@ function ReviewSheet({ kind, sub, onClose }: { kind: Kind; sub: WebsiteSubmissio
               {kind === 'hiring' && <p className="text-xs text-muted-foreground">Marking reviewed does not hire anyone. Stage changes and hires happen on the Hiring page.</p>}
               <Textarea rows={3} placeholder="Reviewer notes" value={notes} readOnly={decided} onChange={e => setNotes(e.target.value)} data-testid="input-review-notes" />
               {err && <p className="text-sm text-destructive flex gap-1.5" data-testid="text-review-error"><AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />{err}</p>}
+              {needsPropertyConfirm && <Button type="button" data-testid="button-confirm-property-transfer" onClick={() => { setConfirmPropertyTransfer(true); setNeedsPropertyConfirm(false); setErr('Transfer confirmed. Approve again to move the existing property and keep its measurements.'); }}>Confirm transfer</Button>}
               <div className="flex flex-wrap gap-2">
                 {!decided && <Button variant="outline" className="gap-1.5" disabled={m.isPending} onClick={() => m.mutate('review')} data-testid="button-mark-reviewed"><Eye className="w-4 h-4" />Mark reviewed</Button>}
                 {kind === 'quote' && !decided && <Button className="gap-1.5" disabled={m.isPending || !choiceReady} onClick={() => m.mutate('approve')} data-testid="button-approve"><CheckCircle2 className="w-4 h-4" />{linkChoice.customerId ? 'Approve and link customer' : 'Approve and add to CRM'}</Button>}

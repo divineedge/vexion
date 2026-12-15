@@ -31,6 +31,7 @@ export const db = drizzle(pool, { schema });
 // does not have inventory yet skips this until the tables exist.
 await ensureInventoryKitColumn();
 await ensureAiEmployeeTables();
+await ensurePropertyNicknameColumn();
 
 async function ensureInventoryKitColumn(): Promise<void> {
   const ignorable = (error: unknown) => {
@@ -50,6 +51,18 @@ async function ensureInventoryKitColumn(): Promise<void> {
             AND link.tenant_id = item.tenant_id
         )
     `);
+  } catch (error) {
+    if (!ignorable(error)) throw error;
+  }
+}
+
+async function ensurePropertyNicknameColumn(): Promise<void> {
+  const ignorable = (error: unknown) => {
+    const message = error instanceof Error ? error.message : String(error);
+    return /does not exist/i.test(message);
+  };
+  try {
+    await pool.query(`ALTER TABLE properties ADD COLUMN IF NOT EXISTS nickname text`);
   } catch (error) {
     if (!ignorable(error)) throw error;
   }

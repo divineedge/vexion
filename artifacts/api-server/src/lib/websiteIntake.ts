@@ -100,7 +100,7 @@ export function staffSubmission(row:typeof websiteIntakeSubmissionsTable.$inferS
  return {...safe,payload:{...payload,attachments:files.map(({objectPath:_private,...file})=>file)}};
 }
 export const reviewInput=z.object({action:z.enum(['approve','decline','review']),notes:z.string().max(20000).optional(),
- customerId:z.number().int().positive().optional(),propertyId:z.number().int().positive().optional(),confirmCustomerChoice:z.boolean().optional(),
+ customerId:z.number().int().positive().optional(),propertyId:z.number().int().positive().optional(),confirmCustomerChoice:z.boolean().optional(),confirmPropertyTransfer:z.boolean().optional(),
  customer:z.object({name:z.string().trim().max(200),email:z.string().max(254).optional(),phone:z.string().max(80).optional(),address:z.string().max(500).optional(),city:z.string().max(200).optional(),state:z.string().max(100).optional(),zip:z.string().max(50).optional()}).strict().optional(),
  createEstimate:z.boolean().optional(),areaSqft:z.number().finite().positive().max(10000000).optional(),lengthFt:z.number().finite().positive().max(100000).optional()}).strict();
 export async function reviewWebsiteSubmission(tenantId:number,userId:number,id:number,input:z.infer<typeof reviewInput>,handle:HrDb=db){
@@ -169,10 +169,23 @@ export async function reviewWebsiteSubmission(tenantId:number,userId:number,id:n
    const area=input.areaSqft??payload.areaSqft,length=input.lengthFt??payload.lengthFt;
    const preview=row.preview&&input.areaSqft==null&&input.lengthFt==null?row.preview as PricePreview:await calculateWebsitePreview(tenantId,a,area,length,tx);
    if(!propertyId&&c.address?.trim()){
+    const {findPropertyAddressMatch,propertyExistsBody}=await import('./propertyMatch');
+    const match=await findPropertyAddressMatch(tenantId,{address:c.address,city:c.city,state:c.state,zip:c.zip},tx);
+    if(match&&match.customerId===customerId){
+     if(match.isArchived)await tx.update(propertiesTable).set({isArchived:false,archivedAt:null}).where(and(eq(propertiesTable.id,match.id),eq(propertiesTable.tenantId,tenantId)));
+     propertyId=match.id;
+    }else if(match){
+     if(!input.confirmPropertyTransfer)throw new HrError(propertyExistsBody(match,match.isArchived?'restore':'transfer').error,409,propertyExistsBody(match,match.isArchived?'restore':'transfer'));
+     const {movePropertyWithin}=await import('../routes/properties');
+     const moved=await movePropertyWithin(tx,{tenantId,userId,propertyId:match.id,newCustomerId:customerId,newCustomerName:c.name,notes:'Transferred while approving a website submission'});
+     if(!moved.ok)throw new HrError(moved.error,moved.status);
+     propertyId=moved.property.id;
+    }else{
     const points=typeof a.lat==='number'&&typeof a.lng==='number'&&a.pinConfirmed===true?{lat:a.lat,lng:a.lng}:{lat:null,lng:null};
     const zones=Object.entries(payload.measurements).map(([key,m])=>({id:randomUUID(),label:`Customer measurement: ${key}`,vertices:m.points.map(p=>[p.lat,p.lng]),mode:m.mode,areaSqft:m.mode==='area'?area:0,lengthFt:m.mode==='linear'?length:null,enabled:true,color:'#22c55e'}));
     await assertSoftwareCapacity(tx,tenantId,"properties");
     const [property]=await tx.insert(propertiesTable).values({tenantId,customerId,address:c.address,city:c.city??'',state:c.state??'',zip:c.zip??'',...points,size:area,sizeUnit:'sqft',measurementPolygons:zones}).returning();propertyId=property.id;
+    }
    }
    if(input.createEstimate){
     if(!preview)throw new HrError('Record a measurement and configure service pricing before generating the estimate');

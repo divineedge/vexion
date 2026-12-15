@@ -3,6 +3,7 @@ import {and,eq,inArray,sql} from 'drizzle-orm';
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import {HrError,type HrDb} from './hrAccess';
+import {collapseCustomerProperties} from './propertyCollapse';
 type Customer=typeof customersTable.$inferSelect;
 type Reference={schema:string;table:string;column:string;scoped:boolean};
 async function references(handle:HrDb){
@@ -86,7 +87,10 @@ export async function mergeCustomers(tenantId:number,actorId:number,primaryId:nu
   const rows=await tx.select().from(customersTable).where(and(eq(customersTable.tenantId,tenantId),inArray(customersTable.id,[primaryId,sourceId]))).orderBy(customersTable.id).for('update');
   const primary=rows.find(c=>c.id===primaryId),source=rows.find(c=>c.id===sourceId);
   if(!primary||!source)throw new HrError('Customer not found',404);
-  if(source.mergedIntoCustomerId===primaryId)return {primaryId,sourceId};
+  if(source.mergedIntoCustomerId===primaryId){
+   await collapseCustomerProperties(tx,tenantId,primaryId);
+   return {primaryId,sourceId};
+  }
   const problems=blockers(primary,source);if(problems.length)throw new HrError(problems.join(' '),409);
   await tx.execute(sql`INSERT INTO customer_merge_records(tenant_id,source_id,primary_id,actor_id,source_snapshot,primary_snapshot)
    VALUES(${tenantId},${sourceId},${primaryId},${actorId},${JSON.stringify(source)}::jsonb,${JSON.stringify(primary)}::jsonb)`);
@@ -109,6 +113,7 @@ export async function mergeCustomers(tenantId:number,actorId:number,primaryId:nu
     WHERE ${sql.identifier(ref.column)}=${sourceId} ${ref.scoped?sql`AND tenant_id=${tenantId}`:sql``}`);
   }
   await tx.update(customersTable).set({mergedIntoCustomerId:primaryId,archivedAt:source.archivedAt??new Date(),hiddenAt:source.hiddenAt??new Date(),totalSpend:0}).where(and(eq(customersTable.tenantId,tenantId),eq(customersTable.id,sourceId)));
+  await collapseCustomerProperties(tx,tenantId,primaryId);
   return {primaryId,sourceId};
  });}catch(error){
   if((error as {code?:string}).code==='23505'||(error as {cause?:{code?:string}}).cause?.code==='23505')throw new HrError('The customers have conflicting related records. Nothing was merged. Reconcile duplicate campaign, plan, or billing assignments before retrying.',409);

@@ -3,6 +3,7 @@ import {
   listedPropertyCount,
   listedPropertyCounts,
   matchingImportedPropertyId,
+  sameStoredServiceAddress,
   uniqueById,
   uniqueListedServiceProperties,
 } from "./listedProperties";
@@ -108,6 +109,26 @@ describe("uniqueListedServiceProperties", () => {
       active(13, 7, "9 Other Street"),
     ]);
     expect(rows.map(row => row.id)).toEqual([11, 13]);
+  });
+});
+
+describe("sameStoredServiceAddress", () => {
+  it("treats 68 North 180 West and 68 N 180 W in Ephraim as one property", () => {
+    expect(sameStoredServiceAddress(
+      { address: "68 North 180 West", city: "Ephraim", state: "UT", zip: "84627" },
+      { address: "68 N 180 W", city: "Ephraim", state: "UT", zip: "84627" },
+    )).toBe(true);
+    expect(listedPropertyCount([
+      active(1, 4, "68 North 180 West", { city: "Ephraim", state: "UT", zip: "84627" }),
+      active(2, 4, "68 N 180 W", { city: "Ephraim", state: "UT", zip: "84627" }),
+    ])).toBe(1);
+  });
+
+  it("does not collapse the same street in two cities when one city is missing", () => {
+    expect(sameStoredServiceAddress(
+      { address: "68 N 180 W", city: "Ephraim", state: "UT", zip: "84627" },
+      { address: "68 N 180 W", city: null, state: "UT", zip: "84627" },
+    )).toBe(false);
   });
 });
 

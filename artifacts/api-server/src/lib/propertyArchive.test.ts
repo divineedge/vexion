@@ -16,8 +16,8 @@ function row(
     archivedAt: extra.archivedAt === undefined ? (archived ? new Date("2026-03-01T00:00:00Z") : null) : extra.archivedAt,
     address: extra.address ?? "123 Main Street",
     city: extra.city === undefined ? "Boise" : extra.city,
-    state: "ID",
-    zip: "83702",
+    state: extra.city === "Ephraim" ? "UT" : "ID",
+    zip: extra.city === "Ephraim" ? "84627" : "83702",
   };
 }
 
@@ -46,11 +46,18 @@ describe("propertyReuseDecision", () => {
     ], address, 7)).toEqual({ action: "already-active", propertyId: 3 });
   });
 
-  it("leaves an active property owned by someone else for transfer", () => {
+  it("offers an active property owned by someone else for transfer", () => {
     expect(propertyReuseDecision([
       row(3, 7, false),
       row(8, 7, false, { address: "9 Other Street" }),
-    ], address, 11)).toEqual({ action: "create" });
+    ], address, 11)).toEqual({ action: "transfer", propertyId: 3 });
+  });
+
+  it("treats 68 North 180 West and 68 N 180 W in Ephraim as the same property", () => {
+    expect(propertyReuseDecision([
+      row(9, 4, false, { address: "68 N 180 W", city: "Ephraim" }),
+    ], { address: "68 North 180 West", city: "Ephraim", state: "UT", zip: "84627" }, 12))
+      .toEqual({ action: "transfer", propertyId: 9 });
   });
 
   it("does not treat a different city as the same property", () => {

@@ -399,6 +399,7 @@ export default function PropertyDetail() {
             {getPropertyIcon(property.type)}
           </div>
           <div>
+            {property.nickname ? <p className="text-sm font-medium text-muted-foreground">{property.nickname}</p> : null}
             <h1 className="text-2xl font-bold tracking-tight text-foreground">{property.address}</h1>
             <p className="text-muted-foreground flex items-center gap-1 mt-0.5">
               <MapPin className="w-3.5 h-3.5" />

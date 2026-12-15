@@ -9,6 +9,8 @@ import type { MeasurementZone } from './measurementZone';
 
 export interface PropertyUpdate {
   address?: string;
+  /** Optional short name. Send an empty string or null to clear it. @nullable */
+  nickname?: string | null;
   city?: string;
   state?: string;
   zip?: string;

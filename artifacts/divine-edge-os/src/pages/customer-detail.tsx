@@ -122,6 +122,7 @@ const STATUS_COLORS: Record<string, string> = {
 type FormData = Record<string, string | string[]>;
 
 type PropertyForm = {
+  nickname: string;
   address: string;
   city: string;
   state: string;
@@ -133,7 +134,7 @@ type PropertyForm = {
   tags: string[];
 };
 
-const BLANK_PROPERTY: PropertyForm = { address: '', city: '', state: '', zip: '', lat: null, lng: null, type: '', notes: '', tags: [] };
+const BLANK_PROPERTY: PropertyForm = { nickname: '', address: '', city: '', state: '', zip: '', lat: null, lng: null, type: '', notes: '', tags: [] };
 
 interface DuplicateProperty {
   id: number;
@@ -142,8 +143,10 @@ interface DuplicateProperty {
   state: string | null;
   customerId: number;
   customerName: string | null;
+  nickname?: string | null;
   isArchived?: boolean;
   archivedAt?: string | null;
+  hasMeasurements?: boolean;
 }
 
 interface Campaign {
@@ -465,10 +468,10 @@ export default function CustomerDetailPage() {
 
   // Check for duplicate properties whenever address changes
   const { data: duplicateCheck } = useQuery<DuplicateProperty[]>({
-    queryKey: ['property-check', debouncedAddress],
+    queryKey: ['property-check', debouncedAddress, propForm.city, propForm.state, propForm.zip],
     queryFn: () =>
       debouncedAddress.trim().length >= 4
-        ? customFetch<DuplicateProperty[]>(`/api/properties/check?address=${encodeURIComponent(debouncedAddress)}`)
+        ? customFetch<DuplicateProperty[]>(`/api/properties/check?match=exact&address=${encodeURIComponent(debouncedAddress)}&city=${encodeURIComponent(propForm.city)}&state=${encodeURIComponent(propForm.state)}&zip=${encodeURIComponent(propForm.zip)}`)
         : Promise.resolve([]),
     enabled: addPropertyOpen && debouncedAddress.trim().length >= 4,
   });
@@ -791,6 +794,7 @@ export default function CustomerDetailPage() {
       });
       toast.success('Property restored with its measurements and service history');
       refreshProperties();
+      setTransferTarget(null);
       setAddPropertyOpen(false);
       setPropForm(BLANK_PROPERTY);
     } catch (error) {
@@ -837,16 +841,10 @@ export default function CustomerDetailPage() {
   };
   const handleAddProperty = async () => {
     if (!propForm.address.trim()) { toast.error('Address is required'); return; }
-    const sameArchived = archivedMatches.find(match => match.customerId === id);
-    const otherArchived = archivedMatches.find(match => match.customerId !== id);
-    if (sameArchived) {
-      await handleRestoreProperty(sameArchived.id);
-      return;
-    }
-    if (otherArchived) {
-      await handleTransferProperty(otherArchived);
-      return;
-    }
+    const ownActive = addressMatches.find(match => match.customerId === id && !(match.isArchived || match.archivedAt));
+    if (ownActive) { toast.error('This customer already has that property'); return; }
+    const existing = [...addressMatches].sort((left, right) => Number(right.hasMeasurements) - Number(left.hasMeasurements))[0];
+    if (existing) { setTransferTarget(existing); return; }
     setAddingProperty(true);
     try {
       const created = await customFetch<{ reused?: string }>('/api/properties', {
@@ -854,6 +852,7 @@ export default function CustomerDetailPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           customerId: id,
+          nickname: propForm.nickname.trim() || undefined,
           address: propForm.address,
           city: propForm.city || undefined,
           state: propForm.state || undefined,
@@ -873,7 +872,12 @@ export default function CustomerDetailPage() {
       refreshProperties();
       setAddPropertyOpen(false);
       setPropForm(BLANK_PROPERTY);
-    } catch {
+    } catch (error) {
+      const conflict = (error as { status?: number; data?: { code?: string; property?: DuplicateProperty } });
+      if (conflict.status === 409 && conflict.data?.code === 'property_exists' && conflict.data.property) {
+        setTransferTarget(conflict.data.property);
+        return;
+      }
       toast.error('Failed to add property');
     } finally {
       setAddingProperty(false);
@@ -1874,6 +1878,7 @@ export default function CustomerDetailPage() {
                           <div className="flex items-start gap-2">
                             <PropertyThumbnail profilePhotoUrl={(p as any).profilePhotoUrl} />
                             <div>
+                              {(p as { nickname?: string | null }).nickname ? <div className="text-xs font-medium text-muted-foreground">{(p as { nickname?: string | null }).nickname}</div> : null}
                               <div className="font-medium" title={p.address}>{p.address}</div>
                               <div className="text-xs text-muted-foreground">{[p.city, p.state, p.zip].filter(Boolean).join(', ')}</div>
                             </div>
@@ -2632,6 +2637,16 @@ export default function CustomerDetailPage() {
 
           <div className="space-y-4 pb-6">
             <div className="space-y-1.5">
+              <label className="text-sm font-medium">Nickname</label>
+              <Input
+                data-testid="input-property-nickname"
+                placeholder="Optional name, such as North pasture"
+                value={propForm.nickname}
+                maxLength={80}
+                onChange={e => setPropForm(f => ({ ...f, nickname: e.target.value }))}
+              />
+            </div>
+            <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <label className="text-sm font-medium">Street Address <span className="text-destructive">*</span></label>
                 <Button
@@ -2665,7 +2680,7 @@ export default function CustomerDetailPage() {
             </div>
 
             {archivedMatches.length > 0 && (
-              <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 space-y-2">
+              <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 space-y-2" data-testid="alert-duplicate-property">
                 <div className="flex items-start gap-2">
                   <ArchiveRestore className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
                   <div>
@@ -2684,7 +2699,7 @@ export default function CustomerDetailPage() {
                       variant="outline"
                       className="text-xs h-7 border-amber-300 text-amber-700 hover:bg-amber-50"
                       disabled={recordActionBusy}
-                      onClick={() => match.customerId === id ? handleRestoreProperty(match.id) : setTransferTarget(match)}
+                      onClick={() => setTransferTarget(match)}
                     >
                       Restore
                     </Button>
@@ -2695,7 +2710,7 @@ export default function CustomerDetailPage() {
 
             {/* Duplicate warning */}
             {externalDuplicates.length > 0 && (
-              <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 space-y-2">
+              <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 space-y-2" data-testid="alert-duplicate-property">
                 <div className="flex items-start gap-2">
                   <AlertTriangle className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
                   <div>
@@ -2785,8 +2800,8 @@ export default function CustomerDetailPage() {
             <Separator />
             <div className="flex gap-3 justify-end">
               <Button variant="outline" onClick={() => setAddPropertyOpen(false)}>Cancel</Button>
-              <Button onClick={handleAddProperty} disabled={addingProperty || recordActionBusy}>
-                {addingProperty || recordActionBusy ? 'Saving...' : archivedMatches.length > 0 ? 'Restore property' : 'Add Property'}
+              <Button onClick={handleAddProperty} disabled={addingProperty || recordActionBusy} data-testid="button-confirm-property-transfer">
+                {addingProperty || recordActionBusy ? 'Saving...' : addressMatches.length > 0 ? 'Use existing property' : 'Add Property'}
               </Button>
             </div>
           </div>
@@ -2808,7 +2823,14 @@ export default function CustomerDetailPage() {
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setTransferTarget(null)}>Cancel</Button>
-            <Button onClick={() => transferTarget && handleTransferProperty(transferTarget)}>
+            <Button data-testid="button-confirm-property-transfer" onClick={() => {
+              if (!transferTarget) return;
+              if (transferTarget.customerId === id && (transferTarget.isArchived || transferTarget.archivedAt)) {
+                void handleRestoreProperty(transferTarget.id);
+                return;
+              }
+              void handleTransferProperty(transferTarget);
+            }}>
               {(transferTarget?.isArchived || transferTarget?.archivedAt) ? 'Restore property' : 'Confirm Transfer'}
             </Button>
           </DialogFooter>

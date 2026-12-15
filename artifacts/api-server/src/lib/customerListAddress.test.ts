@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { customerListAddress } from "./customerListAddress";
 import type { CountableProperty } from "./listedProperties";
@@ -70,5 +71,12 @@ describe("customerListAddress", () => {
       property(1, "123 Main Street"),
       property(2, "123 Main St"),
     ], defaults)).toBe("123 Main Street, Boise, ID 83702");
+  });
+
+  it("is included on each customer list row", () => {
+    const route = readFileSync(new URL("../routes/customers.ts", import.meta.url), "utf8");
+    expect(route).toContain(
+      "listAddress: customerListAddress(propertiesByCustomer.get(c.id) ?? [], c, c.id)",
+    );
   });
 });

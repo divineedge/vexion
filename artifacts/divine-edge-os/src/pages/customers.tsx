@@ -993,6 +993,12 @@ export default function CustomersPage() {
                           )}
                         </div>
                         {customer.company && <div className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5" title={`Company: ${customer.company}`}><Building className="w-3 h-3" />{customer.company}</div>}
+                        {customer.listAddress && (
+                          <div className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5" title={customer.listAddress} data-testid={`text-customer-address-${customer.id}`}>
+                            <MapPin className="w-3 h-3 shrink-0" />
+                            <span className="truncate max-w-[240px]">{customer.listAddress}</span>
+                          </div>
+                        )}
                         {(() => {
                           const rowTags = attachSettingsTags((customer as any).tags ?? [], (bizTags as Array<{ name: string }>).map(tag => tag.name));
                           return rowTags.length > 0 && (

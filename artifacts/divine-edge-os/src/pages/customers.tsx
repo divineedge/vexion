@@ -908,8 +908,7 @@ export default function CustomersPage() {
                   Name {sortField === 'name' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
                 </TableHead>
                 <TableHead>Contact</TableHead>
-                <TableHead>Type</TableHead>
-                <TableHead>Properties</TableHead>
+                <TableHead>Tags</TableHead>
                 <TableHead className="text-right cursor-pointer select-none hover:text-foreground" onClick={() => { if (sortField === 'totalSpend') setSortDir(d => d === 'asc' ? 'desc' : 'asc'); else { setSortField('totalSpend'); setSortDir('desc'); } }}>
                   Total Spend {sortField === 'totalSpend' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
                 </TableHead>
@@ -925,9 +924,9 @@ export default function CustomersPage() {
             </TableHeader>
             <TableBody>
               {isLoading ? (
-                <TableRow><TableCell colSpan={10} className="text-center py-8 text-muted-foreground">Loading...</TableCell></TableRow>
+                <TableRow><TableCell colSpan={9} className="text-center py-8 text-muted-foreground">Loading...</TableCell></TableRow>
               ) : customerPages.isError ? (
-                <TableRow><TableCell colSpan={10} className="text-center py-8 text-muted-foreground">
+                <TableRow><TableCell colSpan={9} className="text-center py-8 text-muted-foreground">
                   The customer list could not be loaded. <button className="text-primary hover:underline" onClick={() => void customerPages.refetch()}>Try again</button>
                 </TableCell></TableRow>
               ) : (
@@ -936,13 +935,13 @@ export default function CustomersPage() {
                   return (
                   <React.Fragment key={stage.id}>
                 <TableRow data-testid={`section-${stage.id}`}>
-                  <TableCell colSpan={10} className="bg-muted/40">
+                  <TableCell colSpan={9} className="bg-muted/40">
                     <div className="font-medium">{stage.label} <span className="text-muted-foreground font-normal">· {people.length}</span></div>
                     <div className="text-xs text-muted-foreground">{stage.hint}</div>
                   </TableCell>
                 </TableRow>
                 {people.length === 0 ? (
-                  <TableRow><TableCell colSpan={10} className="text-sm text-muted-foreground">No one in {stage.label.toLowerCase()}.</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={9} className="text-sm text-muted-foreground">No one in {stage.label.toLowerCase()}.</TableCell></TableRow>
                 ) : people.map(customer => {
                   const failure = (customer as any).lastReminderFailure as { channel: string; errorNote: string; failedAt: string } | null;
                   return (
@@ -999,19 +998,6 @@ export default function CustomersPage() {
                             <span className="truncate max-w-[240px]">{customer.listAddress}</span>
                           </div>
                         )}
-                        {(() => {
-                          const rowTags = attachSettingsTags((customer as any).tags ?? [], (bizTags as Array<{ name: string }>).map(tag => tag.name));
-                          return rowTags.length > 0 && (
-                          <div className="flex flex-wrap gap-1 mt-1">
-                            {rowTags.slice(0, 3).map((tag: string) => (
-                              <Badge key={tag} variant="outline" className="text-[10px] px-1.5 py-0 bg-violet-50 text-violet-700 border-violet-200 cursor-pointer hover:bg-violet-100" title={`Filter by tag: ${tag}`} onClick={e => { e.stopPropagation(); setTagFilter(tag); }}>{tag}</Badge>
-                            ))}
-                            {rowTags.length > 3 && (
-                              <Badge variant="outline" className="text-[10px] px-1.5 py-0 text-muted-foreground" title={rowTags.slice(3).join(', ')}>+{rowTags.length - 3}</Badge>
-                            )}
-                          </div>
-                          );
-                        })()}
                       </TableCell>
                       <TableCell>
                         <div className="text-sm flex flex-col gap-0.5">
@@ -1019,12 +1005,19 @@ export default function CustomersPage() {
                           {customer.email && <a href={`mailto:${customer.email}`} title={`Email ${customer.email}`} className="flex items-center gap-2 text-muted-foreground hover:text-primary" onClick={e => e.stopPropagation()}><Mail className="w-3 h-3" />{customer.email}</a>}
                         </div>
                       </TableCell>
-                      <TableCell>
-                        {(customer as { customerType?: string }).customerType ? (
-                          <Badge variant="secondary" className="capitalize cursor-pointer hover:bg-secondary/70" title={`Filter by ${(customer as any).customerType}`} onClick={e => { e.stopPropagation(); setTypeFilter((customer as any).customerType); }}>{(customer as { customerType?: string }).customerType}</Badge>
-                        ) : '-'}
+                      <TableCell onClick={event => event.stopPropagation()}>
+                        {(() => {
+                          const rowTags = attachSettingsTags((customer as any).tags ?? [], (bizTags as Array<{ name: string }>).map(tag => tag.name));
+                          if (rowTags.length === 0) return <span className="text-muted-foreground">-</span>;
+                          return (
+                            <div className="flex flex-wrap gap-1" data-testid={`text-customer-tags-${customer.id}`}>
+                              {rowTags.map((tag: string) => (
+                                <Badge key={tag} variant="outline" className="text-[10px] px-1.5 py-0 bg-violet-50 text-violet-700 border-violet-200 cursor-pointer hover:bg-violet-100" title={`Filter by tag: ${tag}`} onClick={() => setTagFilter(tag)}>{tag}</Badge>
+                              ))}
+                            </div>
+                          );
+                        })()}
                       </TableCell>
-                      <TableCell><Badge variant="secondary" title={`${customer.propertyCount || 0} propert${(customer.propertyCount || 0) !== 1 ? 'ies' : 'y'}`}>{customer.propertyCount || 0}</Badge></TableCell>
                       <TableCell className="text-right font-medium" title={`Total spend: $${(customer.totalSpend ?? 0).toLocaleString()}`}>${(customer.totalSpend ?? 0).toLocaleString()}</TableCell>
                       <TableCell className="text-right text-sm text-muted-foreground whitespace-nowrap" title={(customer as any).lastServiceDate ? new Date((customer as any).lastServiceDate).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) : undefined}>
                         {(customer as any).lastServiceDate ? new Date((customer as any).lastServiceDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}

@@ -20,4 +20,18 @@ describe("customers table address", () => {
     expect(customersPage).toContain("<MapPin className=\"w-3 h-3 shrink-0\" />");
     expect(customersPage).toContain("{customer.listAddress}");
   });
+
+  it("replaces type and property count with the customer's tags", () => {
+    const headerStart = customersPage.indexOf("<TableHeader>");
+    const headerEnd = customersPage.indexOf("</TableHeader>", headerStart);
+    const headers = customersPage.slice(headerStart, headerEnd);
+
+    expect(headers).toContain("<TableHead>Contact</TableHead>");
+    expect(headers).toContain("<TableHead>Tags</TableHead>");
+    expect(headers).not.toContain("<TableHead>Type</TableHead>");
+    expect(headers).not.toContain("<TableHead>Properties</TableHead>");
+    expect(headers.indexOf("<TableHead>Tags</TableHead>")).toBeGreaterThan(headers.indexOf("<TableHead>Contact</TableHead>"));
+    expect(customersPage).toContain("data-testid={`text-customer-tags-${customer.id}`}");
+    expect(customersPage).not.toContain("customer.propertyCount || 0");
+  });
 });

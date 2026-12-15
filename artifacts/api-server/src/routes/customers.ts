@@ -40,6 +40,7 @@ import { CustomerDeleteBlocked, CustomerDeleteSchemaError, permanentlyDeleteCust
 import { logger } from "../lib/logger";
 import { invalidateTenantReportCache } from "../lib/reportsCache";
 import { geocodeAddress } from "./properties";
+import { MAILING_PROPERTY_ERROR, resolveMailingChoice } from "../lib/mailingAddress";
 import {
   importUpload,
   handleExportRequest,
@@ -740,6 +741,7 @@ function formatCustomer(
     billingCity: c.billingCity ?? null,
     billingState: c.billingState ?? null,
     billingZip: c.billingZip ?? null,
+    billingPropertyId: c.billingPropertyId ?? null,
     physicalAddress: c.physicalAddress ?? null,
     physicalCity: c.physicalCity ?? null,
     physicalState: c.physicalState ?? null,
@@ -1331,10 +1333,61 @@ router.patch("/customers/:id", async (req, res): Promise<void> => {
   if (customerType !== undefined) updates.customerType = customerType;
   if (referralSource !== undefined) updates.referralSource = referralSource;
   if (referralSource !== undefined || referringCustomerId !== undefined) updates.referringCustomerId = referrer?.id ?? null;
-  if (billingAddress !== undefined) updates.billingAddress = billingAddress;
-  if (billingCity !== undefined) updates.billingCity = billingCity;
-  if (billingState !== undefined) updates.billingState = billingState;
-  if (billingZip !== undefined) updates.billingZip = billingZip;
+  const mailingControlled = Object.prototype.hasOwnProperty.call(req.body, "billingPropertyId");
+  if (mailingControlled) {
+    const raw = req.body.billingPropertyId;
+    const useProperty = raw !== null && raw !== "";
+    let property: { id: number; address: string; city: string | null; state: string | null; zip: string | null } | null = null;
+    if (useProperty) {
+      const propertyId = typeof raw === "number" ? raw : typeof raw === "string" && /^\d+$/.test(raw) ? Number(raw) : Number.NaN;
+      if (!Number.isInteger(propertyId) || propertyId <= 0) {
+        res.status(400).json({ error: MAILING_PROPERTY_ERROR });
+        return;
+      }
+      const [row] = await db.select({
+        id: propertiesTable.id,
+        address: propertiesTable.address,
+        city: propertiesTable.city,
+        state: propertiesTable.state,
+        zip: propertiesTable.zip,
+      }).from(propertiesTable).where(and(
+        eq(propertiesTable.id, propertyId),
+        eq(propertiesTable.tenantId, tenantId),
+        eq(propertiesTable.customerId, id),
+      )).limit(1);
+      property = row ?? null;
+    }
+    const resolved = resolveMailingChoice({
+      mode: useProperty ? "property" : "billing",
+      property,
+      billingAddress: req.body.billingAddress,
+      billingCity: req.body.billingCity,
+      billingState: req.body.billingState,
+      billingZip: req.body.billingZip,
+      existing: {
+        billingAddress: existing.billingAddress,
+        billingCity: existing.billingCity,
+        billingState: existing.billingState,
+        billingZip: existing.billingZip,
+      },
+      provided: {
+        address: Object.prototype.hasOwnProperty.call(req.body, "billingAddress"),
+        city: Object.prototype.hasOwnProperty.call(req.body, "billingCity"),
+        state: Object.prototype.hasOwnProperty.call(req.body, "billingState"),
+        zip: Object.prototype.hasOwnProperty.call(req.body, "billingZip"),
+      },
+    });
+    if (!resolved.ok) {
+      res.status(400).json({ error: resolved.error });
+      return;
+    }
+    Object.assign(updates, resolved.update);
+  } else {
+    if (billingAddress !== undefined) updates.billingAddress = billingAddress;
+    if (billingCity !== undefined) updates.billingCity = billingCity;
+    if (billingState !== undefined) updates.billingState = billingState;
+    if (billingZip !== undefined) updates.billingZip = billingZip;
+  }
   if (physicalAddress !== undefined) updates.physicalAddress = physicalAddress;
   if (physicalCity !== undefined) updates.physicalCity = physicalCity;
   if (physicalState !== undefined) updates.physicalState = physicalState;

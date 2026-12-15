@@ -29,6 +29,8 @@ export const customersTable = pgTable("customers", {
   billingCity: text("billing_city"),
   billingState: text("billing_state"),
   billingZip: text("billing_zip"),
+  /** When set, the mailing address is this customer's property. Null is a billing-only address. */
+  billingPropertyId: integer("billing_property_id"),
   /** Service/property address. Billing fields above remain the mailing address. */
   physicalAddress: text("physical_address"),
   physicalCity: text("physical_city"),

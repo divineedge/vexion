@@ -7,6 +7,7 @@ import { propertyReuseDecision } from "../lib/propertyArchive";
 import { matchingImportedPropertyId, uniqueListedServiceProperties } from "../lib/listedProperties";
 import { getTenantId, getUserId } from "../lib/tenantHelper";
 import { isAdminRole } from "../lib/roles";
+import { isMissingColumnError } from "../lib/settingsFallback";
 import { resolveStaffSession } from "./auth";
 import {
   importUpload,
@@ -860,6 +861,29 @@ router.patch("/properties/:id", async (req, res): Promise<void> => {
   });
 
   if (!updated) { res.status(404).json({ error: "Not found" }); return; }
+
+  if (addressChanged) {
+    try {
+      await db.update(customersTable).set({
+        billingAddress: updated.address,
+        billingCity: updated.city,
+        billingState: updated.state,
+        billingZip: updated.zip,
+      }).where(and(
+        eq(customersTable.tenantId, tenantId),
+        eq(customersTable.id, updated.customerId),
+        eq(customersTable.billingPropertyId, updated.id),
+      ));
+    } catch (error) {
+      let current: unknown = error;
+      let missing = false;
+      for (let depth = 0; current && depth < 6; depth += 1) {
+        if (isMissingColumnError(current)) { missing = true; break; }
+        current = typeof current === "object" && "cause" in current ? current.cause : undefined;
+      }
+      if (!missing) throw error;
+    }
+  }
 
   const [row] = await db.select({ customerName: customersTable.name }).from(customersTable)
     .where(and(eq(customersTable.id, updated.customerId), eq(customersTable.tenantId, tenantId)));

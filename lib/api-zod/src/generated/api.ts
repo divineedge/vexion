@@ -2534,6 +2534,7 @@ export const UpdateCustomerBody = zod.object({
   "billingCity": zod.string().optional(),
   "billingState": zod.string().optional(),
   "billingZip": zod.string().optional(),
+  "billingPropertyId": zod.int().nullish().describe('Set to one of this customer\'s properties to use that property as the mailing address. Set null to save the billing fields as a billing address only. A billing-only address is not saved as a property.'),
   "physicalAddress": zod.string().nullish(),
   "physicalCity": zod.string().nullish(),
   "physicalState": zod.string().nullish(),

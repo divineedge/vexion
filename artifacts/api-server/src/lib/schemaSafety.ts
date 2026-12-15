@@ -205,6 +205,7 @@ const ADDITIVE_SETTINGS_SQL = [
   INVENTORY_KIT_CLASSIFY_SQL,
   ...LINE_CATALOG_SQL,
   ...CUSTOMER_TAG_SCHEMA_SQL,
+  `ALTER TABLE customers ADD COLUMN IF NOT EXISTS billing_property_id integer REFERENCES properties(id) ON DELETE SET NULL`,
 ];
 
 export async function installAdditiveSettingsSchema(): Promise<void> {

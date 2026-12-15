@@ -21,6 +21,11 @@ export interface CustomerUpdate {
   billingCity?: string;
   billingState?: string;
   billingZip?: string;
+  /**
+   * Set to one of this customer's properties to use that property as the mailing address. Set null to save the billing fields as a billing address only.
+   * @nullable
+   */
+  billingPropertyId?: number | null;
   /** @nullable */
   physicalAddress?: string | null;
   /** @nullable */

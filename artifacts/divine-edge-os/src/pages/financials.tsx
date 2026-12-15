@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { catalogPriceForProperty } from '@/lib/pricingMatrix';
+import { WhoToCall } from '@/components/customer/BusinessContacts';
 import { DeliveryHistory } from '@/components/billing/DeliveryHistory';
 import { PaymentPolicyCard } from '@/components/billing/PaymentPolicyCard';
 import { BillingEmailDeliveries } from '@/components/financials/BillingEmailDeliveries';
@@ -1801,6 +1802,7 @@ export default function FinancialsPage() {
                         <TableCell className="font-mono text-xs">{invAny.invoiceNumber}</TableCell>
                         <TableCell>
                           <div className="font-medium">{invAny.customerName ?? '—'}</div>
+                          <WhoToCall name={invAny.callContactName} phone={invAny.callContactPhone} className="mt-0.5 flex text-xs text-muted-foreground" />
                           {invAny.propertyAddress && (
                             <div className="flex items-center gap-1 text-xs text-muted-foreground mt-0.5">
                               <MapPin className="w-3 h-3 shrink-0" />{invAny.propertyAddress}

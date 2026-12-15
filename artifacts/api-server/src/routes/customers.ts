@@ -4,6 +4,16 @@ import { customerListAddress } from "../lib/customerListAddress";
 import { listedPropertyCount, listedPropertyCounts, matchingImportedPropertyId, normalizeServiceStreet } from "../lib/listedProperties";
 import { assertCustomerPlanLimit, CustomerPlanLimitError, readCustomerPlanUsage } from "../lib/customerCapacity";
 import { parseEngagement } from "../lib/leadRelationship";
+import {
+  accountKindOf,
+  contactsForCustomers,
+  ensureCustomerContactSchema,
+  officeCallContact,
+  readAccountKind,
+  readContacts,
+  replaceCustomerContacts,
+  type StoredContact,
+} from "../lib/customerContacts";
 import { importedCustomerAddresses, importedServiceProperty } from "../lib/customerImportAddress";
 import { saveAcquisitionAttribution } from "../lib/acquisitionRewards";
 import { loadTagLibrary } from "../lib/customerTagAttach";
@@ -43,6 +53,15 @@ import {
 } from "../lib/importExport";
 
 const router: IRouter = Router();
+router.use("/customers", async (_req, _res, next) => {
+  try {
+    await ensureCustomerContactSchema();
+    next();
+  } catch (error) {
+    logger.error({ err: error }, "Customer contact storage could not be prepared");
+    next(error);
+  }
+});
 router.use('/customers/:id',async(req,res,next)=>{
  if(!['POST','PATCH','DELETE','PUT'].includes(req.method)){next();return;}
  const id=Number(req.params.id);
@@ -688,9 +707,11 @@ type LastReminderFailure = {
 
 function formatCustomer(
   c: typeof customersTable.$inferSelect,
-  extras?: { propertyCount?: number; createdPropertyId?: number; primaryPropertyAddress?: string | null; thisYearSpend?: number; lastYearSpend?: number; paymentStanding?: PaymentStanding; lastReminderFailure?: LastReminderFailure; referringCustomerName?: string | null; tagLibrary?: string[] }
+  extras?: { propertyCount?: number; createdPropertyId?: number; primaryPropertyAddress?: string | null; thisYearSpend?: number; lastYearSpend?: number; paymentStanding?: PaymentStanding; lastReminderFailure?: LastReminderFailure; referringCustomerName?: string | null; tagLibrary?: string[]; contacts?: StoredContact[] }
 ) {
   const storedTags = c.tags ?? [];
+  const contacts = extras?.contacts ?? [];
+  const call = officeCallContact(c.accountKind, contacts);
   return {
     id: c.id,
     tenantId: c.tenantId,
@@ -699,6 +720,16 @@ function formatCustomer(
     phone: c.phone,
     secondaryPhone: c.secondaryPhone ?? null,
     company: c.company ?? null,
+    accountKind: accountKindOf(c.accountKind),
+    contacts: contacts.map(contact => ({
+      id: contact.id,
+      name: contact.name,
+      phone: contact.phone,
+      email: contact.email,
+      role: contact.role,
+      isCallContact: contact.isCallContact,
+    })),
+    ...call,
     customerType: c.customerType ?? null,
     referralSource: c.referralSource ?? null,
     referringCustomerId: c.referringCustomerId ?? null,
@@ -747,13 +778,14 @@ function formatCustomer(
   };
 }
 
-async function formatCustomerForTenant(
+async function presentCustomer(
   tenantId: number,
   customer: typeof customersTable.$inferSelect,
   extras?: Parameters<typeof formatCustomer>[1],
 ) {
   const tagLibrary = extras?.tagLibrary ?? await loadTagLibrary(tenantId);
-  return formatCustomer(customer, { ...extras, tagLibrary });
+  const contacts = extras?.contacts ?? (await contactsForCustomers(tenantId, [customer.id])).get(customer.id) ?? [];
+  return formatCustomer(customer, { ...extras, tagLibrary, contacts });
 }
 
 /**
@@ -820,12 +852,23 @@ async function readCustomerListRows(req: Request, tenantId: number, applyHiddenF
     ? eq(customersTable.recordKind, requestedKind)
     : undefined;
   const baseWhere=and(archiveWhere,isNull(customersTable.mergedIntoCustomerId),hiddenWhere,kindWhere);
+  const needle = `%${q}%`;
   let where = q
     ? and(baseWhere, or(
-        ilike(customersTable.name, `%${q}%`),
-        ilike(customersTable.company, `%${q}%`),
-        ilike(customersTable.email, `%${q}%`),
-        ilike(customersTable.phone, `%${q}%`),
+        ilike(customersTable.name, needle),
+        ilike(customersTable.company, needle),
+        ilike(customersTable.email, needle),
+        ilike(customersTable.phone, needle),
+        sql`exists (
+          select 1 from customer_contacts
+          where customer_contacts.customer_id = ${customersTable.id}
+            and customer_contacts.tenant_id = ${tenantId}
+            and (
+              customer_contacts.name ilike ${needle}
+              or customer_contacts.phone ilike ${needle}
+              or customer_contacts.email ilike ${needle}
+            )
+        )`,
       ))
     : baseWhere;
 
@@ -956,6 +999,7 @@ router.get("/customers", async (req, res): Promise<void> => {
 
   const planUsage = await readCustomerPlanUsage(tenantId);
   const tagLibrary = await loadTagLibrary(tenantId);
+  const contactMap = await contactsForCustomers(tenantId, rows.map(row => row.id));
   res.json({
     items: rows.map(c => ({ ...formatCustomer(c, {
       propertyCount: propMap.get(c.id) ?? 0,
@@ -963,7 +1007,7 @@ router.get("/customers", async (req, res): Promise<void> => {
       lastReminderFailure: failureMap.get(c.id) ?? null,
       referringCustomerName: c.referringCustomerId ? referrerMap[c.referringCustomerId] ?? null : null,
       tagLibrary,
-    }), lastServiceDate: lastServiceMap[c.id] ?? null })),
+    }), lastServiceDate: lastServiceMap[c.id] ?? null, listAddress: customerListAddress(propertiesByCustomer.get(c.id) ?? [], c, c.id) })),
     total: Number(count),
     page: pageNum,
     limit: limitNum ?? Number(count),
@@ -988,6 +1032,21 @@ router.post("/customers", async (req, res): Promise<void> => {
   const phoneValue = typeof phone === "string" ? phone.trim() : "";
   if (typeof name !== "string" || !name.trim()) {
     res.status(400).json({ error: "name is required" });
+    return;
+  }
+  const accountKindInput = readAccountKind(req.body?.accountKind);
+  if (!accountKindInput.ok) {
+    res.status(400).json({ error: accountKindInput.error });
+    return;
+  }
+  const contactInput = readContacts(req.body?.contacts);
+  if (!contactInput.ok) {
+    res.status(400).json({ error: contactInput.error });
+    return;
+  }
+  const accountKind = accountKindInput.kind ?? "person";
+  if (accountKind !== "business" && (contactInput.contacts?.length ?? 0) > 0) {
+    res.status(400).json({ error: "A person keeps one name, phone, and email" });
     return;
   }
   if (creatingLead && !emailValue && !phoneValue) {
@@ -1075,6 +1134,7 @@ router.post("/customers", async (req, res): Promise<void> => {
       tenantId, name: name.trim(), email: emailValue, phone: phoneValue,
       recordKind: creatingLead ? "lead" : "customer",
       engagement,
+      accountKind,
       secondaryPhone: secondaryPhone ?? null, company: company ?? null, customerType: customerType ?? null,
       referralSource: referralSource ?? null, billingAddress: billingAddress ?? null, billingCity: billingCity ?? null,
       referringCustomerId: referrer?.id ?? null,
@@ -1089,6 +1149,9 @@ router.post("/customers", async (req, res): Promise<void> => {
       emailOptOut: req.body?.receiveEmails === false,
       ...preferenceUpdates,
     }).returning();
+    if (accountKind === "business" && contactInput.contacts) {
+      await replaceCustomerContacts(tx, tenantId, createdCustomer.id, contactInput.contacts);
+    }
     await saveAcquisitionAttribution(tenantId,createdCustomer.id,{acquiredByEmployeeId:req.body.acquiredByEmployeeId,doorHangerVisitId:req.body.doorHangerVisitId},tx);
     createdCustomer.acquiredByEmployeeId=req.body.acquiredByEmployeeId??null;
     createdCustomer.doorHangerVisitId=req.body.doorHangerVisitId??null;
@@ -1113,7 +1176,7 @@ router.post("/customers", async (req, res): Promise<void> => {
   await db.insert(activityLogTable).values({ tenantId, userId, type: "customer_added", message: `New ${creatingLead ? "lead" : "customer"} "${name}" added${duplicate ? ` as a separate account after duplicate warning (matching record ${duplicate.id})` : ""}`, entityId: customer.id });
   void syncCustomerToMailchimp(tenantId, customer);
 
-  res.status(201).json(await formatCustomerForTenant(tenantId, customer, { propertyCount: createdPropertyId ? 1 : 0, createdPropertyId, referringCustomerName: referrer?.name ?? null }));
+  res.status(201).json(await presentCustomer(tenantId, customer, { propertyCount: createdPropertyId ? 1 : 0, createdPropertyId, referringCustomerName: referrer?.name ?? null }));
 });
 
 router.get("/customers/:id", async (req, res): Promise<void> => {
@@ -1150,7 +1213,7 @@ router.get("/customers/:id", async (req, res): Promise<void> => {
       : Promise.resolve([]),
   ]);
 
-  res.json(await formatCustomerForTenant(tenantId, customer, {
+  res.json(await presentCustomer(tenantId, customer, {
     propertyCount: propRows[0]?.count ?? 0,
     thisYearSpend: thisYearRows[0]?.total ?? 0,
     lastYearSpend: lastYearRows[0]?.total ?? 0,
@@ -1187,7 +1250,7 @@ router.post("/customers/:id/promote", async (req, res): Promise<void> => {
   await db.insert(activityLogTable).values({
     tenantId, userId, type: "lead_promoted", message: `Lead "${updated.name}" moved to customers`, entityId: id,
   });
-  res.json(await formatCustomerForTenant(tenantId, updated));
+  res.json(await presentCustomer(tenantId, updated));
 });
 
 router.patch("/customers/:id", async (req, res): Promise<void> => {
@@ -1204,6 +1267,21 @@ router.patch("/customers/:id", async (req, res): Promise<void> => {
   const [existing] = await db.select().from(customersTable)
     .where(and(eq(customersTable.id, id), eq(customersTable.tenantId, tenantId))).limit(1);
   if (!existing) { res.status(404).json({ error: "Not found" }); return; }
+  const accountKindInput = readAccountKind(req.body?.accountKind);
+  if (!accountKindInput.ok) {
+    res.status(400).json({ error: accountKindInput.error });
+    return;
+  }
+  const contactInput = readContacts(req.body?.contacts);
+  if (!contactInput.ok) {
+    res.status(400).json({ error: contactInput.error });
+    return;
+  }
+  const nextAccountKind = accountKindInput.kind ?? accountKindOf(existing.accountKind);
+  if (nextAccountKind !== "business" && (contactInput.contacts?.length ?? 0) > 0) {
+    res.status(400).json({ error: "A person keeps one name, phone, and email" });
+    return;
+  }
   const nextEngagement = req.body?.engagement === undefined ? undefined : parseEngagement(req.body.engagement);
   if (req.body?.engagement !== undefined && !nextEngagement) {
     res.status(400).json({ error: "engagement must be cold, warm, or active" });
@@ -1244,6 +1322,7 @@ router.patch("/customers/:id", async (req, res): Promise<void> => {
     res.status((error as { status?: number }).status ?? 400).json({ error: (error as Error).message });
     return;
   }
+  if (accountKindInput.kind) updates.accountKind = accountKindInput.kind;
   if (name) updates.name = name;
   if (email) updates.email = email;
   if (phone) updates.phone = phone;
@@ -1383,6 +1462,9 @@ router.patch("/customers/:id", async (req, res): Promise<void> => {
     if("acquiredByEmployeeId" in req.body || "doorHangerVisitId" in req.body){
       await saveAcquisitionAttribution(tenantId,id,Object.fromEntries(["acquiredByEmployeeId","doorHangerVisitId"].filter(key=>key in req.body).map(key=>[key,req.body[key]])),tx);
     }
+    if (nextAccountKind === "business" && contactInput.contacts) {
+      await replaceCustomerContacts(tx, tenantId, id, contactInput.contacts);
+    }
     if (Object.keys(updates).length === 0) {
       return tx.select()
         .from(customersTable)
@@ -1401,7 +1483,7 @@ router.patch("/customers/:id", async (req, res): Promise<void> => {
   if (tags !== undefined) void syncCustomerToMailchimp(tenantId, updated);
 
   const count = await countListedProperties(tenantId, id);
-  res.json(await formatCustomerForTenant(tenantId, updated, { propertyCount: count, referringCustomerName: referrer?.name ?? null }));
+  res.json(await presentCustomer(tenantId, updated, { propertyCount: count, referringCustomerName: referrer?.name ?? null }));
 });
 
 router.delete("/customers/:id", async (req, res): Promise<void> => {
@@ -1438,7 +1520,7 @@ async function setCustomerHidden(req: import("express").Request, res: import("ex
     .where(and(eq(customersTable.id, id), eq(customersTable.tenantId, tenantId)))
     .returning();
   if (!updated) { res.status(404).json({ error: "Not found" }); return; }
-  res.json(await formatCustomerForTenant(tenantId, updated));
+  res.json(await presentCustomer(tenantId, updated));
 }
 
 router.post("/customers/:id/hide", async (req, res): Promise<void> => {
@@ -1578,7 +1660,7 @@ router.post("/customers/:id/attach-payment-method", async (req, res): Promise<vo
 
   if(req.body.authorizationAccepted===true)await authorizeSavedCard(tenantId,id,paymentMethodId,"staff-confirmed-customer-authorization");
   const count = await countListedProperties(tenantId, id);
-  res.json(await formatCustomerForTenant(tenantId, updated, { propertyCount: count }));
+  res.json(await presentCustomer(tenantId, updated, { propertyCount: count }));
 });
 
 // ── PAYMENT METHOD ────────────────────────────────────────────────────────────
@@ -1848,7 +1930,7 @@ router.post("/customers/:id/resume-service", async (req, res): Promise<void> => 
 
   const propCount = await countListedProperties(tenantId, id);
   const paymentStanding = await computePaymentStanding(tenantId, id);
-  res.json(await formatCustomerForTenant(tenantId, customer, { propertyCount: propCount, paymentStanding }));
+  res.json(await presentCustomer(tenantId, customer, { propertyCount: propCount, paymentStanding }));
 });
 
 // ---------------------------------------------------------------------------

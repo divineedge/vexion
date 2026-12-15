@@ -91,6 +91,7 @@ function JobCard({
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="font-semibold">{job.customerName}</p>
+          {job.callContactName ? <p className="text-sm text-muted-foreground" title={`Call ${job.callContactName}`}>Call {job.callContactName}{job.callContactPhone ? ` · ${job.callContactPhone}` : ""}</p> : null}
           <p className="text-sm text-muted-foreground">{[job.address, job.city, job.state].filter(Boolean).join(", ")}</p>
         </div>
         {job.lockedTimeWindow && <Lock className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-label="Locked time window" />}

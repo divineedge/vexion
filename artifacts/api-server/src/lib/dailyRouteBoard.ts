@@ -13,6 +13,7 @@ import {
   usersTable,
 } from "@workspace/db";
 import { installDailyRouteSchema } from "./dailyRouteSchema";
+import { applyCallContacts } from "./customerContacts";
 import { measureOrder, optimizeRoute, type OptimizePoint, type OptimizeResult, type OptimizeStop } from "./routeOptimize";
 import { todayInTimeZone, zonedDateTime } from "./dailyRouteTime";
 
@@ -53,6 +54,8 @@ export interface BoardJob {
   crewId: number | null;
   assigneeId: number | null;
   customerName: string;
+  callContactName: string | null;
+  callContactPhone: string | null;
   service: string;
   address: string;
   city: string | null;
@@ -386,13 +389,16 @@ export async function loadDailyBoard(tenantId: number, userId: number, requested
       sql`(${jobsTable.scheduledAt} AT TIME ZONE ${timezone})::date = ${date}::date`,
     ));
 
-  let jobs: BoardJob[] = rows.map(row => {
+  const callRows = await applyCallContacts(tenantId, rows.map(row => ({ customerId: row.job.customerId })));
+  let jobs: BoardJob[] = rows.map((row, index) => {
     const pct = row.servicePct != null ? Number(row.servicePct) : globalPct;
     return {
       id: row.job.id,
       crewId: row.job.crewId,
       assigneeId: row.job.assigneeId,
       customerName: row.customerName ?? "Customer",
+      callContactName: callRows[index]?.callContactName ?? null,
+      callContactPhone: callRows[index]?.callContactPhone ?? null,
       service: row.serviceName ?? row.job.title,
       address: row.address ?? "",
       city: row.city,

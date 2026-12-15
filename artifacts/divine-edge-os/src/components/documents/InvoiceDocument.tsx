@@ -385,6 +385,7 @@ export function InvoiceDocument({ invoice, businessProfile, preview = false, hid
             <CardContent className="pt-4 pb-4">
               <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide mb-1">Bill To</p>
               <p className="font-semibold">{inv.customerName}</p>
+              {inv.callContactName ? <p className="text-sm text-muted-foreground" data-testid="who-to-call">Call {inv.callContactName}{inv.callContactPhone ? ` · ${inv.callContactPhone}` : ''}</p> : null}
             </CardContent>
           </Card>
         )}

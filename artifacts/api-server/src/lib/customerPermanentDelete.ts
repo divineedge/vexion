@@ -15,6 +15,7 @@ const PROPERTY_ROWS_REMOVED_WITH_PROPERTY = new Set([
 /** Login sessions are not customer history. */
 const CUSTOMER_ROWS_REMOVED_WITH_CUSTOMER = new Set([
   "customer_otp_sessions",
+  "customer_contacts",
   "properties",
 ]);
 
@@ -213,6 +214,7 @@ export async function permanentlyDeleteCustomer(tenantId: number, customerId: nu
         await tx.execute(sql`DELETE FROM properties WHERE tenant_id = ${tenantId} AND customer_id = ${customerId}`);
       }
       await deleteIfPresent(tx, sql`DELETE FROM customer_otp_sessions WHERE tenant_id = ${tenantId} AND customer_id = ${customerId}`);
+      await deleteIfPresent(tx, sql`DELETE FROM customer_contacts WHERE tenant_id = ${tenantId} AND customer_id = ${customerId}`);
       await tx.execute(sql`DELETE FROM customers WHERE id = ${customerId} AND tenant_id = ${tenantId}`);
     });
   } catch (error) {

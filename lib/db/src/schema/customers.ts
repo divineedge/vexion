@@ -16,6 +16,12 @@ export const customersTable = pgTable("customers", {
   phone: text("phone").notNull(),
   secondaryPhone: text("secondary_phone"),
   company: text("company"),
+  /**
+   * person: one name with their own phone and email.
+   * business: this customer's name is the business. People are customer_contacts.
+   * Existing rows stay person so a current name is not split into a contact.
+   */
+  accountKind: text("account_kind").notNull().default("person"),
   customerType: text("customer_type"),
   referralSource: text("referral_source"),
   referringCustomerId: integer("referring_customer_id").references((): AnyPgColumn => customersTable.id, { onDelete: "set null" }),

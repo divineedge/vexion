@@ -6,6 +6,8 @@ export interface RouteJob {
   crewId: number | null;
   assigneeId: number | null;
   customerName: string;
+  callContactName?: string | null;
+  callContactPhone?: string | null;
   service: string;
   address: string;
   city: string | null;

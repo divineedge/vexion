@@ -12556,6 +12556,24 @@ components:
         revenue:
           type: number
 
+    CustomerContact:
+      type: object
+      required: [name, isCallContact]
+      properties:
+        id:
+          type: [integer, "null"]
+        name:
+          type: string
+        phone:
+          type: ["string", "null"]
+        email:
+          type: ["string", "null"]
+        role:
+          type: ["string", "null"]
+        isCallContact:
+          type: boolean
+          description: The person the office calls. One contact is marked.
+
     Customer:
       type: object
       required: [id, tenantId, name, email, phone, createdAt]
@@ -12577,6 +12595,23 @@ components:
         secondaryPhone:
           type: ["string", "null"]
         company:
+          type: ["string", "null"]
+        accountKind:
+          type: string
+          enum: [person, business]
+          description: person keeps one name, phone, and email. business stores the business name, address, and billing on this customer. People at the business are contacts.
+        contacts:
+          type: array
+          items:
+            $ref: "#/components/schemas/CustomerContact"
+        callContactName:
+          type: ["string", "null"]
+          description: Person to call when this business marked one. Never replaces the customer name.
+        callContactPhone:
+          type: ["string", "null"]
+        callContactEmail:
+          type: ["string", "null"]
+        callContactRole:
           type: ["string", "null"]
         customerType:
           type: ["string", "null"]
@@ -12716,6 +12751,13 @@ components:
           type: string
         company:
           type: string
+        accountKind:
+          type: string
+          enum: [person, business]
+        contacts:
+          type: array
+          items:
+            $ref: "#/components/schemas/CustomerContact"
         customerType:
           type: string
         referralSource:
@@ -12772,6 +12814,13 @@ components:
           type: string
         company:
           type: string
+        accountKind:
+          type: string
+          enum: [person, business]
+        contacts:
+          type: array
+          items:
+            $ref: "#/components/schemas/CustomerContact"
         customerType:
           type: string
         referralSource:

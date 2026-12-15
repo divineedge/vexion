@@ -12,6 +12,7 @@ import { saveHourlyJobCharge } from "../lib/hourlyBilling";
 import { eq, and, sql, inArray, ne, isNull } from "drizzle-orm";
 import crypto from "crypto";
 import { getTenantId, getUserId } from "../lib/tenantHelper";
+import { applyCallContacts } from "../lib/customerContacts";
 import { invoiceDocumentDefaults } from "../lib/invoiceDocumentDefaults";
 import { invoiceMeasurementNote } from "../lib/customerMeasurements";
 import { customerInvoiceGrouping, propertyInvoiceGroups, labelPropertyLine, type PropertyInvoiceLine } from "../lib/invoicePropertyGrouping";
@@ -273,7 +274,7 @@ router.get("/invoices", async (req, res): Promise<void> => {
     .where(where)
     .orderBy(sql`${invoicesTable.createdAt} DESC`);
 
-  res.json(rows.map(r => formatInvoice(r.invoice, r.customerName, r.propertyAddress)));
+  res.json(await applyCallContacts(tenantId, rows.map(r => formatInvoice(r.invoice, r.customerName, r.propertyAddress))));
 });
 
 router.post("/invoices/from-job/:jobId", async (req, res): Promise<void> => {
@@ -531,11 +532,12 @@ router.get("/invoices/:id", async (req, res): Promise<void> => {
     invoiceMeasurementNote(row.invoice),
     chemicalRecordsForInvoice(tenantId, row.invoice),
   ]);
-  res.json({
+  const invoicePayload = {
     ...formatInvoice(row.invoice, row.customerName, row.propertyAddress),
     chemicalApplications,
     measurementNote: note,
-  });
+  };
+  res.json((await applyCallContacts(tenantId, [invoicePayload]))[0]);
 });
 
 router.patch("/invoices/:id", async (req, res): Promise<void> => {

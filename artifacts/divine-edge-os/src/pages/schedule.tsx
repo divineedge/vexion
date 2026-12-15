@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { JobFormPanel, useMissingRequiredForms } from '@/components/forms/JobFormPanel';
+import { WhoToCall } from '@/components/customer/BusinessContacts';
 import { directionsUrl } from '@/lib/directions';
 import { formatInventoryQuantity } from '@/lib/inventoryPartForm';
 import { collapsedJobPartsLine, type UsedPartCost } from '@/lib/jobPartsInvoice';
@@ -1755,6 +1756,7 @@ export default function SchedulePage() {
                             <span title={format(new Date(job.scheduledAt), 'EEEE, MMMM d, yyyy h:mm a')}>{format(new Date(job.scheduledAt), 'h:mm a')}{(job as any).estimatedDuration ? ` – ${format(new Date(new Date(job.scheduledAt).getTime() + (job as any).estimatedDuration * 60000), 'h:mm a')}` : ''}</span>
                           </div>
                           {job.customerName && <div className="mt-0.5 truncate opacity-80" title={job.customerName}>{job.customerName}</div>}
+                          <WhoToCall name={(job as { callContactName?: string | null }).callContactName} phone={(job as { callContactPhone?: string | null }).callContactPhone} className="mt-0.5 block truncate opacity-70" />
                           {(job as any).propertyAddress && <div className="mt-0.5 truncate opacity-60 text-[10px]" title={(job as any).propertyAddress}>{(job as any).propertyAddress}</div>}
                           {(job.recurrenceRule || job.recurrenceParentId) && (
                             <div className="mt-0.5 flex items-center gap-1 opacity-70" title={(job as any).recurrenceDescription ?? 'Recurring job'}>
@@ -1833,6 +1835,7 @@ export default function SchedulePage() {
                             <span className="text-[9px] uppercase tracking-wide font-bold opacity-60">EST</span>
                             {est.customerName ?? `Estimate #${est.id}`}
                           </div>
+                          <WhoToCall name={(est as { callContactName?: string | null }).callContactName} className="mt-0.5 block truncate opacity-70" />
                           {est.status && (
                             <div className="mt-0.5">
                               <span title={`Estimate status: ${est.status}`} className={`text-[9px] uppercase tracking-wide font-bold px-1 rounded ${est.status === 'approved' ? 'bg-emerald-200 text-emerald-800' : est.status === 'declined' ? 'bg-red-200 text-red-800' : est.status === 'sent' ? 'bg-amber-200 text-amber-800' : 'opacity-60'}`}>{est.status}</span>
@@ -1865,6 +1868,7 @@ export default function SchedulePage() {
                             </div>
                           )}
                           {visit.customerName && <div className="mt-0.5 truncate opacity-80">{visit.customerName}</div>}
+                          <WhoToCall name={(visit as { callContactName?: string | null }).callContactName} className="mt-0.5 block truncate opacity-70" />
                         </div>
                       ))}
                     </div>
@@ -2470,15 +2474,21 @@ export default function SchedulePage() {
                         {(selectedJob as any).customerId ? (
                           <Link href={`/customers/${(selectedJob as any).customerId}`} title={`View ${selectedJob.customerName}`} className="text-sm text-primary hover:underline">{selectedJob.customerName}</Link>
                         ) : <span>{selectedJob.customerName}</span>}
-                        {(selectedJob as any).customerPhone && (
-                          <a href={`tel:${(selectedJob as any).customerPhone}`} className="text-xs text-muted-foreground hover:text-primary flex items-center gap-0.5" title="Call customer">
-                            <Phone className="w-3 h-3" />{(selectedJob as any).customerPhone}
-                          </a>
-                        )}
-                        {(selectedJob as any).customerEmail && (
-                          <a href={`mailto:${(selectedJob as any).customerEmail}`} className="text-xs text-muted-foreground hover:text-primary flex items-center gap-0.5" title="Email customer">
-                            <Mail className="w-3 h-3" />{(selectedJob as any).customerEmail}
-                          </a>
+                        {(selectedJob as any).callContactName ? (
+                          <WhoToCall name={(selectedJob as any).callContactName} phone={(selectedJob as any).callContactPhone} email={(selectedJob as any).callContactEmail} />
+                        ) : (
+                          <>
+                            {(selectedJob as any).customerPhone && (
+                              <a href={`tel:${(selectedJob as any).customerPhone}`} className="text-xs text-muted-foreground hover:text-primary flex items-center gap-0.5" title="Call customer">
+                                <Phone className="w-3 h-3" />{(selectedJob as any).customerPhone}
+                              </a>
+                            )}
+                            {(selectedJob as any).customerEmail && (
+                              <a href={`mailto:${(selectedJob as any).customerEmail}`} className="text-xs text-muted-foreground hover:text-primary flex items-center gap-0.5" title="Email customer">
+                                <Mail className="w-3 h-3" />{(selectedJob as any).customerEmail}
+                              </a>
+                            )}
+                          </>
                         )}
                       </div>
                     </div>
@@ -2581,6 +2591,7 @@ export default function SchedulePage() {
                         <Link href={`/customers/${selectedJob.customerId}`} className="hover:underline text-primary" title={`View ${selectedJob.customerName ?? `Customer #${selectedJob.customerId}`}`}>
                           {selectedJob.customerName ?? `Customer #${selectedJob.customerId}`}
                         </Link>
+                        <WhoToCall name={(selectedJob as { callContactName?: string | null }).callContactName} phone={(selectedJob as { callContactPhone?: string | null }).callContactPhone} />
                       </div>
                     </div>
                   )}

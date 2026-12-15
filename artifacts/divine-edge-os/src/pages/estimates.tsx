@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { DeliveryHistory } from '@/components/billing/DeliveryHistory';
 import { EstimateCustomerPicker } from '@/components/customer/EstimateCustomerPicker';
+import { WhoToCall } from '@/components/customer/BusinessContacts';
 import { serverErrorMessage } from '@/lib/serverError';
 import { PreviewActions } from '@/components/documents/PreviewActions';
 import { WordingField } from '@/components/documents/WordingField';
@@ -935,6 +936,7 @@ export default function EstimatesPage() {
                           ? <button className="flex items-center gap-1 text-primary hover:underline" title={`View ${est.customerName}`} onClick={e => { e.stopPropagation(); setLocation(`/customers/${(est as any).customerId}`); }}><User className="w-3 h-3" />{est.customerName}</button>
                           : <span className="flex items-center gap-1"><User className="w-3 h-3" />{est.customerName}</span>
                       )}
+                      <WhoToCall name={(est as { callContactName?: string | null }).callContactName} phone={(est as { callContactPhone?: string | null }).callContactPhone} />
                       {est.propertyAddress && <span className="flex items-center gap-1" title={est.propertyAddress}><MapPin className="w-3 h-3" />{est.propertyAddress}</span>}
                       {est.scheduledAt && <span className="flex items-center gap-1"><Clock className="w-3 h-3" />{format(new Date(est.scheduledAt), 'MMM d, yyyy')}</span>}
                       {(est as any).assigneeName && <span className="flex items-center gap-1 text-muted-foreground" title={`Assigned to: ${(est as any).assigneeName}`}><User className="w-3 h-3" />{(est as any).assigneeName}</span>}
@@ -1573,6 +1575,7 @@ export default function EstimatesPage() {
                         {(selectedEstimate as any).customerId ? (
                           <button className="text-sm text-primary hover:underline" title={`View ${selectedEstimate.customerName}`} onClick={() => { setSelectedId(null); setLocation(`/customers/${(selectedEstimate as any).customerId}`); }}>{selectedEstimate.customerName}</button>
                         ) : selectedEstimate.customerName}
+                        <WhoToCall name={(selectedEstimate as { callContactName?: string | null }).callContactName} phone={(selectedEstimate as { callContactPhone?: string | null }).callContactPhone} email={(selectedEstimate as { callContactEmail?: string | null }).callContactEmail} />
                       </div>
                     </div>
                   )}

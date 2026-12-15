@@ -11,6 +11,7 @@ import { db, estimatesTable, visitsTable, jobsTable, customersTable, propertiesT
 import { eq, and, sql, desc, isNull } from "drizzle-orm";
 import { getStripeClient, getStripePublishableKey, ensureStripeCustomer } from "../lib/stripe";
 import { getTenantId, getUserId } from "../lib/tenantHelper";
+import { applyCallContacts } from "../lib/customerContacts";
 import { getCallerRole, isAdminRole, isOwnerRole } from "../lib/roles";
 import { requireVerifiedStaff } from "../lib/verifiedStaff";
 import { sendReviewRequest } from "../lib/reviewService";
@@ -413,11 +414,11 @@ router.get("/estimates", async (req, res): Promise<void> => {
     .where(where)
     .orderBy(desc(estimatesTable.createdAt));
 
-  res.json(rows.map(r => formatEstimate(r.estimate, {
+  res.json(await applyCallContacts(tenantId, rows.map(r => formatEstimate(r.estimate, {
     customerName: r.customerName,
     assigneeName: r.assigneeName,
     propertyAddress: r.propertyAddress,
-  })));
+  }))));
 });
 
 // ── PIPELINE STATS ────────────────────────────────────────────────────────────
@@ -559,7 +560,8 @@ router.get("/estimates/:id", async (req, res): Promise<void> => {
     .where(and(eq(estimatesTable.id, id), eq(estimatesTable.tenantId, tenantId)));
 
   if (!row) { res.status(404).json({ error: "Not found" }); return; }
-  res.json(formatEstimate(row.estimate, { customerName: row.customerName, assigneeName: row.assigneeName, propertyAddress: row.propertyAddress, templateName: row.templateName }));
+  const estimatePayload = formatEstimate(row.estimate, { customerName: row.customerName, assigneeName: row.assigneeName, propertyAddress: row.propertyAddress, templateName: row.templateName });
+  res.json((await applyCallContacts(tenantId, [estimatePayload]))[0]);
 });
 
 // ── UPDATE ────────────────────────────────────────────────────────────────────

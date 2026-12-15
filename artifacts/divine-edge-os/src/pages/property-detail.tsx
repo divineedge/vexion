@@ -640,7 +640,7 @@ export default function PropertyDetailPage() {
                     <Satellite className="w-5 h-5 text-primary" /> Satellite View & Measurements
                   </CardTitle>
                   <CardDescription>
-                    Draw labeled zones on the satellite map. Street names stay on the imagery so you can confirm the pin is on the right house. Drag a dot to move it, including after it is saved. Back removes the last dot. Drag the pin to set the property location.
+                    Draw labeled zones on the satellite map. Street names stay on the imagery so you can confirm the pin is on the right house. Drag a dot to move it, including after it is saved. Undo removes the last dot. Save stores the measurement. Drag the pin to set the property location.
                     {savingMeasurements && <span className="ml-2 text-primary animate-pulse">Saving...</span>}
                   </CardDescription>
                 </div>

@@ -105,10 +105,13 @@ export function SatelliteMeasurementMap({
             const color = z.color || "#f5d76e";
             const hover = () => setHoveredId(z.id);
             const leave = () => setHoveredId(current => current === z.id ? null : current);
+            const closedLinear = z.mode === "linear" && (z as { closed?: boolean }).closed === true && z.vertices.length >= 3;
+            const drawPoints = closedLinear ? [...z.vertices, z.vertices[0]] : z.vertices;
+            const outline = drawPoints.map(v => local(v[0], v[1]).join(",")).join(" ");
             return z.mode === "linear" ? (
               <g key={z.id}>
-                <polyline points={p} fill="none" stroke="transparent" strokeWidth={18} strokeLinejoin="round" strokeLinecap="round" className="cursor-pointer" data-testid={`measurement-area-${z.id}`} onMouseEnter={hover} onMouseLeave={leave} />
-                <polyline points={p} fill="none" stroke={color} strokeWidth={4} strokeLinejoin="round" strokeLinecap="round" className="pointer-events-none" />
+                <polyline points={outline} fill="none" stroke="transparent" strokeWidth={18} strokeLinejoin="round" strokeLinecap="round" className="cursor-pointer" data-testid={`measurement-area-${z.id}`} onMouseEnter={hover} onMouseLeave={leave} />
+                <polyline points={outline} fill="none" stroke={color} strokeWidth={4} strokeLinejoin="round" strokeLinecap="round" className="pointer-events-none" />
               </g>
             ) : (
               <polygon key={z.id} points={p} fill={color} fillOpacity={0.3} stroke={color} strokeWidth={2.5} className="cursor-pointer" data-testid={`measurement-area-${z.id}`} onMouseEnter={hover} onMouseLeave={leave} />

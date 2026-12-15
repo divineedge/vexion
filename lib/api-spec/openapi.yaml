@@ -12629,6 +12629,9 @@ components:
           type: ["string", "null"]
         billingZip:
           type: ["string", "null"]
+        billingPropertyId:
+          type: ["integer", "null"]
+          description: When set, the mailing address is this customer's property. Null means the billing fields are a billing address only and are not a property.
         physicalAddress:
           type: ["string", "null"]
           description: Service/property street address; billing fields remain the mailing address
@@ -12835,6 +12838,9 @@ components:
           type: string
         billingZip:
           type: string
+        billingPropertyId:
+          type: ["integer", "null"]
+          description: Set to one of this customer's properties to use that property as the mailing address. Set null to save the billing fields as a billing address only. A billing-only address is not saved as a property.
         physicalAddress:
           type: ["string", "null"]
         physicalCity:

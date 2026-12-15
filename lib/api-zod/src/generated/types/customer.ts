@@ -40,6 +40,11 @@ export interface Customer {
   /** @nullable */
   billingZip?: string | null;
   /**
+   * When set, the mailing address is this customer's property. Null means the billing fields are a billing address only and are not a property.
+   * @nullable
+   */
+  billingPropertyId?: number | null;
+  /**
      * Service/property street address; billing fields remain the mailing address
      * @nullable
      */

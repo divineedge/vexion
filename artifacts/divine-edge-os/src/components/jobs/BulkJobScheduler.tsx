@@ -184,7 +184,7 @@ function CustomerJobRow({
         <Select value={row.propertyId} onValueChange={propertyId => onChange({ propertyId })} disabled={!row.customerId || disabled}>
           <SelectTrigger><SelectValue placeholder={row.customerId ? 'Select property...' : 'Choose customer first'} /></SelectTrigger>
           <SelectContent>
-            {properties.map(property => <SelectItem key={property.id} value={String(property.id)}>{property.address}</SelectItem>)}
+            {properties.map(property => <SelectItem key={property.id} value={String(property.id)}>{property.nickname ? `${property.nickname} · ${property.address}` : property.address}</SelectItem>)}
           </SelectContent>
         </Select>
       </div>

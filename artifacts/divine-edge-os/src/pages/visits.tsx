@@ -375,7 +375,7 @@ export default function VisitsPage() {
               <Select value={form.propertyId} onValueChange={v => setForm(f => ({ ...f, propertyId: v }))} disabled={!form.customerId}>
                 <SelectTrigger title="Property to visit"><SelectValue placeholder={form.customerId ? 'Select property…' : 'Select a customer first'} /></SelectTrigger>
                 <SelectContent>
-                  {(customerProperties ?? []).map((p: any) => <SelectItem key={p.id} value={String(p.id)}>{p.address}{p.city ? `, ${p.city}` : ''}</SelectItem>)}
+                  {(customerProperties ?? []).map((p: any) => <SelectItem key={p.id} value={String(p.id)}>{p.nickname ? `${p.nickname} · ` : ''}{p.address}{p.city ? `, ${p.city}` : ''}</SelectItem>)}
                 </SelectContent>
               </Select>
               {!form.customerId && <p className="text-xs text-muted-foreground">Select a customer to choose their property.</p>}

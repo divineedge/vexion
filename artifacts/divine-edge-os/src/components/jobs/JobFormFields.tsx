@@ -162,7 +162,7 @@ export interface JobFormFieldsProps {
   setForm: React.Dispatch<React.SetStateAction<NewJobForm>>;
   customers: { id: number; name: string; physicalAddress?: string | null; primaryPropertyAddress?: string | null; recordKind?: string | null }[];
   /** Properties for the selected customer. Pass an empty array when none are loaded yet. */
-  properties: ({ id: number; address: string } & MeasuredProperty)[];
+  properties: ({ id: number; address: string; nickname?: string | null } & MeasuredProperty)[];
   users: { id: number; name: string; role: string }[];
   crews?: { id: number; name: string }[];
   ownersSchedulable?: boolean;
@@ -417,7 +417,7 @@ export function JobFormFields({ form, setForm, customers, properties, users, cre
             <SelectContent>
               <SelectItem value="__none__">Select property…</SelectItem>
               {properties.map(p => (
-                <SelectItem key={p.id} value={String(p.id)}>{p.address}</SelectItem>
+                <SelectItem key={p.id} value={String(p.id)}>{p.nickname ? `${p.nickname} · ${p.address}` : p.address}</SelectItem>
               ))}
             </SelectContent>
           </Select>

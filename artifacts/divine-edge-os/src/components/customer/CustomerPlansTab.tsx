@@ -33,7 +33,7 @@ const addDaysToKey = (key: string, days: number) => { const [y, m, d] = key.spli
 const CYCLE_MONTHS: Record<string, number> = { monthly: 1, quarterly: 3, annual: 12 };
 type ScheduleMode = 'range' | 'interval';
 
-interface Property { id: number; address: string; }
+interface Property { id: number; address: string; nickname?: string | null; }
 
 const CYCLE_LABEL: Record<string, string> = { monthly: 'Monthly', quarterly: 'Quarterly', annual: 'Annual', custom: 'Custom' };
 const STATUS_STYLE: Record<string, string> = {
@@ -314,7 +314,7 @@ export default function CustomerPlansTab({ customerId, properties }: { customerI
               <Select value={propertyId} onValueChange={v => { setPropertyId(v); previewMutation.reset(); }}>
                 <SelectTrigger title="Property where this plan's services will be performed"><SelectValue placeholder="Choose a property" /></SelectTrigger>
                 <SelectContent>
-                  {properties.map(p => <SelectItem key={p.id} value={String(p.id)}>{p.address}</SelectItem>)}
+                  {properties.map(p => <SelectItem key={p.id} value={String(p.id)}>{p.nickname ? `${p.nickname} · ${p.address}` : p.address}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>

@@ -20,11 +20,24 @@ export function isListedProperty(property: {
   return property.isArchived === false && (property.archivedAt == null || property.archivedAt === "");
 }
 
-/** Street text used to tell one imported service address from another. */
+/** Street text used to tell one imported service address from another. Keep the directional and suffix replacements in sync with the staff app copy. */
 export function normalizeServiceStreet(value: unknown): string {
   return typeof value === "string"
     ? value.normalize("NFKC").trim().toLowerCase()
       .replace(/[.,#]/g, " ")
+      .replace(/\bnorth\s+east\b/g, "ne")
+      .replace(/\bnorth\s+west\b/g, "nw")
+      .replace(/\bsouth\s+east\b/g, "se")
+      .replace(/\bsouth\s+west\b/g, "sw")
+      .replace(/\bnortheast\b/g, "ne")
+      .replace(/\bnorthwest\b/g, "nw")
+      .replace(/\bsoutheast\b/g, "se")
+      .replace(/\bsouthwest\b/g, "sw")
+      .replace(/\bnorth\b/g, "n")
+      .replace(/\bsouth\b/g, "s")
+      .replace(/\beast\b/g, "e")
+      .replace(/\bwest\b/g, "w")
+      .replace(/\b(n|s)\s+(e|w)\b/g, "$1$2")
       .replace(/\b(street)\b/g, "st")
       .replace(/\b(avenue)\b/g, "ave")
       .replace(/\b(road)\b/g, "rd")
@@ -53,6 +66,39 @@ export function sameImportedServiceAddress(left: ServiceAddress, right: ServiceA
   const streetB = normalizeServiceStreet(right.address);
   if (!streetA || !streetB || streetA !== streetB) return false;
   return placeAgrees(left.city, right.city) && placeAgrees(left.state, right.state) && placeAgrees(left.zip, right.zip, true);
+}
+
+function placeEqual(left: unknown, right: unknown, digits = false): boolean {
+  const a = digits ? zip5(left) : normalizeServiceStreet(left);
+  const b = digits ? zip5(right) : normalizeServiceStreet(right);
+  if (!a && !b) return true;
+  if (!a || !b) return false;
+  return a === b;
+}
+
+/**
+ * Same place for deleting a duplicate row. A missing city does not pull in
+ * every other city with that street. "68 North 180 West" and "68 N 180 W"
+ * in Ephraim are one address.
+ */
+export function sameStoredServiceAddress(left: ServiceAddress, right: ServiceAddress): boolean {
+  const streetA = normalizeServiceStreet(left.address);
+  const streetB = normalizeServiceStreet(right.address);
+  if (!streetA || !streetB || streetA !== streetB) return false;
+  return placeEqual(left.city, right.city) && placeEqual(left.state, right.state) && placeEqual(left.zip, right.zip, true);
+}
+
+/** Also try the street before a pasted comma so "123 Main Street, Boise" matches stored "123 Main St". */
+export function serviceAddressAttempts(incoming: ServiceAddress): ServiceAddress[] {
+  const address = typeof incoming.address === "string" ? incoming.address.trim() : "";
+  const attempts = [incoming];
+  const comma = address.indexOf(",");
+  if (comma > 0) attempts.push({ ...incoming, address: address.slice(0, comma).trim() });
+  return attempts;
+}
+
+export function addressMatchesProperty(row: ServiceAddress, incoming: ServiceAddress): boolean {
+  return serviceAddressAttempts(incoming).some(attempt => sameImportedServiceAddress(row, attempt));
 }
 
 function isSameListedProperty(left: CountableProperty, right: CountableProperty): boolean {

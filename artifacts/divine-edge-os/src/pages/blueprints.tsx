@@ -623,7 +623,7 @@ export default function BlueprintsPage() {
                 <SelectTrigger title="Optionally link this blueprint to a customer property"><SelectValue placeholder="Link to a property" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="__none__">No property</SelectItem>
-                  {properties?.map(p => (<SelectItem key={p.id} value={String(p.id)}>{p.address}</SelectItem>))}
+                  {properties?.map(p => (<SelectItem key={p.id} value={String(p.id)}>{p.nickname ? `${p.nickname} · ${p.address}` : p.address}</SelectItem>))}
                 </SelectContent>
               </Select>
             </div>
@@ -684,7 +684,7 @@ export default function BlueprintsPage() {
                 <SelectTrigger title="Optionally link this blueprint to a customer property"><SelectValue placeholder="Link to a property" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="__none__">No property</SelectItem>
-                  {pdfProperties?.map(p => (<SelectItem key={p.id} value={String(p.id)}>{p.address}</SelectItem>))}
+                  {pdfProperties?.map(p => (<SelectItem key={p.id} value={String(p.id)}>{p.nickname ? `${p.nickname} · ${p.address}` : p.address}</SelectItem>))}
                 </SelectContent>
               </Select>
             </div>
@@ -741,7 +741,7 @@ export default function BlueprintsPage() {
               <SelectTrigger title="Optionally link this blueprint instance to a customer property"><SelectValue placeholder="Link to a property" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="__none__">No property</SelectItem>
-                {applyProperties?.map(p => (<SelectItem key={p.id} value={String(p.id)}>{p.address}</SelectItem>))}
+                {applyProperties?.map(p => (<SelectItem key={p.id} value={String(p.id)}>{p.nickname ? `${p.nickname} · ${p.address}` : p.address}</SelectItem>))}
               </SelectContent>
             </Select>
           </div>
@@ -792,7 +792,7 @@ export default function BlueprintsPage() {
                 <SelectTrigger title="Optionally link this AI-generated blueprint to a customer property"><SelectValue placeholder="Link to a property" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="__none__">No property</SelectItem>
-                  {aiProperties?.map(p => (<SelectItem key={p.id} value={String(p.id)}>{p.address}</SelectItem>))}
+                  {aiProperties?.map(p => (<SelectItem key={p.id} value={String(p.id)}>{p.nickname ? `${p.nickname} · ${p.address}` : p.address}</SelectItem>))}
                 </SelectContent>
               </Select>
             </div>

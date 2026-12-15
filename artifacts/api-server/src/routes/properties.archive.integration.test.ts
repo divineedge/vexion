@@ -170,12 +170,18 @@ archiveSuite("archiving a sold property keeps its history and reuses the record"
       state: "ID",
       zip: "83702",
     });
-    expect(broughtBack.status).toBe(200);
-    expect(broughtBack.body.id).toBe(sold.id);
-    expect(broughtBack.body.customerId).toBe(buyerId);
-    expect(broughtBack.body.reused).toBe("restored");
-    expect(broughtBack.body.notes).toBe("Gate code 1234");
-    expect(broughtBack.body.serviceableAreaSqft).toBe(2400);
+    expect(broughtBack.status).toBe(409);
+    expect(broughtBack.body.code).toBe("property_exists");
+    expect(broughtBack.body.action).toBe("restore");
+    expect(broughtBack.body.property.id).toBe(sold.id);
+    const [beforeConfirm] = await db.select({ customerId: propertiesTable.customerId, isArchived: propertiesTable.isArchived }).from(propertiesTable).where(eq(propertiesTable.id, sold.id));
+    expect(beforeConfirm).toEqual({ customerId: sellerId, isArchived: true });
+    const restored = await request(app).post(`/api/properties/${sold.id}/transfer`).send({ newCustomerId: buyerId });
+    expect(restored.status).toBe(200);
+    expect(restored.body.id).toBe(sold.id);
+    expect(restored.body.customerId).toBe(buyerId);
+    expect(restored.body.notes).toBe("Gate code 1234");
+    expect(restored.body.serviceableAreaSqft).toBe(2400);
 
     const [movedJob] = await db.select({ propertyId: jobsTable.propertyId, customerId: jobsTable.customerId }).from(jobsTable).where(eq(jobsTable.id, job.id));
     expect(movedJob).toEqual({ propertyId: sold.id, customerId: buyerId });
@@ -207,8 +213,15 @@ archiveSuite("archiving a sold property keeps its history and reuses the record"
       lat: 43.6,
       lng: -116.2,
     });
-    expect(created.status).toBe(201);
-    expect(created.body.id).not.toBe(active.id);
+    expect(created.status).toBe(409);
+    expect(created.body.code).toBe("property_exists");
+    expect(created.body.action).toBe("transfer");
+    expect(created.body.property.id).toBe(active.id);
+    const duplicates = await db.select({ id: propertiesTable.id }).from(propertiesTable).where(and(
+      eq(propertiesTable.tenantId, tenantId),
+      eq(propertiesTable.address, "50 Active Lane"),
+    ));
+    expect(duplicates).toHaveLength(1);
     const [unchanged] = await db.select({
       customerId: propertiesTable.customerId,
       isArchived: propertiesTable.isArchived,

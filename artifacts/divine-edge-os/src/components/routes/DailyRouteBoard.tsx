@@ -214,6 +214,7 @@ export default function DailyRouteBoard({ initialView = "crew" }: { initialView?
   const [deduction, setDeduction] = useState("35");
   const [callbackName, setCallbackName] = useState("");
   const [callbackAddress, setCallbackAddress] = useState("");
+  const [callbackUseExisting, setCallbackUseExisting] = useState(false);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 15_000);
@@ -437,11 +438,19 @@ export default function DailyRouteBoard({ initialView = "crew" }: { initialView?
                 deductionAmount: Number(deduction),
                 customerName: callbackName,
                 address: callbackAddress,
+                confirmUseExisting: callbackUseExisting,
               });
               setCallbackOpen(false);
+              setCallbackUseExisting(false);
               toast.success("Callback added to the route");
               await refresh();
             } catch (error) {
+              const data = (error as { data?: { code?: string } }).data;
+              if (data?.code === "property_exists") {
+                setCallbackUseExisting(true);
+                toast.error("This address is already a property. Confirm to add the callback on that property. Its measurements stay where they are.");
+                return;
+              }
               toast.error(errorText(error));
             }
           }}>
@@ -459,7 +468,8 @@ export default function DailyRouteBoard({ initialView = "crew" }: { initialView?
             <label className="block text-sm">Address
               <input className="mt-1 h-10 w-full rounded-md border bg-background px-2" value={callbackAddress} onChange={event => setCallbackAddress(event.target.value)} />
             </label>
-            <Button type="submit" data-testid="callback-save">Add to route</Button>
+            {callbackUseExisting && <p className="text-sm text-amber-700" data-testid="alert-duplicate-property">This address is already a property. Submit again to add the callback there instead of creating a new property.</p>}
+            <Button type="submit" data-testid="callback-save">{callbackUseExisting ? "Add callback on existing property" : "Add to route"}</Button>
           </form>
         </DialogContent>
       </Dialog>

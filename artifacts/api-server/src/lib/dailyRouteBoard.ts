@@ -42,7 +42,7 @@ export function capabilitiesFor(role: BoardRole) {
 }
 
 export class RouteActionError extends Error {
-  constructor(message: string, readonly status: number) {
+  constructor(message: string, readonly status: number, readonly details?: Record<string, unknown>) {
     super(message);
   }
 }
@@ -692,6 +692,29 @@ export async function logDailyCallback(tenantId: number, userId: number, body: R
   const name = typeof body.customerName === "string" && body.customerName.trim() ? body.customerName.trim() : "Callback";
   const address = typeof body.address === "string" && body.address.trim() ? body.address.trim() : "Callback stop";
   const minutes = typeof body.estimatedMinutes === "number" ? Math.min(480, Math.max(5, Math.round(body.estimatedMinutes))) : 30;
+  const { findPropertyAddressMatch, propertyExistsBody } = await import("./propertyMatch");
+  const existingProperty = await findPropertyAddressMatch(tenantId, { address });
+  if (existingProperty && body.confirmUseExisting !== true) {
+    const { error: _ignored, ...details } = propertyExistsBody(existingProperty, existingProperty.isArchived ? "restore" : "transfer");
+    throw new RouteActionError(
+      "This address is already a property. Add the callback on that property instead of creating a new one.",
+      409,
+      { ...details, action: "use_existing" },
+    );
+  }
+  let customerId: number;
+  let propertyId: number;
+  if (existingProperty) {
+    if (existingProperty.isArchived) {
+      await db.update(propertiesTable).set({ isArchived: false, archivedAt: null }).where(and(
+        eq(propertiesTable.id, existingProperty.id),
+        eq(propertiesTable.tenantId, tenantId),
+        eq(propertiesTable.customerId, existingProperty.customerId),
+      ));
+    }
+    customerId = existingProperty.customerId;
+    propertyId = existingProperty.id;
+  } else {
   const [customer] = await db.insert(customersTable).values({
     tenantId,
     name,
@@ -701,14 +724,17 @@ export async function logDailyCallback(tenantId: number, userId: number, body: R
   const [property] = await db.insert(propertiesTable).values({
     tenantId, customerId: customer.id, address, city: tenant?.businessCity ?? null, state: tenant?.businessState ?? null, zip: tenant?.businessZip ?? null,
   }).returning();
+    customerId = customer.id;
+    propertyId = property.id;
+  }
   const siblings = await jobsForCrew(tenantId, crewId, date, timezone);
   const [member] = await db.select({ userId: crewMembersTable.userId }).from(crewMembersTable).where(and(eq(crewMembersTable.crewId, crewId), eq(crewMembersTable.tenantId, tenantId))).limit(1);
   const [job] = await db.insert(jobsTable).values({
     tenantId,
     title: "Callback / redo",
     status: "scheduled",
-    customerId: customer.id,
-    propertyId: property.id,
+    customerId,
+    propertyId,
     crewId,
     assigneeId: member?.userId ?? null,
     scheduledAt: zonedDateTime(date, (crew.shiftStartMinutes ?? 420) + siblings.length * 30, timezone),

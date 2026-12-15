@@ -2679,6 +2679,8 @@ export interface Property {
   /** @nullable */
   customerName?: string | null;
   address: string;
+  /** Optional short name shown with the street address. @nullable */
+  nickname?: string | null;
   /** @nullable */
   city?: string | null;
   /** @nullable */
@@ -2724,6 +2726,8 @@ export interface Property {
 export interface PropertyInput {
   customerId: number;
   address: string;
+  /** Optional short name. Send an empty string to clear it. */
+  nickname?: string;
   city?: string;
   state?: string;
   zip?: string;
@@ -2739,6 +2743,8 @@ export interface PropertyInput {
 
 export interface PropertyUpdate {
   address?: string;
+  /** Optional short name. Send an empty string or null to clear it. @nullable */
+  nickname?: string | null;
   city?: string;
   state?: string;
   zip?: string;
@@ -7220,6 +7226,8 @@ export interface PortalPaySessionResult {
 export interface PortalProperty {
   id: number;
   address: string;
+  /** Optional short name shown with the street address. @nullable */
+  nickname?: string | null;
   /** @nullable */
   city?: string | null;
   /** @nullable */

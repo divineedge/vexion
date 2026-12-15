@@ -38,6 +38,7 @@ export default function Properties() {
                 </div>
                 <CardHeader className="pt-10 pb-4">
                   <div className="flex items-center justify-between">
+                    {property.nickname ? <p className="text-sm font-medium text-muted-foreground">{property.nickname}</p> : null}
                     <CardTitle className="text-lg line-clamp-1">{property.address}</CardTitle>
                     <ChevronRight className="w-4 h-4 text-muted-foreground flex-shrink-0" />
                   </div>

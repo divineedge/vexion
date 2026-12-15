@@ -12967,6 +12967,9 @@ components:
           type: ["string", "null"]
         address:
           type: string
+        nickname:
+          type: ["string", "null"]
+          description: Optional short name shown with the street address.
         city:
           type: ["string", "null"]
         state:
@@ -13019,6 +13022,9 @@ components:
           type: integer
         address:
           type: string
+        nickname:
+          type: string
+          description: Optional short name. Send an empty string to clear it.
         city:
           type: string
         state:
@@ -13045,6 +13051,9 @@ components:
       properties:
         address:
           type: string
+        nickname:
+          type: ["string", "null"]
+          description: Optional short name. Send an empty string to clear it.
         city:
           type: string
         state:
@@ -18320,6 +18329,9 @@ components:
           type: integer
         address:
           type: string
+        nickname:
+          type: ["string", "null"]
+          description: Optional short name shown with the street address.
         city:
           type: ["string", "null"]
         state:

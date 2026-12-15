@@ -1,7 +1,7 @@
 import { db,usersTable,hrAccessTable,hrAuditTable } from "@workspace/db";
 import { and,eq } from "drizzle-orm";
 export type HrDb=typeof db|Parameters<Parameters<typeof db.transaction>[0]>[0];
-export class HrError extends Error{constructor(message:string,public status=400){super(message);}}
+export class HrError extends Error{constructor(message:string,public status=400,public details?:Record<string,unknown>){super(message);}}
 export async function hrAccess(tenantId:number,userId:number,handle:HrDb=db){
  const [user]=await handle.select({role:usersTable.role,isActive:usersTable.isActive}).from(usersTable).where(and(eq(usersTable.tenantId,tenantId),eq(usersTable.id,userId)));
  if(!user||user.isActive===false)return {hasHrAccess:false,isOwner:false};

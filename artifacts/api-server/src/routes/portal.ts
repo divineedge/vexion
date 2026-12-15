@@ -1318,6 +1318,7 @@ router.get("/portal/properties", requirePortalAuth, async (req: any, res): Promi
     rows.map(p => ({
       id: p.id,
       address: p.address,
+      nickname: p.nickname ?? null,
       city: p.city ?? null,
       state: p.state ?? null,
       zip: p.zip ?? null,

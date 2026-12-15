@@ -1,7 +1,8 @@
 import { assertSoftwareCapacity, withSoftwareCapacity } from "../lib/experienceCore";
 import { customerListPage } from "../lib/customerListPage";
 import { customerListAddress } from "../lib/customerListAddress";
-import { listedPropertyCount, listedPropertyCounts, matchingImportedPropertyId, normalizeServiceStreet } from "../lib/listedProperties";
+import { listedPropertyCount, listedPropertyCounts, normalizeServiceStreet } from "../lib/listedProperties";
+import { findPropertyAddressMatch, propertyExistsBody } from "../lib/propertyMatch";
 import { assertCustomerPlanLimit, CustomerPlanLimitError, readCustomerPlanUsage } from "../lib/customerCapacity";
 import { parseEngagement } from "../lib/leadRelationship";
 import {
@@ -39,7 +40,7 @@ import { sendEmail, type EmailProviderConfig } from "../lib/emailProvider";
 import { CustomerDeleteBlocked, CustomerDeleteSchemaError, permanentlyDeleteCustomer } from "../lib/customerPermanentDelete";
 import { logger } from "../lib/logger";
 import { invalidateTenantReportCache } from "../lib/reportsCache";
-import { geocodeAddress } from "./properties";
+import { geocodeAddress, movePropertyToCustomer } from "./properties";
 import {
   importUpload,
   handleExportRequest,
@@ -244,24 +245,10 @@ async function insertIncomingCustomer(tenantId: number, values: Record<string, u
         state: textOrNull(values.physicalState),
         zip: textOrNull(values.physicalZip),
       };
-      let alreadyListed = false;
-      if (primaryCustomerId != null) {
-        const existing = await tx.select({
-          id: propertiesTable.id,
-          customerId: propertiesTable.customerId,
-          isArchived: propertiesTable.isArchived,
-          archivedAt: propertiesTable.archivedAt,
-          address: propertiesTable.address,
-          city: propertiesTable.city,
-          state: propertiesTable.state,
-          zip: propertiesTable.zip,
-        }).from(propertiesTable).where(and(
-          eq(propertiesTable.tenantId, tenantId),
-          eq(propertiesTable.customerId, primaryCustomerId),
-        ));
-        alreadyListed = matchingImportedPropertyId(existing, incoming) != null;
-      }
-      if (!alreadyListed) {
+      const existingMatch = await findPropertyAddressMatch(tenantId, incoming, tx);
+      if (primaryCustomerId != null && existingMatch?.customerId === primaryCustomerId) {
+        // The customer being kept already has this address. Do not add another row.
+      } else if (!existingMatch) {
         await assertSoftwareCapacity(tx, tenantId, "properties");
         await tx.insert(propertiesTable).values({
           tenantId,
@@ -323,6 +310,12 @@ async function ensureImportedServiceProperty(tenantId: number, customerId: numbe
     .where(and(eq(propertiesTable.tenantId, tenantId), eq(propertiesTable.customerId, customerId)))
     .limit(1);
   if (existing) return;
+  const match = await findPropertyAddressMatch(tenantId, property);
+  if (match) {
+    throw new Error(match.isArchived
+      ? "This service address matches an archived property. Restore that record instead of importing a new one."
+      : "This service address is already a property. Transfer it instead of creating a second one.");
+  }
   await withSoftwareCapacity(tenantId, "properties", async (tx) => {
     await tx.insert(propertiesTable).values({
       tenantId,
@@ -1124,6 +1117,20 @@ router.post("/customers", async (req, res): Promise<void> => {
       : await geocodeAddress(serviceAddress, physicalCity, physicalState, physicalZip);
   }
 
+  const propertyNickname = typeof req.body?.propertyNickname === "string" ? req.body.propertyNickname.trim().slice(0, 80) : "";
+  const addressMatch = serviceAddress
+    ? await findPropertyAddressMatch(tenantId, {
+      address: serviceAddress,
+      city: typeof physicalCity === "string" ? physicalCity : null,
+      state: typeof physicalState === "string" ? physicalState : null,
+      zip: typeof physicalZip === "string" ? physicalZip : null,
+    })
+    : null;
+  if (addressMatch && req.body?.confirmPropertyTransfer !== true) {
+    res.status(409).json(propertyExistsBody(addressMatch, addressMatch.isArchived ? "restore" : "transfer"));
+    return;
+  }
+
   let customer: typeof customersTable.$inferSelect;
   let createdPropertyId: number | undefined;
   try {
@@ -1154,13 +1161,14 @@ router.post("/customers", async (req, res): Promise<void> => {
     await saveAcquisitionAttribution(tenantId,createdCustomer.id,{acquiredByEmployeeId:req.body.acquiredByEmployeeId,doorHangerVisitId:req.body.doorHangerVisitId},tx);
     createdCustomer.acquiredByEmployeeId=req.body.acquiredByEmployeeId??null;
     createdCustomer.doorHangerVisitId=req.body.doorHangerVisitId??null;
-    if (!serviceAddress) return { customer: createdCustomer, createdPropertyId: undefined };
+    if (!serviceAddress || addressMatch) return { customer: createdCustomer, createdPropertyId: undefined };
     await assertSoftwareCapacity(tx,tenantId,"properties");
     const [property] = await tx.insert(propertiesTable).values({
       tenantId, customerId: createdCustomer.id, address: serviceAddress,
       city: physicalCity ?? null, state: physicalState ?? null, zip: physicalZip ?? null,
       lat: physicalCoordinates?.lat ?? null, lng: physicalCoordinates?.lng ?? null,
       type: physicalPropertyType?.trim() || "residential",
+      nickname: propertyNickname || null,
     }).returning({ id: propertiesTable.id });
     return { customer: createdCustomer, createdPropertyId: property.id };
   }));
@@ -1170,6 +1178,25 @@ router.post("/customers", async (req, res): Promise<void> => {
       return;
     }
     throw error;
+  }
+
+  if (addressMatch) {
+    const moved = await movePropertyToCustomer({
+      tenantId,
+      userId,
+      propertyId: addressMatch.id,
+      newCustomerId: customer.id,
+      newCustomerName: customer.name,
+      notes: addressMatch.isArchived ? "Restored archived property onto this customer" : "Transferred existing property onto this customer",
+    });
+    if (!moved.ok) {
+      res.status(moved.status).json({ error: moved.error });
+      return;
+    }
+    if (propertyNickname && !moved.property.nickname) {
+      await db.update(propertiesTable).set({ nickname: propertyNickname }).where(and(eq(propertiesTable.id, moved.property.id), eq(propertiesTable.tenantId, tenantId)));
+    }
+    createdPropertyId = moved.property.id;
   }
 
   await db.insert(activityLogTable).values({ tenantId, userId, type: "customer_added", message: `New ${creatingLead ? "lead" : "customer"} "${name}" added${duplicate ? ` as a separate account after duplicate warning (matching record ${duplicate.id})` : ""}`, entityId: customer.id });

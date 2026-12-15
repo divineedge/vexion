@@ -269,7 +269,7 @@ const BLANK: FormData = {
   name: '', email: '', phone: '', secondaryPhone: '',
   company: '', customerType: '', referralSource: '', referringCustomerId: '', referringCustomerName: '', acquiredByEmployeeId: '', doorHangerVisitId: '',
   billingAddress: '', billingCity: '', billingState: '', billingZip: '',
-  physicalAddress: '', physicalCity: '', physicalState: '', physicalZip: '', physicalLat: '', physicalLng: '',
+  physicalAddress: '', physicalCity: '', physicalState: '', physicalZip: '', physicalLat: '', physicalLng: '', propertyNickname: '',
   notes: '', tags: [],
   receiveTexts: true, receiveEmails: true,
   preferredInvoiceDelivery: '', preferredEstimateDelivery: '', preferredContactMethod: '',
@@ -525,9 +525,10 @@ export default function CustomersPage() {
 
   const [creating_busy, setCreatingBusy] = useState(false);
   const [duplicateCustomer, setDuplicateCustomer] = useState<{ existing: DuplicateCustomerDetails; incoming: DuplicateCustomerDetails } | null>(null);
+  const [propertyConflict, setPropertyConflict] = useState<{ error?: string; action?: string; property?: { address?: string; customerName?: string | null; isArchived?: boolean } } | null>(null);
   const pendingCreateBody = useRef<Record<string, unknown> | null>(null);
 
-  const handleCreate = async (allowPossibleDuplicate = false) => {
+  const handleCreate = async (allowPossibleDuplicate = false, confirmPropertyTransfer = false) => {
     const submitted: FormData = useMailingAsService
       ? {
           ...form,
@@ -571,6 +572,7 @@ export default function CustomersPage() {
     }
     body.physicalPropertyType = 'residential';
     body.allowPossibleDuplicate = allowPossibleDuplicate === true;
+    if (confirmPropertyTransfer) body.confirmPropertyTransfer = true;
     body.forceCreate = allowPossibleDuplicate === true;
     pendingCreateBody.current = body;
     body.physicalState = toStateAbbr(String(submitted.physicalState || ''));
@@ -624,9 +626,11 @@ export default function CustomersPage() {
       if (canManageOffice) setTransferCustomer({ id: customer.id, name: customer.name });
       else setLocation(`/customers/${customer.id}`);
     } catch (error) {
-      const detail = (error as { status?: number; data?: { error?: string; existingCustomerId?: number; existingCustomer?: DuplicateCustomerDetails } }).data;
+      const detail = (error as { status?: number; data?: { error?: string; code?: string; action?: string; existingCustomerId?: number; existingCustomer?: DuplicateCustomerDetails; property?: { address?: string; customerName?: string | null; isArchived?: boolean } } }).data;
       const status = (error as { status?: number }).status;
-      if (status === 402) {
+      if (status === 409 && detail?.code === 'property_exists') {
+        setPropertyConflict({ error: detail.error, action: detail.action, property: detail.property });
+      } else if (status === 402) {
         toast.error(detail?.error || 'This plan has reached its customer limit. Upgrade the software plan to add more.');
       } else if (status === 409 && detail?.existingCustomer) {
         const address = [form.physicalAddress, form.physicalCity, form.physicalState, form.physicalZip].filter(Boolean).join(', ');
@@ -1141,6 +1145,23 @@ export default function CustomersPage() {
       {/* Create Customer Sheet */}
       <Sheet open={creating} onOpenChange={setCreating}>
         <SheetContent className="w-[100vw] max-w-[100vw] sm:w-[75vw] sm:max-w-[75vw] overflow-y-auto">
+      <Dialog open={!!propertyConflict} onOpenChange={open => { if (!open) setPropertyConflict(null); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{propertyConflict?.action === 'restore' ? 'Bring this property back' : 'This property already exists'}</DialogTitle>
+            <DialogDescription>
+              {propertyConflict?.property?.address ? `${propertyConflict.property.address}${propertyConflict.property.customerName ? ` is on ${propertyConflict.property.customerName}` : ''}. ` : ''}
+              Transfer keeps the existing property and its satellite measurements. A second property is not created.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPropertyConflict(null)}>Cancel</Button>
+            <Button data-testid="button-confirm-property-transfer" onClick={() => { setPropertyConflict(null); void handleCreate(false, true); }}>
+              {propertyConflict?.action === 'restore' ? 'Restore property' : 'Confirm transfer'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <CustomerDuplicateDialog
         open={!!duplicateCustomer}
         existing={duplicateCustomer?.existing ?? null}
@@ -1299,6 +1320,9 @@ export default function CustomersPage() {
                 />
                 Use mailing address as service property
               </label>
+              <Field label="Property nickname">
+                <Input data-testid="input-property-nickname" title="Optional short name for the service property" maxLength={80} value={(form.propertyNickname as string) ?? ''} onChange={e => setField('propertyNickname', e.target.value)} placeholder="Optional name, such as North pasture" />
+              </Field>
             </Section>
             {!useMailingAsService && (
               <Section title="Service Property Address" icon={<Home className="w-4 h-4" />}>

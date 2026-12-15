@@ -132,7 +132,7 @@ router.get('/website-intake/submissions/:id/files/:fileId',async(req,res)=>{
  object.createReadStream().on('error',()=>{if(!res.headersSent){res.removeHeader('Content-Length');res.type('application/json').status(502).json({error:'Unable to download this private attachment'});}else res.destroy();}).pipe(res);
 });
 function errors(error:unknown,_req:Request,res:Response,next:NextFunction){
- if(error instanceof HrError){res.status(error.status).json({error:error.message});return;}
+ if(error instanceof HrError){res.status(error.status).json({error:error.message,...(error.details??{})});return;}
  if(error instanceof z.ZodError){res.status(400).json({error:error.issues.map(i=>i.message).join('; ')});return;}next(error);
 }
 function uploadErrors(error:unknown,_req:Request,res:Response,next:NextFunction){

@@ -9,6 +9,8 @@ export const propertiesTable = pgTable("properties", {
   tenantId: integer("tenant_id").notNull().references(() => tenantsTable.id),
   customerId: integer("customer_id").notNull().references(() => customersTable.id),
   address: text("address").notNull(),
+  /** Optional short name shown with the street address. Empty means no nickname. */
+  nickname: text("nickname"),
   city: text("city"),
   state: text("state"),
   zip: text("zip"),

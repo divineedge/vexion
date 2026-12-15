@@ -6,7 +6,7 @@
 import React, { useEffect, useRef, useCallback, useState } from 'react';
 import 'leaflet/dist/leaflet.css';
 import { geofenceRadiusForDisplay, geofenceRadiusToMeters } from '@/lib/geofenceUnits';
-import { formatArea, formatLinearFeet, measureSection, replaceVertex, withoutLastVertex, type MeasurementCapture } from '@/lib/satelliteMeasurements';
+import { appendPlacedVertex, canSaveSection, clickClosesShape, copyVertex, formatArea, formatLinearFeet, measureSection, replaceVertex, withoutLastVertex, type MeasurementCapture } from '@/lib/satelliteMeasurements';
 import { addSatelliteTileLayer, addStreetNameLayer, type SatelliteStatus } from '@/lib/satelliteTiles';
 
 export interface MeasurementZone {
@@ -25,6 +25,8 @@ export interface MeasurementZone {
   perimeter_linear_feet?: number;
   /** What this section was captured for. Absent means 'area' on older zones. */
   mode?: MeasurementCapture;
+  /** Linear only. True when the drawer closed the path back to the first dot. Absent stays an open line. */
+  closed?: boolean;
   enabled: boolean;
   color: string;
 }
@@ -90,7 +92,7 @@ function vertexIcon(L: typeof import('leaflet'), color: string) {
   const safe = /^#[0-9A-Fa-f]{6}$/.test(color) ? color : '#F59E0B';
   return L.divIcon({
     className: 'property-measure-vertex',
-    html: `<span style="display:block;width:16px;height:16px;border-radius:9999px;background:#fff;border:3px solid ${safe};box-shadow:0 1px 3px rgba(0,0,0,.55);cursor:grab"></span>`,
+    html: `<span style="display:block;box-sizing:border-box;width:16px;height:16px;border-radius:9999px;background:#fff;border:3px solid ${safe};box-shadow:0 1px 3px rgba(0,0,0,.55);cursor:grab"></span>`,
     iconSize: [16, 16],
     iconAnchor: [8, 8],
   });
@@ -154,6 +156,8 @@ export default function PropertySatelliteMap({
   const [drawingPoints, setDrawingPoints] = useState<[number, number][]>([]);
   const drawingPointsRef = useRef<[number, number][]>([]);
   const [selectedZoneTypeId, setSelectedZoneTypeId] = useState<string>('');
+  const [areaLabel, setAreaLabel] = useState('');
+  const areaLabelTouchedRef = useRef(false);
   const [captureMode, setCaptureMode] = useState<MeasurementCapture>(defaultMeasurementMode);
   const [editingGeofence, setEditingGeofence] = useState(false);
   const [currentLat, setCurrentLat] = useState(lat ?? 25.7617);
@@ -172,6 +176,7 @@ export default function PropertySatelliteMap({
   const zonesRef = useRef(zones);
   const draggingVertexRef = useRef(false);
   const suppressMapClickRef = useRef(false);
+  const isDrawingRef = useRef(false);
   const commitZoneVertexRef = useRef<(zoneId: string, index: number, point: [number, number]) => void>(() => {});
 
   // Leaflet event handlers are registered once when the map is initialized. Keep their
@@ -215,7 +220,11 @@ export default function PropertySatelliteMap({
 
     const nextPosition: [number, number] = [lat, lng];
     markersRef.current.pin.setLatLng(nextPosition);
-    mapRef.current.setView(nextPosition, Math.max(mapRef.current.getZoom(), 18), { animate: false });
+    // Recentering while a section is being drawn slides the first dot toward
+    // the middle of the satellite. The dot stays on the ground point that was placed.
+    if (!isDrawingRef.current) {
+      mapRef.current.setView(nextPosition, Math.max(mapRef.current.getZoom(), 18), { animate: false });
+    }
     setCurrentLat(lat);
     setCurrentLng(lng);
   }, [lat, lng, mapReady]);
@@ -232,17 +241,16 @@ export default function PropertySatelliteMap({
 
   useEffect(() => {
     const selected = effectiveZoneTypes.find(zone => zone.id === selectedZoneTypeId);
-    if (!selected) return;
-    setCaptureMode(selected.mode ?? defaultMeasurementMode);
-    // Only follow the zone type when the user picks a different section type.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedZoneTypeId]);
+    if (!selected || areaLabelTouchedRef.current) return;
+    setAreaLabel(selected.name);
+  }, [effectiveZoneTypes, selectedZoneTypeId]);
 
   // Initialize map
   useEffect(() => {
     if (!mapContainerRef.current || mapRef.current) return;
 
     let isMounted = true;
+    let resizeObserver: ResizeObserver | null = null;
     import('leaflet').then(async (L) => {
       if (!isMounted || !mapContainerRef.current || mapRef.current) return;
 
@@ -302,17 +310,27 @@ export default function PropertySatelliteMap({
       }).addTo(map);
       markersRef.current.geofenceCircle = circle;
 
-      // The frame is sized with CSS after this map is created. Measure it once
-      // so tiles fill the taller square instead of the old short strip.
-      requestAnimationFrame(() => {
-        if (isMounted) map.invalidateSize();
-      });
-
-      setMapReady(true);
+      // The frame is sized with CSS after this map is created. Clicks stay
+      // disabled until that size is real, so the first dot is not stored at the
+      // center of a map Leaflet still thinks is tiny.
+      const publishReady = () => {
+        const frame = mapContainerRef.current;
+        if (!isMounted || !frame) return;
+        if (frame.clientWidth < 2 || frame.clientHeight < 2) return;
+        map.invalidateSize({ animate: false });
+        setMapReady(true);
+      };
+      if (mapContainerRef.current) {
+        resizeObserver = new ResizeObserver(() => publishReady());
+        resizeObserver.observe(mapContainerRef.current);
+      }
+      publishReady();
+      requestAnimationFrame(publishReady);
     });
 
     return () => {
       isMounted = false;
+      resizeObserver?.disconnect();
       if (mapRef.current) {
         mapRef.current.remove();
         mapRef.current = null;
@@ -347,9 +365,23 @@ export default function PropertySatelliteMap({
       zones.forEach((zone, i) => {
         const color = zone.color || ZONE_COLORS[i % ZONE_COLORS.length];
         const popup = `<b>${zone.label}</b><br/>${formatZoneMeasurement(zone, preferredAreaUnit)}`;
-        if (zone.mode === 'linear') {
+        const linearClosed = zone.mode === 'linear' && zone.closed === true;
+        if (zone.mode === 'linear' && !linearClosed) {
           if (zone.vertices.length < 2) return;
           const line = L.polyline(zone.vertices, {
+            interactive: !drawingMode,
+            color,
+            weight: zone.enabled ? 4 : 2,
+            opacity: zone.enabled ? 1 : 0.4,
+            dashArray: zone.enabled ? undefined : '4 4',
+          })
+            .addTo(map)
+            .bindPopup(popup);
+          markersRef.current.polygons.push({ id: zone.id, layer: line });
+        } else if (linearClosed) {
+          if (zone.vertices.length < 3) return;
+          const ring = [...zone.vertices, zone.vertices[0]];
+          const line = L.polyline(ring, {
             interactive: !drawingMode,
             color,
             weight: zone.enabled ? 4 : 2,
@@ -379,7 +411,7 @@ export default function PropertySatelliteMap({
 
   // Distance (in screen pixels) between two lat/lng points, using the current map projection.
   const pixelDistance = useCallback(
-    (a: [number, number], b: import('leaflet').LatLng) => {
+    (a: [number, number], b: [number, number]) => {
       const map = mapRef.current;
       if (!map) return Infinity;
       const pa = map.latLngToContainerPoint(a);
@@ -391,29 +423,47 @@ export default function PropertySatelliteMap({
 
   const FIRST_POINT_HIT_RADIUS_PX = 16;
 
-  // Measurement mode for the zone type currently selected in the toolbar. This is what
-  // decides whether the next drawing session produces a closed polygon (area) or an open
-  // polyline (linear). The area and linear controls stay above the map while drawing.
+  // Area, linear, or both is chosen with the buttons above the map. The area name
+  // does not switch it. Linear can close on the first dot the same way a ring can.
   const drawMode: MeasurementCapture = captureMode;
   const drawModeRef = useRef(drawMode);
   useEffect(() => {
     drawModeRef.current = drawMode;
   });
+  isDrawingRef.current = drawingMode;
+
+  // The dot is the ground point under the cursor after the map size matches the frame.
+  // A stale map size otherwise stores that click toward the middle of the satellite.
+  const latLngWhereClicked = useCallback((e: import('leaflet').LeafletMouseEvent): [number, number] => {
+    const map = mapRef.current;
+    if (!map) return copyVertex([e.latlng.lat, e.latlng.lng]);
+    const frame = map.getContainer();
+    const size = map.getSize();
+    if (size.x !== frame.clientWidth || size.y !== frame.clientHeight) {
+      map.invalidateSize({ animate: false });
+    }
+    const pixel = e.originalEvent
+      ? map.mouseEventToContainerPoint(e.originalEvent)
+      : map.latLngToContainerPoint(e.latlng);
+    const atCursor = map.containerPointToLatLng(pixel);
+    return copyVertex([atCursor.lat, atCursor.lng]);
+  }, []);
 
   // Handle map clicks for drawing
   const handleMapClick = useCallback((e: import('leaflet').LeafletMouseEvent) => {
     if (suppressMapClickRef.current) return;
     const points = drawingPointsRef.current;
+    const placed = latLngWhereClicked(e);
     // Save outside a state updater: React may replay updaters, but a closing click
-    // must persist exactly one zone.
-    if (drawModeRef.current !== 'linear' && points.length >= 3 && pixelDistance(points[0], e.latlng) <= FIRST_POINT_HIT_RADIUS_PX) {
-      finishZoneRef.current(points);
+    // must persist exactly one zone. The first dot is not moved.
+    if (points.length > 0 && clickClosesShape(points.length, pixelDistance(points[0], placed), FIRST_POINT_HIT_RADIUS_PX)) {
+      finishZoneRef.current(points, true);
       return;
     }
-    const next = [...points, [e.latlng.lat, e.latlng.lng] as [number, number]];
+    const next = appendPlacedVertex(points, placed);
     drawingPointsRef.current = next;
     setDrawingPoints(next);
-  }, [pixelDistance]);
+  }, [latLngWhereClicked, pixelDistance]);
 
   useEffect(() => {
     if (!mapReady || !mapRef.current) return;
@@ -423,6 +473,15 @@ export default function PropertySatelliteMap({
     if (pinElement) pinElement.style.pointerEvents = drawingMode ? 'none' : '';
     if (drawingMode || readonly) pin?.dragging?.disable();
     else pin?.dragging?.enable();
+    // Saved outlines sit above the map. While drawing, let the click through
+    // immediately. The redraw that follows is async and would otherwise swallow
+    // the first dot of the next area.
+    markersRef.current.polygons.forEach(({ layer }) => {
+      const element = layer.getElement?.();
+      if (element instanceof SVGElement || element instanceof HTMLElement) {
+        element.style.pointerEvents = drawingMode ? 'none' : '';
+      }
+    });
     if (drawingMode) {
       map.closePopup();
       map.getContainer().style.cursor = 'crosshair';
@@ -465,15 +524,19 @@ export default function PropertySatelliteMap({
       drawingPoints.forEach((point, index) => {
         const marker = L.marker(point, {
           draggable: true,
-          autoPan: true,
+          autoPan: false,
           icon: vertexIcon(L, '#F59E0B'),
           zIndexOffset: 700,
           keyboard: false,
         });
         marker.on('add', () => {
+          const placed = drawingPointsRef.current[index] ?? point;
+          marker.setLatLng(placed);
           const element = marker.getElement();
           if (!element) return;
           element.dataset.testid = 'measurement-draft-vertex';
+          element.dataset.lat = String(placed[0]);
+          element.dataset.lng = String(placed[1]);
           element.setAttribute('aria-label', `Move placed dot ${index + 1}`);
         });
         let dragged = false;
@@ -503,8 +566,8 @@ export default function PropertySatelliteMap({
             dragged = false;
             return;
           }
-          if (index === 0 && drawModeRef.current !== 'linear' && drawingPointsRef.current.length >= 3) {
-            finishZoneRef.current(drawingPointsRef.current);
+          if (index === 0 && clickClosesShape(drawingPointsRef.current.length, 0, FIRST_POINT_HIT_RADIUS_PX)) {
+            finishZoneRef.current(drawingPointsRef.current, true);
           }
         });
         dots.addLayer(marker);
@@ -531,15 +594,18 @@ export default function PropertySatelliteMap({
         zone.vertices.forEach((point, index) => {
           const marker = L.marker(point, {
             draggable: true,
-            autoPan: true,
+            autoPan: false,
             icon: vertexIcon(L, zone.color),
             zIndexOffset: 800,
             keyboard: false,
           });
           marker.on('add', () => {
+            marker.setLatLng(point);
             const element = marker.getElement();
             if (!element) return;
             element.dataset.testid = 'measurement-vertex';
+            element.dataset.lat = String(point[0]);
+            element.dataset.lng = String(point[1]);
             element.setAttribute('aria-label', `Move dot ${index + 1} on ${zone.label}`);
           });
           marker.on('dragstart', () => { draggingVertexRef.current = true; });
@@ -569,20 +635,25 @@ export default function PropertySatelliteMap({
     };
   }, [zones, drawingMode, mapReady, readonly]);
 
-  const finishZone = (pointsOverride?: [number, number][]) => {
-    const points = pointsOverride ?? drawingPointsRef.current;
+  const finishZone = (pointsOverride?: [number, number][], closedOverride?: boolean) => {
+    const source = pointsOverride ?? drawingPointsRef.current;
+    const points = source.map(copyVertex);
     const mode = drawModeRef.current;
-    if (mode === 'linear' ? points.length < 2 : points.length < 3) return;
-    // Resolve the selected zone type (fall back to index-based color if not found)
+    const closed = closedOverride ?? mode !== 'linear';
+    if (!canSaveSection(mode, points.length)) return;
+    if (closed && points.length < 3) return;
+    // Resolve the selected zone type (fall back to index-based color if not found).
+    // The typed name is only a label. Area, linear, or both stays the measurement.
     const selectedType = effectiveZoneTypes.find(z => z.id === selectedZoneTypeId) ?? effectiveZoneTypes[zones.length % effectiveZoneTypes.length];
-    const measured = measureSection(points, mode);
+    const measured = measureSection(points, mode, closed);
     const newZone: MeasurementZone = {
       id: generateId(),
-      label: selectedType?.name ?? 'Zone',
+      label: areaLabel.trim() || selectedType?.name || 'Zone',
       zoneTypeId: selectedType?.id,
       vertices: points,
       ...measured,
       mode,
+      ...(mode === 'linear' && closed ? { closed: true } : {}),
       enabled: true,
       color: selectedType?.color ?? ZONE_COLORS[zones.length % ZONE_COLORS.length],
     };
@@ -616,7 +687,8 @@ export default function PropertySatelliteMap({
     const next = zonesRef.current.map(zone => {
       if (zone.id !== zoneId) return zone;
       const vertices = replaceVertex(zone.vertices, index, point);
-      return { ...zone, vertices, ...measureSection(vertices, zone.mode ?? 'area') };
+      const mode = zone.mode ?? 'area';
+      return { ...zone, vertices, ...measureSection(vertices, mode, zone.closed === true) };
     });
     zonesRef.current = next;
     setZones(next);
@@ -629,12 +701,11 @@ export default function PropertySatelliteMap({
     if (readonly || !mapReady) return;
     const typeChanged = typeId !== selectedZoneTypeId;
     setSelectedZoneTypeId(typeId);
-    // Measure uses the Area / Linear / Both choice already showing above the map.
-    // Picking a different section type still adopts that type's default mode.
+    // The area name does not change area, linear, or both.
     if (typeChanged) {
-      const nextMode = effectiveZoneTypes.find(type => type.id === typeId)?.mode ?? defaultMeasurementMode;
-      drawModeRef.current = nextMode;
-      setCaptureMode(nextMode);
+      const nextType = effectiveZoneTypes.find(type => type.id === typeId);
+      areaLabelTouchedRef.current = false;
+      if (nextType) setAreaLabel(nextType.name);
     }
     setEditingGeofence(false);
     drawingPointsRef.current = [];
@@ -708,8 +779,8 @@ export default function PropertySatelliteMap({
             <select
               aria-label="Measurement type"
               title={selectedZoneType
-                ? `${selectedZoneType.name}. Zone type for the next section.`
-                : 'Zone type to assign when drawing a new zone — its mode (area or linear) determines how the zone is drawn'}
+                ? `${selectedZoneType.name}. Name for the next area. Area, linear, or both stays the measurement.`
+                : 'Name for the next area. Area, linear, or both stays the measurement.'}
               className="min-w-0 flex-1 truncate rounded border bg-background px-2 py-1.5 text-sm"
               value={selectedZoneTypeId}
               onChange={e => {
@@ -717,10 +788,22 @@ export default function PropertySatelliteMap({
               }}
             >
               {effectiveZoneTypes.map(zt => (
-                <option key={zt.id} value={zt.id}>{zt.name}{zt.mode === 'linear' ? ' (linear)' : zt.mode === 'both' ? ' (both)' : ''}</option>
+                <option key={zt.id} value={zt.id}>{zt.name}</option>
               ))}
             </select>
           </div>
+          <input
+            aria-label="Area label"
+            data-testid="measurement-area-label"
+            title="What this area is, such as front lawn or push mower area. The name does not change area, linear, or both."
+            placeholder="Front lawn, push mower area"
+            className="min-w-[10rem] max-w-[16rem] flex-1 rounded border bg-background px-2 py-1.5 text-sm"
+            value={areaLabel}
+            onChange={e => {
+              areaLabelTouchedRef.current = true;
+              setAreaLabel(e.target.value);
+            }}
+          />
           <div
             className="flex max-w-full flex-wrap items-center gap-2"
             role="group"
@@ -743,18 +826,30 @@ export default function PropertySatelliteMap({
               className="shrink-0 whitespace-nowrap rounded bg-primary px-3 py-1.5 text-sm text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
               onClick={() => startDrawing()}
             >
-              {drawMode === 'linear' ? 'Measure Line' : 'Measure Area'}
+              Measure new area
             </button>
             {drawingMode && (
               <button
                 type="button"
-                data-testid="measurement-back"
+                data-testid="measurement-undo"
                 title="Remove the last dot"
                 disabled={drawingPoints.length === 0}
                 className="shrink-0 whitespace-nowrap rounded border px-3 py-1.5 text-sm hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
                 onClick={undoLastPoint}
               >
-                Back
+                Undo
+              </button>
+            )}
+            {drawingMode && (
+              <button
+                type="button"
+                data-testid="measurement-save"
+                title="Save this measurement"
+                disabled={!canSaveSection(drawMode, drawingPoints.length)}
+                className="shrink-0 whitespace-nowrap rounded bg-primary px-3 py-1.5 text-sm text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+                onClick={() => finishZone()}
+              >
+                Save
               </button>
             )}
           </div>
@@ -798,13 +893,10 @@ export default function PropertySatelliteMap({
                 disabled={drawingPoints.length === 0}
                 onClick={undoLastPoint}
               >
-                Back
+                Undo
               </button>
-              {drawMode === 'linear' && drawingPoints.length >= 2 && (
-                <button type="button" className="bg-white text-amber-700 px-2 py-0.5 rounded font-semibold" onClick={() => finishZone()}>Finish Line</button>
-              )}
-              {drawMode !== 'linear' && drawingPoints.length >= 3 && (
-                <button type="button" className="bg-white text-amber-700 px-2 py-0.5 rounded font-semibold" onClick={() => finishZone()}>Close Polygon</button>
+              {canSaveSection(drawMode, drawingPoints.length) && (
+                <button type="button" className="bg-white text-amber-700 px-2 py-0.5 rounded font-semibold" title="Save this measurement" onClick={() => finishZone()}>Save</button>
               )}
               <button type="button" className="underline" onClick={cancelDrawing}>Cancel</button>
             </span>

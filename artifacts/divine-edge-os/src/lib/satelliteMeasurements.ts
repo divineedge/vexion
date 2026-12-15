@@ -54,6 +54,19 @@ export function polygonAreaSqft(vertices: [number, number][]): number {
   return (Math.abs(area) / 2) * SQM_TO_SQFT;
 }
 
+/** A placed dot, copied so a later edit cannot move it. */
+export function copyVertex(vertex: [number, number]): [number, number] {
+  return [vertex[0], vertex[1]];
+}
+
+/** Adds the dot where it was placed. Earlier dots, including the first, stay put. */
+export function appendPlacedVertex(
+  vertices: [number, number][],
+  placed: [number, number],
+): [number, number][] {
+  return [...vertices.map(copyVertex), copyVertex(placed)];
+}
+
 /** A new vertex list with one point moved. The original list is left unchanged. */
 export function replaceVertex(
   vertices: [number, number][],
@@ -61,18 +74,43 @@ export function replaceVertex(
   next: [number, number],
 ): [number, number][] {
   if (!Number.isInteger(index) || index < 0 || index >= vertices.length) return vertices;
-  return vertices.map((vertex, vertexIndex) => (vertexIndex === index ? next : vertex));
+  return vertices.map((vertex, vertexIndex) => copyVertex(vertexIndex === index ? next : vertex));
 }
 
 /** Drops the most recently placed dot. */
 export function withoutLastVertex(vertices: [number, number][]): [number, number][] {
-  return vertices.slice(0, -1);
+  return vertices.slice(0, -1).map(copyVertex);
+}
+
+/**
+ * Linear stays an open path unless the drawer closed it.
+ * Area and both are rings, including measurements saved before this flag existed.
+ */
+export function sectionIsClosed(mode: MeasurementCapture, closed?: boolean): boolean {
+  return mode === "linear" ? closed === true : true;
+}
+
+/** A click on the first dot closes the shape once three dots exist. Works for area and linear. */
+export function clickClosesShape(vertexCount: number, pixelDistanceToFirst: number, hitRadiusPx: number): boolean {
+  return vertexCount >= 3 && Number.isFinite(pixelDistanceToFirst) && pixelDistanceToFirst <= hitRadiusPx;
+}
+
+/** Save can store an open line at two dots, or a ring at three. */
+export function canSaveSection(mode: MeasurementCapture, vertexCount: number): boolean {
+  return mode === "linear" ? vertexCount >= 2 : vertexCount >= 3;
 }
 
 /** Area and perimeter for one drawn section. Linear sections keep area at 0. */
-export function measureSection(vertices: [number, number][], mode: MeasurementCapture): SectionMeasurement {
+export function measureSection(
+  vertices: [number, number][],
+  mode: MeasurementCapture,
+  closed?: boolean,
+): SectionMeasurement {
+  const ringClosed = sectionIsClosed(mode, closed);
   const areaSqft = mode === "linear" ? 0 : polygonAreaSqft(vertices);
-  const lengthFt = mode === "linear" ? pathLengthFt(vertices) : closedPerimeterFt(vertices);
+  const lengthFt = mode === "linear"
+    ? (ringClosed ? closedPerimeterFt(vertices) : pathLengthFt(vertices))
+    : closedPerimeterFt(vertices);
   return {
     areaSqft,
     lengthFt,

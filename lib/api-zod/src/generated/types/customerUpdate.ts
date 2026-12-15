@@ -21,6 +21,11 @@ export interface CustomerUpdate {
   billingCity?: string;
   billingState?: string;
   billingZip?: string;
+  /**
+   * Set to one of this customer's properties to use that property as the mailing address. Set null to save the billing fields as a billing address only.
+   * @nullable
+   */
+  billingPropertyId?: number | null;
   /** @nullable */
   physicalAddress?: string | null;
   /** @nullable */
@@ -35,6 +40,8 @@ export interface CustomerUpdate {
   smsOptOut?: boolean;
   emailOptOut?: boolean;
   autoInvoiceOnCompletion?: boolean;
+  /** When true, this customer's jobs require prepayment even under the company job amount. Office only. */
+  requirePrepayment?: boolean;
   noCardAlertSilenced?: boolean;
   /**
      * Admin-only archive timestamp; set null to restore

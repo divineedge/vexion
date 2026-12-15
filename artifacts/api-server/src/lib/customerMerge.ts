@@ -94,7 +94,7 @@ export async function mergeCustomers(tenantId:number,actorId:number,primaryId:nu
   const problems=blockers(primary,source);if(problems.length)throw new HrError(problems.join(' '),409);
   await tx.execute(sql`INSERT INTO customer_merge_records(tenant_id,source_id,primary_id,actor_id,source_snapshot,primary_snapshot)
    VALUES(${tenantId},${sourceId},${primaryId},${actorId},${JSON.stringify(source)}::jsonb,${JSON.stringify(primary)}::jsonb)`);
-  const updates:Partial<typeof customersTable.$inferInsert>={totalSpend:primary.totalSpend+source.totalSpend,smsOptOut:primary.smsOptOut||source.smsOptOut,emailOptOut:primary.emailOptOut||source.emailOptOut,
+  const updates:Partial<typeof customersTable.$inferInsert>={totalSpend:primary.totalSpend+source.totalSpend,smsOptOut:primary.smsOptOut||source.smsOptOut,emailOptOut:primary.emailOptOut||source.emailOptOut,requirePrepayment:primary.requirePrepayment||source.requirePrepayment,
    tags:[...new Set([...(primary.tags??[]),...(source.tags??[])])],paymentPolicy:primary.paymentPolicy??source.paymentPolicy,
    customFieldValues:{...(source.customFieldValues as Record<string,unknown>??{}),...(primary.customFieldValues as Record<string,unknown>??{})},
    notes:[primary.notes,source.notes?`Merged from ${source.name} (#${source.id}):\n${source.notes}`:null].filter(Boolean).join('\n\n')||null};

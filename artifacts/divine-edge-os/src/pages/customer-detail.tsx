@@ -67,6 +67,8 @@ import { sourceChoiceLabel, useAds } from '@/lib/ads';
 import { CustomerMethodChoices } from '@/components/customers/CustomerMethodChoices';
 import { methodName, methodsFromSettings } from '@/lib/customerMethods';
 import { attachSettingsTags, libraryTagSelected, tagMatchKey, toggleLibraryTag } from '@/lib/customerTags';
+import { MailingAddressChoice } from '@/components/customer/MailingAddressChoice';
+import { mailingDraftFromCustomer, mailingPropertyChoices, mailingUpdateFromDraft, type MailingDraft } from '@/lib/mailingAddress';
 
 interface CardSetupInlineHandle {
   setupCard: (customerId: number) => Promise<void>;
@@ -288,7 +290,10 @@ export default function CustomerDetailPage() {
   const [form, setForm] = useState<FormData>({});
   const [editingTags, setEditingTags] = useState(false);
   const [tagDraft, setTagDraft] = useState<string[]>([]);
-  useEffect(() => { setEditingTags(false); }, [id]);
+  const [editingMailing, setEditingMailing] = useState(false);
+  const [mailingDraft, setMailingDraft] = useState<MailingDraft | null>(null);
+  const [sheetMailing, setSheetMailing] = useState<MailingDraft | null>(null);
+  useEffect(() => { setEditingTags(false); setEditingMailing(false); }, [id]);
   const [accountKind, setAccountKind] = useState<AccountKind>('person');
   const [contacts, setContacts] = useState<AccountContactDraft[]>([]);
 
@@ -423,6 +428,8 @@ export default function CustomerDetailPage() {
   );
   const properties = listedProperties(propertyRows);
   const soldProperties = archivedProperties(propertyRows);
+  const mailingProperties = mailingPropertyChoices(propertyRows ?? []);
+  const mailingPropertiesLoaded = propertyRows !== undefined;
   const { data: jobs } = useListJobs(
     { customerId: id },
     { query: { enabled: !!id, queryKey: getListJobsQueryKey({ customerId: id }) } },
@@ -634,9 +641,11 @@ export default function CustomerDetailPage() {
       preferredInvoiceDelivery: (customer as any).preferredInvoiceDelivery ?? '',
       preferredEstimateDelivery: (customer as any).preferredEstimateDelivery ?? '',
       preferredContactMethod: (customer as any).preferredContactMethod ?? '',
+      requirePrepayment: (customer as any).requirePrepayment === true,
       acquiredFromCampaignId: String((customer as any).acquiredFromCampaignId ?? ''),
       ...Object.fromEntries(Object.entries(cf).map(([k, v]) => [`cf_${k}`, v])),
     });
+    setSheetMailing(mailingDraftFromCustomer(customer, mailingProperties, mailingPropertiesLoaded));
     setAccountKind((customer as { accountKind?: string }).accountKind === 'business' ? 'business' : 'person');
     setContacts(contactsFromCustomer(customer as { contacts?: Array<Partial<AccountContactDraft>> }));
     setEditing(true);
@@ -658,6 +667,11 @@ export default function CustomerDetailPage() {
     delete body.referringCustomerName;
     body.acquiredByEmployeeId = form.acquiredByEmployeeId ? Number(form.acquiredByEmployeeId) : null;
     body.doorHangerVisitId = form.doorHangerVisitId ? Number(form.doorHangerVisitId) : null;
+    if (sheetMailing) {
+      const mailing = mailingUpdateFromDraft(sheetMailing, mailingProperties);
+      if (!mailing.ok) { toast.error(mailing.error); return; }
+      Object.assign(body, mailing.body);
+    }
     updateCustomer.mutate(
       { id, data: body as Parameters<typeof updateCustomer.mutate>[0]['data'] },
       {
@@ -1267,6 +1281,10 @@ export default function CustomerDetailPage() {
                 <Row label="Invoice delivery" value={methodName(methodsFromSettings(settings).deliveryMethods, (customer as any).preferredInvoiceDelivery)} />
                 <Row label="Estimate delivery" value={methodName(methodsFromSettings(settings).deliveryMethods, (customer as any).preferredEstimateDelivery)} />
                 <Row label="Preferred contact" value={methodName(methodsFromSettings(settings).contactMethods, (customer as any).preferredContactMethod)} />
+                <div className="flex gap-2" data-testid="text-customer-require-prepayment">
+                  <span className="text-muted-foreground min-w-[140px] shrink-0">Prepayment</span>
+                  <span className="font-medium">{customer.requirePrepayment === true ? 'Required on every job' : 'Company amount'}</span>
+                </div>
                 {customer.customerType && <Row label="Customer Type" value={customer.customerType} />}
                 {customer.referralSource && (
                   <Row
@@ -1350,15 +1368,86 @@ export default function CustomerDetailPage() {
           <Card className="md:col-span-2 xl:col-span-1">
             <CardHeader><CardTitle className="text-base flex items-center gap-2"><FileText className="w-4 h-4" />Mailing & Notes</CardTitle></CardHeader>
             <CardContent className="space-y-3 text-sm">
-              {customer.billingAddress && (
-                <div>
-                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-1">Mailing Address</p>
-                  <p>{customer.billingAddress}</p>
-                  {(customer.billingCity || customer.billingState) && (
-                    <p className="text-muted-foreground">{[customer.billingCity, customer.billingState, customer.billingZip].filter(Boolean).join(', ')}</p>
-                  )}
-                </div>
-              )}
+              <div data-testid="customer-mailing-address">
+                {(() => {
+                  const linked = mailingProperties.find(property => property.id === customer.billingPropertyId) ?? null;
+                  const street = linked?.address ?? customer.billingAddress;
+                  const city = linked ? linked.city : customer.billingCity;
+                  const state = linked ? linked.state : customer.billingState;
+                  const zip = linked ? linked.zip : customer.billingZip;
+                  return (
+                    <>
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Mailing Address</p>
+                        {!editingMailing && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 text-xs gap-1"
+                            data-testid="customer-mailing-edit"
+                            title="Change the mailing address"
+                            onClick={() => {
+                              setMailingDraft(mailingDraftFromCustomer(customer, mailingProperties, mailingPropertiesLoaded));
+                              setEditingMailing(true);
+                            }}
+                          >
+                            <Pencil className="w-3 h-3" /> Edit
+                          </Button>
+                        )}
+                      </div>
+                      {editingMailing && mailingDraft ? (
+                        <div className="space-y-3">
+                          <MailingAddressChoice
+                            idPrefix="customer-mailing"
+                            draft={mailingDraft}
+                            properties={mailingProperties}
+                            onChange={setMailingDraft}
+                            streetRequired={activeFields.find(f => f.key === 'billingAddress')?.required}
+                          />
+                          <div className="flex gap-2 justify-end">
+                            <Button variant="outline" size="sm" data-testid="customer-mailing-cancel" onClick={() => setEditingMailing(false)}>Cancel</Button>
+                            <Button
+                              size="sm"
+                              data-testid="customer-mailing-save"
+                              title="Save the mailing address"
+                              disabled={updateCustomer.isPending}
+                              onClick={() => {
+                                const mailing = mailingUpdateFromDraft(mailingDraft, mailingProperties);
+                                if (!mailing.ok) { toast.error(mailing.error); return; }
+                                updateCustomer.mutate(
+                                  { id, data: mailing.body },
+                                  {
+                                    onSuccess: () => {
+                                      toast.success('Mailing address updated');
+                                      qc.invalidateQueries({ queryKey: getGetCustomerQueryKey(id) });
+                                      setEditingMailing(false);
+                                    },
+                                    onError: (error) => toast.error(error instanceof Error ? error.message : 'Failed to update mailing address'),
+                                  },
+                                );
+                              }}
+                            >
+                              {updateCustomer.isPending ? 'Saving...' : 'Save mailing address'}
+                            </Button>
+                          </div>
+                        </div>
+                      ) : street ? (
+                        <div>
+                          <p>{street}</p>
+                          {(city || state || zip) && (
+                            <p className="text-muted-foreground">{[city, state, zip].filter(Boolean).join(', ')}</p>
+                          )}
+                          <p className="text-xs text-muted-foreground mt-1">
+                            {linked ? 'Same as this property' : 'Billing address only'}
+                          </p>
+                        </div>
+                      ) : (
+                        <p className="text-muted-foreground">No mailing address yet.</p>
+                      )}
+                    </>
+                  );
+                })()}
+              </div>
               <InlineNotesEditor customerId={customer.id} initialNotes={customer.notes ?? ''} />
             </CardContent>
           </Card>
@@ -2870,22 +2959,15 @@ export default function CustomerDetailPage() {
                 </div>
               </Section>
               <Section title="Mailing Address" icon={<Home className="w-4 h-4" />}>
-                <Field label="Street Address" required={activeFields.find(f => f.key === 'billingAddress')?.required}>
-                  <AddressAutocomplete title="Customer's mailing street address" value={form.billingAddress as string} onChange={value => setField('billingAddress', value)} onSelect={item => setForm(f => ({ ...f, billingAddress: item.address, billingCity: item.city ?? '', billingState: item.state ?? '', billingZip: item.zip ?? '' }))} placeholder="123 Main St" />
-                </Field>
-                <div className="grid grid-cols-3 gap-4">
-                  <div className="col-span-1">
-                    <Field label="City">
-                      <Input title="City" value={form.billingCity as string} onChange={e => setField('billingCity', e.target.value)} placeholder="Los Angeles" />
-                    </Field>
-                  </div>
-                  <Field label="State">
-                    <Input title="State name or abbreviation" value={form.billingState as string} onChange={e => setField('billingState', e.target.value)} placeholder="California or CA" maxLength={80} />
-                  </Field>
-                  <Field label="ZIP">
-                    <Input title="ZIP/postal code" value={form.billingZip as string} onChange={e => setField('billingZip', e.target.value)} placeholder="90210" />
-                  </Field>
-                </div>
+                {sheetMailing && (
+                  <MailingAddressChoice
+                    idPrefix="customer-edit-mailing"
+                    draft={sheetMailing}
+                    properties={mailingProperties}
+                    onChange={setSheetMailing}
+                    streetRequired={activeFields.find(f => f.key === 'billingAddress')?.required}
+                  />
+                )}
               </Section>
               </>
             )}
@@ -3014,6 +3096,21 @@ export default function CustomerDetailPage() {
                     onCheckedChange={v => setField('autoInvoiceOnCompletion', v as any)}
                   />
                 </div>
+                {canManageOffice && (
+                  <div className="flex items-center justify-between rounded-lg border p-3" data-testid="customer-require-prepayment-control">
+                    <div>
+                      <p className="text-sm font-medium">Require prepayment</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        This customer's jobs require prepayment even when the price is under the company amount in Settings, Estimates. Scheduling uses that rule's hold or block. Other customers stay on the company amount.
+                      </p>
+                    </div>
+                    <Switch
+                      checked={form.requirePrepayment !== undefined ? !!form.requirePrepayment : customer.requirePrepayment === true}
+                      onCheckedChange={v => setField('requirePrepayment', v as any)}
+                      data-testid="switch-customer-require-prepayment"
+                    />
+                  </div>
+                )}
                 <CustomerMethodChoices
                   delivery={methodsFromSettings(settings).deliveryMethods}
                   contact={methodsFromSettings(settings).contactMethods}

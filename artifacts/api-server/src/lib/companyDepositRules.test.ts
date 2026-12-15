@@ -87,6 +87,12 @@ describe("configurable deposit matching and property grouping", () => {
     const block = { ...hold, schedulePaymentRequirement: "deposit" as const, schedulePaymentMode: "block" as const, schedulingDepositType: "fixed" as const, schedulingDepositValue: 25, scheduling_deposit_type: "fixed" as const, scheduling_deposit_value: 25 };
     expect(schedulePaymentDecision(block, 100)).toMatchObject({ applies: true, requirement: "deposit", mode: "block", amount: 25 });
     expect(schedulePaymentDecision(block, 40).applies).toBe(false);
+    expect(schedulePaymentDecision(block, 40, true)).toMatchObject({ applies: true, requirement: "prepayment", mode: "block", amount: 40 });
+    expect(schedulePaymentDecision(block, 150, true)).toMatchObject({ applies: true, requirement: "prepayment", mode: "block", amount: 150 });
+    expect(schedulePaymentDecision(block, 150)).toMatchObject({ applies: true, requirement: "deposit", mode: "block", amount: 25 });
+    expect(schedulePaymentDecision(hold, 50, true)).toMatchObject({ applies: true, requirement: "prepayment", mode: "hold", amount: 50, holdHours: 4 });
+    expect(schedulePaymentDecision(hold, 0, true)).toMatchObject({ applies: true, needsPrice: true, requirement: "prepayment", amount: 0 });
+    expect(schedulePaymentDecision({ ...hold, schedulePaymentEnabled: false }, 50, true).applies).toBe(false);
   });
   it("combines by default and splits by property without losing unassigned charges", () => {
     const lines = [{propertyId:1,total:100},{propertyId:2,total:200},{propertyId:1,total:50},{propertyId:null,total:10}];

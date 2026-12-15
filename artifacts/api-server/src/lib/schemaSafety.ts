@@ -146,6 +146,7 @@ const ADDITIVE_SETTINGS_SQL = [
   `ALTER TABLE customers ADD COLUMN IF NOT EXISTS preferred_invoice_delivery text`,
   `ALTER TABLE customers ADD COLUMN IF NOT EXISTS preferred_estimate_delivery text`,
   `ALTER TABLE customers ADD COLUMN IF NOT EXISTS preferred_contact_method text`,
+  `ALTER TABLE customers ADD COLUMN IF NOT EXISTS require_prepayment boolean NOT NULL DEFAULT false`,
   `ALTER TABLE broadcasts ADD COLUMN IF NOT EXISTS audience text NOT NULL DEFAULT 'customers'`,
   `ALTER TABLE broadcasts ADD COLUMN IF NOT EXISTS purpose text NOT NULL DEFAULT 'marketing'`,
   `ALTER TABLE broadcasts ADD COLUMN IF NOT EXISTS provider_state text`,
@@ -204,6 +205,7 @@ const ADDITIVE_SETTINGS_SQL = [
   INVENTORY_KIT_CLASSIFY_SQL,
   ...LINE_CATALOG_SQL,
   ...CUSTOMER_TAG_SCHEMA_SQL,
+  `ALTER TABLE customers ADD COLUMN IF NOT EXISTS billing_property_id integer REFERENCES properties(id) ON DELETE SET NULL`,
 ];
 
 export async function installAdditiveSettingsSchema(): Promise<void> {

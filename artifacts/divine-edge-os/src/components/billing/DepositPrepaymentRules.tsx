@@ -298,7 +298,7 @@ function DepositPrepaymentRulesForm({ canEdit }: { canEdit: boolean }) {
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <p className="text-sm font-medium">Payment to schedule</p>
-                  <p className="text-xs text-muted-foreground">Off by default. Nothing is required until you set a job amount and turn this on. Jobs under that amount schedule with no deposit.</p>
+                  <p className="text-xs text-muted-foreground">Off by default. Nothing is required until you set a job amount and turn this on. Jobs under that amount schedule with no deposit, unless that customer's profile requires prepayment.</p>
                 </div>
                 <Switch checked={schedulePaymentEnabled} onCheckedChange={setSchedulePaymentEnabled} data-testid="switch-schedule-payment" />
               </div>
@@ -310,7 +310,7 @@ function DepositPrepaymentRulesForm({ canEdit }: { canEdit: boolean }) {
                       <span className="text-sm text-muted-foreground">$</span>
                       <Input id="input-schedule-payment-threshold" className="w-32" type="number" min={0} step="0.01" value={schedulePaymentThreshold} onChange={(event) => setSchedulePaymentThreshold(event.target.value)} data-testid="input-schedule-payment-threshold" />
                     </div>
-                    <p className="text-xs text-muted-foreground">Only jobs at or above this price follow the choice below.</p>
+                    <p className="text-xs text-muted-foreground">Jobs at or above this price follow the choice below. A customer marked to require prepayment follows the hold or block choice at any price, and that mark always requires prepayment.</p>
                     {thresholdProblem && <p className="text-sm text-destructive" role="alert">{thresholdProblem}</p>}
                   </div>
                   <div className="grid gap-4 md:grid-cols-2">

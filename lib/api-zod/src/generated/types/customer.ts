@@ -40,6 +40,11 @@ export interface Customer {
   /** @nullable */
   billingZip?: string | null;
   /**
+   * When set, the mailing address is this customer's property. Null means the billing fields are a billing address only and are not a property.
+   * @nullable
+   */
+  billingPropertyId?: number | null;
+  /**
      * Service/property street address; billing fields remain the mailing address
      * @nullable
      */
@@ -72,6 +77,8 @@ export interface Customer {
   emailOptOut?: boolean;
   /** Automatically create and email an invoice when a job for this customer is marked complete */
   autoInvoiceOnCompletion?: boolean;
+  /** When true, this customer's jobs require prepayment even under the company job amount. Scheduling still uses the company hold or block mode. Unmarked customers follow the company amount. */
+  requirePrepayment?: boolean;
   /** @nullable */
   profilePhotoUrl?: string | null;
   /** @nullable */

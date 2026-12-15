@@ -107,7 +107,7 @@ export async function schedulingPaymentCheck(tx: Tx, input: typeof jobsTable.$in
   const { policy, customer, company } = await effectivePaymentPolicy(tx, input.tenantId, input.customerId, input.serviceId, { subtotal: input.totalAmount ?? 0 });
   const confirmingSchedule = !input.status || input.status === "scheduled" || input.status === "in_progress";
   const depositSettings = readEstimateDepositSettings(company?.paymentPolicy);
-  const decision = schedulePaymentDecision(depositSettings, input.totalAmount ?? 0);
+  const decision = schedulePaymentDecision(depositSettings, input.totalAmount ?? 0, customer?.requirePrepayment === true);
   const gateApplies = confirmingSchedule && decision.applies;
   const none: SchedulingPaymentResult = { reserveCredit: false, total: 0, hold: null };
   if (!policy.requirePrepay && !policy.requireCard && policy.depositType === "none" && !input.estimateId && !gateApplies) return none;
@@ -155,11 +155,24 @@ export async function schedulingPaymentCheck(tx: Tx, input: typeof jobsTable.$in
 }
 export type ScheduleDepositNotice = { message: string; amount: number; estimateId: number | null; invoiceId: number | null };
 
+async function customerRequiresSchedulePrepayment(tx: Tx | typeof db, tenantId: number, customerId: number) {
+  const [row] = await tx.select({ requirePrepayment: customersTable.requirePrepayment }).from(customersTable).where(and(eq(customersTable.id, customerId), eq(customersTable.tenantId, tenantId)));
+  return row?.requirePrepayment === true;
+}
+
+async function customersRequiringSchedulePrepayment(tx: Tx | typeof db, tenantId: number, customerIds: Array<number | null | undefined>) {
+  const ids = [...new Set(customerIds.filter((id): id is number => typeof id === "number" && id > 0))];
+  if (!ids.length) return new Set<number>();
+  const rows = await tx.select({ id: customersTable.id, requirePrepayment: customersTable.requirePrepayment }).from(customersTable).where(and(eq(customersTable.tenantId, tenantId), inArray(customersTable.id, ids)));
+  return new Set(rows.filter(row => row.requirePrepayment === true).map(row => row.id));
+}
+
 export async function jobScheduleDepositWarning(tenantId: number, job: { status: string; totalAmount: number; customerId?: number | null; estimateId: number | null; invoiceId?: number | null; paymentHoldUntil?: Date | null; paymentHoldReleasedAt?: Date | null }): Promise<ScheduleDepositNotice | null> {
   if (["completed", "cancelled"].includes(job.status)) return null;
   const [company] = await db.select({ paymentPolicy: tenantsTable.paymentPolicy, taxRate: tenantsTable.taxRate }).from(tenantsTable).where(eq(tenantsTable.id, tenantId));
   const settings = readEstimateDepositSettings(company?.paymentPolicy);
-  const decision = schedulePaymentDecision(settings, job.totalAmount ?? 0);
+  const customerRequiresPrepayment = job.customerId ? await customerRequiresSchedulePrepayment(db, tenantId, job.customerId) : false;
+  const decision = schedulePaymentDecision(settings, job.totalAmount ?? 0, customerRequiresPrepayment);
   if (!decision.applies || !job.customerId) return null;
   if (job.paymentHoldReleasedAt) {
     return { message: "The payment window passed. This time is open for another job.", amount: decision.amount, estimateId: job.estimateId, invoiceId: job.invoiceId ?? null };
@@ -192,8 +205,9 @@ export async function settleSchedulePaymentHolds(tx: Tx, tenantId: number, custo
   if (!holds.length) return;
   const [company] = await tx.select({ paymentPolicy: tenantsTable.paymentPolicy }).from(tenantsTable).where(eq(tenantsTable.id, tenantId));
   const settings = readEstimateDepositSettings(company?.paymentPolicy);
+  const marked = await customersRequiringSchedulePrepayment(tx, tenantId, holds.map(job => job.customerId));
   for (const job of holds) {
-    const decision = schedulePaymentDecision(settings, job.totalAmount ?? 0);
+    const decision = schedulePaymentDecision(settings, job.totalAmount ?? 0, job.customerId != null && marked.has(job.customerId));
     const collected = job.customerId ? await collectedSchedulePayment(tx, job, decision.requirement, decision.amount) : 0;
     const paid = decision.applies && !decision.needsPrice && Math.round(collected * 100) >= Math.round(decision.amount * 100);
     const expired = !!job.paymentHoldUntil && job.paymentHoldUntil.getTime() <= Date.now();

@@ -55,6 +55,11 @@ export const customersTable = pgTable("customers", {
   preferredContactMethod: text("preferred_contact_method"),
   /** Automatically create and send invoice when a job is marked complete */
   autoInvoiceOnCompletion: boolean("auto_invoice_on_completion").notNull().default(false),
+  /**
+   * When true, this customer's jobs require prepayment even under the company job amount.
+   * The company hold or block choice still applies. Existing rows stay false.
+   */
+  requirePrepayment: boolean("require_prepayment").notNull().default(false),
   /** Profile photo URL (stored objectPath) */
   profilePhotoUrl: text("profile_photo_url"),
   /** Stripe Customer ID (cus_xxx) — set when customer first provides a payment method */

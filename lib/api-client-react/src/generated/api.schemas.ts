@@ -2517,6 +2517,8 @@ export interface Customer {
   emailOptOut?: boolean;
   /** Automatically create and email an invoice when a job for this customer is marked complete */
   autoInvoiceOnCompletion?: boolean;
+  /** When true, this customer's jobs require prepayment even under the company job amount. Scheduling still uses the company hold or block mode. Unmarked customers follow the company amount. */
+  requirePrepayment?: boolean;
   /** @nullable */
   profilePhotoUrl?: string | null;
   /** @nullable */
@@ -2610,6 +2612,8 @@ export interface CustomerUpdate {
   smsOptOut?: boolean;
   emailOptOut?: boolean;
   autoInvoiceOnCompletion?: boolean;
+  /** When true, this customer's jobs require prepayment even under the company job amount. Office only. */
+  requirePrepayment?: boolean;
   noCardAlertSilenced?: boolean;
   /**
      * Admin-only archive timestamp; set null to restore

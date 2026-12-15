@@ -492,9 +492,14 @@ export type SchedulePaymentDecision = {
   needsPrice: boolean;
 };
 
-/** Nothing is required until the company turns the option on and sets a threshold. Jobs under that amount do not apply. */
-export function schedulePaymentDecision(settings: EstimateDepositSettings, jobAmount: number): SchedulePaymentDecision {
-  const requirement = settings.schedulePaymentRequirement === "prepayment" ? "prepayment" : "deposit";
+/**
+ * Nothing is required until the company turns the option on and sets a threshold.
+ * Jobs under that amount do not apply, unless this customer is marked to require prepayment.
+ * That mark uses the company hold or block mode and always requires the full prepayment.
+ */
+export function schedulePaymentDecision(settings: EstimateDepositSettings, jobAmount: number, customerRequiresPrepayment = false): SchedulePaymentDecision {
+  const companyRequirement = settings.schedulePaymentRequirement === "prepayment" ? "prepayment" : "deposit";
+  const requirement = customerRequiresPrepayment ? "prepayment" : companyRequirement;
   const mode = settings.schedulePaymentMode === "block" ? "block" : "hold";
   const threshold = typeof settings.schedulePaymentThreshold === "number" && Number.isFinite(settings.schedulePaymentThreshold) ? settings.schedulePaymentThreshold : null;
   const hours = holdHours(settings.scheduleHoldHours);
@@ -502,7 +507,7 @@ export function schedulePaymentDecision(settings: EstimateDepositSettings, jobAm
   if (settings.schedulePaymentEnabled !== true || !(threshold != null && threshold > 0)) return idle;
   if (mode === "hold" && hours == null) return idle;
   const price = Number.isFinite(jobAmount) ? jobAmount : 0;
-  if (Math.round(price * 100) < Math.round(threshold * 100)) return idle;
+  if (!customerRequiresPrepayment && Math.round(price * 100) < Math.round(threshold * 100)) return idle;
   if (requirement === "prepayment") {
     if (!(price > 0)) return { ...idle, applies: true, needsPrice: true };
     return { applies: true, requirement, mode, threshold, holdHours: hours, amount: Math.round(price * 100) / 100, needsPrice: false };

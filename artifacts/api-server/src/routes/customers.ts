@@ -757,6 +757,7 @@ function formatCustomer(
     preferredEstimateDelivery: c.preferredEstimateDelivery ?? null,
     preferredContactMethod: c.preferredContactMethod ?? null,
     autoInvoiceOnCompletion: c.autoInvoiceOnCompletion ?? false,
+    requirePrepayment: c.requirePrepayment === true,
     profilePhotoUrl: c.profilePhotoUrl ?? null,
     thisYearSpend: extras?.thisYearSpend ?? null,
     lastYearSpend: extras?.lastYearSpend ?? null,
@@ -1368,6 +1369,14 @@ router.patch("/customers/:id", async (req, res): Promise<void> => {
   const { autoInvoiceOnCompletion, noCardAlertSilenced } = req.body;
   if (nextEngagement) updates.engagement = nextEngagement;
   if (autoInvoiceOnCompletion !== undefined) updates.autoInvoiceOnCompletion = autoInvoiceOnCompletion;
+  if (req.body?.requirePrepayment !== undefined) {
+    if (typeof req.body.requirePrepayment !== "boolean") {
+      res.status(400).json({ error: "Choose whether this customer requires prepayment" });
+      return;
+    }
+    if (!await requireAdmin(req, res)) return;
+    updates.requirePrepayment = req.body.requirePrepayment;
+  }
   if (noCardAlertSilenced !== undefined) updates.noCardAlertSilenced = noCardAlertSilenced;
   if (archivedAt !== undefined) {
     if (!await requireAdmin(req, res)) return;

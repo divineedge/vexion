@@ -35,6 +35,8 @@ export interface CustomerUpdate {
   smsOptOut?: boolean;
   emailOptOut?: boolean;
   autoInvoiceOnCompletion?: boolean;
+  /** When true, this customer's jobs require prepayment even under the company job amount. Office only. */
+  requirePrepayment?: boolean;
   noCardAlertSilenced?: boolean;
   /**
      * Admin-only archive timestamp; set null to restore

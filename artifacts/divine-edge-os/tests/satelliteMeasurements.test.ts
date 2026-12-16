@@ -123,6 +123,7 @@ describe("satellite section measurements", () => {
     expect(propertyMapSource).toContain("pan: !dotIsDown");
     expect(propertyMapSource).toContain("pan: false");
     expect(propertyMapSource).toContain("trackResize: false");
+    expect(propertyMapSource).toContain("preventScroll: true");
     expect(propertyDetailSource).toContain("Undo removes the last dot");
     expect(propertyDetailSource).not.toContain("Back removes the last dot");
   });

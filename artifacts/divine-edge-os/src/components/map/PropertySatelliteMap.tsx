@@ -270,6 +270,16 @@ export default function PropertySatelliteMap({
       // slides a dot that was just placed toward the middle of the frame.
       const map = L.map(mapContainerRef.current!, { zoomControl: true, maxZoom: 22, trackResize: false }).setView([initLat, initLng], 20);
       mapRef.current = map;
+      // The first mousedown focuses this container. Leaflet then restores only
+      // the window scroll, but the property page scrolls inside the app shell.
+      // That focus scroll slides the satellite under the cursor, so the first
+      // vertex is stored toward the middle of the map. Later clicks skip the
+      // focus. Keep the shell where it is.
+      const container = map.getContainer();
+      const focusWithoutScroll = container.focus.bind(container);
+      container.focus = (options?: FocusOptions) => {
+        focusWithoutScroll({ ...(options ?? {}), preventScroll: true });
+      };
 
       addSatelliteTileLayer(L, map, setSatelliteStatus);
       addStreetNameLayer(L, map);

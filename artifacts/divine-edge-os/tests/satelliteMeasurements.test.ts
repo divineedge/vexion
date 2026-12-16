@@ -120,6 +120,9 @@ describe("satellite section measurements", () => {
     expect(propertyMapSource).toContain('aria-label="Area label"');
     expect(propertyMapSource).toContain("autoPan: false");
     expect(propertyMapSource).toContain("if (!isDrawingRef.current)");
+    expect(propertyMapSource).toContain("pan: !dotIsDown");
+    expect(propertyMapSource).toContain("pan: false");
+    expect(propertyMapSource).toContain("trackResize: false");
     expect(propertyDetailSource).toContain("Undo removes the last dot");
     expect(propertyDetailSource).not.toContain("Back removes the last dot");
   });

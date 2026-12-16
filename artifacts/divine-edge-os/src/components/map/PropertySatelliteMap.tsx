@@ -266,7 +266,9 @@ export default function PropertySatelliteMap({
       const initLat = lat ?? 25.7617;
       const initLng = lng ?? -80.1918;
 
-      const map = L.map(mapContainerRef.current!, { zoomControl: true, maxZoom: 22 }).setView([initLat, initLng], 20);
+      // Window resizes are handled below. Leaflet's own handler pans, which
+      // slides a dot that was just placed toward the middle of the frame.
+      const map = L.map(mapContainerRef.current!, { zoomControl: true, maxZoom: 22, trackResize: false }).setView([initLat, initLng], 20);
       mapRef.current = map;
 
       addSatelliteTileLayer(L, map, setSatelliteStatus);
@@ -312,12 +314,15 @@ export default function PropertySatelliteMap({
 
       // The frame is sized with CSS after this map is created. Clicks stay
       // disabled until that size is real, so the first dot is not stored at the
-      // center of a map Leaflet still thinks is tiny.
+      // center of a map Leaflet still thinks is tiny. Once a dot is down, or
+      // the user is about to place one, a later size change must not pan:
+      // Leaflet's pan keeps the old center and slides that dot toward the middle.
       const publishReady = () => {
         const frame = mapContainerRef.current;
         if (!isMounted || !frame) return;
         if (frame.clientWidth < 2 || frame.clientHeight < 2) return;
-        map.invalidateSize({ animate: false });
+        const dotIsDown = isDrawingRef.current || drawingPointsRef.current.length > 0;
+        map.invalidateSize({ animate: false, pan: !dotIsDown });
         setMapReady(true);
       };
       if (mapContainerRef.current) {
@@ -440,7 +445,8 @@ export default function PropertySatelliteMap({
     const frame = map.getContainer();
     const size = map.getSize();
     if (size.x !== frame.clientWidth || size.y !== frame.clientHeight) {
-      map.invalidateSize({ animate: false });
+      // Sync the size without moving the ground under the cursor.
+      map.invalidateSize({ animate: false, pan: false });
     }
     const pixel = e.originalEvent
       ? map.mouseEventToContainerPoint(e.originalEvent)

@@ -12,8 +12,9 @@ import {APPROXIMATE_SIZE_TERMS} from '@workspace/api-client-react/website-flow';
 import {getWebsiteForm,canonicalJson,validateWebsiteAnswers,validateMeasurements,calculateWebsitePreview,type FlowKind,type FlowDefinition,type Answers,type Measurements,type PricePreview} from './websiteFlow';
 import {and,eq,isNull,sql} from 'drizzle-orm';
 import {websiteCustomerChoices} from './websiteCustomerChoices';
+import {lookupActiveQuoteLink,quoteLinkCustomerStamp} from './quoteLinks';
 const kindSchema=z.enum(['quote','hiring']);
-export const publicInput=z.object({tenantId:z.number().int().positive(),kind:kindSchema,requestId:z.string().uuid(),revision:z.number().int().nonnegative(),answers:z.record(z.string(),z.unknown()),measurements:z.record(z.string(),z.unknown()).default({}),consent:z.literal(true),referralCode:z.string().max(200).optional(),doorHangerCode:z.string().max(200).optional(),receiveTexts:z.boolean().optional(),receiveEmails:z.boolean().optional(),preferredInvoiceDelivery:z.string().max(40).optional(),preferredEstimateDelivery:z.string().max(40).optional(),preferredContactMethod:z.string().max(40).optional()}).strict();
+export const publicInput=z.object({tenantId:z.number().int().positive(),kind:kindSchema,requestId:z.string().uuid(),revision:z.number().int().nonnegative(),answers:z.record(z.string(),z.unknown()),measurements:z.record(z.string(),z.unknown()).default({}),consent:z.literal(true),referralCode:z.string().max(200).optional(),doorHangerCode:z.string().max(200).optional(),quoteLinkCode:z.string().max(40).optional(),receiveTexts:z.boolean().optional(),receiveEmails:z.boolean().optional(),preferredInvoiceDelivery:z.string().max(40).optional(),preferredEstimateDelivery:z.string().max(40).optional(),preferredContactMethod:z.string().max(40).optional()}).strict();
 export const definitionVersion=(flow:FlowDefinition)=>parseInt(createHash('sha256').update(canonicalJson(flow)).digest('hex').slice(0,8),16);
 export async function publicWebsiteConfig(kind:FlowKind,tenantId?:number,slug?:string,handle:HrDb=db){
  const [tenant]=await handle.select().from(tenantsTable).where(tenantId?eq(tenantsTable.id,tenantId):eq(tenantsTable.slug,slug??''));
@@ -70,8 +71,9 @@ export async function receiveWebsiteSubmission(raw:unknown,resume?:Express.Multe
    if(applicationId)await tx.insert(hrDocumentsTable).values({tenantId:input.tenantId,applicationId,title:upload.role==='resume'?'Application resume':config.definition.uploads?.label??'Website attachment',...upload.info,objectPath,uploadedBy:null});
    attachments.push({id:randomUUID(),...upload.info,role:upload.role,objectPath});
   }
+  const quoteLink=input.kind==='quote'?await lookupActiveQuoteLink(input.tenantId,input.quoteLinkCode,tx):null;
   const [row]=await tx.insert(websiteIntakeSubmissionsTable).values({tenantId:input.tenantId,kind:input.kind,requestId:input.requestId,requestHash:hash,reference:randomUUID(),applicationId,
-   payload:{answers:visible.answers,measurements:measured.measurements,areaSqft:measured.areaSqft,lengthFt:measured.lengthFt,referralCode:input.referralCode,doorHangerCode:input.doorHangerCode,consentAt:new Date().toISOString(),revision:input.revision,attachments,receiveTexts:input.receiveTexts===true,receiveEmails:input.receiveEmails===true,preferredInvoiceDelivery:input.preferredInvoiceDelivery??null,preferredEstimateDelivery:input.preferredEstimateDelivery??null,preferredContactMethod:input.preferredContactMethod??null},
+   payload:{answers:visible.answers,measurements:measured.measurements,areaSqft:measured.areaSqft,lengthFt:measured.lengthFt,referralCode:input.referralCode,doorHangerCode:input.doorHangerCode,quoteLinkCode:quoteLink?.code,quoteLinkId:quoteLink?.id,quoteLinkName:quoteLink?.name,quoteLinkChannel:quoteLink?.channel,consentAt:new Date().toISOString(),revision:input.revision,attachments,receiveTexts:input.receiveTexts===true,receiveEmails:input.receiveEmails===true,preferredInvoiceDelivery:input.preferredInvoiceDelivery??null,preferredEstimateDelivery:input.preferredEstimateDelivery??null,preferredContactMethod:input.preferredContactMethod??null},
    snapshot:config.definition,preview,path:visible.steps.map(s=>s.id)}).returning();
   if(input.kind==='quote'){
    // No PII in notifications and no customer/property/estimate creation at public submission.
@@ -109,7 +111,7 @@ export async function reviewWebsiteSubmission(tenantId:number,userId:number,id:n
   if(!row)throw new HrError('Submission not found',404);
   if(row.status!=='pending')return row; // serialized, retry-safe decision; never creates duplicates
   if(row.kind==='hiring'&&input.action==='approve')throw new HrError('Review the application in Hiring; hiring decisions never create a customer');
-  const payload=row.payload as {answers:Answers;measurements:Measurements;areaSqft:number|null;lengthFt:number|null;referralCode?:string;doorHangerCode?:string;receiveTexts?:boolean;receiveEmails?:boolean;preferredInvoiceDelivery?:string|null;preferredEstimateDelivery?:string|null;preferredContactMethod?:string|null};
+  const payload=row.payload as {answers:Answers;measurements:Measurements;areaSqft:number|null;lengthFt:number|null;referralCode?:string;doorHangerCode?:string;quoteLinkCode?:string;receiveTexts?:boolean;receiveEmails?:boolean;preferredInvoiceDelivery?:string|null;preferredEstimateDelivery?:string|null;preferredContactMethod?:string|null};
   let customerId:number|null=null,propertyId:number|null=null,estimateId:number|null=null;
   const status=input.action==='approve'?'approved':input.action==='decline'?'declined':'reviewed';
   if(input.action==='approve'){
@@ -160,8 +162,10 @@ export async function reviewWebsiteSubmission(tenantId:number,userId:number,id:n
    if(preferenceError(methodOptions,{preferredInvoiceDelivery:preferences.preferredInvoiceDelivery}))preferences.preferredInvoiceDelivery=null;
    if(preferenceError(methodOptions,{preferredEstimateDelivery:preferences.preferredEstimateDelivery}))preferences.preferredEstimateDelivery=null;
    if(preferenceError(methodOptions,{preferredContactMethod:preferences.preferredContactMethod}))preferences.preferredContactMethod=null;
+   const quoteLink=await lookupActiveQuoteLink(tenantId,payload.quoteLinkCode,tx);
+   const quoteStamp=quoteLinkCustomerStamp(quoteLink);
    const [customer]=await tx.insert(customersTable).values({tenantId,name:c.name.trim(),email:c.email?.trim().toLowerCase()??'',phone:c.phone?.trim()??'',physicalAddress:c.address??'',physicalCity:c.city??'',physicalState:c.state??'',physicalZip:c.zip??'',
-    recordKind:'lead',engagement:'warm',receiveTexts,receiveEmails,smsOptOut:!receiveTexts,emailOptOut:!receiveEmails,...preferences,referralSource:referrer?'customer_referral':visitId?'door_hanger':'website_quote',referringCustomerId:referrer,acquiredByEmployeeId:employee,doorHangerVisitId:visitId,customFieldValues}).returning();
+    recordKind:'lead',engagement:'warm',receiveTexts,receiveEmails,smsOptOut:!receiveTexts,emailOptOut:!receiveEmails,...preferences,referralSource:referrer?'customer_referral':visitId?'door_hanger':quoteLink?quoteLink.channel:'website_quote',referringCustomerId:referrer,acquiredByEmployeeId:employee,doorHangerVisitId:visitId,customFieldValues,...quoteStamp}).returning();
    customerId=customer.id;
    await tx.execute(sql`UPDATE customers SET acquisition_reward_snapshot=${JSON.stringify({...policy,assignedAt:new Date().toISOString()})}::jsonb WHERE id=${customerId}`);
    if(visitId)await tx.execute(sql`UPDATE door_hanger_visits SET converted_customer_id=${customerId} WHERE id=${visitId}`);

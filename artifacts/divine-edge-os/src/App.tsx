@@ -36,6 +36,7 @@ import ChemicalsPage from '@/pages/chemicals';
 import EquipmentPage from '@/pages/equipment';
 import QuotePublicPage from '@/pages/quote-public';
 import { PublicQuoteForm, PublicCareersForm } from '@/pages/public-site-form';
+import QuoteLinkRedirectPage from '@/pages/quote-link-redirect';
 import PublicFormTemplatePage from '@/pages/public-form-template';
 import WebsiteFormsPage from '@/pages/website-forms';
 import EstimatesPage from '@/pages/estimates';
@@ -165,6 +166,7 @@ function Router() {
       <Route path="/quote/:token" component={QuotePublicPage} />
       <Route path="/widget/quote" component={PublicQuoteForm} />
       <Route path="/quote-widget" component={PublicQuoteForm} />
+      <Route path="/q/:code" component={QuoteLinkRedirectPage} />
       <Route path="/estimate/:token" component={EstimatePublicPage} />
       <Route path="/invoice/:token" component={InvoicePublicPage} />
       <Route path="/review/:token" component={ReviewPublicPage} />

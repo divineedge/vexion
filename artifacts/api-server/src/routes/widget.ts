@@ -55,7 +55,7 @@ router.post('/widget/quote-request',async(req,res)=>{
  const measurements=measurement&&(input.measurementPolygon?.length||input.areaSqft||input.lengthFt)?{[measurement.id]:{mode:input.lengthFt?'linear':'area',points:input.measurementPolygon??[],manual:input.lengthFt??input.areaSqft}}:{};
  // Prior clients had no explicit privacy consent; never infer consent from a request.
  if(input.consent!==true)throw new HrError('Please refresh the website form and confirm the privacy notice',409);
- res.status(201).json(await receiveWebsiteSubmission({tenantId:config.tenantId,kind:'quote',requestId:input.requestId,revision:config.revision,answers,measurements,consent:true,referralCode:input.referralCode,doorHangerCode:input.doorHangerCode}));
+ res.status(201).json(await receiveWebsiteSubmission({tenantId:config.tenantId,kind:'quote',requestId:input.requestId,revision:config.revision,answers,measurements,consent:true,referralCode:input.referralCode,doorHangerCode:input.doorHangerCode,quoteLinkCode:input.quoteLinkCode}));
 });
 router.use((error:unknown,_req:import('express').Request,res:import('express').Response,next:import('express').NextFunction)=>{
  if(error instanceof HrError){res.status(error.status).json({error:error.message});return;}next(error);

@@ -13,6 +13,7 @@ import { sendSms, type SmsProviderConfig } from "../lib/smsProvider";
 import { sendEmail, type EmailProviderConfig } from "../lib/emailProvider";
 import { intakeApplication } from "../lib/hiring";
 import { HrError } from "../lib/hrAccess";
+import { lookupActiveQuoteLink, quoteLinkCustomerStamp } from "../lib/quoteLinks";
 import {
   COMMUNICATION_CATEGORIES, normalizeAudience, normalizeFormFields, renderMergeTags, validateFormAnswers,
   TemplateInputError, type FormField,
@@ -289,7 +290,8 @@ publicFormTemplateRouter.post("/public/form-templates/:token", formUpload.single
   const fields = (form.fields as FormField[]) ?? [];
   const problem = validateFormAnswers(fields, answers, form.serviceId);
   if (problem) throw new TemplateInputError(problem);
-  const result = form.purpose === "hiring" ? await acceptHiring(form, answers, req.file) : await acceptQuote(form, answers);
+  const quoteLinkCode = typeof req.body?.quoteLinkCode === "string" ? req.body.quoteLinkCode : undefined;
+  const result = form.purpose === "hiring" ? await acceptHiring(form, answers, req.file) : await acceptQuote(form, answers, quoteLinkCode);
   res.status(201).json(result);
 });
 
@@ -299,7 +301,7 @@ async function publishedForm(token: string) {
   return form ?? null;
 }
 
-async function acceptQuote(form: typeof websiteFormTemplatesTable.$inferSelect, answers: Record<string, unknown>) {
+async function acceptQuote(form: typeof websiteFormTemplatesTable.$inferSelect, answers: Record<string, unknown>, quoteLinkCode?: string) {
   const name = textOf(answers.name, "Name", 200)!;
   const email = textOf(answers.email, "Email", 254)!.toLowerCase();
   const phone = textOf(answers.phone, "Phone", 40)!;
@@ -307,11 +309,14 @@ async function acceptQuote(form: typeof websiteFormTemplatesTable.$inferSelect, 
   const address = textOf(answers.address, "Address", 300, false);
   return db.transaction(async tx => {
     let [customer] = await tx.select().from(customersTable).where(and(eq(customersTable.tenantId, form.tenantId), sql`lower(${customersTable.email}) = ${email}`)).limit(1);
+    const quoteLink = await lookupActiveQuoteLink(form.tenantId, quoteLinkCode, tx);
     if (!customer) {
       [customer] = await tx.insert(customersTable).values({
         tenantId: form.tenantId, name, email, phone,
         billingAddress: address, physicalAddress: address,
         tags: ["website-lead"],
+        referralSource: quoteLink ? quoteLink.channel : undefined,
+        ...quoteLinkCustomerStamp(quoteLink),
       }).returning();
     }
     let propertyId: number | null = null;
@@ -340,7 +345,7 @@ async function acceptQuote(form: typeof websiteFormTemplatesTable.$inferSelect, 
       tenantId: form.tenantId, customerId: customer.id, propertyId, status: "draft", visitMode: "scheduled",
       lineItems, subtotal: price, tax: 0, total: price, notes: answerNotes(answers), approvalToken: randomBytes(18).toString("base64url"),
     }).returning();
-    await tx.insert(websiteFormSubmissionsTable).values({ tenantId: form.tenantId, formId: form.id, purpose: "quote", answers, customerId: customer.id, estimateId: estimate.id });
+    await tx.insert(websiteFormSubmissionsTable).values({ tenantId: form.tenantId, formId: form.id, purpose: "quote", answers: quoteLink ? { ...answers, quoteLinkCode: quoteLink.code, quoteLinkName: quoteLink.name, quoteLinkChannel: quoteLink.channel } : answers, customerId: customer.id, estimateId: estimate.id });
     return { customerId: customer.id, estimateId: estimate.id };
   });
 }

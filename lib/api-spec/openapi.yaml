@@ -12617,6 +12617,12 @@ components:
           type: ["string", "null"]
         referralSource:
           type: ["string", "null"]
+        quoteLinkId:
+          type: ["integer", "null"]
+        quoteLinkChannel:
+          type: ["string", "null"]
+        quoteLinkName:
+          type: ["string", "null"]
         referringCustomerId:
           type: ["integer", "null"]
         referringCustomerName:

@@ -28,8 +28,11 @@ export interface AcquisitionReward {
 }
 export const EMPLOYEE_ACQUISITION_SOURCE = 'employee_acquisition';
 export const DOOR_HANGER_SOURCE = 'door_hanger';
+export const QUOTE_LINK_CHANNEL_LABELS: Record<string, string> = {
+  text: 'Text', email: 'Email', postcard: 'Postcard', billboard: 'Billboard', yard_sign: 'Yard sign', other: 'Other', website_quote: 'Website quote',
+};
 export const sourceLabel = (s: string) =>
-  s === EMPLOYEE_ACQUISITION_SOURCE ? 'Employee acquisition' : s === DOOR_HANGER_SOURCE ? 'Door hanger' : s;
+  s === EMPLOYEE_ACQUISITION_SOURCE ? 'Employee acquisition' : s === DOOR_HANGER_SOURCE ? 'Door hanger' : QUOTE_LINK_CHANNEL_LABELS[s] ?? s;
 
 const json = { 'Content-Type': 'application/json' };
 export const acqKeys = {

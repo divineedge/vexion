@@ -19,6 +19,7 @@ import SubmissionInbox from '@/components/website-intake/SubmissionInbox';
 import { loadWebsiteForm, saveWebsiteForm, loadPublicWebsiteForm, restoreWebsiteForm, type WebsiteFormVersion, type FlowDefinition } from '@/lib/websiteIntake';
 import PublishedHistory from '@/components/website-intake/PublishedHistory';
 import FormTemplateLibrary from '@/components/website/FormTemplateLibrary';
+import QuoteLinksPanel from '@/components/website-intake/QuoteLinksPanel';
 
 type Kind = 'quote' | 'hiring';
 const statusOf = (e: unknown) => (e as { status?: number } | null)?.status;
@@ -147,6 +148,7 @@ function Workspace({ kind }: { kind: Kind }) {
         </div>
       )}
       <PublicLinkPanel kind={kind} />
+      {kind === 'quote' && <QuoteLinksPanel />}
       {kind === 'hiring' && (
         <p className="mt-3 text-xs text-muted-foreground rounded-lg border bg-muted/30 p-3" data-testid="text-openings-hint">
           Job openings shown in the position picker are managed in Employees, Hiring, Job openings.{' '}

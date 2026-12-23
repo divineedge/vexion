@@ -218,6 +218,7 @@ schemas:
       consent: {type: boolean}
       referralCode: {type: string}
       doorHangerCode: {type: string}
+      quoteLinkCode: {type: string}
   PricePreview:
     type: object
     required: [items, total]
@@ -313,6 +314,10 @@ schemas:
                 role: {type: string, enum: [attachment, resume]}
           referralCode: {type: string}
           doorHangerCode: {type: string}
+          quoteLinkCode: {type: string}
+          quoteLinkId: {type: integer}
+          quoteLinkName: {type: string}
+          quoteLinkChannel: {type: string}
       preview: {anyOf: [{$ref: "#/schemas/PricePreview"}, {type: "null"}]}
       path: {type: array, items: {type: string}}
       createdAt: {type: string}

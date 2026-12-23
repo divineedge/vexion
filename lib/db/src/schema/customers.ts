@@ -25,6 +25,10 @@ export const customersTable = pgTable("customers", {
   customerType: text("customer_type"),
   referralSource: text("referral_source"),
   referringCustomerId: integer("referring_customer_id").references((): AnyPgColumn => customersTable.id, { onDelete: "set null" }),
+  /** Tracked short link or QR that brought this lead in. Null on older rows. */
+  quoteLinkId: integer("quote_link_id"),
+  quoteLinkChannel: text("quote_link_channel"),
+  quoteLinkName: text("quote_link_name"),
   billingAddress: text("billing_address"),
   billingCity: text("billing_city"),
   billingState: text("billing_state"),

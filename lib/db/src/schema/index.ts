@@ -77,6 +77,7 @@ export * from "./formEvidence";
 export * from "./documentReminders";
 export * from "./kpiSettings";
 export * from "./websiteIntake";
+export * from "./quoteLinks";
 export * from "./p4pDamage";
 export * from "./jobEconomics";
 export * from "./platformBilling";

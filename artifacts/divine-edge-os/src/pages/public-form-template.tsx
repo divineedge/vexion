@@ -37,6 +37,8 @@ export default function PublicFormTemplatePage({ token }: { token: string }) {
     if (file) payload.resume = file.name;
     const body = new FormData();
     body.set('answers', JSON.stringify(payload));
+    const quoteLinkCode = new URLSearchParams(window.location.search).get('ql');
+    if (quoteLinkCode) body.set('quoteLinkCode', quoteLinkCode);
     if (file) body.set('resume', file);
     const response = await fetch(`${BASE_URL}/api/public/form-templates/${token}`, { method: 'POST', body });
     if (!response.ok) {

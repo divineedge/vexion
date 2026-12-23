@@ -585,6 +585,7 @@ export default function CustomerDetailPage() {
     CUSTOMER_REFERRAL_SOURCE,
     EMPLOYEE_ACQUISITION_SOURCE,
     DOOR_HANGER_SOURCE,
+    'text', 'email', 'postcard', 'billboard', 'yard_sign',
     ...ads.filter(ad => ad.status === 'active').map(ad => ad.source),
     ...((customer as any)?.referralSource ? [(customer as any).referralSource] : []),
   ]));
@@ -1291,6 +1292,9 @@ export default function CustomerDetailPage() {
                     label="Referral Source"
                     value={customer.referralSource === CUSTOMER_REFERRAL_SOURCE ? 'Customer Referral' : sourceChoiceLabel(customer.referralSource, ads, sourceLabel)}
                   />
+                )}
+                {(customer as any).quoteLinkName && (
+                  <Row label="Quote link" value={`${(customer as any).quoteLinkName}${(customer as any).quoteLinkChannel ? ` · ${sourceLabel(String((customer as any).quoteLinkChannel))}` : ''}`} />
                 )}
                 {(customer as any).acquiredByEmployeeId != null && <Row label="Acquired By Employee" value={`Employee #${(customer as any).acquiredByEmployeeId}`} />}
                 {(customer as any).doorHangerVisitId != null && <Row label="Door Hanger Visit" value={`Visit #${(customer as any).doorHangerVisitId}`} />}

@@ -447,6 +447,7 @@ export default function CustomersPage() {
     CUSTOMER_REFERRAL_SOURCE,
     EMPLOYEE_ACQUISITION_SOURCE,
     DOOR_HANGER_SOURCE,
+    'text', 'email', 'postcard', 'billboard', 'yard_sign',
     ...ads.filter(ad => ad.status === 'active').map(ad => ad.source),
   ]));
 

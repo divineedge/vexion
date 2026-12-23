@@ -71,7 +71,7 @@ export default function SubmissionInbox({ kind }: { kind: Kind }) {
                 <button key={s.id} onClick={() => setOpenId(s.id)} className="w-full text-left px-4 py-3 flex items-center gap-3 hover:bg-muted/40" data-testid={`row-submission-${s.id}`}>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium truncate">{nameOf(s)}</p>
-                    <p className="text-xs text-muted-foreground">{fmt(s.createdAt)}{s.preview ? ` · preliminary ${money(s.preview.total)}` : ''}</p>
+                    <p className="text-xs text-muted-foreground">{fmt(s.createdAt)}{s.preview ? ` · preliminary ${money(s.preview.total)}` : ''}{typeof s.payload?.quoteLinkName === 'string' ? ` · ${s.payload.quoteLinkName}${typeof s.payload.quoteLinkChannel === 'string' ? ` (${s.payload.quoteLinkChannel.replace('_', ' ')})` : ''}` : ''}</p>
                   </div>
                   <Badge variant={tone(s.status)} className="capitalize">{s.status}</Badge>
                 </button>
@@ -153,7 +153,7 @@ function ReviewSheet({ kind, sub, onClose }: { kind: Kind; sub: WebsiteSubmissio
           <div className="space-y-6">
             <SheetHeader>
               <SheetTitle data-testid="text-submission-title">{nameOf(sub)}</SheetTitle>
-              <SheetDescription>{snap.title} · received {fmt(sub.createdAt)} · <span className="capitalize">{sub.status}</span></SheetDescription>
+              <SheetDescription>{snap.title} · received {fmt(sub.createdAt)} · <span className="capitalize">{sub.status}</span>{typeof sub.payload?.quoteLinkName === 'string' ? ` · ${sub.payload.quoteLinkName}${typeof sub.payload.quoteLinkChannel === 'string' ? ` · ${String(sub.payload.quoteLinkChannel).replace('_', ' ')}` : ''}` : ''}</SheetDescription>
             </SheetHeader>
 
             <section className="space-y-3">

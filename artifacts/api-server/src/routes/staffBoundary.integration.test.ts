@@ -185,6 +185,7 @@ describe.skipIf(!RUN)("server-wide verified staff boundary", () => {
     expect((await request(app).post("/portal/auth/login").set("x-tenant-id", String(tenantAId)).send({})).status).toBe(400);
     expect((await request(app).get("/quotes/not-a-real-token")).status).toBe(404);
     expect((await request(app).get("/public/estimates/not-a-real-token")).status).toBe(404);
+    expect((await request(app).get("/public/quote-links/not-a-real")).status).not.toBe(401);
   });
 
   it("/auth/me requires a verified session and ignores forged headers", async () => {

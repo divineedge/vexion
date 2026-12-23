@@ -1,6 +1,6 @@
 /**
  * Public website form (no auth, iframe-safe).
- * kind=quote: /widget/quote, /quote-widget (?tenantId=&ref=&dh=)
+ * kind=quote: /widget/quote, /quote-widget (?tenantId=&ref=&dh=&ql=)
  * kind=hiring: /careers/:slug (?legacy=1 opens the legacy resume page)
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -104,7 +104,7 @@ export default function PublicSiteForm({ kind }: { kind: Kind }) {
         answers: p.answers, measurements: p.measurements, consent: p.consent,
         receiveTexts: p.receiveTexts, receiveEmails: p.receiveEmails,
         preferredInvoiceDelivery: p.preferredInvoiceDelivery, preferredEstimateDelivery: p.preferredEstimateDelivery, preferredContactMethod: p.preferredContactMethod,
-        referralCode: qs.get('ref') ?? undefined, doorHangerCode: qs.get('dh') ?? undefined,
+        referralCode: qs.get('ref') ?? undefined, doorHangerCode: qs.get('dh') ?? undefined, quoteLinkCode: qs.get('ql') ?? undefined,
       }, kind === 'hiring' ? resume ?? undefined : undefined, data.definition.uploads?.enabled ? files : undefined);
       setResult(r);
     } catch (e) {

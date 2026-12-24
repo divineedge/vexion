@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useAuth } from '@/contexts/AuthContext';
 import { cn } from '@/lib/utils';
-import { LogOut, Menu, X, LayoutDashboard, Settings, Bookmark, BookmarkCheck, Star, IdCard, LifeBuoy, KeyRound, UserPlus, ListEnd } from 'lucide-react';
+import { LogOut, Menu, X, LayoutDashboard, Settings, Bookmark, BookmarkCheck, Star, IdCard, LifeBuoy, KeyRound, UserPlus, ListEnd, StickyNote } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { adminNavSections, techNavItems as baseTechNavItems, hrNavItems, myRecordNavItem, type NavItem } from './navConfig';
@@ -387,10 +387,32 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             <Menu className="w-5 h-5" />
           </button>
           <span className="font-semibold text-sm">Divine Edge OS</span>
-          <div className="ml-auto"><NotificationBell /></div>
+          <div className="ml-auto flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setLocation('/whiteboard?action=create')}
+              className="h-8 rounded-md flex items-center gap-1.5 px-2 text-sm font-medium text-muted-foreground hover:text-foreground"
+              aria-label="Whiteboard"
+              data-testid="button-whiteboard-shortcut-mobile"
+            >
+              <StickyNote className="h-4 w-4" />
+            </button>
+            <NotificationBell />
+          </div>
         </div>
         <div className="hidden md:flex items-center justify-end gap-2 px-6 md:px-8 pt-3">
           <QuickAddBar canCustomize={canManageOffice} />
+          <button
+            type="button"
+            onClick={() => setLocation('/whiteboard?action=create')}
+            className="h-8 rounded-md flex items-center gap-1.5 px-2.5 text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
+            aria-label="Whiteboard"
+            title="Open the whiteboard"
+            data-testid="button-whiteboard-shortcut"
+          >
+            <StickyNote className="h-4 w-4" />
+            <span>Whiteboard</span>
+          </button>
           {!isTechnician && (
             <button
               type="button"

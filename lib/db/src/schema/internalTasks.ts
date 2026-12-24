@@ -33,6 +33,9 @@ export const internalTasksTable = pgTable("internal_tasks", {
   /** 'customer' | 'job' | 'property' | 'equipment' | null */
   contextType: text("context_type"),
   contextId: integer("context_id"),
+  /** Optional origin such as operating_meeting. Existing tasks stay null. */
+  source: text("source"),
+  sourceId: integer("source_id"),
   /** Client retry key for atomic pre-trip inspections; unique within a tenant. */
   idempotencyKey: text("idempotency_key"),
   /** Canonical pre-trip content bound to the retry key; prevents key reuse with changed data. */

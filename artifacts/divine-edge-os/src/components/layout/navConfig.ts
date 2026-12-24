@@ -7,6 +7,7 @@ import {
   Settings, FileText, Footprints, BarChart3, Star, Repeat, ListTodo, Calculator, Scale, ListEnd,
   Map, Route, ClipboardList, PhoneMissed, PhoneIncoming, Inbox, Layers,
   MessageSquare, Store, ClipboardCheck, IdCard, UserPlus, Globe, ShieldCheck, LifeBuoy, Rocket,
+  StickyNote, Compass,
   LucideIcon,
 } from 'lucide-react';
 
@@ -37,6 +38,8 @@ export const techNavItems: NavItem[] = [
   { name: 'Schedule',     href: '/schedule',     icon: CalendarDays },
   { name: 'Time Tracking', href: '/time-tracking', icon: Clock },
   { name: 'Tasks',        href: '/tasks',        icon: ListTodo },
+  { name: 'Whiteboard',   href: '/whiteboard',   icon: StickyNote },
+  { name: 'Operating system', href: '/operating-system', icon: Compass },
   { name: 'Callbacks',    href: '/callbacks',    icon: PhoneCall },
   { name: 'Daily Tasks',  href: '/daily-tasks',  icon: ClipboardList },
   { name: 'Forms',        href: '/forms',        icon: ClipboardCheck },
@@ -154,12 +157,23 @@ export const adminNavSections: NavSection[] = [
     items: hrNavItems,
   },
   {
+    id: 'company',
+    label: 'Company',
+    roles: ['isCrewManager'],
+    items: [
+      { name: 'Whiteboard', href: '/whiteboard', icon: StickyNote },
+      { name: 'Operating system', href: '/operating-system', icon: Compass },
+    ],
+  },
+  {
     id: 'admin',
     label: 'Admin',
     roles: ['canManageOffice'],
     items: [
       { name: 'Callbacks',       href: '/callbacks',     icon: PhoneCall },
       { name: 'Tasks',           href: '/tasks',         icon: ListTodo },
+      { name: 'Whiteboard',      href: '/whiteboard',    icon: StickyNote },
+      { name: 'Operating system', href: '/operating-system', icon: Compass },
       { name: 'Calls',           href: '/calls',         icon: PhoneIncoming },
       { name: 'Follow-Up Queue', href: '/followup-queue', icon: PhoneMissed },
       { name: 'Portal Inbox',    href: '/portal-inbox',  icon: Inbox },
@@ -197,6 +211,8 @@ export function buildNavIndex(sections: NavSection[]) {
   // Include standalone items so breadcrumbs resolve them
   map['/dashboard'] = { sectionLabel: '', itemName: 'Dashboard' };
   map['/settings']  = { sectionLabel: '', itemName: 'Settings' };
+  map['/whiteboard'] = { sectionLabel: '', itemName: 'Whiteboard' };
+  map['/operating-system'] = { sectionLabel: '', itemName: 'Operating system' };
   map['/help'] = { sectionLabel: '', itemName: 'Help & Feedback' };
   map['/account-security'] = { sectionLabel: '', itemName: 'Account security' };
   map['/software-billing'] = { sectionLabel: 'Settings', itemName: 'Software billing & payouts' };

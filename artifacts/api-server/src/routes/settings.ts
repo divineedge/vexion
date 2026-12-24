@@ -695,6 +695,7 @@ router.patch("/settings", async (req, res): Promise<void> => {
     const VALID_IDS = new Set([
       'new-job', 'new-customer', 'new-lead', 'new-invoice', 'new-estimate',
       'new-task', 'new-expense', 'go-calendar', 'go-reports',
+      'whiteboard', 'new-note',
     ]);
     if (!Array.isArray(quickShortcuts)) {
       res.status(400).json({ error: "quickShortcuts must be an array" });

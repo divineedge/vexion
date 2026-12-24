@@ -20,6 +20,7 @@ import { installJobEconomicsSchema } from "./lib/jobEconomicsSchema";
 import { installBlueprintPlanningSchema } from "./lib/blueprintPlanningSchema";
 import { installDailyRouteSchema } from "./lib/dailyRouteSchema";
 import { installAdditiveSettingsSchema, runStartupSchemaStep } from "./lib/schemaSafety";
+import { installWhiteboardOperatingSchema } from "./lib/whiteboardOperatingSchema";
 
 // drizzle push handles tables but not rate-capture/immutability triggers.
 // Install the idempotent migration before this build begins serving requests.
@@ -47,6 +48,7 @@ await runStartupSchemaStep("p4p damage", installP4pDamageSchema);
 await runStartupSchemaStep("job economics", installJobEconomicsSchema);
 await runStartupSchemaStep("blueprint planning", installBlueprintPlanningSchema);
 await runStartupSchemaStep("daily route", installDailyRouteSchema);
+await runStartupSchemaStep("whiteboard operating system", installWhiteboardOperatingSchema);
 startEstimateReminderScheduler();
 
 const port = Number(PORT);

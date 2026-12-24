@@ -64,6 +64,7 @@ import { SoftwareFeatureBoundary } from '@/components/billing/SoftwareFeatureBou
 import BudgetPage from '@/pages/budget';
 import PricingReviewPage from '@/pages/pricing-review';
 import StaffMessagesPage from '@/pages/staff-messages';
+import AiChatPage from '@/pages/ai-chat';
 import OAuthConsentPage from '@/pages/oauth-consent';
 import SoftwareAdminPage from '@/pages/software-admin';
 import SoftwareBillingPage from '@/pages/software-billing';
@@ -147,6 +148,7 @@ function ProtectedRoutes() {
         <Route path="/budget" component={BudgetPage} />
         <Route path="/pricing-review" component={PricingReviewPage} />
         <Route path="/staff-messages" component={StaffMessagesPage} />
+        <Route path="/ai-chat" component={AiChatPage} />
         <Route path="/software-admin" component={SoftwareAdminPage} />
         <Route path="/software-billing" component={SoftwareBillingPage} />
         <Route path="/help" component={HelpPage} />

@@ -1,4 +1,4 @@
-import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, serial, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { tenantsTable } from "./tenants";
 import { usersTable } from "./users";
 
@@ -7,6 +7,12 @@ export const aiEmployeeGrantsTable = pgTable("ai_employee_grants", {
   userId: integer("user_id").primaryKey().references(() => usersTable.id, { onDelete: "cascade" }),
   tenantId: integer("tenant_id").notNull().references(() => tenantsTable.id, { onDelete: "cascade" }),
   grants: jsonb("grants").notNull().default({}),
+  /**
+   * Job role from the existing staff role list, such as office_manager or technician.
+   * This is a label for the work they do. It does not change users.role, which stays ai_employee,
+   * and it does not grant staff login, office permissions, or code access.
+   */
+  jobRole: text("job_role"),
 }, (table) => [
   index("ai_employee_grants_tenant_idx").on(table.tenantId),
 ]);
@@ -29,4 +35,35 @@ export const aiProviderConnectionsTable = pgTable("ai_provider_connections", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 }, (table) => [
   uniqueIndex("ai_provider_connections_tenant_provider_uidx").on(table.tenantId, table.provider),
+]);
+
+/**
+ * Company choice for AI-created records. Missing row means review everything.
+ * Existing businesses are not rewritten.
+ */
+export const aiEmployeeSettingsTable = pgTable("ai_employee_settings", {
+  tenantId: integer("tenant_id").primaryKey().references(() => tenantsTable.id, { onDelete: "cascade" }),
+  autoAdd: boolean("auto_add").notNull().default(false),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
+});
+
+/**
+ * A proposed customer, job, job price, invoice, or estimate.
+ * The payload uses the same fields as the live record. It is not a live row
+ * until an admin approves it, unless the company turned automatic add on.
+ */
+export const aiEmployeeDraftsTable = pgTable("ai_employee_drafts", {
+  id: serial("id").primaryKey(),
+  tenantId: integer("tenant_id").notNull().references(() => tenantsTable.id, { onDelete: "cascade" }),
+  employeeId: integer("employee_id").notNull().references(() => usersTable.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(),
+  status: text("status").notNull().default("pending"),
+  payload: jsonb("payload").notNull().default({}),
+  targetId: integer("target_id"),
+  liveId: integer("live_id"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  reviewedByUserId: integer("reviewed_by_user_id").references(() => usersTable.id),
+}, (table) => [
+  index("ai_employee_drafts_tenant_status_idx").on(table.tenantId, table.status),
 ]);

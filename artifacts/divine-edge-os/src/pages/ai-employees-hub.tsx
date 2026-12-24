@@ -42,9 +42,17 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message.replace(/^HTTP \d+ [^:]+:\s*/, '') : 'Something went wrong';
 }
 
+const HUB_TABS = ['roster', 'questions', 'drafts', 'playbooks'] as const;
+
+function hubTabFromSearch(): (typeof HUB_TABS)[number] {
+  const tab = new URLSearchParams(window.location.search).get('tab');
+  return HUB_TABS.includes(tab as (typeof HUB_TABS)[number]) ? tab as (typeof HUB_TABS)[number] : 'roster';
+}
+
 export default function AiEmployeesHubPage() {
   const { canManageOffice } = useAuth();
   const queryClient = useQueryClient();
+  const [tab, setTab] = useState(hubTabFromSearch);
   const hub = useQuery({
     queryKey: hubKey,
     queryFn: () => customFetch<Hub>('/api/ai-hub'),
@@ -66,7 +74,7 @@ export default function AiEmployeesHubPage() {
           An AI employee cannot see the program, keys, or admin tools.
         </p>
       </div>
-      <Tabs defaultValue="roster">
+      <Tabs value={tab} onValueChange={(value) => setTab(value as (typeof HUB_TABS)[number])}>
         <TabsList className="flex h-auto flex-wrap justify-start gap-1">
           <TabsTrigger value="roster" data-testid="hub-tab-roster">Roster and status</TabsTrigger>
           <TabsTrigger value="questions" data-testid="hub-tab-questions">Questions and alerts</TabsTrigger>

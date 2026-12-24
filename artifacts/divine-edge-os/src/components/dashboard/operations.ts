@@ -59,6 +59,7 @@ export const TASK_SOURCE_OPTIONS = [
   { value: 'followup', label: 'Follow-ups' },
   { value: 'invoice_to_send', label: 'Invoices to send' },
   { value: 'invoice_due', label: 'Invoices due' },
+  { value: 'ai_draft', label: 'AI drafts to add' },
 ] as const;
 
 export function money(value: number | null): string {

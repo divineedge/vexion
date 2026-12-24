@@ -19,22 +19,13 @@ const JOB_ROLES = [
   { id: 'crew_manager', label: 'Crew manager' },
   { id: 'technician', label: 'Technician' },
 ] as const;
-const DRAFT_LABELS: Record<string, string> = {
-  name: 'Name', email: 'Email', phone: 'Phone', company: 'Company', notes: 'Notes',
-  billingAddress: 'Billing address', billingCity: 'Billing city', billingState: 'Billing state', billingZip: 'Billing zip',
-  physicalAddress: 'Service address', physicalCity: 'Service city', physicalState: 'Service state', physicalZip: 'Service zip',
-  customerType: 'Customer type', title: 'Title', scheduledAt: 'Scheduled', status: 'Status', customerId: 'Customer',
-  description: 'Description', totalAmount: 'Job price', total: 'Total', jobId: 'Job', previousAmount: 'Current price',
-};
 type ProviderChoice = { id: string; label: string; needsBaseUrl: boolean };
 type Connection = { provider: string; label: string; enabled: boolean; hint: string; baseUrl: string | null; connected: true };
-type Draft = { id: number; kind: string; status: string; payload: Record<string, unknown>; liveId: number | null };
 type Workspace = {
   areas: Area[];
   employees: Employee[];
   providers: { available: ProviderChoice[]; connections: Connection[] };
   autoAdd?: boolean;
-  drafts?: Draft[];
 };
 
 const workspaceKey = ['ai-employees'] as const;
@@ -55,7 +46,7 @@ export default function AiEmployeeSettings() {
   return (
     <div className="space-y-6" data-testid="ai-employee-settings">
       <AiEmployeeList areas={data?.areas ?? []} employees={data?.employees ?? []} onChanged={reload} />
-      <DraftReview autoAdd={data?.autoAdd === true} drafts={data?.drafts ?? []} onChanged={reload} />
+      <AutoAddSetting autoAdd={data?.autoAdd === true} onChanged={reload} />
       <ProviderList available={data?.providers.available ?? []} connections={data?.providers.connections ?? []} onChanged={reload} />
     </div>
   );
@@ -204,7 +195,7 @@ function AiEmployeeList({ areas, employees, onChanged }: { areas: Area[]; employ
   );
 }
 
-function DraftReview({ autoAdd, drafts, onChanged }: { autoAdd: boolean; drafts: Draft[]; onChanged: () => void }) {
+function AutoAddSetting({ autoAdd, onChanged }: { autoAdd: boolean; onChanged: () => void }) {
   const setAutoAdd = async (checked: boolean) => {
     try {
       await customFetch('/api/ai-employee-settings', { method: 'PATCH', body: JSON.stringify({ autoAdd: checked }) });
@@ -213,25 +204,17 @@ function DraftReview({ autoAdd, drafts, onChanged }: { autoAdd: boolean; drafts:
       toast.error(errorText(error));
     }
   };
-  const review = async (id: number, action: 'approve' | 'reject') => {
-    try {
-      await customFetch(`/api/ai-employee-drafts/${id}/${action}`, { method: 'POST' });
-      toast.success(action === 'approve' ? 'Draft added' : 'Draft rejected');
-      onChanged();
-    } catch (error) {
-      toast.error(errorText(error));
-    }
-  };
   return (
     <Card>
       <CardHeader>
-        <CardTitle>AI drafts</CardTitle>
+        <CardTitle>Automatic add</CardTitle>
         <CardDescription>
           A draft customer, job, job price, invoice, or estimate stays off the customer page, schedule, billing, and portal until an admin approves it.
+          Pending drafts show on the dashboard and Tasks. Approve and Convert them from the AI Employees Hub.
           Turn automatic add on if this company wants those records added without a check.
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent>
         <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
           <div>
             <p className="font-medium">Automatic add</p>
@@ -239,27 +222,6 @@ function DraftReview({ autoAdd, drafts, onChanged }: { autoAdd: boolean; drafts:
           </div>
           <Switch checked={autoAdd} onCheckedChange={(checked) => { void setAutoAdd(checked); }} data-testid="ai-auto-add" />
         </div>
-        {drafts.length === 0 && <p className="text-sm text-muted-foreground">No drafts waiting.</p>}
-        {drafts.map((draft) => (
-          <div key={draft.id} className="rounded-lg border p-3 space-y-2" data-testid={`ai-draft-${draft.id}`}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-medium capitalize">{draft.kind.replace('_', ' ')}</p>
-              <Badge variant="secondary">Waiting for approval</Badge>
-            </div>
-            <dl className="grid gap-1 text-sm">
-              {Object.entries(draft.payload).filter(([key, value]) => key !== 'recordKind' && key !== 'lineItems' && value !== null && value !== undefined && value !== '').map(([key, value]) => (
-                <div key={key} className="flex gap-2">
-                  <dt className="w-32 shrink-0 text-muted-foreground">{DRAFT_LABELS[key] ?? key}</dt>
-                  <dd>{typeof value === 'object' ? JSON.stringify(value) : String(value)}</dd>
-                </div>
-              ))}
-            </dl>
-            <div className="flex gap-2">
-              <Button type="button" onClick={() => { void review(draft.id, 'approve'); }} data-testid={`ai-draft-approve-${draft.id}`}>Approve</Button>
-              <Button type="button" variant="outline" onClick={() => { void review(draft.id, 'reject'); }}>Reject</Button>
-            </div>
-          </div>
-        ))}
       </CardContent>
     </Card>
   );

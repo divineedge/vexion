@@ -26,7 +26,7 @@ vi.mock("@workspace/db", async (original) => {
 
 import { and, eq } from "drizzle-orm";
 import {
-  billingEmailQueueTable, customersTable, db, equipmentMaintenanceTable, equipmentTable, estimatesTable,
+  aiEmployeeDraftsTable, billingEmailQueueTable, customersTable, db, equipmentMaintenanceTable, equipmentTable, estimatesTable,
   followupQueueItemsTable, inventoryItemsTable, invoicesTable, jobsTable, pool, portalMessagesTable, propertiesTable,
   servicesTable, staffSessionsTable, tenantsTable, timeEntriesTable, usersTable,
 } from "@workspace/db";
@@ -69,6 +69,8 @@ describe.skipIf(!RUN)("operations dashboard", () => {
   beforeAll(async () => {
     await pool.query(readFileSync(new URL("../../../../lib/db/drizzle/0115_operations_dashboard.sql", import.meta.url), "utf8"));
     await pool.query(readFileSync(new URL("../../../../lib/db/drizzle/0116_dashboard_widgets.sql", import.meta.url), "utf8"));
+    await pool.query(readFileSync(new URL("../../../../lib/db/drizzle/0126_ai_employees.sql", import.meta.url), "utf8"));
+    await pool.query(readFileSync(new URL("../../../../lib/db/drizzle/0131_ai_employee_drafts.sql", import.meta.url), "utf8"));
     fixtureClient = await pool.connect();
     await fixtureClient.query("BEGIN");
     const base = drizzle(fixtureClient);
@@ -231,6 +233,36 @@ describe.skipIf(!RUN)("operations dashboard", () => {
     expect(reset.body.widgets.every((widget: { visible: boolean }) => widget.visible)).toBe(true);
     const otherAfter = await request(app).get("/dashboard/layout").set(auth(otherToken));
     expect(otherAfter.body.taskSources).toEqual(defaultLayout().taskSources);
+  });
+
+  it("shows pending AI drafts to office staff and keeps them until Approve and Convert", async () => {
+    const suffix = randomBytes(3).toString("hex");
+    const [employee] = await db.insert(usersTable).values({
+      tenantId, name: "Ops AI", email: `ops-ai-${suffix}@example.invalid`, role: "ai_employee", passwordHash: "mock",
+    }).returning();
+    const [draft] = await db.insert(aiEmployeeDraftsTable).values({
+      tenantId, employeeId: employee.id, kind: "customer", status: "pending",
+      payload: { name: "Draft Alert Pat", recordKind: "customer" },
+    }).returning();
+
+    const owner = await request(app).get("/dashboard/operations").set(auth(ownerToken));
+    expect(owner.status).toBe(200);
+    const alert = owner.body.tasks.find((task: { source: string; sourceId: number }) => task.source === "ai_draft" && task.sourceId === draft.id);
+    expect(alert?.title).toBe("Add customer Draft Alert Pat");
+    expect(alert?.href).toBe("/ai-employees?tab=drafts");
+
+    const office = await request(app).get("/dashboard/operations").set(auth(otherToken));
+    expect(office.body.tasks.some((task: { source: string; sourceId: number }) => task.source === "ai_draft" && task.sourceId === draft.id)).toBe(true);
+
+    const tech = await request(app).get("/dashboard/operations").set(auth(techToken));
+    expect(tech.body.tasks.some((task: { source: string }) => task.source === "ai_draft")).toBe(false);
+
+    const dismissed = await request(app).post("/dashboard/action-tasks/complete").set(auth(ownerToken)).send({ source: "ai_draft", sourceId: draft.id });
+    expect(dismissed.status).toBe(409);
+    const [stillPending] = await db.select({ status: aiEmployeeDraftsTable.status }).from(aiEmployeeDraftsTable).where(eq(aiEmployeeDraftsTable.id, draft.id));
+    expect(stillPending.status).toBe("pending");
+
+    await db.update(aiEmployeeDraftsTable).set({ status: "approved" }).where(eq(aiEmployeeDraftsTable.id, draft.id));
   });
 
   it("hides invoice amounts from a technician", async () => {

@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import {
+  aiEmployeeDraftsTable,
   billingEmailQueueTable,
   customersTable,
   db,
@@ -45,6 +46,7 @@ export const TASK_SOURCES = [
   "followup",
   "invoice_to_send",
   "invoice_due",
+  "ai_draft",
 ] as const;
 /** Invoices due inside this window count as close to overdue. It matches the default reminder of 3 days before the due date. */
 export const DUE_SOON_DAYS = 3;
@@ -234,6 +236,7 @@ export async function readLayout(tenantId: number, userId: number): Promise<Dash
       if (!layout.taskSources.includes(source)) layout.taskSources.push(source);
     }
   }
+  if (!layout.taskSources.includes("ai_draft")) layout.taskSources.push("ai_draft");
   return layout;
 }
 
@@ -375,9 +378,47 @@ export async function rainWarnings(tenantId: number, timeZone: string, threshold
   return tasks;
 }
 
-async function actionTasks(tenantId: number, sources: TaskSource[], context: Awaited<ReturnType<typeof tenantContext>>, now: Date): Promise<{ tasks: TaskItem[]; equipment: EquipmentDue[] }> {
+function draftAlertTitle(kind: string, payload: Record<string, unknown>): string {
+  const name = typeof payload.name === "string" ? payload.name.trim() : "";
+  const description = typeof payload.description === "string" ? payload.description.trim() : "";
+  const title = typeof payload.title === "string" ? payload.title.trim() : "";
+  if (kind === "customer") return name ? `Add customer ${name}` : "Add a customer from an AI draft";
+  if (kind === "estimate") return description ? `Add quote ${description}` : "Add a quote from an AI draft";
+  if (kind === "job") return title ? `Add job ${title}` : "Add a job from an AI draft";
+  if (kind === "invoice") return "Add an invoice from an AI draft";
+  if (kind === "job_price") return "Add a job price from an AI draft";
+  return "Add a record from an AI draft";
+}
+
+async function pendingDraftTasks(tenantId: number): Promise<TaskItem[]> {
+  const rows = await db.select({
+    id: aiEmployeeDraftsTable.id,
+    kind: aiEmployeeDraftsTable.kind,
+    payload: aiEmployeeDraftsTable.payload,
+    createdAt: aiEmployeeDraftsTable.createdAt,
+  }).from(aiEmployeeDraftsTable).where(and(
+    eq(aiEmployeeDraftsTable.tenantId, tenantId),
+    eq(aiEmployeeDraftsTable.status, "pending"),
+  )).orderBy(desc(aiEmployeeDraftsTable.createdAt)).limit(25);
+  return rows.map(row => {
+    const payload = (row.payload && typeof row.payload === "object" && !Array.isArray(row.payload) ? row.payload : {}) as Record<string, unknown>;
+    return {
+      source: "ai_draft" as const,
+      sourceId: row.id,
+      title: draftAlertTitle(row.kind, payload),
+      detail: "Waiting for Approve and Convert. This record is not live yet.",
+      href: "/ai-employees?tab=drafts",
+      createdAt: row.createdAt.toISOString(),
+    };
+  });
+}
+
+async function actionTasks(tenantId: number, sources: TaskSource[], context: Awaited<ReturnType<typeof tenantContext>>, now: Date, canReviewDrafts: boolean): Promise<{ tasks: TaskItem[]; equipment: EquipmentDue[] }> {
   const tasks: TaskItem[] = [];
   let equipment: EquipmentDue[] = [];
+  if (canReviewDrafts && sources.includes("ai_draft")) {
+    tasks.push(...await pendingDraftTasks(tenantId));
+  }
   if (sources.includes("portal_message")) {
     const rows = await db.execute(sql`
       SELECT m.id, m.body, m.created_at, m.customer_id, c.name AS customer_name
@@ -945,7 +986,8 @@ export async function loadOperations(tenantId: number, userId: number) {
   const permissions = buildEffectivePermissions(role, context.rolePermissions);
   const allowed = (key: PermissionKey) => permissions[key];
   const now = new Date();
-  const { tasks: sourceTasks, equipment } = await actionTasks(tenantId, layout.taskSources, context, now);
+  const canReviewDrafts = await isAdminRole(tenantId, userId);
+  const { tasks: sourceTasks, equipment } = await actionTasks(tenantId, layout.taskSources, context, now, canReviewDrafts);
   const canSeeInvoices = allowed("financials.invoiceAmounts");
   const tasks = [...sourceTasks, ...await invoiceTasks(tenantId, layout.taskSources, context.timeZone, now, widget(layout, "invoice_attention").timeframe, canSeeInvoices)];
   const alertConfig = widget(layout, "alerts");
@@ -972,6 +1014,7 @@ export async function loadOperations(tenantId: number, userId: number) {
 
 export async function completeActionTask(tenantId: number, userId: number, source: TaskSource, sourceId: number, date?: string): Promise<{ ok: true; alreadyComplete: boolean } | { error: string; status: number }> {
   if (!Number.isInteger(sourceId) || sourceId <= 0) return { error: "Choose a task to complete", status: 400 };
+  if (source === "ai_draft") return { error: "Approve and Convert this draft from the AI Employees Hub", status: 409 };
   if (source === "portal_message") {
     const [existing] = await db.select({
       id: portalMessagesTable.id, handledAt: portalMessagesTable.handledAt, readAt: portalMessagesTable.readAt, direction: portalMessagesTable.direction,

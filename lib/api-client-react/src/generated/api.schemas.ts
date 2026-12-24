@@ -206,23 +206,40 @@ export type WeatherLocationsSettingsLocationsItem = {
   query: string;
 };
 
+export type WeatherLocationsSettingsSource = typeof WeatherLocationsSettingsSource[keyof typeof WeatherLocationsSettingsSource];
+
+
+export const WeatherLocationsSettingsSource = {
+  estimated: 'estimated',
+  combined: 'combined',
+  stations: 'stations',
+} as const;
+
+export type WeatherLocationsSettingsStationAppsItemFieldsItem = {
+  name: string;
+  label: string;
+};
+
+export type WeatherLocationsSettingsStationAppsItem = {
+  id: string;
+  name: string;
+  connected: boolean;
+  /** @nullable */
+  keyHint?: string | null;
+  fields: WeatherLocationsSettingsStationAppsItemFieldsItem[];
+  disconnect?: boolean;
+  applicationKey?: string;
+  apiKey?: string;
+  token?: string;
+  apiSecret?: string;
+};
+
 export interface WeatherLocationsSettings {
   /** @maxItems 30 */
   locations: WeatherLocationsSettingsLocationsItem[];
-  source?: "estimated" | "combined" | "stations";
+  source?: WeatherLocationsSettingsSource;
   outsideAccess?: boolean;
-  stationApps?: Array<{
-    id: string;
-    name: string;
-    connected: boolean;
-    keyHint?: string | null;
-    fields: Array<{ name: string; label: string }>;
-    disconnect?: boolean;
-    applicationKey?: string;
-    apiKey?: string;
-    token?: string;
-    apiSecret?: string;
-  }>;
+  stationApps?: WeatherLocationsSettingsStationAppsItem[];
 }
 
 export interface SoftwareFeatureDefinition {
@@ -281,10 +298,18 @@ export interface PortalPushSubscription {
   keys: PortalPushSubscriptionKeys;
 }
 
+export type CardPaymentChoiceMethod = typeof CardPaymentChoiceMethod[keyof typeof CardPaymentChoiceMethod];
+
+
+export const CardPaymentChoiceMethod = {
+  card: 'card',
+  us_bank_account: 'us_bank_account',
+} as const;
+
 export interface CardPaymentChoice {
   saveCard: boolean;
   authorizationAccepted: boolean;
-  method?: "card" | "us_bank_account";
+  method?: CardPaymentChoiceMethod;
 }
 
 export interface EstimateCardPaymentChoice {
@@ -343,7 +368,6 @@ export type MeasurementZoneMode = typeof MeasurementZoneMode[keyof typeof Measur
 export const MeasurementZoneMode = {
   area: 'area',
   linear: 'linear',
-  both: 'both',
 } as const;
 
 export interface MeasurementZone {
@@ -398,6 +422,25 @@ export interface GuestDocumentPortal {
   properties: GuestDocumentProperty[];
 }
 
+export type ScheduleForecastObservationsItem = {
+  id: string;
+  name: string;
+  provider: string;
+  observedAt: string;
+  /** @nullable */
+  temperatureF?: number | null;
+  /** @nullable */
+  windMph?: number | null;
+  /** @nullable */
+  windDirectionDeg?: number | null;
+  /** @nullable */
+  humidityPct?: number | null;
+  /** @nullable */
+  rainInches?: number | null;
+  /** @nullable */
+  distanceMiles?: number | null;
+};
+
 export interface ScheduleForecastDay {
   /** @pattern ^\d{4}-\d{2}-\d{2}$ */
   date: string;
@@ -437,25 +480,6 @@ export interface ScheduleForecastHour {
   humidityPct: number | null;
 }
 
-export interface ScheduleForecastObservation {
-  id: string;
-  name: string;
-  provider: string;
-  observedAt: string;
-  /** @nullable */
-  temperatureF?: number | null;
-  /** @nullable */
-  windMph?: number | null;
-  /** @nullable */
-  windDirectionDeg?: number | null;
-  /** @nullable */
-  humidityPct?: number | null;
-  /** @nullable */
-  rainInches?: number | null;
-  /** @nullable */
-  distanceMiles?: number | null;
-}
-
 export interface ScheduleForecast {
   /** @nullable */
   propertyId: number | null;
@@ -467,7 +491,7 @@ export interface ScheduleForecast {
   source: string;
   /** @nullable */
   note?: string | null;
-  observations?: ScheduleForecastObservation[];
+  observations?: ScheduleForecastObservationsItem[];
   daily: ScheduleForecastDay[];
   hourly: ScheduleForecastHour[];
 }
@@ -1190,6 +1214,18 @@ export type EstimateLineItemBundledServicesItem = {
   unitPrice: number;
 };
 
+/**
+ * @nullable
+ */
+export type EstimateLineItemKind = typeof EstimateLineItemKind[keyof typeof EstimateLineItemKind] | null;
+
+
+export const EstimateLineItemKind = {
+  service: 'service',
+  part: 'part',
+  custom: 'custom',
+} as const;
+
 export interface EstimateLineItem {
   id: string;
   /** @nullable */
@@ -1212,7 +1248,7 @@ export interface EstimateLineItem {
   optionalPitchLine?: string | null;
   acceptedByCustomer: boolean;
   /** @nullable */
-  kind?: string | null;
+  kind?: EstimateLineItemKind;
   /** @nullable */
   inventoryItemId?: number | null;
   /** @nullable */
@@ -1400,12 +1436,28 @@ export const InvoicePaymentOptionsPaymentStatus = {
   paid: 'paid',
 } as const;
 
+export type CardFeeRuleType = typeof CardFeeRuleType[keyof typeof CardFeeRuleType];
+
+
+export const CardFeeRuleType = {
+  percent: 'percent',
+  flat: 'flat',
+} as const;
+
+export interface CardFeeRule {
+  type: CardFeeRuleType;
+  amount: number;
+  /** Dollar amount of the fee on the current balance. Omitted on documents that compute it from the displayed total. */
+  fee?: number;
+}
+
 export interface InvoicePaymentOptions {
   methods: InvoicePaymentOptionsMethodsItem[];
   achRequired: boolean;
   paymentStatus: InvoicePaymentOptionsPaymentStatus;
   message: string;
-  cardFee?: { type: "percent" | "flat"; amount: number; fee: number } | null;
+  /** Present only when the business has turned on a card fee and card payment is available for this invoice. */
+  cardFee?: CardFeeRule | null;
 }
 
 export type InvoiceStatus = typeof InvoiceStatus[keyof typeof InvoiceStatus];
@@ -1434,6 +1486,18 @@ export const InvoicePaymentMethod = {
   other: 'other',
 } as const;
 
+/**
+ * @nullable
+ */
+export type InvoiceLineItemKind = typeof InvoiceLineItemKind[keyof typeof InvoiceLineItemKind] | null;
+
+
+export const InvoiceLineItemKind = {
+  service: 'service',
+  part: 'part',
+  custom: 'custom',
+} as const;
+
 export interface InvoiceLineItem {
   /** @nullable */
   serviceId?: number | null;
@@ -1447,7 +1511,7 @@ export interface InvoiceLineItem {
   unitPrice: number;
   total: number;
   /** @nullable */
-  kind?: string | null;
+  kind?: InvoiceLineItemKind;
   /** @nullable */
   unit?: string | null;
   /** @nullable */
@@ -1515,9 +1579,10 @@ export interface Invoice {
   createdAt: string;
 }
 
-export type PublicInvoice = Invoice & {
+export type PublicInvoice = Invoice & ({
   businessProfile?: PublicInvoiceBusinessProfile;
-};
+  cardFee?: CardFeeRule | null;
+});
 
 export interface PublicEstimateBusinessProfile {
   /** @nullable */
@@ -1544,7 +1609,7 @@ export type PublicEstimate = Estimate & ({
   stripeEnabled?: boolean;
   /** @nullable */
   stripePublishableKey?: string | null;
-  cardFee?: { type: "percent" | "flat"; amount: number } | null;
+  cardFee?: CardFeeRule | null;
   businessProfile?: PublicEstimateBusinessProfile;
 });
 
@@ -2290,6 +2355,7 @@ export const UserRole = {
   department_manager: 'department_manager',
   crew_manager: 'crew_manager',
   technician: 'technician',
+  ai_employee: 'ai_employee',
 } as const;
 
 export interface User {
@@ -2371,6 +2437,111 @@ export interface UserUpdate {
   hireDate?: string | null;
 }
 
+export type AiEmployeeRole = typeof AiEmployeeRole[keyof typeof AiEmployeeRole];
+
+
+export const AiEmployeeRole = {
+  ai_employee: 'ai_employee',
+} as const;
+
+export type AiEmployeeAreas = {[key: string]: 'none' | 'view' | 'edit'};
+
+export interface AiEmployee {
+  id: number;
+  name: string;
+  email: string;
+  isActive: boolean;
+  role: AiEmployeeRole;
+  areas: AiEmployeeAreas;
+}
+
+export type AiEmployeeWorkspaceAreasItem = {
+  id: string;
+  label: string;
+  description: string;
+  canEdit: boolean;
+};
+
+export interface AiProviderConnection {
+  provider: string;
+  label: string;
+  enabled: boolean;
+  hint: string;
+  /** @nullable */
+  baseUrl?: string | null;
+  connected: boolean;
+}
+
+export type AiProviderListAvailableItem = {
+  id: string;
+  label: string;
+  needsBaseUrl: boolean;
+};
+
+export interface AiProviderList {
+  available: AiProviderListAvailableItem[];
+  connections: AiProviderConnection[];
+}
+
+export interface AiEmployeeWorkspace {
+  areas: AiEmployeeWorkspaceAreasItem[];
+  employees: AiEmployee[];
+  providers: AiProviderList;
+}
+
+export type AiEmployeeActInputArea = typeof AiEmployeeActInputArea[keyof typeof AiEmployeeActInputArea];
+
+
+export const AiEmployeeActInputArea = {
+  customers: 'customers',
+  jobs: 'jobs',
+  equipment: 'equipment',
+  services: 'services',
+  tasks: 'tasks',
+  billing: 'billing',
+  reports: 'reports',
+} as const;
+
+export type AiEmployeeActInputMode = typeof AiEmployeeActInputMode[keyof typeof AiEmployeeActInputMode];
+
+
+export const AiEmployeeActInputMode = {
+  view: 'view',
+  edit: 'edit',
+} as const;
+
+export type AiEmployeeActInputProvider = typeof AiEmployeeActInputProvider[keyof typeof AiEmployeeActInputProvider];
+
+
+export const AiEmployeeActInputProvider = {
+  openai: 'openai',
+  anthropic: 'anthropic',
+  google: 'google',
+  custom: 'custom',
+} as const;
+
+export type AiEmployeeActInputChange = {[key: string]: string};
+
+export interface AiEmployeeActInput {
+  area: AiEmployeeActInputArea;
+  mode: AiEmployeeActInputMode;
+  provider: AiEmployeeActInputProvider;
+  instruction: string;
+  recordId?: number;
+  change?: AiEmployeeActInputChange;
+}
+
+export type AiEmployeeActResultRecord = { [key: string]: unknown };
+
+export interface AiEmployeeActResult {
+  employeeId: number;
+  area: string;
+  mode: string;
+  provider: string;
+  reply: string;
+  record: AiEmployeeActResultRecord;
+}
+
 export interface DashboardSummary {
   totalCustomers: number;
   activeJobs: number;
@@ -2415,6 +2586,31 @@ export interface RevenueTrendItem {
   date: string;
   revenue: number;
 }
+
+export interface CustomerContact {
+  /** @nullable */
+  id?: number | null;
+  name: string;
+  /** @nullable */
+  phone?: string | null;
+  /** @nullable */
+  email?: string | null;
+  /** @nullable */
+  role?: string | null;
+  /** The person the office calls. One contact is marked. */
+  isCallContact: boolean;
+}
+
+/**
+ * person keeps one name, phone, and email. business stores the business name, address, and billing on this customer. People at the business are contacts.
+ */
+export type CustomerAccountKind = typeof CustomerAccountKind[keyof typeof CustomerAccountKind];
+
+
+export const CustomerAccountKind = {
+  person: 'person',
+  business: 'business',
+} as const;
 
 export type CustomerCustomFieldValues = {[key: string]: string};
 
@@ -2468,10 +2664,30 @@ export interface Customer {
   secondaryPhone?: string | null;
   /** @nullable */
   company?: string | null;
+  /** person keeps one name, phone, and email. business stores the business name, address, and billing on this customer. People at the business are contacts. */
+  accountKind?: CustomerAccountKind;
+  contacts?: CustomerContact[];
+  /**
+     * Person to call when this business marked one. Never replaces the customer name.
+     * @nullable
+     */
+  callContactName?: string | null;
+  /** @nullable */
+  callContactPhone?: string | null;
+  /** @nullable */
+  callContactEmail?: string | null;
+  /** @nullable */
+  callContactRole?: string | null;
   /** @nullable */
   customerType?: string | null;
   /** @nullable */
   referralSource?: string | null;
+  /** @nullable */
+  quoteLinkId?: number | null;
+  /** @nullable */
+  quoteLinkChannel?: string | null;
+  /** @nullable */
+  quoteLinkName?: string | null;
   /** @nullable */
   referringCustomerId?: number | null;
   /** @nullable */
@@ -2485,9 +2701,9 @@ export interface Customer {
   /** @nullable */
   billingZip?: string | null;
   /**
-   * When set, the mailing address is this customer's property. Null means the billing fields are a billing address only and are not a property.
-   * @nullable
-   */
+     * When set, the mailing address is this customer's property. Null means the billing fields are a billing address only and are not a property.
+     * @nullable
+     */
   billingPropertyId?: number | null;
   /**
      * Service/property street address; billing fields remain the mailing address
@@ -2511,9 +2727,9 @@ export interface Customer {
      */
   primaryPropertyAddress?: string | null;
   /**
-   * Address shown on the customer list. One active property uses that property. More than one uses the customer's default service address only.
-   * @nullable
-   */
+     * Address shown on the customer list. One active property uses that property. More than one uses the customer's default service address only. Archived or sold properties that are off the active profile are omitted.
+     * @nullable
+     */
   listAddress?: string | null;
   /** Property created from the physical address during customer creation */
   createdPropertyId?: number;
@@ -2551,11 +2767,19 @@ export interface Customer {
      */
   archivedAt?: string | null;
   /**
-     * Timestamp when the customer was hidden from the default list; null when visible
+     * Timestamp when the customer was hidden from the default list; null when visible. Hiding does not change jobs, invoices, or blueprints.
      * @nullable
      */
   hiddenAt?: string | null;
 }
+
+export type CustomerInputAccountKind = typeof CustomerInputAccountKind[keyof typeof CustomerInputAccountKind];
+
+
+export const CustomerInputAccountKind = {
+  person: 'person',
+  business: 'business',
+} as const;
 
 export type CustomerInputCustomFieldValues = {[key: string]: string};
 
@@ -2565,6 +2789,8 @@ export interface CustomerInput {
   phone: string;
   secondaryPhone?: string;
   company?: string;
+  accountKind?: CustomerInputAccountKind;
+  contacts?: CustomerContact[];
   customerType?: string;
   referralSource?: string;
   referringCustomerId?: number;
@@ -2587,6 +2813,14 @@ export interface CustomerInput {
   customFieldValues?: CustomerInputCustomFieldValues;
 }
 
+export type CustomerUpdateAccountKind = typeof CustomerUpdateAccountKind[keyof typeof CustomerUpdateAccountKind];
+
+
+export const CustomerUpdateAccountKind = {
+  person: 'person',
+  business: 'business',
+} as const;
+
 export type CustomerUpdateCustomFieldValues = {[key: string]: string};
 
 export interface CustomerUpdate {
@@ -2595,6 +2829,8 @@ export interface CustomerUpdate {
   phone?: string;
   secondaryPhone?: string;
   company?: string;
+  accountKind?: CustomerUpdateAccountKind;
+  contacts?: CustomerContact[];
   customerType?: string;
   referralSource?: string;
   /** @nullable */
@@ -2604,9 +2840,9 @@ export interface CustomerUpdate {
   billingState?: string;
   billingZip?: string;
   /**
-   * Set to one of this customer's properties to use that property as the mailing address. Set null to save the billing fields as a billing address only.
-   * @nullable
-   */
+     * Set to one of this customer's properties to use that property as the mailing address. Set null to save the billing fields as a billing address only. A billing-only address is not saved as a property.
+     * @nullable
+     */
   billingPropertyId?: number | null;
   /** @nullable */
   physicalAddress?: string | null;
@@ -2693,7 +2929,10 @@ export interface Property {
   /** @nullable */
   customerName?: string | null;
   address: string;
-  /** Optional short name shown with the street address. @nullable */
+  /**
+     * Optional short name shown with the street address.
+     * @nullable
+     */
   nickname?: string | null;
   /** @nullable */
   city?: string | null;
@@ -2757,7 +2996,10 @@ export interface PropertyInput {
 
 export interface PropertyUpdate {
   address?: string;
-  /** Optional short name. Send an empty string or null to clear it. @nullable */
+  /**
+     * Optional short name. Send an empty string to clear it.
+     * @nullable
+     */
   nickname?: string | null;
   city?: string;
   state?: string;
@@ -2952,6 +3194,18 @@ export interface RecurrenceRule {
   endDate?: string;
 }
 
+/**
+ * How often jobs in this series are invoiced.
+ */
+export type RecurringSeriesInvoiceFrequency = typeof RecurringSeriesInvoiceFrequency[keyof typeof RecurringSeriesInvoiceFrequency];
+
+
+export const RecurringSeriesInvoiceFrequency = {
+  each_time: 'each_time',
+  weekly: 'weekly',
+  monthly: 'monthly',
+} as const;
+
 export interface RecurringSeries {
   /** The root job ID */
   id: number;
@@ -2970,6 +3224,7 @@ export interface RecurringSeries {
   nextScheduledAt: string | null;
   completedCount: number;
   totalAmount?: number;
+  /** How often jobs in this series are invoiced. */
   invoiceFrequency?: RecurringSeriesInvoiceFrequency;
   /** @nullable */
   customerName?: string | null;
@@ -2992,38 +3247,7 @@ export const JobStatus = {
   completed: 'completed',
   cancelled: 'cancelled',
   on_hold: 'on_hold',
-} as const;
-
-export type RecurringSeriesInvoiceFrequency = typeof RecurringSeriesInvoiceFrequency[keyof typeof RecurringSeriesInvoiceFrequency];
-
-export const RecurringSeriesInvoiceFrequency = {
-  each_time: 'each_time',
-  weekly: 'weekly',
-  monthly: 'monthly',
-} as const;
-
-export type JobInvoiceFrequency = typeof JobInvoiceFrequency[keyof typeof JobInvoiceFrequency];
-
-export const JobInvoiceFrequency = {
-  each_time: 'each_time',
-  weekly: 'weekly',
-  monthly: 'monthly',
-} as const;
-
-export type JobInputInvoiceFrequency = typeof JobInputInvoiceFrequency[keyof typeof JobInputInvoiceFrequency];
-
-export const JobInputInvoiceFrequency = {
-  each_time: 'each_time',
-  weekly: 'weekly',
-  monthly: 'monthly',
-} as const;
-
-export type JobUpdateInvoiceFrequency = typeof JobUpdateInvoiceFrequency[keyof typeof JobUpdateInvoiceFrequency];
-
-export const JobUpdateInvoiceFrequency = {
-  each_time: 'each_time',
-  weekly: 'weekly',
-  monthly: 'monthly',
+  waitlist: 'waitlist',
 } as const;
 
 export type JobPriority = typeof JobPriority[keyof typeof JobPriority];
@@ -3034,6 +3258,30 @@ export const JobPriority = {
   normal: 'normal',
   high: 'high',
   urgent: 'urgent',
+} as const;
+
+/**
+ * How often this job is invoiced. Each time, weekly, and monthly match the service rates.
+ */
+export type JobInvoiceFrequency = typeof JobInvoiceFrequency[keyof typeof JobInvoiceFrequency];
+
+
+export const JobInvoiceFrequency = {
+  each_time: 'each_time',
+  weekly: 'weekly',
+  monthly: 'monthly',
+} as const;
+
+/**
+ * deposit is payment to get on the schedule. prepayment is payment before the job is done.
+ * @nullable
+ */
+export type JobPaymentHoldKind = typeof JobPaymentHoldKind[keyof typeof JobPaymentHoldKind] | null;
+
+
+export const JobPaymentHoldKind = {
+  deposit: 'deposit',
+  prepayment: 'prepayment',
 } as const;
 
 /**
@@ -3068,22 +3316,24 @@ export interface JobLineItem {
   total: number;
 }
 
-export interface JobPartKitComponent {
+export type JobPartKitComponentsItem = {
   inventoryItemId: number;
   name: string;
   quantity: number;
   unit?: string;
-}
+};
 
 export interface JobPart {
   inventoryItemId: number;
   name: string;
   quantity: number;
   unit?: string;
+  /** For a linked part, the combined price divided by the quantity used. */
   unitPrice: number;
-  /** One combined price for a linked part. It is the sum of each component sell price for the quantity used. */
+  /** Customer price for this line. A linked part uses one combined total, the sum of each component's sell price for the quantity used. */
   total: number;
-  kitComponents?: JobPartKitComponent[];
+  /** Other inventory items deducted with this line. Each is counted once, in its own unit. */
+  kitComponents?: JobPartKitComponentsItem[];
 }
 
 export interface Job {
@@ -3196,11 +3446,20 @@ export interface Job {
   smsReminderEnabled?: boolean;
   /** When true, this job is excluded from the next automatic overnight billing run. Cleared automatically once the job is billed. */
   holdFromBilling?: boolean;
-  /** While this is in the future, the job is a light schedule hold. Null means the time is locked. */
+  /**
+     * While this is in the future, the job is a light schedule hold waiting for a deposit or prepayment. Null means the time is locked.
+     * @nullable
+     */
   paymentHoldUntil?: string | null;
-  /** deposit is payment to get on the schedule. prepayment is payment before the job is done. */
-  paymentHoldKind?: "deposit" | "prepayment" | null;
-  /** Set when the hold window passed without payment and the time reopened. */
+  /**
+     * deposit is payment to get on the schedule. prepayment is payment before the job is done.
+     * @nullable
+     */
+  paymentHoldKind?: JobPaymentHoldKind;
+  /**
+     * Set when the hold window passed without payment and the time reopened.
+     * @nullable
+     */
   paymentHoldReleasedAt?: string | null;
   /** @nullable */
   archivedAt?: string | null;
@@ -3236,6 +3495,29 @@ export interface Job {
      * @nullable
      */
   reschedulePreferredDate?: string | null;
+  /**
+     * YYYY-MM-DD deadline for a waitlist job. Null when none is set.
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  waitlistDeadline?: string | null;
+  /**
+     * YYYY-MM-DD earliest day this waitlist job may be scheduled or completed.
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  waitlistCompleteAfter?: string | null;
+  /**
+     * Days before the waitlist deadline to remind office staff.
+     * @nullable
+     */
+  waitlistRemindDaysBefore?: number | null;
+  /**
+     * YYYY-MM-DD the waitlist deadline reminder was sent.
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  waitlistReminderSentOn?: string | null;
   createdAt: string;
 }
 
@@ -3273,10 +3555,6 @@ export interface Service {
   weeklyRate?: number;
   /** Flat rate used when a job for this service is invoiced monthly. */
   monthlyRate?: number;
-  /** @nullable */
-  linearRate?: number | null;
-  /** @nullable */
-  hourlyRate?: number | null;
   /**
      * Default estimated duration in minutes
      * @nullable
@@ -3471,6 +3749,7 @@ export const JobInputStatus = {
   completed: 'completed',
   cancelled: 'cancelled',
   on_hold: 'on_hold',
+  waitlist: 'waitlist',
 } as const;
 
 export type JobInputPriority = typeof JobInputPriority[keyof typeof JobInputPriority];
@@ -3483,8 +3762,22 @@ export const JobInputPriority = {
   urgent: 'urgent',
 } as const;
 
+/**
+ * How often this job is invoiced.
+ */
+export type JobInputInvoiceFrequency = typeof JobInputInvoiceFrequency[keyof typeof JobInputInvoiceFrequency];
+
+
+export const JobInputInvoiceFrequency = {
+  each_time: 'each_time',
+  weekly: 'weekly',
+  monthly: 'monthly',
+} as const;
+
 export interface JobInput {
   capacityOverrideReason?: string;
+  /** Schedule dialog acknowledgment that no card is on file. Records customers.no_card_alert_silenced when the customer has no saved payment method. Does not waive a bank account, an expired card, or deposit rules. */
+  acknowledgeNoCard?: boolean;
   title: string;
   description?: string;
   status?: JobInputStatus;
@@ -3494,10 +3787,23 @@ export interface JobInput {
   serviceId?: number;
   assigneeId?: number;
   crewId?: number;
-  scheduledAt: string;
+  scheduledAt?: string;
   estimatedDuration?: number;
+  /**
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  waitlistDeadline?: string | null;
+  /**
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  waitlistCompleteAfter?: string | null;
+  /** @nullable */
+  waitlistRemindDaysBefore?: number | null;
   lineItems?: JobLineItem[];
   totalAmount?: number;
+  /** How often this job is invoiced. */
   invoiceFrequency?: JobInputInvoiceFrequency;
   blueprintId?: number;
   recurrenceRule?: RecurrenceRule;
@@ -3526,6 +3832,7 @@ export const JobUpdateStatus = {
   completed: 'completed',
   cancelled: 'cancelled',
   on_hold: 'on_hold',
+  waitlist: 'waitlist',
 } as const;
 
 export type JobUpdatePriority = typeof JobUpdatePriority[keyof typeof JobUpdatePriority];
@@ -3536,6 +3843,18 @@ export const JobUpdatePriority = {
   normal: 'normal',
   high: 'high',
   urgent: 'urgent',
+} as const;
+
+/**
+ * How often this job is invoiced.
+ */
+export type JobUpdateInvoiceFrequency = typeof JobUpdateInvoiceFrequency[keyof typeof JobUpdateInvoiceFrequency];
+
+
+export const JobUpdateInvoiceFrequency = {
+  each_time: 'each_time',
+  weekly: 'weekly',
+  monthly: 'monthly',
 } as const;
 
 /**
@@ -3564,9 +3883,22 @@ export interface JobUpdate {
   /** @nullable */
   serviceId?: number | null;
   scheduledAt?: string;
+  /**
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  waitlistDeadline?: string | null;
+  /**
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  waitlistCompleteAfter?: string | null;
+  /** @nullable */
+  waitlistRemindDaysBefore?: number | null;
   estimatedDuration?: number;
   /** Customer price for this job. An edited price is kept. */
   totalAmount?: number;
+  /** How often this job is invoiced. */
   invoiceFrequency?: JobUpdateInvoiceFrequency;
   recurrenceRule?: RecurrenceRule;
   /**
@@ -3681,27 +4013,40 @@ export interface EquipmentLinkedPart {
   checkLabels: string[];
 }
 
+/**
+ * part is a stocked item. kit is its own catalog item. linkedParts are the parts that kit uses. Using the kit on a job, or reducing its quantity in inventory, deducts those parts. Saving an estimate or invoice does not.
+ */
+export type InventoryItemCatalogKind = typeof InventoryItemCatalogKind[keyof typeof InventoryItemCatalogKind];
+
+
+export const InventoryItemCatalogKind = {
+  part: 'part',
+  kit: 'kit',
+} as const;
+
 export interface LinkedPartComponent {
   inventoryItemId: number;
   name?: string;
+  /** Amount of this part in the ratio. 10 stakes with a parent quantity of 100 means 50 of the parent uses 5 stakes. */
   quantity: number;
+  /** The component's own inventory unit. A pound component stays in pounds. */
   unit?: string;
   onHand?: number;
 }
 
 export interface LinkedParts {
-  /** This much of the parent part. 1 means each component quantity is for one unit. */
+  /** This much of the parent part. 1 means each component quantity is for one unit. Both sides of the ratio are set by the user. */
   quantity: number;
   components: LinkedPartComponent[];
   /**
-   * Buy cost of 1 unit from the sum of component costs. Null when buy prices are hidden.
-   * @nullable
-   */
+     * Buy cost of 1 unit from the sum of component costs. Null when buy prices are hidden.
+     * @nullable
+     */
   combinedCost?: number | null;
   /**
-   * Optional buy cost for 1 unit. Null uses the sum of component costs.
-   * @nullable
-   */
+     * Optional buy cost for 1 unit. Null uses the sum of component costs. The job charges this cost with the part's markup.
+     * @nullable
+     */
   costOverride?: number | null;
 }
 
@@ -3764,17 +4109,21 @@ export interface InventoryItem {
   /** Markup percentage applied to cost price. */
   markupPct?: number;
   markedUpPrice?: number;
+  /** Quantity on hand. Chemical sizes can be fractional after gallon and ounce conversion. */
   quantity: number;
-  /** Reorder when on hand is at or below this number. 0 is a real reorder point. */
+  /**
+     * Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock.
+     * @minimum 0
+     */
   reorderPoint?: number;
   unit?: string;
   /** When false, the item stays in inventory but is left out of low-stock and reorder alerts. */
   stockAlerts?: boolean;
   isLowStock?: boolean;
-  /** part is a stocked item. kit is its own catalog item. linkedParts are the parts it uses. */
-  catalogKind?: "part" | "kit";
-  /** Parts this item uses. Present on a kit. Null when the item stands alone. */
-  linkedParts?: LinkedParts | null;
+  /** part is a stocked item. kit is its own catalog item. linkedParts are the parts that kit uses. Using the kit on a job, or reducing its quantity in inventory, deducts those parts. Saving an estimate or invoice does not. */
+  catalogKind?: InventoryItemCatalogKind;
+  /** Parts this item uses, at a ratio. Present on a kit. Null when the item stands alone. */
+  linkedParts?: null | LinkedParts;
   /** When true, this item is offered as a pickable option in the Blueprint canvas palette. */
   availableForBlueprint?: boolean;
   /**
@@ -3793,12 +4142,34 @@ export interface InventoryItem {
      */
   supplierName?: string | null;
   /**
-   * Item that owns the on-hand quantity. Null when this row keeps its own stock.
-   * @nullable
-   */
+     * Item that owns the on-hand quantity. Null when this row keeps its own stock. Copies share that pile.
+     * @nullable
+     */
   stockItemId?: number | null;
   createdAt: string;
 }
+
+export interface DuplicateInventoryInput {
+  /**
+     * Inventory items to copy. Each becomes its own catalog item.
+     * @minItems 1
+     * @maxItems 100
+     */
+  ids: number[];
+  /** When true, each copy uses the source on-hand pile. When false or omitted, each copy has its own stock starting at 0. */
+  shareStock?: boolean;
+}
+
+/**
+ * kit creates this row as its own kit. The parts it uses are linkedParts. Omit to store a part, or a kit when linkedParts has components.
+ */
+export type InventoryItemInputCatalogKind = typeof InventoryItemInputCatalogKind[keyof typeof InventoryItemInputCatalogKind];
+
+
+export const InventoryItemInputCatalogKind = {
+  part: 'part',
+  kit: 'kit',
+} as const;
 
 export interface InventoryItemInput {
   name: string;
@@ -3815,6 +4186,30 @@ export interface InventoryItemInput {
      * @nullable
      */
   sizeId?: number | null;
+  /** What we pay for the item (buy price). */
+  costPrice: number;
+  /** Override markup %. Defaults to tenant default if omitted. */
+  markupPct?: number;
+  /** Quantity on hand. Chemical sizes can include a fraction of a gallon or ounce. */
+  quantity: number;
+  /**
+     * Reorder when on hand is at or below this number. 0 is saved and is not the same as leaving the field blank.
+     * @minimum 0
+     */
+  reorderPoint?: number;
+  unit?: string;
+  /** When false, the item is left out of low-stock and reorder alerts. Defaults to true. */
+  stockAlerts?: boolean;
+  /** When true, this item is offered as a pickable option in the Blueprint canvas palette. */
+  availableForBlueprint?: boolean;
+  /** Percentage of the markup (sell - buy) awarded to the salesperson as commission. */
+  commissionPct?: number;
+  /** FK to inventory_suppliers. */
+  supplierId?: number;
+  /** kit creates this row as its own kit. The parts it uses are linkedParts. Omit to store a part, or a kit when linkedParts has components. */
+  catalogKind?: InventoryItemInputCatalogKind;
+  /** Parts this item uses, at a ratio. Sending components stores the row as a kit. Null leaves a new part unlinked. */
+  linkedParts?: null | LinkedParts;
   /**
      * Feet of pipe received with this stock. Null clears it.
      * @nullable
@@ -3830,29 +4225,18 @@ export interface InventoryItemInput {
      * @nullable
      */
   vendorId?: number | null;
-  /** What we pay for the item (buy price). */
-  costPrice: number;
-  /** Override markup %. Defaults to tenant default if omitted. */
-  markupPct?: number;
-  quantity: number;
-  /** 0 is a real reorder point. A blank field is not sent as 0. */
-  reorderPoint?: number;
-  unit?: string;
-  /** When false, the item is left out of low-stock and reorder alerts. Defaults to true. */
-  stockAlerts?: boolean;
-  /** When true, this item is offered as a pickable option in the Blueprint canvas palette. */
-  availableForBlueprint?: boolean;
-  /** Percentage of the markup (sell - buy) awarded to the salesperson as commission. */
-  commissionPct?: number;
-  /** FK to inventory_suppliers. */
-  supplierId?: number;
-  /**
-   * kit stores this row as its own kit. Omit to store a part, or a kit when linkedParts has components.
-   */
-  catalogKind?: "part" | "kit";
-  /** Parts this item uses. Sending components stores a kit. Null leaves a new part unlinked. */
-  linkedParts?: LinkedParts | null;
 }
+
+/**
+ * kit keeps this row as its own kit and requires the parts it uses. Sending linkedParts with components stores a kit. Null linkedParts stores a part.
+ */
+export type InventoryItemUpdateCatalogKind = typeof InventoryItemUpdateCatalogKind[keyof typeof InventoryItemUpdateCatalogKind];
+
+
+export const InventoryItemUpdateCatalogKind = {
+  part: 'part',
+  kit: 'kit',
+} as const;
 
 export interface InventoryItemUpdate {
   name?: string;
@@ -3868,6 +4252,31 @@ export interface InventoryItemUpdate {
      * @nullable
      */
   sizeId?: number | null;
+  costPrice?: number;
+  markupPct?: number;
+  /** Quantity on hand. Chemical sizes can include a fraction of a gallon or ounce. */
+  quantity?: number;
+  /**
+     * Reorder when on hand is at or below this number. 0 is saved and is not the same as leaving the field blank.
+     * @minimum 0
+     */
+  reorderPoint?: number;
+  unit?: string;
+  /** When false, the item is left out of low-stock and reorder alerts. */
+  stockAlerts?: boolean;
+  /** When true, this item is offered as a pickable option in the Blueprint canvas palette. */
+  availableForBlueprint?: boolean;
+  /** Percentage of the markup (sell - buy) awarded to the salesperson as commission. */
+  commissionPct?: number;
+  /**
+     * FK to inventory_suppliers. Pass null to unlink.
+     * @nullable
+     */
+  supplierId?: number | null;
+  /** kit keeps this row as its own kit and requires the parts it uses. Sending linkedParts with components stores a kit. Null linkedParts stores a part. */
+  catalogKind?: InventoryItemUpdateCatalogKind;
+  /** Parts this item uses, at a ratio. Sending components stores the row as a kit. Null clears the link and stores a part. */
+  linkedParts?: null | LinkedParts;
   /**
      * Feet of pipe received with this stock. Null clears it.
      * @nullable
@@ -3883,81 +4292,6 @@ export interface InventoryItemUpdate {
      * @nullable
      */
   vendorId?: number | null;
-  costPrice?: number;
-  markupPct?: number;
-  quantity?: number;
-  /** 0 is a real reorder point. A blank field is not sent as 0. */
-  reorderPoint?: number;
-  unit?: string;
-  /** When false, the item is left out of low-stock and reorder alerts. */
-  stockAlerts?: boolean;
-  /** When true, this item is offered as a pickable option in the Blueprint canvas palette. */
-  availableForBlueprint?: boolean;
-  /** Percentage of the markup (sell - buy) awarded to the salesperson as commission. */
-  commissionPct?: number;
-  /**
-     * FK to inventory_suppliers. Pass null to unlink.
-     * @nullable
-     */
-  supplierId?: number | null;
-  /** kit keeps this row as its own kit and requires the parts it uses. */
-  catalogKind?: "part" | "kit";
-  /** Parts this item uses. Sending components stores a kit. Null clears the link and stores a part. */
-  linkedParts?: LinkedParts | null;
-}
-
-export interface InventoryType {
-  id: number;
-  tenantId: number;
-  name: string;
-  sortOrder: number;
-  createdAt: string;
-}
-
-export interface InventoryTypeInput {
-  name: string;
-}
-
-export interface InventorySize {
-  id: number;
-  tenantId: number;
-  typeId: number;
-  name: string;
-  sortOrder: number;
-  /** Chemical in one unit of an item that uses this size. Null when the size has no volume. */
-  volumeAmount?: number | null;
-  /** gal, oz, l, or lb. Gallons and ounces convert. Pounds stay weight. */
-  volumeUnit?: string | null;
-  /** Area one unit of this size covers, such as 100 square feet per roll. */
-  coverageAmount?: number | null;
-  /** sqft. Area is not converted to gallons or pounds. */
-  coverageUnit?: string | null;
-  /** Length this size stores, such as 10 feet or 6 inches. Null when the size has no length. */
-  lengthAmount?: number | null;
-  /** ft or in. Feet and inches convert. Length is not converted to area, volume, or weight. */
-  lengthUnit?: string | null;
-  createdAt: string;
-}
-
-export interface InventorySizeInput {
-  typeId: number;
-  name: string;
-  volumeAmount?: number | null;
-  volumeUnit?: string | null;
-  coverageAmount?: number | null;
-  coverageUnit?: string | null;
-  lengthAmount?: number | null;
-  lengthUnit?: string | null;
-}
-
-export interface InventorySizeUpdate {
-  name: string;
-  volumeAmount?: number | null;
-  volumeUnit?: string | null;
-  coverageAmount?: number | null;
-  coverageUnit?: string | null;
-  lengthAmount?: number | null;
-  lengthUnit?: string | null;
 }
 
 export interface InventorySupplier {
@@ -3994,6 +4328,107 @@ export interface InventorySupplierUpdate {
   accountNumber?: string | null;
   /** @nullable */
   notes?: string | null;
+}
+
+export interface InventoryType {
+  id: number;
+  tenantId: number;
+  name: string;
+  sortOrder: number;
+  createdAt: string;
+}
+
+export interface InventoryTypeInput {
+  name: string;
+}
+
+export interface InventorySize {
+  id: number;
+  tenantId: number;
+  typeId: number;
+  name: string;
+  sortOrder: number;
+  /**
+     * Chemical in one unit of an item that uses this size. Null when the size has no volume.
+     * @nullable
+     */
+  volumeAmount?: number | null;
+  /**
+     * gal, oz, l, or lb. Gallons and ounces convert. Pounds stay weight.
+     * @nullable
+     */
+  volumeUnit?: string | null;
+  /**
+     * Area one unit of this size covers, such as 100 square feet per roll.
+     * @nullable
+     */
+  coverageAmount?: number | null;
+  /**
+     * sqft. Area is not converted to gallons or pounds.
+     * @nullable
+     */
+  coverageUnit?: string | null;
+  /**
+     * Length this size stores, such as 10 feet or 6 inches. Null when the size has no length.
+     * @nullable
+     */
+  lengthAmount?: number | null;
+  /**
+     * ft or in. Feet and inches convert. Length is not converted to area, volume, or weight.
+     * @nullable
+     */
+  lengthUnit?: string | null;
+  createdAt: string;
+}
+
+export interface InventorySizeInput {
+  typeId: number;
+  name: string;
+  /** @nullable */
+  volumeAmount?: number | null;
+  /** @nullable */
+  volumeUnit?: string | null;
+  /** @nullable */
+  coverageAmount?: number | null;
+  /** @nullable */
+  coverageUnit?: string | null;
+  /** @nullable */
+  lengthAmount?: number | null;
+  /** @nullable */
+  lengthUnit?: string | null;
+}
+
+export interface InventorySizeUpdate {
+  name: string;
+  /** @nullable */
+  volumeAmount?: number | null;
+  /** @nullable */
+  volumeUnit?: string | null;
+  /** @nullable */
+  coverageAmount?: number | null;
+  /** @nullable */
+  coverageUnit?: string | null;
+  /** @nullable */
+  lengthAmount?: number | null;
+  /** @nullable */
+  lengthUnit?: string | null;
+}
+
+export interface BlueprintMeasuredUse {
+  id: number;
+  blueprintId: number;
+  inventoryItemId: number;
+  name: string;
+  sku: string;
+  amount: number;
+  unit: string;
+  /** Quantity left in the item's measure. */
+  onHand: number;
+  measure: string;
+  /** On-hand amount in the item's measure, such as 750 sq ft or 75 feet. */
+  remainingLabel: string;
+  /** @nullable */
+  elementId?: string | null;
 }
 
 export type ReorderListReportGroupsItemItemsItem = {
@@ -4299,6 +4734,18 @@ export interface CompletableJob {
   wouldAutoInvoice: boolean;
 }
 
+/**
+ * @nullable
+ */
+export type InvoiceLineItemInputKind = typeof InvoiceLineItemInputKind[keyof typeof InvoiceLineItemInputKind] | null;
+
+
+export const InvoiceLineItemInputKind = {
+  service: 'service',
+  part: 'part',
+  custom: 'custom',
+} as const;
+
 export interface InvoiceLineItemInput {
   /** @nullable */
   serviceId?: number | null;
@@ -4310,7 +4757,7 @@ export interface InvoiceLineItemInput {
   quantity: number;
   unitPrice: number;
   /** @nullable */
-  kind?: string | null;
+  kind?: InvoiceLineItemInputKind;
   /** @nullable */
   unit?: string | null;
   /** @nullable */
@@ -4968,22 +5415,21 @@ export const TenantSettingsDocumentLinkDestination = {
   portal: 'portal',
 } as const;
 
+export type TenantSettingsCardFeeType = typeof TenantSettingsCardFeeType[keyof typeof TenantSettingsCardFeeType];
+
+
+export const TenantSettingsCardFeeType = {
+  percent: 'percent',
+  flat: 'flat',
+} as const;
+
 /**
  * Whether the inventory list is organized by Type or by Size.
  */
 export type TenantSettingsInventoryGroupBy = typeof TenantSettingsInventoryGroupBy[keyof typeof TenantSettingsInventoryGroupBy];
 
+
 export const TenantSettingsInventoryGroupBy = {
-  type: 'type',
-  size: 'size',
-} as const;
-
-/**
- * Organize the inventory list by Type or by Size.
- */
-export type TenantSettingsUpdateInventoryGroupBy = typeof TenantSettingsUpdateInventoryGroupBy[keyof typeof TenantSettingsUpdateInventoryGroupBy];
-
-export const TenantSettingsUpdateInventoryGroupBy = {
   type: 'type',
   size: 'size',
 } as const;
@@ -5087,12 +5533,32 @@ export const TenantSettingsPreferredAreaUnit = {
   acres: 'acres',
 } as const;
 
+/**
+ * Units a signed-in customer sees when hovering a measured area. both still shows only the units that area was measured with.
+ */
+export type TenantSettingsCustomerMeasurementHover = typeof TenantSettingsCustomerMeasurementHover[keyof typeof TenantSettingsCustomerMeasurementHover];
+
+
+export const TenantSettingsCustomerMeasurementHover = {
+  sqft: 'sqft',
+  linear: 'linear',
+  both: 'both',
+} as const;
+
 export type TenantSettingsPaymentReminderChannelsItem = typeof TenantSettingsPaymentReminderChannelsItem[keyof typeof TenantSettingsPaymentReminderChannelsItem];
 
 
 export const TenantSettingsPaymentReminderChannelsItem = {
   sms: 'sms',
   email: 'email',
+} as const;
+
+export type TenantSettingsEngagementQuietUnit = typeof TenantSettingsEngagementQuietUnit[keyof typeof TenantSettingsEngagementQuietUnit];
+
+
+export const TenantSettingsEngagementQuietUnit = {
+  days: 'days',
+  years: 'years',
 } as const;
 
 export type CustomerFieldConfigType = typeof CustomerFieldConfigType[keyof typeof CustomerFieldConfigType];
@@ -5199,9 +5665,10 @@ export interface TenantSettings {
   workdayCutoffTime?: string;
   overageMaterialBuffer?: number;
   stripeEnabled?: boolean;
-  /** When true, and an amount is set, a card fee is shown on invoices and estimates and added only to card payments. */
+  /** When true, a percent or flat card fee can be shown on invoices and estimates. It stays off those documents until this is on and cardFeeAmount is greater than zero. */
   cardFeeEnabled?: boolean;
-  cardFeeType?: "percent" | "flat";
+  cardFeeType?: TenantSettingsCardFeeType;
+  /** Percent or flat dollar amount chosen by the business. */
   cardFeeAmount?: number;
   quickbooksEnabled?: boolean;
   taxRate?: number;
@@ -5258,6 +5725,8 @@ export interface TenantSettings {
   measurementZoneTypes?: TenantSettingsMeasurementZoneTypesItem[];
   /** Preferred area unit for property measurements */
   preferredAreaUnit?: TenantSettingsPreferredAreaUnit;
+  /** Units a signed-in customer sees when hovering a measured area. both still shows only the units that area was measured with. */
+  customerMeasurementHover?: TenantSettingsCustomerMeasurementHover;
   /** @nullable */
   businessPhone?: string | null;
   /** @nullable */
@@ -5301,6 +5770,12 @@ export interface TenantSettings {
   paymentReminderChannels?: TenantSettingsPaymentReminderChannelsItem[];
   stopServiceRuleEnabled?: boolean;
   stopServiceThresholdDays?: number;
+  /**
+     * Days or years with no update before an active lead or customer becomes warm, and a warm one becomes cold. Null leaves every stage where it is.
+     * @nullable
+     */
+  engagementQuietAmount?: number | null;
+  engagementQuietUnit?: TenantSettingsEngagementQuietUnit;
   followupTriggerConfig?: FollowupTriggerConfig;
   reviewRequestOnInvoicePaid?: boolean;
   reviewRequestOnEstimateApproved?: boolean;
@@ -5612,6 +6087,25 @@ export const TenantSettingsUpdateDocumentLinkDestination = {
   portal: 'portal',
 } as const;
 
+export type TenantSettingsUpdateCardFeeType = typeof TenantSettingsUpdateCardFeeType[keyof typeof TenantSettingsUpdateCardFeeType];
+
+
+export const TenantSettingsUpdateCardFeeType = {
+  percent: 'percent',
+  flat: 'flat',
+} as const;
+
+/**
+ * Organize the inventory list by Type or by Size.
+ */
+export type TenantSettingsUpdateInventoryGroupBy = typeof TenantSettingsUpdateInventoryGroupBy[keyof typeof TenantSettingsUpdateInventoryGroupBy];
+
+
+export const TenantSettingsUpdateInventoryGroupBy = {
+  type: 'type',
+  size: 'size',
+} as const;
+
 export type TenantSettingsUpdateDurationUnit = typeof TenantSettingsUpdateDurationUnit[keyof typeof TenantSettingsUpdateDurationUnit];
 
 
@@ -5680,12 +6174,32 @@ export const TenantSettingsUpdatePreferredAreaUnit = {
   acres: 'acres',
 } as const;
 
+/**
+ * Units a signed-in customer sees when hovering a measured area.
+ */
+export type TenantSettingsUpdateCustomerMeasurementHover = typeof TenantSettingsUpdateCustomerMeasurementHover[keyof typeof TenantSettingsUpdateCustomerMeasurementHover];
+
+
+export const TenantSettingsUpdateCustomerMeasurementHover = {
+  sqft: 'sqft',
+  linear: 'linear',
+  both: 'both',
+} as const;
+
 export type TenantSettingsUpdatePaymentReminderChannelsItem = typeof TenantSettingsUpdatePaymentReminderChannelsItem[keyof typeof TenantSettingsUpdatePaymentReminderChannelsItem];
 
 
 export const TenantSettingsUpdatePaymentReminderChannelsItem = {
   sms: 'sms',
   email: 'email',
+} as const;
+
+export type TenantSettingsUpdateEngagementQuietUnit = typeof TenantSettingsUpdateEngagementQuietUnit[keyof typeof TenantSettingsUpdateEngagementQuietUnit];
+
+
+export const TenantSettingsUpdateEngagementQuietUnit = {
+  days: 'days',
+  years: 'years',
 } as const;
 
 export interface TenantSettingsUpdate {
@@ -5704,9 +6218,8 @@ export interface TenantSettingsUpdate {
   workdayCutoffTime?: string;
   overageMaterialBuffer?: number;
   stripeEnabled?: boolean;
-  /** When true, and an amount is set, a card fee is shown on invoices and estimates and added only to card payments. */
   cardFeeEnabled?: boolean;
-  cardFeeType?: "percent" | "flat";
+  cardFeeType?: TenantSettingsUpdateCardFeeType;
   cardFeeAmount?: number;
   quickbooksEnabled?: boolean;
   taxRate?: number;
@@ -5744,6 +6257,8 @@ export interface TenantSettingsUpdate {
   measurementZoneLabels?: string[];
   measurementZoneTypes?: TenantSettingsUpdateMeasurementZoneTypesItem[];
   preferredAreaUnit?: TenantSettingsUpdatePreferredAreaUnit;
+  /** Units a signed-in customer sees when hovering a measured area. */
+  customerMeasurementHover?: TenantSettingsUpdateCustomerMeasurementHover;
   businessPhone?: string;
   businessEmail?: string;
   businessWebsite?: string;
@@ -5778,6 +6293,12 @@ export interface TenantSettingsUpdate {
   paymentReminderChannels?: TenantSettingsUpdatePaymentReminderChannelsItem[];
   stopServiceRuleEnabled?: boolean;
   stopServiceThresholdDays?: number;
+  /**
+     * Days or years with no update before an active lead or customer becomes warm, and a warm one becomes cold. Null turns the move off.
+     * @nullable
+     */
+  engagementQuietAmount?: number | null;
+  engagementQuietUnit?: TenantSettingsUpdateEngagementQuietUnit;
   reviewRequestOnInvoicePaid?: boolean;
   reviewRequestOnEstimateApproved?: boolean;
   reviewGoogleUrl?: string;
@@ -6060,13 +6581,22 @@ export interface ChemicalProduct {
   /** @nullable */
   labelSdsUrl?: string | null;
   unit: string;
-  /** Inventory item this spray product draws from. Null when applications do not change inventory. */
+  /**
+     * Inventory item this spray product draws from. Null when the product is not linked and applications do not change inventory.
+     * @nullable
+     */
   inventoryItemId?: number | null;
   /** @nullable */
   inventoryItemName?: string | null;
-  /** @nullable */
+  /**
+     * Current quantity of the linked inventory item, in its stock unit.
+     * @nullable
+     */
   inventoryQuantity?: number | null;
-  /** @nullable */
+  /**
+     * Stock unit of the linked inventory item. Gallons and ounces convert; pounds do not.
+     * @nullable
+     */
   inventoryUnit?: string | null;
   isActive: boolean;
   createdAt: string;
@@ -6092,7 +6622,10 @@ export interface ChemicalProductInput {
   labelSdsUrl?: string;
   unit?: string;
   isActive?: boolean;
-  /** Inventory item to draw from. Null clears the link. */
+  /**
+     * Inventory item to draw from when this product is sprayed. Null clears the link.
+     * @nullable
+     */
   inventoryItemId?: number | null;
 }
 
@@ -6149,6 +6682,24 @@ export interface ChemicalApplicationBreakdownItem {
   ratePer1000Sqft?: number | null;
 }
 
+/**
+ * Station watch until rainfastUntil. A message is recorded when rain was measured or when the station could not be reached. No message is invented.
+ * @nullable
+ */
+export type ChemicalApplicationRainfastWatch = {
+  status?: string;
+  message?: string;
+  checkedAt?: string;
+  /** @nullable */
+  alertedAt?: string | null;
+  /** @nullable */
+  stationName?: string | null;
+  /** @nullable */
+  observedAt?: string | null;
+  /** @nullable */
+  rainInches?: number | null;
+} | null;
+
 export interface ChemicalApplication {
   /** @nullable */
   serviceId?: number | null;
@@ -6189,18 +6740,16 @@ export interface ChemicalApplication {
   breakdown: ChemicalApplicationBreakdownItem[];
   /** @nullable */
   notes?: string | null;
-  /** @nullable */
+  /**
+     * Where the recorded conditions were pulled from. Missing when the record predates the company weather choice.
+     * @nullable
+     */
   weatherSource?: string | null;
-  /** @nullable */
-  rainfastWatch?: {
-    status?: string;
-    message?: string;
-    checkedAt?: string;
-    alertedAt?: string | null;
-    stationName?: string | null;
-    observedAt?: string | null;
-    rainInches?: number | null;
-  } | null;
+  /**
+     * Station watch until rainfastUntil. A message is recorded when rain was measured or when the station could not be reached. No message is invented.
+     * @nullable
+     */
+  rainfastWatch?: ChemicalApplicationRainfastWatch;
   /** @nullable */
   jobTitle?: string | null;
   /** @nullable */
@@ -6233,6 +6782,7 @@ export type ChemicalApplicationInput = (unknown & {
   applicatorName?: string;
   applicatorLicenseNumber?: string;
   notes?: string;
+  /** Source label returned with the conditions. The server keeps it only when it matches the company weather choice. */
   weatherSource?: string;
 }) | (unknown & {
   serviceId?: number;
@@ -6255,6 +6805,7 @@ export type ChemicalApplicationInput = (unknown & {
   applicatorName?: string;
   applicatorLicenseNumber?: string;
   notes?: string;
+  /** Source label returned with the conditions. The server keeps it only when it matches the company weather choice. */
   weatherSource?: string;
 });
 
@@ -7188,7 +7739,38 @@ export interface PortalJob {
      * @nullable
      */
   reschedulePreferredDate?: string | null;
+  /** @nullable */
+  serviceId?: number | null;
+  /** @nullable */
+  serviceName?: string | null;
+  /**
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  waitlistDeadline?: string | null;
+  /**
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  waitlistCompleteAfter?: string | null;
+  /** @nullable */
+  waitlistRemindDaysBefore?: number | null;
 }
+
+export type PortalInvoiceMeasurementNotePropertiesItem = {
+  id: number;
+  address: string;
+  href: string;
+};
+
+/**
+ * Address-only link to the signed-in measurement. Never includes map coordinates.
+ * @nullable
+ */
+export type PortalInvoiceMeasurementNote = {
+  text?: string;
+  properties?: PortalInvoiceMeasurementNotePropertiesItem[];
+} | null;
 
 export interface PortalInvoice {
   depositApplied?: number;
@@ -7215,6 +7797,11 @@ export interface PortalInvoice {
   lineItems?: JobLineItem[];
   jobParts?: JobPart[];
   createdAt: string;
+  /**
+     * Address-only link to the signed-in measurement. Never includes map coordinates.
+     * @nullable
+     */
+  measurementNote?: PortalInvoiceMeasurementNote;
 }
 
 export interface PortalSummary {
@@ -7226,11 +7813,36 @@ export interface PortalSummary {
   unreadMessageCount: number;
 }
 
+export interface PortalWaitlistInput {
+  propertyId: number;
+  title: string;
+  description?: string;
+  serviceId?: number;
+  /** @pattern ^\d{4}-\d{2}-\d{2}$ */
+  waitlistDeadline?: string;
+  /** @pattern ^\d{4}-\d{2}-\d{2}$ */
+  waitlistCompleteAfter?: string;
+  waitlistRemindDaysBefore?: number;
+}
+
+export interface PortalServiceOption {
+  id: number;
+  name: string;
+}
+
+export type PortalPaySessionInputMethod = typeof PortalPaySessionInputMethod[keyof typeof PortalPaySessionInputMethod];
+
+
+export const PortalPaySessionInputMethod = {
+  card: 'card',
+  us_bank_account: 'us_bank_account',
+} as const;
+
 export interface PortalPaySessionInput {
   saveCard?: boolean;
   authorizationAccepted?: boolean;
+  method?: PortalPaySessionInputMethod;
   returnUrl: string;
-  method?: "card" | "us_bank_account";
 }
 
 export interface PortalPaySessionResult {
@@ -7240,7 +7852,10 @@ export interface PortalPaySessionResult {
 export interface PortalProperty {
   id: number;
   address: string;
-  /** Optional short name shown with the street address. @nullable */
+  /**
+     * Optional short name shown with the street address.
+     * @nullable
+     */
   nickname?: string | null;
   /** @nullable */
   city?: string | null;
@@ -7521,7 +8136,10 @@ export interface CommunicationsLogEntry {
   messageType: string;
   /** @nullable */
   jobId?: number | null;
-  /** When a scheduled text or email is set to go out. */
+  /**
+     * When a scheduled text or email is set to go out.
+     * @nullable
+     */
   scheduledAt?: string | null;
   createdAt: string;
 }
@@ -7534,6 +8152,17 @@ export const SendMessageInputChannel = {
   email: 'email',
 } as const;
 
+/**
+ * Marketing honors unsubscribe and the receive-texts / receive-emails choices. Service messages keep their existing opt-out check. Schedule-change notices are not sent here.
+ */
+export type SendMessageInputPurpose = typeof SendMessageInputPurpose[keyof typeof SendMessageInputPurpose];
+
+
+export const SendMessageInputPurpose = {
+  service: 'service',
+  marketing: 'marketing',
+} as const;
+
 export interface SendMessageInput {
   customerId: number;
   channel: SendMessageInputChannel;
@@ -7542,8 +8171,8 @@ export interface SendMessageInput {
   jobId?: number;
   /** ISO date-time. The message waits until this time and is not sent early. */
   scheduledFor?: string;
-  /** Marketing honors unsubscribe and the receive-texts / receive-emails choices. Service messages keep their existing opt-out check. */
-  purpose?: 'service' | 'marketing';
+  /** Marketing honors unsubscribe and the receive-texts / receive-emails choices. Service messages keep their existing opt-out check. Schedule-change notices are not sent here. */
+  purpose?: SendMessageInputPurpose;
 }
 
 export type SendReminderInputChannel = typeof SendReminderInputChannel[keyof typeof SendReminderInputChannel];
@@ -8537,6 +9166,55 @@ export interface TaskNotification {
   createdAt: string;
 }
 
+export type ExternalAreaLevel = typeof ExternalAreaLevel[keyof typeof ExternalAreaLevel];
+
+
+export const ExternalAreaLevel = {
+  none: 'none',
+  view: 'view',
+  edit: 'edit',
+} as const;
+
+export interface ExternalAreaAccess {
+  customers: ExternalAreaLevel;
+  customerPhone: ExternalAreaLevel;
+  customerEmail: ExternalAreaLevel;
+  jobs: ExternalAreaLevel;
+  equipment: ExternalAreaLevel;
+  billing: ExternalAreaLevel;
+  invoiceAmounts: ExternalAreaLevel;
+  tasks: ExternalAreaLevel;
+  communications: ExternalAreaLevel;
+  messageContent: ExternalAreaLevel;
+}
+
+export type ExternalAreaLevelsItem = typeof ExternalAreaLevelsItem[keyof typeof ExternalAreaLevelsItem];
+
+
+export const ExternalAreaLevelsItem = {
+  view: 'view',
+  edit: 'edit',
+} as const;
+
+export interface ExternalArea {
+  id: string;
+  group: string;
+  label: string;
+  description: string;
+  levels: ExternalAreaLevelsItem[];
+  sensitive: boolean;
+  /** @nullable */
+  roleKey?: string | null;
+  /** @nullable */
+  requires?: string | null;
+}
+
+export interface ExternalLockedArea {
+  id: string;
+  label: string;
+  description: string;
+}
+
 export type ExternalPermissionId = typeof ExternalPermissionId[keyof typeof ExternalPermissionId];
 
 
@@ -8595,38 +9273,6 @@ export const ExternalProvider = {
   quo: 'quo',
   ringcentral: 'ringcentral',
 } as const;
-
-export type ExternalAreaLevel = 'none' | 'view' | 'edit';
-
-export interface ExternalAreaAccess {
-  customers: ExternalAreaLevel;
-  customerPhone: ExternalAreaLevel;
-  customerEmail: ExternalAreaLevel;
-  jobs: ExternalAreaLevel;
-  equipment: ExternalAreaLevel;
-  billing: ExternalAreaLevel;
-  invoiceAmounts: ExternalAreaLevel;
-  tasks: ExternalAreaLevel;
-  communications: ExternalAreaLevel;
-  messageContent: ExternalAreaLevel;
-}
-
-export interface ExternalArea {
-  id: string;
-  group: string;
-  label: string;
-  description: string;
-  levels: Array<'view' | 'edit'>;
-  sensitive: boolean;
-  roleKey?: string | null;
-  requires?: string | null;
-}
-
-export interface ExternalLockedArea {
-  id: string;
-  label: string;
-  description: string;
-}
 
 export interface ExternalPreset {
   id: string;
@@ -8772,7 +9418,29 @@ locationId?: string;
 export type GetPortalPropertyMeasurements200 = {
   id: number;
   portalShowMeasurements: boolean;
+  /**
+     * Saved property pin latitude. Same pin the office map shows.
+     * @nullable
+     */
+  lat?: number | null;
+  /**
+     * Saved property pin longitude. Same pin the office map shows.
+     * @nullable
+     */
+  lng?: number | null;
   measurementZones: MeasurementZone[];
+};
+
+export type ReviewPortalPropertyMeasurementBodyOpinion = typeof ReviewPortalPropertyMeasurementBodyOpinion[keyof typeof ReviewPortalPropertyMeasurementBodyOpinion];
+
+
+export const ReviewPortalPropertyMeasurementBodyOpinion = {
+  too_small: 'too_small',
+  too_large: 'too_large',
+} as const;
+
+export type ReviewPortalPropertyMeasurementBody = {
+  opinion: ReviewPortalPropertyMeasurementBodyOpinion;
 };
 
 export type PreviewCustomerMergeParams = {
@@ -9540,6 +10208,10 @@ export type ListWebsiteIntakeSubmissions200SubmissionsItemPayload = {
   attachments?: ListWebsiteIntakeSubmissions200SubmissionsItemPayloadAttachmentsItem[];
   referralCode?: string;
   doorHangerCode?: string;
+  quoteLinkCode?: string;
+  quoteLinkId?: number;
+  quoteLinkName?: string;
+  quoteLinkChannel?: string;
 };
 
 export type ListWebsiteIntakeSubmissions200SubmissionsItemPreviewItemsItem = {
@@ -9601,6 +10273,7 @@ export type ListWebsiteIntakeSubmissions200SubmissionsItemReviewData = {
   /** @minimum 1 */
   propertyId?: number;
   confirmCustomerChoice?: boolean;
+  confirmPropertyTransfer?: boolean;
   /** @nullable */
   readonly customerChoice?: ListWebsiteIntakeSubmissions200SubmissionsItemReviewDataCustomerChoice;
   /** @nullable */
@@ -9692,6 +10365,7 @@ export type ReviewWebsiteIntakeSubmissionBody = {
   /** @minimum 1 */
   propertyId?: number;
   confirmCustomerChoice?: boolean;
+  confirmPropertyTransfer?: boolean;
   /** @nullable */
   readonly customerChoice?: ReviewWebsiteIntakeSubmissionBodyCustomerChoice;
   /** @nullable */
@@ -9884,6 +10558,10 @@ export type ReviewWebsiteIntakeSubmission200Payload = {
   attachments?: ReviewWebsiteIntakeSubmission200PayloadAttachmentsItem[];
   referralCode?: string;
   doorHangerCode?: string;
+  quoteLinkCode?: string;
+  quoteLinkId?: number;
+  quoteLinkName?: string;
+  quoteLinkChannel?: string;
 };
 
 export type ReviewWebsiteIntakeSubmission200PreviewItemsItem = {
@@ -9945,6 +10623,7 @@ export type ReviewWebsiteIntakeSubmission200ReviewData = {
   /** @minimum 1 */
   propertyId?: number;
   confirmCustomerChoice?: boolean;
+  confirmPropertyTransfer?: boolean;
   /** @nullable */
   readonly customerChoice?: ReviewWebsiteIntakeSubmission200ReviewDataCustomerChoice;
   /** @nullable */
@@ -10243,6 +10922,7 @@ export type SubmitPublicWebsiteIntakeBodyOne = {
   consent: boolean;
   referralCode?: string;
   doorHangerCode?: string;
+  quoteLinkCode?: string;
 };
 
 export type SubmitPublicWebsiteIntakeBodyTwo = {
@@ -10345,7 +11025,7 @@ includeArchived?: boolean;
  */
 archivedOnly?: boolean;
 /**
- * Include customers hidden from the default list
+ * Include customers hidden from the default list. Hidden customers stay out of the list unless this or hiddenOnly is set. Merge search uses this so a hidden duplicate can still be found.
  */
 includeHidden?: boolean;
 /**
@@ -10399,6 +11079,10 @@ customerId?: number;
  */
 includeArchived?: boolean;
 routeTemplateId?: number;
+/**
+ * Filter jobs by linked catalog service.
+ */
+serviceId?: number;
 };
 
 export type SkipNextOccurrenceBody = {
@@ -10476,11 +11160,19 @@ lowStock?: boolean;
 availableForBlueprint?: boolean;
 };
 
+export type DuplicateInventoryItems201 = {
+  items: InventoryItem[];
+};
+
 export type ListInventorySizesParams = {
 /**
  * When set, only sizes that belong to this type.
  */
 typeId?: number;
+};
+
+export type DeleteInventoryLocation409 = {
+  error: string;
 };
 
 export type ListInvoicesParams = {
@@ -10529,6 +11221,20 @@ propertyId?: number;
  * When true, includes archived blueprints in the results. Defaults to false (archived blueprints are hidden from the main list).
  */
 includeArchived?: boolean;
+};
+
+export type CreateBlueprintInventoryUseBody = {
+  inventoryItemId: number;
+  amount: number;
+  /** Square feet, gallons, ounces, pounds, feet, or inches. Defaults to the item's measure. */
+  unit?: string;
+  elementId?: string;
+};
+
+export type UpdateBlueprintInventoryUseBody = {
+  inventoryItemId: number;
+  amount: number;
+  unit?: string;
 };
 
 export type GenerateBlueprintFromAiBodyMode = typeof GenerateBlueprintFromAiBodyMode[keyof typeof GenerateBlueprintFromAiBodyMode];
@@ -11054,5 +11760,24 @@ export type ConfirmStaffPasswordResetBody = {
   token: string;
   /** @minLength 12 */
   password: string;
+};
+
+export type CreateAiEmployeeBody = {
+  name: string;
+  email: string;
+};
+
+export type UpdateAiEmployeeBodyAreas = {[key: string]: 'none' | 'view' | 'edit'};
+
+export type UpdateAiEmployeeBody = {
+  isActive?: boolean;
+  areas?: UpdateAiEmployeeBodyAreas;
+};
+
+export type ConnectAiProviderBody = {
+  apiKey?: string;
+  label?: string;
+  baseUrl?: string;
+  enabled?: boolean;
 };
 

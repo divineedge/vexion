@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useAuth } from '@/contexts/AuthContext';
 import { cn } from '@/lib/utils';
-import { LogOut, Menu, X, LayoutDashboard, Settings, Bookmark, BookmarkCheck, Star, IdCard, LifeBuoy, KeyRound, UserPlus } from 'lucide-react';
+import { LogOut, Menu, X, LayoutDashboard, Settings, Bookmark, BookmarkCheck, Star, IdCard, LifeBuoy, KeyRound, UserPlus, ListEnd } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { adminNavSections, techNavItems as baseTechNavItems, hrNavItems, myRecordNavItem, type NavItem } from './navConfig';
@@ -382,6 +382,19 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         </div>
         <div className="hidden md:flex items-center justify-end gap-2 px-6 md:px-8 pt-3">
           <QuickAddBar canCustomize={canManageOffice} />
+          {!isTechnician && (
+            <button
+              type="button"
+              onClick={() => setLocation('/waitlist?action=create')}
+              className="h-8 rounded-md flex items-center gap-1.5 px-2.5 text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
+              aria-label="Add waitlist job"
+              title="Add a waitlist job"
+              data-testid="button-quick-add-waitlist"
+            >
+              <ListEnd className="h-4 w-4" />
+              <span>Waitlist job</span>
+            </button>
+          )}
           <div className="h-4 w-px bg-border" aria-hidden />
           <NotificationBell />
         </div>

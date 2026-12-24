@@ -30,6 +30,8 @@ export type ChemicalApplicationInput = (unknown & {
   applicatorName?: string;
   applicatorLicenseNumber?: string;
   notes?: string;
+  /** Source label returned with the conditions. The server keeps it only when it matches the company weather choice. */
+  weatherSource?: string;
 }) | (unknown & {
   serviceId?: number;
   mixtureId?: number;
@@ -51,4 +53,6 @@ export type ChemicalApplicationInput = (unknown & {
   applicatorName?: string;
   applicatorLicenseNumber?: string;
   notes?: string;
+  /** Source label returned with the conditions. The server keeps it only when it matches the company weather choice. */
+  weatherSource?: string;
 });

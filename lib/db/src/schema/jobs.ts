@@ -191,6 +191,18 @@ export const jobsTable = pgTable("jobs", {
   /** Set when the hold window passed without payment. The time is open for another job. */
   paymentHoldReleasedAt: timestamp("payment_hold_released_at", { withTimezone: true }),
 
+  /**
+   * Waitlist deadline as YYYY-MM-DD. Null on existing jobs and on jobs with no deadline.
+   * A reminder is sent to office staff before this date when waitlistRemindDaysBefore is set.
+   */
+  waitlistDeadline: text("waitlist_deadline"),
+  /** Earliest YYYY-MM-DD this waitlist job may be scheduled or completed. Null means no hold. */
+  waitlistCompleteAfter: text("waitlist_complete_after"),
+  /** Days before waitlistDeadline to remind office staff. Null means no reminder. */
+  waitlistRemindDaysBefore: integer("waitlist_remind_days_before"),
+  /** YYYY-MM-DD the deadline reminder was claimed. Null until the reminder is sent. */
+  waitlistReminderSentOn: text("waitlist_reminder_sent_on"),
+
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 });

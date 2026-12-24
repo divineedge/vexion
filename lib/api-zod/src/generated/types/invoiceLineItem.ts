@@ -5,6 +5,7 @@
  * Divine Edge OS - Field Service Management Platform API
  * OpenAPI spec version: 0.1.0
  */
+import type { InvoiceLineItemKind } from './invoiceLineItemKind';
 
 export interface InvoiceLineItem {
   /** @nullable */
@@ -19,7 +20,7 @@ export interface InvoiceLineItem {
   unitPrice: number;
   total: number;
   /** @nullable */
-  kind?: string | null;
+  kind?: InvoiceLineItemKind;
   /** @nullable */
   unit?: string | null;
   /** @nullable */

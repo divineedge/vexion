@@ -117,6 +117,7 @@ const STATUS_COLORS: Record<string, string> = {
   scheduled: 'bg-amber-500/10 text-amber-700 border-transparent',
   on_hold: 'bg-gray-200 text-gray-600 border-transparent',
   cancelled: 'bg-red-500/10 text-red-600 border-transparent',
+  waitlist: 'bg-amber-500/10 text-amber-700 border-transparent',
 };
 
 type FormData = Record<string, string | string[]>;
@@ -314,7 +315,7 @@ export default function CustomerDetailPage() {
   const [duplicates, setDuplicates] = useState<DuplicateProperty[]>([]);
   const [transferTarget, setTransferTarget] = useState<DuplicateProperty | null>(null);
   const [addingProperty, setAddingProperty] = useState(false);
-  const [custJobStatusFilter, setCustJobStatusFilter] = useState<'all' | 'scheduled' | 'in_progress' | 'completed' | 'cancelled'>('all');
+  const [custJobStatusFilter, setCustJobStatusFilter] = useState<'all' | 'waitlist' | 'scheduled' | 'in_progress' | 'completed' | 'cancelled'>('all');
   const [invSearch, setInvSearch] = useState('');
   const [invStatusFilter, setInvStatusFilter] = useState('all');
   const [timelineFilter, setTimelineFilter] = useState<'all' | 'job' | 'estimate' | 'visit' | 'invoice'>('all');
@@ -1203,6 +1204,15 @@ export default function CustomerDetailPage() {
         </div>
       </div>
 
+      {(jobs ?? []).some(j => j.status === 'waitlist') && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 flex items-center justify-between gap-3" data-testid="banner-customer-waitlist">
+          <p className="text-sm text-amber-900">
+            This customer has {(jobs ?? []).filter(j => j.status === 'waitlist').length} job{(jobs ?? []).filter(j => j.status === 'waitlist').length === 1 ? '' : 's'} on the waitlist.
+          </p>
+          <Button size="sm" variant="outline" onClick={() => setLocation('/waitlist')}>Open waitlist</Button>
+        </div>
+      )}
+
       {(customer as any).hiddenAt && !(customer as any).mergedIntoCustomerId && (
         <div className="rounded-lg border border-slate-300 bg-slate-50 text-slate-800 px-4 py-3 text-sm" role="status" data-testid="banner-customer-hidden">
           This customer is hidden from the list. Jobs, invoices, and blueprints are unchanged.
@@ -1228,6 +1238,7 @@ export default function CustomerDetailPage() {
           { label: 'Properties', value: String(properties?.length ?? 0), icon: Home, color: 'text-blue-600' },
           { label: 'Total Jobs', value: String(jobs?.length ?? 0), icon: Briefcase, color: 'text-violet-600' },
           ...(() => { const openJobs = (jobs ?? []).filter(j => j.status === 'scheduled' || j.status === 'in_progress').length; return openJobs > 0 ? [{ label: 'Open Jobs', value: String(openJobs), icon: Briefcase, color: 'text-orange-600' }] : []; })(),
+          ...(() => { const waitlistJobs = (jobs ?? []).filter(j => j.status === 'waitlist').length; return waitlistJobs > 0 ? [{ label: 'Waitlist', value: String(waitlistJobs), icon: Briefcase, color: 'text-amber-600' }] : []; })(),
           { label: 'Completed', value: String(completedJobs), icon: Calendar, color: 'text-amber-600' },
         ].map(({ label, value, icon: Icon, color }) => (
           <Card key={label}>
@@ -1773,7 +1784,7 @@ export default function CustomerDetailPage() {
                           </div>
 
                           <p className="text-sm font-medium mt-0.5 truncate">
-                            {item.kind === 'job' && <button title={item.title} className="hover:underline text-primary" onClick={() => setLocation(`/schedule?jobId=${item.id}`)}>{item.title}</button>}
+                            {item.kind === 'job' && <button title={item.title} className="hover:underline text-primary" onClick={() => setLocation(item.status === 'waitlist' ? `/waitlist?jobId=${item.id}` : `/schedule?jobId=${item.id}`)}>{item.title}</button>}
                             {item.kind === 'estimate' && (
                               <Link href={`/estimates?highlight=${item.id}`} title={`View Estimate #${item.id}`} className="hover:underline text-primary">
                                 Estimate #{item.id}{item.total != null ? ` — $${item.total.toLocaleString(undefined, { minimumFractionDigits: 2 })}` : ''}
@@ -2176,6 +2187,9 @@ export default function CustomerDetailPage() {
                   <Button size="sm" variant="outline" className="gap-1.5" title="Create a new job for this customer" onClick={() => setLocation(`/schedule?action=create&customerId=${customer.id}`)}>
                     <Plus className="w-3.5 h-3.5" /> New Job
                   </Button>
+                  <Button size="sm" variant="outline" className="gap-1.5" title="Add a waitlist job for this customer" onClick={() => setLocation(`/waitlist?action=create&customerId=${customer.id}`)}>
+                    <Plus className="w-3.5 h-3.5" /> Waitlist job
+                  </Button>
                   <Button size="sm" variant="outline" className="gap-1.5" title="Create a new estimate for this customer" onClick={() => setLocation(`/estimates?action=create&customerId=${customer.id}`)}>
                     <Plus className="w-3.5 h-3.5" /> New Estimate
                   </Button>
@@ -2185,7 +2199,7 @@ export default function CustomerDetailPage() {
                 </div>
               )}
               <div className="flex items-center gap-1.5 ml-auto">
-                {(['all', 'scheduled', 'in_progress', 'completed', 'cancelled'] as const).map(s => (
+                {(['all', 'waitlist', 'scheduled', 'in_progress', 'completed', 'cancelled'] as const).map(s => (
                   <button
                     key={s}
                     title={s === 'all' ? 'Show all jobs' : s === 'in_progress' ? 'Show in-progress jobs' : `Show ${s} jobs`}
@@ -2211,7 +2225,7 @@ export default function CustomerDetailPage() {
                 </TableHeader>
                 <TableBody>
                   {(jobs ?? []).filter(j => custJobStatusFilter === 'all' || j.status === custJobStatusFilter).map(job => (
-                    <TableRow key={job.id} className="cursor-pointer hover:bg-muted/50" onClick={() => setLocation(`/schedule?jobId=${job.id}`)}>
+                    <TableRow key={job.id} className="cursor-pointer hover:bg-muted/50" onClick={() => setLocation(job.status === 'waitlist' ? `/waitlist?jobId=${job.id}` : `/schedule?jobId=${job.id}`)}>
                       <TableCell className="font-medium" title={job.title}>{job.title}</TableCell>
                       <TableCell>
                         <Badge className={`capitalize ${STATUS_COLORS[job.status] ?? ''}`} title={`Job status: ${job.status.replace(/_/g, ' ')}`}>
@@ -2219,7 +2233,7 @@ export default function CustomerDetailPage() {
                         </Badge>
                       </TableCell>
                       <TableCell className="text-muted-foreground text-sm" title={new Date(job.scheduledAt).toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}>
-                        {new Date(job.scheduledAt).toLocaleDateString()}
+                        {job.status === 'waitlist' ? 'Waitlist' : new Date(job.scheduledAt).toLocaleDateString()}
                       </TableCell>
                       <TableCell className="text-sm text-muted-foreground" title={job.propertyAddress ?? undefined}>{job.propertyAddress ?? '-'}</TableCell>
                       <TableCell className="text-sm text-muted-foreground">{job.invoiceFrequency === 'weekly' ? 'Weekly' : job.invoiceFrequency === 'monthly' ? 'Monthly' : 'Each time'}</TableCell>

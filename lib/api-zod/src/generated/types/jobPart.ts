@@ -5,11 +5,17 @@
  * Divine Edge OS - Field Service Management Platform API
  * OpenAPI spec version: 0.1.0
  */
+import type { JobPartKitComponentsItem } from './jobPartKitComponentsItem';
 
 export interface JobPart {
   inventoryItemId: number;
   name: string;
   quantity: number;
+  unit?: string;
+  /** For a linked part, the combined price divided by the quantity used. */
   unitPrice: number;
+  /** Customer price for this line. A linked part uses one combined total, the sum of each component's sell price for the quantity used. */
   total: number;
+  /** Other inventory items deducted with this line. Each is counted once, in its own unit. */
+  kitComponents?: JobPartKitComponentsItem[];
 }

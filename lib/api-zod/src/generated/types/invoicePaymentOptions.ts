@@ -5,6 +5,7 @@
  * Divine Edge OS - Field Service Management Platform API
  * OpenAPI spec version: 0.1.0
  */
+import type { CardFeeRule } from './cardFeeRule';
 import type { InvoicePaymentOptionsMethodsItem } from './invoicePaymentOptionsMethodsItem';
 import type { InvoicePaymentOptionsPaymentStatus } from './invoicePaymentOptionsPaymentStatus';
 
@@ -13,4 +14,6 @@ export interface InvoicePaymentOptions {
   achRequired: boolean;
   paymentStatus: InvoicePaymentOptionsPaymentStatus;
   message: string;
+  /** Present only when the business has turned on a card fee and card payment is available for this invoice. */
+  cardFee?: CardFeeRule | null;
 }

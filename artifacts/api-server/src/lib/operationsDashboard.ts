@@ -877,7 +877,7 @@ async function jobWaitlist(tenantId: number, userId: number, config: WidgetConfi
     title: String(row.title),
     customerName: row.customer_name == null ? null : String(row.customer_name),
     createdAt: new Date(String(row.created_at)).toISOString(),
-    href: `/schedule?jobId=${row.id}`,
+    href: `/waitlist?jobId=${row.id}`,
   }));
   return { jobs, count, empty: count === 0, timeframe: config.timeframe, filter: config.filter };
 }

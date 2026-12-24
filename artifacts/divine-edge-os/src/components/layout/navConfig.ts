@@ -4,7 +4,7 @@ import {
   PackageSearch, Briefcase, Wrench,
   DollarSign,
   Megaphone, FlaskConical,
-  Settings, FileText, Footprints, BarChart3, Star, Repeat, ListTodo, Calculator, Scale,
+  Settings, FileText, Footprints, BarChart3, Star, Repeat, ListTodo, Calculator, Scale, ListEnd,
   Map, Route, ClipboardList, PhoneMissed, PhoneIncoming, Inbox, Layers,
   MessageSquare, Store, ClipboardCheck, IdCard, UserPlus, Globe, ShieldCheck, LifeBuoy, Rocket,
   LucideIcon,
@@ -80,6 +80,7 @@ export const adminNavSections: NavSection[] = [
     roles: ['canManageOffice', 'isCrewManager'],
     items: [
       { name: 'Schedule',      href: '/schedule',      icon: CalendarDays },
+      { name: 'Waitlist',      href: '/waitlist',      icon: ListEnd },
       { name: 'Visits',        href: '/visits',        icon: Footprints },
       { name: 'Daily Tasks',   href: '/daily-tasks',   icon: ClipboardList },
       { name: 'Equipment', href: '/equipment', icon: Wrench, roles: ['isCrewManager'] },

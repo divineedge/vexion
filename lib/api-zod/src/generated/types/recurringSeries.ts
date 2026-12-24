@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { RecurrenceRule } from './recurrenceRule';
+import type { RecurringSeriesInvoiceFrequency } from './recurringSeriesInvoiceFrequency';
 
 export interface RecurringSeries {
   /** The root job ID */
@@ -24,6 +25,9 @@ export interface RecurringSeries {
   /** @nullable */
   nextScheduledAt: string | null;
   completedCount: number;
+  totalAmount?: number;
+  /** How often jobs in this series are invoiced. */
+  invoiceFrequency?: RecurringSeriesInvoiceFrequency;
   /** @nullable */
   customerName?: string | null;
   /** @nullable */

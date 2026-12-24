@@ -734,28 +734,29 @@ export const getWeatherLocationsResponseLocationsMax = 30;
 
 
 
-const weatherStationApp = zod.object({
-  "id": zod.string(),
-  "name": zod.string(),
-  "connected": zod.boolean(),
-  "keyHint": zod.string().nullish(),
-  "fields": zod.array(zod.object({ "name": zod.string(), "label": zod.string() })),
-  "disconnect": zod.boolean().optional(),
-  "applicationKey": zod.string().optional(),
-  "apiKey": zod.string().optional(),
-  "token": zod.string().optional(),
-  "apiSecret": zod.string().optional()
-}).partial({ fields: true, name: true, connected: true });
-
 export const GetWeatherLocationsResponse = zod.object({
   "locations": zod.array(zod.object({
   "id": zod.string().min(1).max(getWeatherLocationsResponseLocationsItemIdMax),
   "label": zod.string().min(getWeatherLocationsResponseLocationsItemLabelMin).max(getWeatherLocationsResponseLocationsItemLabelMax),
   "query": zod.string().min(getWeatherLocationsResponseLocationsItemQueryMin).max(getWeatherLocationsResponseLocationsItemQueryMax)
 })).max(getWeatherLocationsResponseLocationsMax),
-  "source": zod.enum(["estimated", "combined", "stations"]).optional(),
+  "source": zod.enum(['estimated', 'combined', 'stations']).optional(),
   "outsideAccess": zod.boolean().optional(),
-  "stationApps": zod.array(weatherStationApp).optional()
+  "stationApps": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "connected": zod.boolean(),
+  "keyHint": zod.string().nullish(),
+  "fields": zod.array(zod.object({
+  "name": zod.string(),
+  "label": zod.string()
+})),
+  "disconnect": zod.boolean().optional(),
+  "applicationKey": zod.string().optional(),
+  "apiKey": zod.string().optional(),
+  "token": zod.string().optional(),
+  "apiSecret": zod.string().optional()
+})).optional()
 })
 
 
@@ -777,8 +778,23 @@ export const UpdateWeatherLocationsBody = zod.object({
   "label": zod.string().min(updateWeatherLocationsBodyLocationsItemLabelMin).max(updateWeatherLocationsBodyLocationsItemLabelMax),
   "query": zod.string().min(updateWeatherLocationsBodyLocationsItemQueryMin).max(updateWeatherLocationsBodyLocationsItemQueryMax)
 })).max(updateWeatherLocationsBodyLocationsMax),
-  "source": zod.enum(["estimated", "combined", "stations"]).optional(),
-  "stationApps": zod.array(weatherStationApp).optional()
+  "source": zod.enum(['estimated', 'combined', 'stations']).optional(),
+  "outsideAccess": zod.boolean().optional(),
+  "stationApps": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "connected": zod.boolean(),
+  "keyHint": zod.string().nullish(),
+  "fields": zod.array(zod.object({
+  "name": zod.string(),
+  "label": zod.string()
+})),
+  "disconnect": zod.boolean().optional(),
+  "applicationKey": zod.string().optional(),
+  "apiKey": zod.string().optional(),
+  "token": zod.string().optional(),
+  "apiSecret": zod.string().optional()
+})).optional()
 })
 
 export const updateWeatherLocationsResponseLocationsItemIdMax = 160;
@@ -799,9 +815,23 @@ export const UpdateWeatherLocationsResponse = zod.object({
   "label": zod.string().min(updateWeatherLocationsResponseLocationsItemLabelMin).max(updateWeatherLocationsResponseLocationsItemLabelMax),
   "query": zod.string().min(updateWeatherLocationsResponseLocationsItemQueryMin).max(updateWeatherLocationsResponseLocationsItemQueryMax)
 })).max(updateWeatherLocationsResponseLocationsMax),
-  "source": zod.enum(["estimated", "combined", "stations"]).optional(),
+  "source": zod.enum(['estimated', 'combined', 'stations']).optional(),
   "outsideAccess": zod.boolean().optional(),
-  "stationApps": zod.array(weatherStationApp).optional()
+  "stationApps": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "connected": zod.boolean(),
+  "keyHint": zod.string().nullish(),
+  "fields": zod.array(zod.object({
+  "name": zod.string(),
+  "label": zod.string()
+})),
+  "disconnect": zod.boolean().optional(),
+  "applicationKey": zod.string().optional(),
+  "apiKey": zod.string().optional(),
+  "token": zod.string().optional(),
+  "apiSecret": zod.string().optional()
+})).optional()
 })
 
 
@@ -831,17 +861,17 @@ export const GetScheduleWeatherResponse = zod.object({
   "source": zod.string(),
   "note": zod.string().nullish(),
   "observations": zod.array(zod.object({
-    "id": zod.string(),
-    "name": zod.string(),
-    "provider": zod.string(),
-    "observedAt": zod.string(),
-    "temperatureF": zod.number().nullish(),
-    "windMph": zod.number().nullish(),
-    "windDirectionDeg": zod.number().nullish(),
-    "humidityPct": zod.number().nullish(),
-    "rainInches": zod.number().nullish(),
-    "distanceMiles": zod.number().nullish()
-  })).optional(),
+  "id": zod.string(),
+  "name": zod.string(),
+  "provider": zod.string(),
+  "observedAt": zod.string(),
+  "temperatureF": zod.number().nullish(),
+  "windMph": zod.number().nullish(),
+  "windDirectionDeg": zod.number().nullish(),
+  "humidityPct": zod.number().nullish(),
+  "rainInches": zod.number().nullish(),
+  "distanceMiles": zod.number().nullish()
+})).optional(),
   "daily": zod.array(zod.object({
   "date": zod.string().regex(getScheduleWeatherResponseDailyItemDateRegExp),
   "weatherCode": zod.int().nullable(),
@@ -873,17 +903,33 @@ export const GetPortalPropertyMeasurementsParams = zod.object({
 export const GetPortalPropertyMeasurementsResponse = zod.object({
   "id": zod.int(),
   "portalShowMeasurements": zod.boolean(),
+  "lat": zod.number().nullish().describe('Saved property pin latitude. Same pin the office map shows.'),
+  "lng": zod.number().nullish().describe('Saved property pin longitude. Same pin the office map shows.'),
   "measurementZones": zod.array(zod.object({
   "id": zod.string(),
   "label": zod.string(),
   "vertices": zod.array(zod.array(zod.number())).describe('Array of [lat, lng] coordinate pairs. For mode \'linear\' this is an open polyline path; for \'area\' (default) it is a closed polygon ring.'),
   "areaSqft": zod.number().describe('Computed polygon area in square feet. 0 for linear zones.'),
   "lengthFt": zod.number().nullish().describe('Computed polyline length in feet. Only set for mode \'linear\' zones (fence lines, edging, hedges, etc).'),
-  "mode": zod.enum(['area', 'linear', 'both']).optional().describe('Measurement mode this zone was drawn in. Defaults to \'area\' when absent (pre-existing zones).'),
+  "mode": zod.enum(['area', 'linear']).optional().describe('Measurement mode this zone was drawn in. Defaults to \'area\' when absent (pre-existing zones).'),
   "enabled": zod.boolean(),
   "color": zod.string()
 }))
 })
+
+
+/**
+ * @summary Signed-in customer says the shared measurement looks too small or too large
+ */
+export const ReviewPortalPropertyMeasurementParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const ReviewPortalPropertyMeasurementBody = zod.object({
+  "opinion": zod.enum(['too_small', 'too_large'])
+})
+
+export const ReviewPortalPropertyMeasurementResponse = zod.void()
 
 
 export const PreviewCustomerMergeParams = zod.object({
@@ -1245,7 +1291,11 @@ export const ListWebsiteIntakeSubmissionsResponse = zod.object({
   "role": zod.enum(['attachment', 'resume'])
 })).optional(),
   "referralCode": zod.string().optional(),
-  "doorHangerCode": zod.string().optional()
+  "doorHangerCode": zod.string().optional(),
+  "quoteLinkCode": zod.string().optional(),
+  "quoteLinkId": zod.int().optional(),
+  "quoteLinkName": zod.string().optional(),
+  "quoteLinkChannel": zod.string().optional()
 }),
   "preview": zod.union([zod.object({
   "total": zod.number(),
@@ -1269,6 +1319,7 @@ export const ListWebsiteIntakeSubmissionsResponse = zod.object({
   "customerId": zod.int().min(1).optional(),
   "propertyId": zod.int().min(1).optional(),
   "confirmCustomerChoice": zod.boolean().optional(),
+  "confirmPropertyTransfer": zod.boolean().optional(),
   "customerChoice": zod.union([zod.literal('existing'),zod.literal('created'),zod.literal(null)]).nullish(),
   "propertyChoice": zod.union([zod.literal('existing'),zod.literal('created'),zod.literal(null)]).nullish(),
   "notes": zod.string().optional(),
@@ -1303,6 +1354,7 @@ export const ReviewWebsiteIntakeSubmissionBody = zod.object({
   "customerId": zod.int().min(1).optional(),
   "propertyId": zod.int().min(1).optional(),
   "confirmCustomerChoice": zod.boolean().optional(),
+  "confirmPropertyTransfer": zod.boolean().optional(),
   "notes": zod.string().optional(),
   "customer": zod.object({
   "name": zod.string(),
@@ -1406,7 +1458,11 @@ export const ReviewWebsiteIntakeSubmissionResponse = zod.object({
   "role": zod.enum(['attachment', 'resume'])
 })).optional(),
   "referralCode": zod.string().optional(),
-  "doorHangerCode": zod.string().optional()
+  "doorHangerCode": zod.string().optional(),
+  "quoteLinkCode": zod.string().optional(),
+  "quoteLinkId": zod.int().optional(),
+  "quoteLinkName": zod.string().optional(),
+  "quoteLinkChannel": zod.string().optional()
 }),
   "preview": zod.union([zod.object({
   "total": zod.number(),
@@ -1430,6 +1486,7 @@ export const ReviewWebsiteIntakeSubmissionResponse = zod.object({
   "customerId": zod.int().min(1).optional(),
   "propertyId": zod.int().min(1).optional(),
   "confirmCustomerChoice": zod.boolean().optional(),
+  "confirmPropertyTransfer": zod.boolean().optional(),
   "customerChoice": zod.union([zod.literal('existing'),zod.literal('created'),zod.literal(null)]).nullish(),
   "propertyChoice": zod.union([zod.literal('existing'),zod.literal('created'),zod.literal(null)]).nullish(),
   "notes": zod.string().optional(),
@@ -1611,7 +1668,8 @@ export const SubmitPublicWebsiteIntakeBody = zod.object({
 })),
   "consent": zod.boolean(),
   "referralCode": zod.string().optional(),
-  "doorHangerCode": zod.string().optional()
+  "doorHangerCode": zod.string().optional(),
+  "quoteLinkCode": zod.string().optional()
 })
 
 export const SubmitPublicWebsiteIntakeResponse = zod.object({
@@ -1871,7 +1929,9 @@ export const ListServicesResponseItem = zod.object({
   "name": zod.string(),
   "description": zod.string().nullish(),
   "category": zod.string().nullish(),
-  "basePrice": zod.number(),
+  "basePrice": zod.number().describe('Each-time (per visit) price. Also the per-unit rate for measured pricing modes.'),
+  "weeklyRate": zod.number().optional().describe('Flat rate used when a job for this service is invoiced weekly.'),
+  "monthlyRate": zod.number().optional().describe('Flat rate used when a job for this service is invoiced monthly.'),
   "estimatedDuration": zod.int().nullish().describe('Default estimated duration in minutes'),
   "pricingMode": zod.enum(['flat', 'per_sqft', 'per_linear_ft', 'matrix']).optional(),
   "pricingMatrix": zod.array(zod.object({
@@ -1914,7 +1974,7 @@ export const ListCustomerMessagesResponseItem = zod.object({
   "errorNote": zod.string().nullish(),
   "messageType": zod.string(),
   "jobId": zod.int().nullish(),
-  "scheduledAt": zod.string().nullish(),
+  "scheduledAt": zod.string().nullish().describe('When a scheduled text or email is set to go out.'),
   "createdAt": zod.string()
 })
 export const ListCustomerMessagesResponse = zod.array(ListCustomerMessagesResponseItem)
@@ -1929,8 +1989,8 @@ export const SendMessageBody = zod.object({
   "body": zod.string(),
   "subject": zod.string().optional(),
   "jobId": zod.int().optional(),
-  "scheduledFor": zod.string().optional(),
-  "purpose": zod.enum(['service', 'marketing']).optional()
+  "scheduledFor": zod.string().optional().describe('ISO date-time. The message waits until this time and is not sent early.'),
+  "purpose": zod.enum(['service', 'marketing']).optional().describe('Marketing honors unsubscribe and the receive-texts / receive-emails choices. Service messages keep their existing opt-out check. Schedule-change notices are not sent here.')
 })
 
 export const SendMessageResponse = zod.object({
@@ -1946,7 +2006,32 @@ export const SendMessageResponse = zod.object({
   "errorNote": zod.string().nullish(),
   "messageType": zod.string(),
   "jobId": zod.int().nullish(),
-  "scheduledAt": zod.string().nullish(),
+  "scheduledAt": zod.string().nullish().describe('When a scheduled text or email is set to go out.'),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Cancel a text or email that has not been sent yet
+ */
+export const CancelScheduledMessageParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const CancelScheduledMessageResponse = zod.object({
+  "id": zod.int(),
+  "direction": zod.enum(['inbound', 'outbound']),
+  "channel": zod.enum(['sms', 'email']),
+  "fromAddress": zod.string().nullish(),
+  "toAddress": zod.string().nullish(),
+  "subject": zod.string().nullish(),
+  "body": zod.string(),
+  "status": zod.enum(['queued', 'scheduled', 'sending', 'sent', 'delivered', 'failed', 'received', 'recorded', 'cancelled']),
+  "externalId": zod.string().nullish(),
+  "errorNote": zod.string().nullish(),
+  "messageType": zod.string(),
+  "jobId": zod.int().nullish(),
+  "scheduledAt": zod.string().nullish().describe('When a scheduled text or email is set to go out.'),
   "createdAt": zod.string()
 })
 
@@ -2049,7 +2134,7 @@ export const LoginResponse = zod.object({
   "id": zod.int(),
   "email": zod.string(),
   "name": zod.string(),
-  "role": zod.enum(['super_admin', 'company_owner', 'office_manager', 'department_manager', 'crew_manager', 'technician']),
+  "role": zod.enum(['super_admin', 'company_owner', 'office_manager', 'department_manager', 'crew_manager', 'technician', 'ai_employee']),
   "tenantId": zod.int(),
   "timezone": zod.string().optional().describe('Tenant IANA timezone used for schedule calendar dates'),
   "planTier": zod.string().nullish(),
@@ -2086,7 +2171,7 @@ export const GetMeResponse = zod.object({
   "id": zod.int(),
   "email": zod.string(),
   "name": zod.string(),
-  "role": zod.enum(['super_admin', 'company_owner', 'office_manager', 'department_manager', 'crew_manager', 'technician']),
+  "role": zod.enum(['super_admin', 'company_owner', 'office_manager', 'department_manager', 'crew_manager', 'technician', 'ai_employee']),
   "tenantId": zod.int(),
   "timezone": zod.string().optional().describe('Tenant IANA timezone used for schedule calendar dates'),
   "planTier": zod.string().nullish(),
@@ -2299,7 +2384,7 @@ export const ListCustomersQueryParams = zod.object({
   "hasReminderFailure": zod.coerce.boolean().optional().describe('Filter to customers whose last outbound reminder failed to send'),
   "includeArchived": zod.coerce.boolean().optional().describe('Include archived customers; archived customers are excluded by default'),
   "archivedOnly": zod.coerce.boolean().optional().describe('Return only archived customers'),
-  "includeHidden": zod.coerce.boolean().optional().describe('Include customers hidden from the default list. Hidden customers stay out of the list unless this or hiddenOnly is set.'),
+  "includeHidden": zod.coerce.boolean().optional().describe('Include customers hidden from the default list. Hidden customers stay out of the list unless this or hiddenOnly is set. Merge search uses this so a hidden duplicate can still be found.'),
   "hiddenOnly": zod.coerce.boolean().optional().describe('Return only customers hidden from the default list')
 })
 
@@ -2314,14 +2399,31 @@ export const ListCustomersResponse = zod.object({
   "phone": zod.string(),
   "secondaryPhone": zod.string().nullish(),
   "company": zod.string().nullish(),
+  "accountKind": zod.enum(['person', 'business']).optional().describe('person keeps one name, phone, and email. business stores the business name, address, and billing on this customer. People at the business are contacts.'),
+  "contacts": zod.array(zod.object({
+  "id": zod.int().nullish(),
+  "name": zod.string(),
+  "phone": zod.string().nullish(),
+  "email": zod.string().nullish(),
+  "role": zod.string().nullish(),
+  "isCallContact": zod.boolean().describe('The person the office calls. One contact is marked.')
+})).optional(),
+  "callContactName": zod.string().nullish().describe('Person to call when this business marked one. Never replaces the customer name.'),
+  "callContactPhone": zod.string().nullish(),
+  "callContactEmail": zod.string().nullish(),
+  "callContactRole": zod.string().nullish(),
   "customerType": zod.string().nullish(),
   "referralSource": zod.string().nullish(),
+  "quoteLinkId": zod.int().nullish(),
+  "quoteLinkChannel": zod.string().nullish(),
+  "quoteLinkName": zod.string().nullish(),
   "referringCustomerId": zod.int().nullish(),
   "referringCustomerName": zod.string().nullish(),
   "billingAddress": zod.string().nullish(),
   "billingCity": zod.string().nullish(),
   "billingState": zod.string().nullish(),
   "billingZip": zod.string().nullish(),
+  "billingPropertyId": zod.int().nullish().describe('When set, the mailing address is this customer\'s property. Null means the billing fields are a billing address only and are not a property.'),
   "physicalAddress": zod.string().nullish().describe('Service/property street address; billing fields remain the mailing address'),
   "physicalCity": zod.string().nullish(),
   "physicalState": zod.string().nullish(),
@@ -2331,11 +2433,13 @@ export const ListCustomersResponse = zod.object({
   "customFieldValues": zod.record(zod.string(), zod.string()).optional(),
   "propertyCount": zod.int().optional(),
   "primaryPropertyAddress": zod.string().nullish().describe('Most-used active property address for customer selection displays'),
+  "listAddress": zod.string().nullish().describe('Address shown on the customer list. One active property uses that property. More than one uses the customer\'s default service address only. Archived or sold properties that are off the active profile are omitted.'),
   "createdPropertyId": zod.int().optional().describe('Property created from the physical address during customer creation'),
   "totalSpend": zod.number().optional(),
   "smsOptOut": zod.boolean().optional(),
   "emailOptOut": zod.boolean().optional(),
   "autoInvoiceOnCompletion": zod.boolean().optional().describe('Automatically create and email an invoice when a job for this customer is marked complete'),
+  "requirePrepayment": zod.boolean().optional().describe('When true, this customer\'s jobs require prepayment even under the company job amount. Scheduling still uses the company hold or block mode. Unmarked customers follow the company amount.'),
   "profilePhotoUrl": zod.string().nullish(),
   "acquiredFromCampaignId": zod.int().nullish(),
   "thisYearSpend": zod.number().nullish().describe('Total paid invoices for the current calendar year'),
@@ -2357,7 +2461,7 @@ export const ListCustomersResponse = zod.object({
   "hasPaymentMethod": zod.boolean().optional().describe('True when a Stripe payment method is saved for this customer'),
   "noCardAlertSilenced": zod.boolean().optional().describe('When true, the no-card-on-file alert is suppressed for this customer'),
   "archivedAt": zod.coerce.date().nullish().describe('Timestamp when the customer was archived; null when active'),
-  "hiddenAt": zod.coerce.date().nullish().describe('Timestamp when the customer was hidden from the default list; null when visible')
+  "hiddenAt": zod.coerce.date().nullish().describe('Timestamp when the customer was hidden from the default list; null when visible. Hiding does not change jobs, invoices, or blueprints.')
 })),
   "total": zod.int(),
   "page": zod.int(),
@@ -2376,6 +2480,15 @@ export const CreateCustomerBody = zod.object({
   "phone": zod.string(),
   "secondaryPhone": zod.string().optional(),
   "company": zod.string().optional(),
+  "accountKind": zod.enum(['person', 'business']).optional(),
+  "contacts": zod.array(zod.object({
+  "id": zod.int().nullish(),
+  "name": zod.string(),
+  "phone": zod.string().nullish(),
+  "email": zod.string().nullish(),
+  "role": zod.string().nullish(),
+  "isCallContact": zod.boolean().describe('The person the office calls. One contact is marked.')
+})).optional(),
   "customerType": zod.string().optional(),
   "referralSource": zod.string().optional(),
   "referringCustomerId": zod.int().optional(),
@@ -2405,14 +2518,31 @@ export const CreateCustomerResponse = zod.object({
   "phone": zod.string(),
   "secondaryPhone": zod.string().nullish(),
   "company": zod.string().nullish(),
+  "accountKind": zod.enum(['person', 'business']).optional().describe('person keeps one name, phone, and email. business stores the business name, address, and billing on this customer. People at the business are contacts.'),
+  "contacts": zod.array(zod.object({
+  "id": zod.int().nullish(),
+  "name": zod.string(),
+  "phone": zod.string().nullish(),
+  "email": zod.string().nullish(),
+  "role": zod.string().nullish(),
+  "isCallContact": zod.boolean().describe('The person the office calls. One contact is marked.')
+})).optional(),
+  "callContactName": zod.string().nullish().describe('Person to call when this business marked one. Never replaces the customer name.'),
+  "callContactPhone": zod.string().nullish(),
+  "callContactEmail": zod.string().nullish(),
+  "callContactRole": zod.string().nullish(),
   "customerType": zod.string().nullish(),
   "referralSource": zod.string().nullish(),
+  "quoteLinkId": zod.int().nullish(),
+  "quoteLinkChannel": zod.string().nullish(),
+  "quoteLinkName": zod.string().nullish(),
   "referringCustomerId": zod.int().nullish(),
   "referringCustomerName": zod.string().nullish(),
   "billingAddress": zod.string().nullish(),
   "billingCity": zod.string().nullish(),
   "billingState": zod.string().nullish(),
   "billingZip": zod.string().nullish(),
+  "billingPropertyId": zod.int().nullish().describe('When set, the mailing address is this customer\'s property. Null means the billing fields are a billing address only and are not a property.'),
   "physicalAddress": zod.string().nullish().describe('Service/property street address; billing fields remain the mailing address'),
   "physicalCity": zod.string().nullish(),
   "physicalState": zod.string().nullish(),
@@ -2422,11 +2552,13 @@ export const CreateCustomerResponse = zod.object({
   "customFieldValues": zod.record(zod.string(), zod.string()).optional(),
   "propertyCount": zod.int().optional(),
   "primaryPropertyAddress": zod.string().nullish().describe('Most-used active property address for customer selection displays'),
+  "listAddress": zod.string().nullish().describe('Address shown on the customer list. One active property uses that property. More than one uses the customer\'s default service address only. Archived or sold properties that are off the active profile are omitted.'),
   "createdPropertyId": zod.int().optional().describe('Property created from the physical address during customer creation'),
   "totalSpend": zod.number().optional(),
   "smsOptOut": zod.boolean().optional(),
   "emailOptOut": zod.boolean().optional(),
   "autoInvoiceOnCompletion": zod.boolean().optional().describe('Automatically create and email an invoice when a job for this customer is marked complete'),
+  "requirePrepayment": zod.boolean().optional().describe('When true, this customer\'s jobs require prepayment even under the company job amount. Scheduling still uses the company hold or block mode. Unmarked customers follow the company amount.'),
   "profilePhotoUrl": zod.string().nullish(),
   "acquiredFromCampaignId": zod.int().nullish(),
   "thisYearSpend": zod.number().nullish().describe('Total paid invoices for the current calendar year'),
@@ -2447,7 +2579,8 @@ export const CreateCustomerResponse = zod.object({
 })]).optional(),
   "hasPaymentMethod": zod.boolean().optional().describe('True when a Stripe payment method is saved for this customer'),
   "noCardAlertSilenced": zod.boolean().optional().describe('When true, the no-card-on-file alert is suppressed for this customer'),
-  "archivedAt": zod.coerce.date().nullish().describe('Timestamp when the customer was archived; null when active')
+  "archivedAt": zod.coerce.date().nullish().describe('Timestamp when the customer was archived; null when active'),
+  "hiddenAt": zod.coerce.date().nullish().describe('Timestamp when the customer was hidden from the default list; null when visible. Hiding does not change jobs, invoices, or blueprints.')
 })
 
 
@@ -2468,14 +2601,31 @@ export const GetCustomerResponse = zod.object({
   "phone": zod.string(),
   "secondaryPhone": zod.string().nullish(),
   "company": zod.string().nullish(),
+  "accountKind": zod.enum(['person', 'business']).optional().describe('person keeps one name, phone, and email. business stores the business name, address, and billing on this customer. People at the business are contacts.'),
+  "contacts": zod.array(zod.object({
+  "id": zod.int().nullish(),
+  "name": zod.string(),
+  "phone": zod.string().nullish(),
+  "email": zod.string().nullish(),
+  "role": zod.string().nullish(),
+  "isCallContact": zod.boolean().describe('The person the office calls. One contact is marked.')
+})).optional(),
+  "callContactName": zod.string().nullish().describe('Person to call when this business marked one. Never replaces the customer name.'),
+  "callContactPhone": zod.string().nullish(),
+  "callContactEmail": zod.string().nullish(),
+  "callContactRole": zod.string().nullish(),
   "customerType": zod.string().nullish(),
   "referralSource": zod.string().nullish(),
+  "quoteLinkId": zod.int().nullish(),
+  "quoteLinkChannel": zod.string().nullish(),
+  "quoteLinkName": zod.string().nullish(),
   "referringCustomerId": zod.int().nullish(),
   "referringCustomerName": zod.string().nullish(),
   "billingAddress": zod.string().nullish(),
   "billingCity": zod.string().nullish(),
   "billingState": zod.string().nullish(),
   "billingZip": zod.string().nullish(),
+  "billingPropertyId": zod.int().nullish().describe('When set, the mailing address is this customer\'s property. Null means the billing fields are a billing address only and are not a property.'),
   "physicalAddress": zod.string().nullish().describe('Service/property street address; billing fields remain the mailing address'),
   "physicalCity": zod.string().nullish(),
   "physicalState": zod.string().nullish(),
@@ -2485,11 +2635,13 @@ export const GetCustomerResponse = zod.object({
   "customFieldValues": zod.record(zod.string(), zod.string()).optional(),
   "propertyCount": zod.int().optional(),
   "primaryPropertyAddress": zod.string().nullish().describe('Most-used active property address for customer selection displays'),
+  "listAddress": zod.string().nullish().describe('Address shown on the customer list. One active property uses that property. More than one uses the customer\'s default service address only. Archived or sold properties that are off the active profile are omitted.'),
   "createdPropertyId": zod.int().optional().describe('Property created from the physical address during customer creation'),
   "totalSpend": zod.number().optional(),
   "smsOptOut": zod.boolean().optional(),
   "emailOptOut": zod.boolean().optional(),
   "autoInvoiceOnCompletion": zod.boolean().optional().describe('Automatically create and email an invoice when a job for this customer is marked complete'),
+  "requirePrepayment": zod.boolean().optional().describe('When true, this customer\'s jobs require prepayment even under the company job amount. Scheduling still uses the company hold or block mode. Unmarked customers follow the company amount.'),
   "profilePhotoUrl": zod.string().nullish(),
   "acquiredFromCampaignId": zod.int().nullish(),
   "thisYearSpend": zod.number().nullish().describe('Total paid invoices for the current calendar year'),
@@ -2510,7 +2662,8 @@ export const GetCustomerResponse = zod.object({
 })]).optional(),
   "hasPaymentMethod": zod.boolean().optional().describe('True when a Stripe payment method is saved for this customer'),
   "noCardAlertSilenced": zod.boolean().optional().describe('When true, the no-card-on-file alert is suppressed for this customer'),
-  "archivedAt": zod.coerce.date().nullish().describe('Timestamp when the customer was archived; null when active')
+  "archivedAt": zod.coerce.date().nullish().describe('Timestamp when the customer was archived; null when active'),
+  "hiddenAt": zod.coerce.date().nullish().describe('Timestamp when the customer was hidden from the default list; null when visible. Hiding does not change jobs, invoices, or blueprints.')
 })
 
 
@@ -2527,6 +2680,15 @@ export const UpdateCustomerBody = zod.object({
   "phone": zod.string().optional(),
   "secondaryPhone": zod.string().optional(),
   "company": zod.string().optional(),
+  "accountKind": zod.enum(['person', 'business']).optional(),
+  "contacts": zod.array(zod.object({
+  "id": zod.int().nullish(),
+  "name": zod.string(),
+  "phone": zod.string().nullish(),
+  "email": zod.string().nullish(),
+  "role": zod.string().nullish(),
+  "isCallContact": zod.boolean().describe('The person the office calls. One contact is marked.')
+})).optional(),
   "customerType": zod.string().optional(),
   "referralSource": zod.string().optional(),
   "referringCustomerId": zod.int().nullish(),
@@ -2545,6 +2707,7 @@ export const UpdateCustomerBody = zod.object({
   "smsOptOut": zod.boolean().optional(),
   "emailOptOut": zod.boolean().optional(),
   "autoInvoiceOnCompletion": zod.boolean().optional(),
+  "requirePrepayment": zod.boolean().optional().describe('When true, this customer\'s jobs require prepayment even under the company job amount. Office only.'),
   "noCardAlertSilenced": zod.boolean().optional(),
   "archivedAt": zod.coerce.date().nullish().describe('Admin-only archive timestamp; set null to restore')
 })
@@ -2559,14 +2722,31 @@ export const UpdateCustomerResponse = zod.object({
   "phone": zod.string(),
   "secondaryPhone": zod.string().nullish(),
   "company": zod.string().nullish(),
+  "accountKind": zod.enum(['person', 'business']).optional().describe('person keeps one name, phone, and email. business stores the business name, address, and billing on this customer. People at the business are contacts.'),
+  "contacts": zod.array(zod.object({
+  "id": zod.int().nullish(),
+  "name": zod.string(),
+  "phone": zod.string().nullish(),
+  "email": zod.string().nullish(),
+  "role": zod.string().nullish(),
+  "isCallContact": zod.boolean().describe('The person the office calls. One contact is marked.')
+})).optional(),
+  "callContactName": zod.string().nullish().describe('Person to call when this business marked one. Never replaces the customer name.'),
+  "callContactPhone": zod.string().nullish(),
+  "callContactEmail": zod.string().nullish(),
+  "callContactRole": zod.string().nullish(),
   "customerType": zod.string().nullish(),
   "referralSource": zod.string().nullish(),
+  "quoteLinkId": zod.int().nullish(),
+  "quoteLinkChannel": zod.string().nullish(),
+  "quoteLinkName": zod.string().nullish(),
   "referringCustomerId": zod.int().nullish(),
   "referringCustomerName": zod.string().nullish(),
   "billingAddress": zod.string().nullish(),
   "billingCity": zod.string().nullish(),
   "billingState": zod.string().nullish(),
   "billingZip": zod.string().nullish(),
+  "billingPropertyId": zod.int().nullish().describe('When set, the mailing address is this customer\'s property. Null means the billing fields are a billing address only and are not a property.'),
   "physicalAddress": zod.string().nullish().describe('Service/property street address; billing fields remain the mailing address'),
   "physicalCity": zod.string().nullish(),
   "physicalState": zod.string().nullish(),
@@ -2576,11 +2756,13 @@ export const UpdateCustomerResponse = zod.object({
   "customFieldValues": zod.record(zod.string(), zod.string()).optional(),
   "propertyCount": zod.int().optional(),
   "primaryPropertyAddress": zod.string().nullish().describe('Most-used active property address for customer selection displays'),
+  "listAddress": zod.string().nullish().describe('Address shown on the customer list. One active property uses that property. More than one uses the customer\'s default service address only. Archived or sold properties that are off the active profile are omitted.'),
   "createdPropertyId": zod.int().optional().describe('Property created from the physical address during customer creation'),
   "totalSpend": zod.number().optional(),
   "smsOptOut": zod.boolean().optional(),
   "emailOptOut": zod.boolean().optional(),
   "autoInvoiceOnCompletion": zod.boolean().optional().describe('Automatically create and email an invoice when a job for this customer is marked complete'),
+  "requirePrepayment": zod.boolean().optional().describe('When true, this customer\'s jobs require prepayment even under the company job amount. Scheduling still uses the company hold or block mode. Unmarked customers follow the company amount.'),
   "profilePhotoUrl": zod.string().nullish(),
   "acquiredFromCampaignId": zod.int().nullish(),
   "thisYearSpend": zod.number().nullish().describe('Total paid invoices for the current calendar year'),
@@ -2601,7 +2783,8 @@ export const UpdateCustomerResponse = zod.object({
 })]).optional(),
   "hasPaymentMethod": zod.boolean().optional().describe('True when a Stripe payment method is saved for this customer'),
   "noCardAlertSilenced": zod.boolean().optional().describe('When true, the no-card-on-file alert is suppressed for this customer'),
-  "archivedAt": zod.coerce.date().nullish().describe('Timestamp when the customer was archived; null when active')
+  "archivedAt": zod.coerce.date().nullish().describe('Timestamp when the customer was archived; null when active'),
+  "hiddenAt": zod.coerce.date().nullish().describe('Timestamp when the customer was hidden from the default list; null when visible. Hiding does not change jobs, invoices, or blueprints.')
 })
 
 
@@ -2684,14 +2867,31 @@ export const AttachCustomerPaymentMethodResponse = zod.object({
   "phone": zod.string(),
   "secondaryPhone": zod.string().nullish(),
   "company": zod.string().nullish(),
+  "accountKind": zod.enum(['person', 'business']).optional().describe('person keeps one name, phone, and email. business stores the business name, address, and billing on this customer. People at the business are contacts.'),
+  "contacts": zod.array(zod.object({
+  "id": zod.int().nullish(),
+  "name": zod.string(),
+  "phone": zod.string().nullish(),
+  "email": zod.string().nullish(),
+  "role": zod.string().nullish(),
+  "isCallContact": zod.boolean().describe('The person the office calls. One contact is marked.')
+})).optional(),
+  "callContactName": zod.string().nullish().describe('Person to call when this business marked one. Never replaces the customer name.'),
+  "callContactPhone": zod.string().nullish(),
+  "callContactEmail": zod.string().nullish(),
+  "callContactRole": zod.string().nullish(),
   "customerType": zod.string().nullish(),
   "referralSource": zod.string().nullish(),
+  "quoteLinkId": zod.int().nullish(),
+  "quoteLinkChannel": zod.string().nullish(),
+  "quoteLinkName": zod.string().nullish(),
   "referringCustomerId": zod.int().nullish(),
   "referringCustomerName": zod.string().nullish(),
   "billingAddress": zod.string().nullish(),
   "billingCity": zod.string().nullish(),
   "billingState": zod.string().nullish(),
   "billingZip": zod.string().nullish(),
+  "billingPropertyId": zod.int().nullish().describe('When set, the mailing address is this customer\'s property. Null means the billing fields are a billing address only and are not a property.'),
   "physicalAddress": zod.string().nullish().describe('Service/property street address; billing fields remain the mailing address'),
   "physicalCity": zod.string().nullish(),
   "physicalState": zod.string().nullish(),
@@ -2701,11 +2901,13 @@ export const AttachCustomerPaymentMethodResponse = zod.object({
   "customFieldValues": zod.record(zod.string(), zod.string()).optional(),
   "propertyCount": zod.int().optional(),
   "primaryPropertyAddress": zod.string().nullish().describe('Most-used active property address for customer selection displays'),
+  "listAddress": zod.string().nullish().describe('Address shown on the customer list. One active property uses that property. More than one uses the customer\'s default service address only. Archived or sold properties that are off the active profile are omitted.'),
   "createdPropertyId": zod.int().optional().describe('Property created from the physical address during customer creation'),
   "totalSpend": zod.number().optional(),
   "smsOptOut": zod.boolean().optional(),
   "emailOptOut": zod.boolean().optional(),
   "autoInvoiceOnCompletion": zod.boolean().optional().describe('Automatically create and email an invoice when a job for this customer is marked complete'),
+  "requirePrepayment": zod.boolean().optional().describe('When true, this customer\'s jobs require prepayment even under the company job amount. Scheduling still uses the company hold or block mode. Unmarked customers follow the company amount.'),
   "profilePhotoUrl": zod.string().nullish(),
   "acquiredFromCampaignId": zod.int().nullish(),
   "thisYearSpend": zod.number().nullish().describe('Total paid invoices for the current calendar year'),
@@ -2726,7 +2928,8 @@ export const AttachCustomerPaymentMethodResponse = zod.object({
 })]).optional(),
   "hasPaymentMethod": zod.boolean().optional().describe('True when a Stripe payment method is saved for this customer'),
   "noCardAlertSilenced": zod.boolean().optional().describe('When true, the no-card-on-file alert is suppressed for this customer'),
-  "archivedAt": zod.coerce.date().nullish().describe('Timestamp when the customer was archived; null when active')
+  "archivedAt": zod.coerce.date().nullish().describe('Timestamp when the customer was archived; null when active'),
+  "hiddenAt": zod.coerce.date().nullish().describe('Timestamp when the customer was hidden from the default list; null when visible. Hiding does not change jobs, invoices, or blueprints.')
 })
 
 
@@ -2765,6 +2968,7 @@ export const ListPropertiesResponseItem = zod.object({
   "customerId": zod.int(),
   "customerName": zod.string().nullish(),
   "address": zod.string(),
+  "nickname": zod.string().nullish().describe('Optional short name shown with the street address.'),
   "city": zod.string().nullish(),
   "state": zod.string().nullish(),
   "zip": zod.string().nullish(),
@@ -2781,7 +2985,7 @@ export const ListPropertiesResponseItem = zod.object({
   "vertices": zod.array(zod.array(zod.number())).describe('Array of [lat, lng] coordinate pairs. For mode \'linear\' this is an open polyline path; for \'area\' (default) it is a closed polygon ring.'),
   "areaSqft": zod.number().describe('Computed polygon area in square feet. 0 for linear zones.'),
   "lengthFt": zod.number().nullish().describe('Computed polyline length in feet. Only set for mode \'linear\' zones (fence lines, edging, hedges, etc).'),
-  "mode": zod.enum(['area', 'linear', 'both']).optional().describe('Measurement mode this zone was drawn in. Defaults to \'area\' when absent (pre-existing zones).'),
+  "mode": zod.enum(['area', 'linear']).optional().describe('Measurement mode this zone was drawn in. Defaults to \'area\' when absent (pre-existing zones).'),
   "enabled": zod.boolean(),
   "color": zod.string()
 })).optional(),
@@ -2801,6 +3005,7 @@ export const ListPropertiesResponse = zod.array(ListPropertiesResponseItem)
 export const CreatePropertyBody = zod.object({
   "customerId": zod.int(),
   "address": zod.string(),
+  "nickname": zod.string().optional().describe('Optional short name. Send an empty string to clear it.'),
   "city": zod.string().optional(),
   "state": zod.string().optional(),
   "zip": zod.string().optional(),
@@ -2818,6 +3023,7 @@ export const CreatePropertyResponse = zod.object({
   "customerId": zod.int(),
   "customerName": zod.string().nullish(),
   "address": zod.string(),
+  "nickname": zod.string().nullish().describe('Optional short name shown with the street address.'),
   "city": zod.string().nullish(),
   "state": zod.string().nullish(),
   "zip": zod.string().nullish(),
@@ -2834,7 +3040,7 @@ export const CreatePropertyResponse = zod.object({
   "vertices": zod.array(zod.array(zod.number())).describe('Array of [lat, lng] coordinate pairs. For mode \'linear\' this is an open polyline path; for \'area\' (default) it is a closed polygon ring.'),
   "areaSqft": zod.number().describe('Computed polygon area in square feet. 0 for linear zones.'),
   "lengthFt": zod.number().nullish().describe('Computed polyline length in feet. Only set for mode \'linear\' zones (fence lines, edging, hedges, etc).'),
-  "mode": zod.enum(['area', 'linear', 'both']).optional().describe('Measurement mode this zone was drawn in. Defaults to \'area\' when absent (pre-existing zones).'),
+  "mode": zod.enum(['area', 'linear']).optional().describe('Measurement mode this zone was drawn in. Defaults to \'area\' when absent (pre-existing zones).'),
   "enabled": zod.boolean(),
   "color": zod.string()
 })).optional(),
@@ -2860,6 +3066,7 @@ export const GetPropertyResponse = zod.object({
   "customerId": zod.int(),
   "customerName": zod.string().nullish(),
   "address": zod.string(),
+  "nickname": zod.string().nullish().describe('Optional short name shown with the street address.'),
   "city": zod.string().nullish(),
   "state": zod.string().nullish(),
   "zip": zod.string().nullish(),
@@ -2876,7 +3083,7 @@ export const GetPropertyResponse = zod.object({
   "vertices": zod.array(zod.array(zod.number())).describe('Array of [lat, lng] coordinate pairs. For mode \'linear\' this is an open polyline path; for \'area\' (default) it is a closed polygon ring.'),
   "areaSqft": zod.number().describe('Computed polygon area in square feet. 0 for linear zones.'),
   "lengthFt": zod.number().nullish().describe('Computed polyline length in feet. Only set for mode \'linear\' zones (fence lines, edging, hedges, etc).'),
-  "mode": zod.enum(['area', 'linear', 'both']).optional().describe('Measurement mode this zone was drawn in. Defaults to \'area\' when absent (pre-existing zones).'),
+  "mode": zod.enum(['area', 'linear']).optional().describe('Measurement mode this zone was drawn in. Defaults to \'area\' when absent (pre-existing zones).'),
   "enabled": zod.boolean(),
   "color": zod.string()
 })).optional(),
@@ -2898,6 +3105,7 @@ export const UpdatePropertyParams = zod.object({
 
 export const UpdatePropertyBody = zod.object({
   "address": zod.string().optional(),
+  "nickname": zod.string().nullish().describe('Optional short name. Send an empty string to clear it.'),
   "city": zod.string().optional(),
   "state": zod.string().optional(),
   "zip": zod.string().optional(),
@@ -2911,7 +3119,7 @@ export const UpdatePropertyBody = zod.object({
   "vertices": zod.array(zod.array(zod.number())).describe('Array of [lat, lng] coordinate pairs. For mode \'linear\' this is an open polyline path; for \'area\' (default) it is a closed polygon ring.'),
   "areaSqft": zod.number().describe('Computed polygon area in square feet. 0 for linear zones.'),
   "lengthFt": zod.number().nullish().describe('Computed polyline length in feet. Only set for mode \'linear\' zones (fence lines, edging, hedges, etc).'),
-  "mode": zod.enum(['area', 'linear', 'both']).optional().describe('Measurement mode this zone was drawn in. Defaults to \'area\' when absent (pre-existing zones).'),
+  "mode": zod.enum(['area', 'linear']).optional().describe('Measurement mode this zone was drawn in. Defaults to \'area\' when absent (pre-existing zones).'),
   "enabled": zod.boolean(),
   "color": zod.string()
 })).optional(),
@@ -2927,6 +3135,7 @@ export const UpdatePropertyResponse = zod.object({
   "customerId": zod.int(),
   "customerName": zod.string().nullish(),
   "address": zod.string(),
+  "nickname": zod.string().nullish().describe('Optional short name shown with the street address.'),
   "city": zod.string().nullish(),
   "state": zod.string().nullish(),
   "zip": zod.string().nullish(),
@@ -2943,7 +3152,7 @@ export const UpdatePropertyResponse = zod.object({
   "vertices": zod.array(zod.array(zod.number())).describe('Array of [lat, lng] coordinate pairs. For mode \'linear\' this is an open polyline path; for \'area\' (default) it is a closed polygon ring.'),
   "areaSqft": zod.number().describe('Computed polygon area in square feet. 0 for linear zones.'),
   "lengthFt": zod.number().nullish().describe('Computed polyline length in feet. Only set for mode \'linear\' zones (fence lines, edging, hedges, etc).'),
-  "mode": zod.enum(['area', 'linear', 'both']).optional().describe('Measurement mode this zone was drawn in. Defaults to \'area\' when absent (pre-existing zones).'),
+  "mode": zod.enum(['area', 'linear']).optional().describe('Measurement mode this zone was drawn in. Defaults to \'area\' when absent (pre-existing zones).'),
   "enabled": zod.boolean(),
   "color": zod.string()
 })).optional(),
@@ -2985,6 +3194,7 @@ export const UpdateGeofencePinResponse = zod.object({
   "customerId": zod.int(),
   "customerName": zod.string().nullish(),
   "address": zod.string(),
+  "nickname": zod.string().nullish().describe('Optional short name shown with the street address.'),
   "city": zod.string().nullish(),
   "state": zod.string().nullish(),
   "zip": zod.string().nullish(),
@@ -3001,7 +3211,7 @@ export const UpdateGeofencePinResponse = zod.object({
   "vertices": zod.array(zod.array(zod.number())).describe('Array of [lat, lng] coordinate pairs. For mode \'linear\' this is an open polyline path; for \'area\' (default) it is a closed polygon ring.'),
   "areaSqft": zod.number().describe('Computed polygon area in square feet. 0 for linear zones.'),
   "lengthFt": zod.number().nullish().describe('Computed polyline length in feet. Only set for mode \'linear\' zones (fence lines, edging, hedges, etc).'),
-  "mode": zod.enum(['area', 'linear', 'both']).optional().describe('Measurement mode this zone was drawn in. Defaults to \'area\' when absent (pre-existing zones).'),
+  "mode": zod.enum(['area', 'linear']).optional().describe('Measurement mode this zone was drawn in. Defaults to \'area\' when absent (pre-existing zones).'),
   "enabled": zod.boolean(),
   "color": zod.string()
 })).optional(),
@@ -3028,7 +3238,7 @@ export const UpdatePropertyMeasurementsBody = zod.object({
   "vertices": zod.array(zod.array(zod.number())).describe('Array of [lat, lng] coordinate pairs. For mode \'linear\' this is an open polyline path; for \'area\' (default) it is a closed polygon ring.'),
   "areaSqft": zod.number().describe('Computed polygon area in square feet. 0 for linear zones.'),
   "lengthFt": zod.number().nullish().describe('Computed polyline length in feet. Only set for mode \'linear\' zones (fence lines, edging, hedges, etc).'),
-  "mode": zod.enum(['area', 'linear', 'both']).optional().describe('Measurement mode this zone was drawn in. Defaults to \'area\' when absent (pre-existing zones).'),
+  "mode": zod.enum(['area', 'linear']).optional().describe('Measurement mode this zone was drawn in. Defaults to \'area\' when absent (pre-existing zones).'),
   "enabled": zod.boolean(),
   "color": zod.string()
 })).optional(),
@@ -3041,6 +3251,7 @@ export const UpdatePropertyMeasurementsResponse = zod.object({
   "customerId": zod.int(),
   "customerName": zod.string().nullish(),
   "address": zod.string(),
+  "nickname": zod.string().nullish().describe('Optional short name shown with the street address.'),
   "city": zod.string().nullish(),
   "state": zod.string().nullish(),
   "zip": zod.string().nullish(),
@@ -3057,7 +3268,7 @@ export const UpdatePropertyMeasurementsResponse = zod.object({
   "vertices": zod.array(zod.array(zod.number())).describe('Array of [lat, lng] coordinate pairs. For mode \'linear\' this is an open polyline path; for \'area\' (default) it is a closed polygon ring.'),
   "areaSqft": zod.number().describe('Computed polygon area in square feet. 0 for linear zones.'),
   "lengthFt": zod.number().nullish().describe('Computed polyline length in feet. Only set for mode \'linear\' zones (fence lines, edging, hedges, etc).'),
-  "mode": zod.enum(['area', 'linear', 'both']).optional().describe('Measurement mode this zone was drawn in. Defaults to \'area\' when absent (pre-existing zones).'),
+  "mode": zod.enum(['area', 'linear']).optional().describe('Measurement mode this zone was drawn in. Defaults to \'area\' when absent (pre-existing zones).'),
   "enabled": zod.boolean(),
   "color": zod.string()
 })).optional(),
@@ -3200,7 +3411,7 @@ export const GetQuoteByTokenResponse = zod.object({
   "vertices": zod.array(zod.array(zod.number())).describe('Array of [lat, lng] coordinate pairs. For mode \'linear\' this is an open polyline path; for \'area\' (default) it is a closed polygon ring.'),
   "areaSqft": zod.number().describe('Computed polygon area in square feet. 0 for linear zones.'),
   "lengthFt": zod.number().nullish().describe('Computed polyline length in feet. Only set for mode \'linear\' zones (fence lines, edging, hedges, etc).'),
-  "mode": zod.enum(['area', 'linear', 'both']).optional().describe('Measurement mode this zone was drawn in. Defaults to \'area\' when absent (pre-existing zones).'),
+  "mode": zod.enum(['area', 'linear']).optional().describe('Measurement mode this zone was drawn in. Defaults to \'area\' when absent (pre-existing zones).'),
   "enabled": zod.boolean(),
   "color": zod.string()
 })).optional(),
@@ -3254,11 +3465,15 @@ export const ListJobsQueryParams = zod.object({
   "endDate": zod.date().optional().describe('Exclusive ISO-8601 timestamp for the scheduled date range. Use the next local-day boundary to include an entire day.'),
   "customerId": zod.coerce.number().int().optional(),
   "includeArchived": zod.coerce.boolean().optional().describe('Include archived jobs; omitted or false returns active jobs only.'),
-  "routeTemplateId": zod.coerce.number().int().optional()
+  "routeTemplateId": zod.coerce.number().int().optional(),
+  "serviceId": zod.coerce.number().int().optional().describe('Filter jobs by linked catalog service.')
 })
 
 export const listJobsResponseOffSeasonStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
 export const listJobsResponseOffSeasonEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const listJobsResponseWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const listJobsResponseWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const listJobsResponseWaitlistReminderSentOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 
 
 export const ListJobsResponseItem = zod.object({
@@ -3268,7 +3483,7 @@ export const ListJobsResponseItem = zod.object({
   "tenantId": zod.int(),
   "title": zod.string(),
   "description": zod.string().nullish(),
-  "status": zod.enum(['scheduled', 'in_progress', 'completed', 'cancelled', 'on_hold']),
+  "status": zod.enum(['scheduled', 'in_progress', 'completed', 'cancelled', 'on_hold', 'waitlist']),
   "priority": zod.enum(['low', 'normal', 'high', 'urgent']).optional(),
   "customerId": zod.int().nullish(),
   "customerName": zod.string().nullish(),
@@ -3282,6 +3497,7 @@ export const ListJobsResponseItem = zod.object({
   "estimatedDuration": zod.int().nullish().describe('Duration stored in minutes; display as hours or minutes per tenant durationUnit setting'),
   "completedAt": zod.string().nullish(),
   "totalAmount": zod.number().optional(),
+  "invoiceFrequency": zod.enum(['each_time', 'weekly', 'monthly']).optional().describe('How often this job is invoiced. Each time, weekly, and monthly match the service rates.'),
   "invoiceId": zod.int().nullish(),
   "serviceId": zod.int().nullish(),
   "serviceName": zod.string().nullish().describe('Name of the linked tenant service, when one is linked'),
@@ -3305,8 +3521,15 @@ export const ListJobsResponseItem = zod.object({
   "inventoryItemId": zod.int(),
   "name": zod.string(),
   "quantity": zod.number(),
-  "unitPrice": zod.number(),
-  "total": zod.number()
+  "unit": zod.string().optional(),
+  "unitPrice": zod.number().describe('For a linked part, the combined price divided by the quantity used.'),
+  "total": zod.number().describe('Customer price for this line. A linked part uses one combined total, the sum of each component\'s sell price for the quantity used.'),
+  "kitComponents": zod.array(zod.object({
+  "inventoryItemId": zod.int(),
+  "name": zod.string(),
+  "quantity": zod.number(),
+  "unit": zod.string().optional()
+})).optional().describe('Other inventory items deducted with this line. Each is counted once, in its own unit.')
 })).optional().describe('Parts used on this job from inventory'),
   "suppliesNeeded": zod.array(zod.object({
   "inventoryItemId": zod.int(),
@@ -3341,6 +3564,9 @@ export const ListJobsResponseItem = zod.object({
   "originalScheduledDate": zod.string().nullish(),
   "smsReminderEnabled": zod.boolean().optional().describe('When true, the scheduler sends an SMS reminder to the customer before this job'),
   "holdFromBilling": zod.boolean().optional().describe('When true, this job is excluded from the next automatic overnight billing run. Cleared automatically once the job is billed.'),
+  "paymentHoldUntil": zod.coerce.date().nullish().describe('While this is in the future, the job is a light schedule hold waiting for a deposit or prepayment. Null means the time is locked.'),
+  "paymentHoldKind": zod.union([zod.literal('deposit'),zod.literal('prepayment'),zod.literal(null)]).nullish().describe('deposit is payment to get on the schedule. prepayment is payment before the job is done.'),
+  "paymentHoldReleasedAt": zod.coerce.date().nullish().describe('Set when the hold window passed without payment and the time reopened.'),
   "archivedAt": zod.coerce.date().nullish(),
   "tags": zod.array(zod.string()).optional().describe('Tag names applied to this job'),
   "skipReasonId": zod.int().nullish().describe('FK to skip_reasons — set when this occurrence was skipped with a reason'),
@@ -3349,6 +3575,10 @@ export const ListJobsResponseItem = zod.object({
   "cancellationReason": zod.string().nullish().describe('Optional reason provided by the customer when requesting cancellation'),
   "rescheduleRequestedAt": zod.string().nullish().describe('Set when the customer has requested rescheduling via the portal; null means no pending request'),
   "reschedulePreferredDate": zod.string().nullish().describe('Customer\'s preferred new date (YYYY-MM-DD), if provided with the reschedule request'),
+  "waitlistDeadline": zod.string().regex(listJobsResponseWaitlistDeadlineRegExp).nullish().describe('YYYY-MM-DD deadline for a waitlist job. Null when none is set.'),
+  "waitlistCompleteAfter": zod.string().regex(listJobsResponseWaitlistCompleteAfterRegExp).nullish().describe('YYYY-MM-DD earliest day this waitlist job may be scheduled or completed.'),
+  "waitlistRemindDaysBefore": zod.int().nullish().describe('Days before the waitlist deadline to remind office staff.'),
+  "waitlistReminderSentOn": zod.string().regex(listJobsResponseWaitlistReminderSentOnRegExp).nullish().describe('YYYY-MM-DD the waitlist deadline reminder was sent.'),
   "createdAt": zod.string()
 })
 export const ListJobsResponse = zod.array(ListJobsResponseItem)
@@ -3357,23 +3587,29 @@ export const ListJobsResponse = zod.array(ListJobsResponseItem)
 /**
  * @summary Create a new job
  */
+export const createJobBodyWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const createJobBodyWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const createJobBodyOffSeasonStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
 export const createJobBodyOffSeasonEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
 
 
 export const CreateJobBody = zod.object({
   "capacityOverrideReason": zod.string().optional(),
+  "acknowledgeNoCard": zod.boolean().optional().describe('Schedule dialog acknowledgment that no card is on file. Records customers.no_card_alert_silenced when the customer has no saved payment method. Does not waive a bank account, an expired card, or deposit rules.'),
   "title": zod.string(),
   "description": zod.string().optional(),
-  "status": zod.enum(['scheduled', 'in_progress', 'completed', 'cancelled', 'on_hold']).optional(),
+  "status": zod.enum(['scheduled', 'in_progress', 'completed', 'cancelled', 'on_hold', 'waitlist']).optional(),
   "priority": zod.enum(['low', 'normal', 'high', 'urgent']).optional(),
   "customerId": zod.int().optional(),
   "propertyId": zod.int().optional(),
   "serviceId": zod.int().optional(),
   "assigneeId": zod.int().optional(),
   "crewId": zod.int().optional(),
-  "scheduledAt": zod.string(),
+  "scheduledAt": zod.string().optional(),
   "estimatedDuration": zod.int().optional(),
+  "waitlistDeadline": zod.string().regex(createJobBodyWaitlistDeadlineRegExp).nullish(),
+  "waitlistCompleteAfter": zod.string().regex(createJobBodyWaitlistCompleteAfterRegExp).nullish(),
+  "waitlistRemindDaysBefore": zod.int().nullish(),
   "lineItems": zod.array(zod.object({
   "serviceId": zod.int().optional(),
   "chemicalTracking": zod.boolean().optional(),
@@ -3385,6 +3621,7 @@ export const CreateJobBody = zod.object({
   "total": zod.number()
 })).optional(),
   "totalAmount": zod.number().optional(),
+  "invoiceFrequency": zod.enum(['each_time', 'weekly', 'monthly']).optional().describe('How often this job is invoiced.'),
   "blueprintId": zod.int().optional(),
   "recurrenceRule": zod.object({
   "pattern": zod.enum(['daily', 'weekly', 'biweekly', 'monthly_date', 'monthly_weekday', 'custom']),
@@ -3410,6 +3647,9 @@ export const CreateJobBody = zod.object({
 
 export const createJobResponseOffSeasonStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
 export const createJobResponseOffSeasonEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const createJobResponseWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const createJobResponseWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const createJobResponseWaitlistReminderSentOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 
 
 export const CreateJobResponse = zod.object({
@@ -3419,7 +3659,7 @@ export const CreateJobResponse = zod.object({
   "tenantId": zod.int(),
   "title": zod.string(),
   "description": zod.string().nullish(),
-  "status": zod.enum(['scheduled', 'in_progress', 'completed', 'cancelled', 'on_hold']),
+  "status": zod.enum(['scheduled', 'in_progress', 'completed', 'cancelled', 'on_hold', 'waitlist']),
   "priority": zod.enum(['low', 'normal', 'high', 'urgent']).optional(),
   "customerId": zod.int().nullish(),
   "customerName": zod.string().nullish(),
@@ -3433,6 +3673,7 @@ export const CreateJobResponse = zod.object({
   "estimatedDuration": zod.int().nullish().describe('Duration stored in minutes; display as hours or minutes per tenant durationUnit setting'),
   "completedAt": zod.string().nullish(),
   "totalAmount": zod.number().optional(),
+  "invoiceFrequency": zod.enum(['each_time', 'weekly', 'monthly']).optional().describe('How often this job is invoiced. Each time, weekly, and monthly match the service rates.'),
   "invoiceId": zod.int().nullish(),
   "serviceId": zod.int().nullish(),
   "serviceName": zod.string().nullish().describe('Name of the linked tenant service, when one is linked'),
@@ -3456,8 +3697,15 @@ export const CreateJobResponse = zod.object({
   "inventoryItemId": zod.int(),
   "name": zod.string(),
   "quantity": zod.number(),
-  "unitPrice": zod.number(),
-  "total": zod.number()
+  "unit": zod.string().optional(),
+  "unitPrice": zod.number().describe('For a linked part, the combined price divided by the quantity used.'),
+  "total": zod.number().describe('Customer price for this line. A linked part uses one combined total, the sum of each component\'s sell price for the quantity used.'),
+  "kitComponents": zod.array(zod.object({
+  "inventoryItemId": zod.int(),
+  "name": zod.string(),
+  "quantity": zod.number(),
+  "unit": zod.string().optional()
+})).optional().describe('Other inventory items deducted with this line. Each is counted once, in its own unit.')
 })).optional().describe('Parts used on this job from inventory'),
   "suppliesNeeded": zod.array(zod.object({
   "inventoryItemId": zod.int(),
@@ -3492,6 +3740,9 @@ export const CreateJobResponse = zod.object({
   "originalScheduledDate": zod.string().nullish(),
   "smsReminderEnabled": zod.boolean().optional().describe('When true, the scheduler sends an SMS reminder to the customer before this job'),
   "holdFromBilling": zod.boolean().optional().describe('When true, this job is excluded from the next automatic overnight billing run. Cleared automatically once the job is billed.'),
+  "paymentHoldUntil": zod.coerce.date().nullish().describe('While this is in the future, the job is a light schedule hold waiting for a deposit or prepayment. Null means the time is locked.'),
+  "paymentHoldKind": zod.union([zod.literal('deposit'),zod.literal('prepayment'),zod.literal(null)]).nullish().describe('deposit is payment to get on the schedule. prepayment is payment before the job is done.'),
+  "paymentHoldReleasedAt": zod.coerce.date().nullish().describe('Set when the hold window passed without payment and the time reopened.'),
   "archivedAt": zod.coerce.date().nullish(),
   "tags": zod.array(zod.string()).optional().describe('Tag names applied to this job'),
   "skipReasonId": zod.int().nullish().describe('FK to skip_reasons — set when this occurrence was skipped with a reason'),
@@ -3500,6 +3751,10 @@ export const CreateJobResponse = zod.object({
   "cancellationReason": zod.string().nullish().describe('Optional reason provided by the customer when requesting cancellation'),
   "rescheduleRequestedAt": zod.string().nullish().describe('Set when the customer has requested rescheduling via the portal; null means no pending request'),
   "reschedulePreferredDate": zod.string().nullish().describe('Customer\'s preferred new date (YYYY-MM-DD), if provided with the reschedule request'),
+  "waitlistDeadline": zod.string().regex(createJobResponseWaitlistDeadlineRegExp).nullish().describe('YYYY-MM-DD deadline for a waitlist job. Null when none is set.'),
+  "waitlistCompleteAfter": zod.string().regex(createJobResponseWaitlistCompleteAfterRegExp).nullish().describe('YYYY-MM-DD earliest day this waitlist job may be scheduled or completed.'),
+  "waitlistRemindDaysBefore": zod.int().nullish().describe('Days before the waitlist deadline to remind office staff.'),
+  "waitlistReminderSentOn": zod.string().regex(createJobResponseWaitlistReminderSentOnRegExp).nullish().describe('YYYY-MM-DD the waitlist deadline reminder was sent.'),
   "createdAt": zod.string()
 })
 
@@ -3513,6 +3768,9 @@ export const GetJobParams = zod.object({
 
 export const getJobResponseOffSeasonStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
 export const getJobResponseOffSeasonEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const getJobResponseWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const getJobResponseWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const getJobResponseWaitlistReminderSentOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 
 
 export const GetJobResponse = zod.object({
@@ -3522,7 +3780,7 @@ export const GetJobResponse = zod.object({
   "tenantId": zod.int(),
   "title": zod.string(),
   "description": zod.string().nullish(),
-  "status": zod.enum(['scheduled', 'in_progress', 'completed', 'cancelled', 'on_hold']),
+  "status": zod.enum(['scheduled', 'in_progress', 'completed', 'cancelled', 'on_hold', 'waitlist']),
   "priority": zod.enum(['low', 'normal', 'high', 'urgent']).optional(),
   "customerId": zod.int().nullish(),
   "customerName": zod.string().nullish(),
@@ -3536,6 +3794,7 @@ export const GetJobResponse = zod.object({
   "estimatedDuration": zod.int().nullish().describe('Duration stored in minutes; display as hours or minutes per tenant durationUnit setting'),
   "completedAt": zod.string().nullish(),
   "totalAmount": zod.number().optional(),
+  "invoiceFrequency": zod.enum(['each_time', 'weekly', 'monthly']).optional().describe('How often this job is invoiced. Each time, weekly, and monthly match the service rates.'),
   "invoiceId": zod.int().nullish(),
   "serviceId": zod.int().nullish(),
   "serviceName": zod.string().nullish().describe('Name of the linked tenant service, when one is linked'),
@@ -3559,8 +3818,15 @@ export const GetJobResponse = zod.object({
   "inventoryItemId": zod.int(),
   "name": zod.string(),
   "quantity": zod.number(),
-  "unitPrice": zod.number(),
-  "total": zod.number()
+  "unit": zod.string().optional(),
+  "unitPrice": zod.number().describe('For a linked part, the combined price divided by the quantity used.'),
+  "total": zod.number().describe('Customer price for this line. A linked part uses one combined total, the sum of each component\'s sell price for the quantity used.'),
+  "kitComponents": zod.array(zod.object({
+  "inventoryItemId": zod.int(),
+  "name": zod.string(),
+  "quantity": zod.number(),
+  "unit": zod.string().optional()
+})).optional().describe('Other inventory items deducted with this line. Each is counted once, in its own unit.')
 })).optional().describe('Parts used on this job from inventory'),
   "suppliesNeeded": zod.array(zod.object({
   "inventoryItemId": zod.int(),
@@ -3595,6 +3861,9 @@ export const GetJobResponse = zod.object({
   "originalScheduledDate": zod.string().nullish(),
   "smsReminderEnabled": zod.boolean().optional().describe('When true, the scheduler sends an SMS reminder to the customer before this job'),
   "holdFromBilling": zod.boolean().optional().describe('When true, this job is excluded from the next automatic overnight billing run. Cleared automatically once the job is billed.'),
+  "paymentHoldUntil": zod.coerce.date().nullish().describe('While this is in the future, the job is a light schedule hold waiting for a deposit or prepayment. Null means the time is locked.'),
+  "paymentHoldKind": zod.union([zod.literal('deposit'),zod.literal('prepayment'),zod.literal(null)]).nullish().describe('deposit is payment to get on the schedule. prepayment is payment before the job is done.'),
+  "paymentHoldReleasedAt": zod.coerce.date().nullish().describe('Set when the hold window passed without payment and the time reopened.'),
   "archivedAt": zod.coerce.date().nullish(),
   "tags": zod.array(zod.string()).optional().describe('Tag names applied to this job'),
   "skipReasonId": zod.int().nullish().describe('FK to skip_reasons — set when this occurrence was skipped with a reason'),
@@ -3603,6 +3872,10 @@ export const GetJobResponse = zod.object({
   "cancellationReason": zod.string().nullish().describe('Optional reason provided by the customer when requesting cancellation'),
   "rescheduleRequestedAt": zod.string().nullish().describe('Set when the customer has requested rescheduling via the portal; null means no pending request'),
   "reschedulePreferredDate": zod.string().nullish().describe('Customer\'s preferred new date (YYYY-MM-DD), if provided with the reschedule request'),
+  "waitlistDeadline": zod.string().regex(getJobResponseWaitlistDeadlineRegExp).nullish().describe('YYYY-MM-DD deadline for a waitlist job. Null when none is set.'),
+  "waitlistCompleteAfter": zod.string().regex(getJobResponseWaitlistCompleteAfterRegExp).nullish().describe('YYYY-MM-DD earliest day this waitlist job may be scheduled or completed.'),
+  "waitlistRemindDaysBefore": zod.int().nullish().describe('Days before the waitlist deadline to remind office staff.'),
+  "waitlistReminderSentOn": zod.string().regex(getJobResponseWaitlistReminderSentOnRegExp).nullish().describe('YYYY-MM-DD the waitlist deadline reminder was sent.'),
   "createdAt": zod.string()
 })
 
@@ -3616,6 +3889,8 @@ export const UpdateJobParams = zod.object({
 
 export const updateJobBodyRescheduleFeeAmountMin = 0;
 
+export const updateJobBodyWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const updateJobBodyWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const updateJobBodyOffSeasonStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
 export const updateJobBodyOffSeasonEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
 
@@ -3626,13 +3901,18 @@ export const UpdateJobBody = zod.object({
   "rescheduleFeeAmount": zod.number().min(updateJobBodyRescheduleFeeAmountMin).optional(),
   "title": zod.string().optional(),
   "description": zod.string().optional(),
-  "status": zod.enum(['scheduled', 'in_progress', 'completed', 'cancelled', 'on_hold']).optional(),
+  "status": zod.enum(['scheduled', 'in_progress', 'completed', 'cancelled', 'on_hold', 'waitlist']).optional(),
   "priority": zod.enum(['low', 'normal', 'high', 'urgent']).optional(),
   "assigneeId": zod.int().optional(),
   "crewId": zod.int().optional(),
   "serviceId": zod.int().nullish(),
   "scheduledAt": zod.string().optional(),
+  "waitlistDeadline": zod.string().regex(updateJobBodyWaitlistDeadlineRegExp).nullish(),
+  "waitlistCompleteAfter": zod.string().regex(updateJobBodyWaitlistCompleteAfterRegExp).nullish(),
+  "waitlistRemindDaysBefore": zod.int().nullish(),
   "estimatedDuration": zod.int().optional(),
+  "totalAmount": zod.number().optional().describe('Customer price for this job. An edited price is kept.'),
+  "invoiceFrequency": zod.enum(['each_time', 'weekly', 'monthly']).optional().describe('How often this job is invoiced.'),
   "recurrenceRule": zod.object({
   "pattern": zod.enum(['daily', 'weekly', 'biweekly', 'monthly_date', 'monthly_weekday', 'custom']),
   "interval": zod.int().optional().describe('Used by custom (days) and biweekly patterns'),
@@ -3659,6 +3939,9 @@ export const UpdateJobBody = zod.object({
 
 export const updateJobResponseOffSeasonStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
 export const updateJobResponseOffSeasonEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const updateJobResponseWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const updateJobResponseWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const updateJobResponseWaitlistReminderSentOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 
 
 export const UpdateJobResponse = zod.object({
@@ -3668,7 +3951,7 @@ export const UpdateJobResponse = zod.object({
   "tenantId": zod.int(),
   "title": zod.string(),
   "description": zod.string().nullish(),
-  "status": zod.enum(['scheduled', 'in_progress', 'completed', 'cancelled', 'on_hold']),
+  "status": zod.enum(['scheduled', 'in_progress', 'completed', 'cancelled', 'on_hold', 'waitlist']),
   "priority": zod.enum(['low', 'normal', 'high', 'urgent']).optional(),
   "customerId": zod.int().nullish(),
   "customerName": zod.string().nullish(),
@@ -3682,6 +3965,7 @@ export const UpdateJobResponse = zod.object({
   "estimatedDuration": zod.int().nullish().describe('Duration stored in minutes; display as hours or minutes per tenant durationUnit setting'),
   "completedAt": zod.string().nullish(),
   "totalAmount": zod.number().optional(),
+  "invoiceFrequency": zod.enum(['each_time', 'weekly', 'monthly']).optional().describe('How often this job is invoiced. Each time, weekly, and monthly match the service rates.'),
   "invoiceId": zod.int().nullish(),
   "serviceId": zod.int().nullish(),
   "serviceName": zod.string().nullish().describe('Name of the linked tenant service, when one is linked'),
@@ -3705,8 +3989,15 @@ export const UpdateJobResponse = zod.object({
   "inventoryItemId": zod.int(),
   "name": zod.string(),
   "quantity": zod.number(),
-  "unitPrice": zod.number(),
-  "total": zod.number()
+  "unit": zod.string().optional(),
+  "unitPrice": zod.number().describe('For a linked part, the combined price divided by the quantity used.'),
+  "total": zod.number().describe('Customer price for this line. A linked part uses one combined total, the sum of each component\'s sell price for the quantity used.'),
+  "kitComponents": zod.array(zod.object({
+  "inventoryItemId": zod.int(),
+  "name": zod.string(),
+  "quantity": zod.number(),
+  "unit": zod.string().optional()
+})).optional().describe('Other inventory items deducted with this line. Each is counted once, in its own unit.')
 })).optional().describe('Parts used on this job from inventory'),
   "suppliesNeeded": zod.array(zod.object({
   "inventoryItemId": zod.int(),
@@ -3741,6 +4032,9 @@ export const UpdateJobResponse = zod.object({
   "originalScheduledDate": zod.string().nullish(),
   "smsReminderEnabled": zod.boolean().optional().describe('When true, the scheduler sends an SMS reminder to the customer before this job'),
   "holdFromBilling": zod.boolean().optional().describe('When true, this job is excluded from the next automatic overnight billing run. Cleared automatically once the job is billed.'),
+  "paymentHoldUntil": zod.coerce.date().nullish().describe('While this is in the future, the job is a light schedule hold waiting for a deposit or prepayment. Null means the time is locked.'),
+  "paymentHoldKind": zod.union([zod.literal('deposit'),zod.literal('prepayment'),zod.literal(null)]).nullish().describe('deposit is payment to get on the schedule. prepayment is payment before the job is done.'),
+  "paymentHoldReleasedAt": zod.coerce.date().nullish().describe('Set when the hold window passed without payment and the time reopened.'),
   "archivedAt": zod.coerce.date().nullish(),
   "tags": zod.array(zod.string()).optional().describe('Tag names applied to this job'),
   "skipReasonId": zod.int().nullish().describe('FK to skip_reasons — set when this occurrence was skipped with a reason'),
@@ -3749,6 +4043,10 @@ export const UpdateJobResponse = zod.object({
   "cancellationReason": zod.string().nullish().describe('Optional reason provided by the customer when requesting cancellation'),
   "rescheduleRequestedAt": zod.string().nullish().describe('Set when the customer has requested rescheduling via the portal; null means no pending request'),
   "reschedulePreferredDate": zod.string().nullish().describe('Customer\'s preferred new date (YYYY-MM-DD), if provided with the reschedule request'),
+  "waitlistDeadline": zod.string().regex(updateJobResponseWaitlistDeadlineRegExp).nullish().describe('YYYY-MM-DD deadline for a waitlist job. Null when none is set.'),
+  "waitlistCompleteAfter": zod.string().regex(updateJobResponseWaitlistCompleteAfterRegExp).nullish().describe('YYYY-MM-DD earliest day this waitlist job may be scheduled or completed.'),
+  "waitlistRemindDaysBefore": zod.int().nullish().describe('Days before the waitlist deadline to remind office staff.'),
+  "waitlistReminderSentOn": zod.string().regex(updateJobResponseWaitlistReminderSentOnRegExp).nullish().describe('YYYY-MM-DD the waitlist deadline reminder was sent.'),
   "createdAt": zod.string()
 })
 
@@ -3786,6 +4084,8 @@ export const ListRecurringSeriesResponseItem = zod.object({
   "resumeAt": zod.string().nullish().describe('Off-season pause: date the series will auto-resume'),
   "nextScheduledAt": zod.string().nullable(),
   "completedCount": zod.int(),
+  "totalAmount": zod.number().optional(),
+  "invoiceFrequency": zod.enum(['each_time', 'weekly', 'monthly']).optional().describe('How often jobs in this series are invoiced.'),
   "customerName": zod.string().nullish(),
   "assigneeName": zod.string().nullish(),
   "crewName": zod.string().nullish(),
@@ -3809,6 +4109,9 @@ export const SkipNextOccurrenceBody = zod.object({
 
 export const skipNextOccurrenceResponseOffSeasonStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
 export const skipNextOccurrenceResponseOffSeasonEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const skipNextOccurrenceResponseWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const skipNextOccurrenceResponseWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const skipNextOccurrenceResponseWaitlistReminderSentOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 
 
 export const SkipNextOccurrenceResponse = zod.object({
@@ -3818,7 +4121,7 @@ export const SkipNextOccurrenceResponse = zod.object({
   "tenantId": zod.int(),
   "title": zod.string(),
   "description": zod.string().nullish(),
-  "status": zod.enum(['scheduled', 'in_progress', 'completed', 'cancelled', 'on_hold']),
+  "status": zod.enum(['scheduled', 'in_progress', 'completed', 'cancelled', 'on_hold', 'waitlist']),
   "priority": zod.enum(['low', 'normal', 'high', 'urgent']).optional(),
   "customerId": zod.int().nullish(),
   "customerName": zod.string().nullish(),
@@ -3832,6 +4135,7 @@ export const SkipNextOccurrenceResponse = zod.object({
   "estimatedDuration": zod.int().nullish().describe('Duration stored in minutes; display as hours or minutes per tenant durationUnit setting'),
   "completedAt": zod.string().nullish(),
   "totalAmount": zod.number().optional(),
+  "invoiceFrequency": zod.enum(['each_time', 'weekly', 'monthly']).optional().describe('How often this job is invoiced. Each time, weekly, and monthly match the service rates.'),
   "invoiceId": zod.int().nullish(),
   "serviceId": zod.int().nullish(),
   "serviceName": zod.string().nullish().describe('Name of the linked tenant service, when one is linked'),
@@ -3855,8 +4159,15 @@ export const SkipNextOccurrenceResponse = zod.object({
   "inventoryItemId": zod.int(),
   "name": zod.string(),
   "quantity": zod.number(),
-  "unitPrice": zod.number(),
-  "total": zod.number()
+  "unit": zod.string().optional(),
+  "unitPrice": zod.number().describe('For a linked part, the combined price divided by the quantity used.'),
+  "total": zod.number().describe('Customer price for this line. A linked part uses one combined total, the sum of each component\'s sell price for the quantity used.'),
+  "kitComponents": zod.array(zod.object({
+  "inventoryItemId": zod.int(),
+  "name": zod.string(),
+  "quantity": zod.number(),
+  "unit": zod.string().optional()
+})).optional().describe('Other inventory items deducted with this line. Each is counted once, in its own unit.')
 })).optional().describe('Parts used on this job from inventory'),
   "suppliesNeeded": zod.array(zod.object({
   "inventoryItemId": zod.int(),
@@ -3891,6 +4202,9 @@ export const SkipNextOccurrenceResponse = zod.object({
   "originalScheduledDate": zod.string().nullish(),
   "smsReminderEnabled": zod.boolean().optional().describe('When true, the scheduler sends an SMS reminder to the customer before this job'),
   "holdFromBilling": zod.boolean().optional().describe('When true, this job is excluded from the next automatic overnight billing run. Cleared automatically once the job is billed.'),
+  "paymentHoldUntil": zod.coerce.date().nullish().describe('While this is in the future, the job is a light schedule hold waiting for a deposit or prepayment. Null means the time is locked.'),
+  "paymentHoldKind": zod.union([zod.literal('deposit'),zod.literal('prepayment'),zod.literal(null)]).nullish().describe('deposit is payment to get on the schedule. prepayment is payment before the job is done.'),
+  "paymentHoldReleasedAt": zod.coerce.date().nullish().describe('Set when the hold window passed without payment and the time reopened.'),
   "archivedAt": zod.coerce.date().nullish(),
   "tags": zod.array(zod.string()).optional().describe('Tag names applied to this job'),
   "skipReasonId": zod.int().nullish().describe('FK to skip_reasons — set when this occurrence was skipped with a reason'),
@@ -3899,6 +4213,10 @@ export const SkipNextOccurrenceResponse = zod.object({
   "cancellationReason": zod.string().nullish().describe('Optional reason provided by the customer when requesting cancellation'),
   "rescheduleRequestedAt": zod.string().nullish().describe('Set when the customer has requested rescheduling via the portal; null means no pending request'),
   "reschedulePreferredDate": zod.string().nullish().describe('Customer\'s preferred new date (YYYY-MM-DD), if provided with the reschedule request'),
+  "waitlistDeadline": zod.string().regex(skipNextOccurrenceResponseWaitlistDeadlineRegExp).nullish().describe('YYYY-MM-DD deadline for a waitlist job. Null when none is set.'),
+  "waitlistCompleteAfter": zod.string().regex(skipNextOccurrenceResponseWaitlistCompleteAfterRegExp).nullish().describe('YYYY-MM-DD earliest day this waitlist job may be scheduled or completed.'),
+  "waitlistRemindDaysBefore": zod.int().nullish().describe('Days before the waitlist deadline to remind office staff.'),
+  "waitlistReminderSentOn": zod.string().regex(skipNextOccurrenceResponseWaitlistReminderSentOnRegExp).nullish().describe('YYYY-MM-DD the waitlist deadline reminder was sent.'),
   "createdAt": zod.string()
 })
 
@@ -3917,6 +4235,9 @@ export const PauseRecurringSeriesBody = zod.object({
 
 export const pauseRecurringSeriesResponseOffSeasonStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
 export const pauseRecurringSeriesResponseOffSeasonEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const pauseRecurringSeriesResponseWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const pauseRecurringSeriesResponseWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const pauseRecurringSeriesResponseWaitlistReminderSentOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 
 
 export const PauseRecurringSeriesResponse = zod.object({
@@ -3926,7 +4247,7 @@ export const PauseRecurringSeriesResponse = zod.object({
   "tenantId": zod.int(),
   "title": zod.string(),
   "description": zod.string().nullish(),
-  "status": zod.enum(['scheduled', 'in_progress', 'completed', 'cancelled', 'on_hold']),
+  "status": zod.enum(['scheduled', 'in_progress', 'completed', 'cancelled', 'on_hold', 'waitlist']),
   "priority": zod.enum(['low', 'normal', 'high', 'urgent']).optional(),
   "customerId": zod.int().nullish(),
   "customerName": zod.string().nullish(),
@@ -3940,6 +4261,7 @@ export const PauseRecurringSeriesResponse = zod.object({
   "estimatedDuration": zod.int().nullish().describe('Duration stored in minutes; display as hours or minutes per tenant durationUnit setting'),
   "completedAt": zod.string().nullish(),
   "totalAmount": zod.number().optional(),
+  "invoiceFrequency": zod.enum(['each_time', 'weekly', 'monthly']).optional().describe('How often this job is invoiced. Each time, weekly, and monthly match the service rates.'),
   "invoiceId": zod.int().nullish(),
   "serviceId": zod.int().nullish(),
   "serviceName": zod.string().nullish().describe('Name of the linked tenant service, when one is linked'),
@@ -3963,8 +4285,15 @@ export const PauseRecurringSeriesResponse = zod.object({
   "inventoryItemId": zod.int(),
   "name": zod.string(),
   "quantity": zod.number(),
-  "unitPrice": zod.number(),
-  "total": zod.number()
+  "unit": zod.string().optional(),
+  "unitPrice": zod.number().describe('For a linked part, the combined price divided by the quantity used.'),
+  "total": zod.number().describe('Customer price for this line. A linked part uses one combined total, the sum of each component\'s sell price for the quantity used.'),
+  "kitComponents": zod.array(zod.object({
+  "inventoryItemId": zod.int(),
+  "name": zod.string(),
+  "quantity": zod.number(),
+  "unit": zod.string().optional()
+})).optional().describe('Other inventory items deducted with this line. Each is counted once, in its own unit.')
 })).optional().describe('Parts used on this job from inventory'),
   "suppliesNeeded": zod.array(zod.object({
   "inventoryItemId": zod.int(),
@@ -3999,6 +4328,9 @@ export const PauseRecurringSeriesResponse = zod.object({
   "originalScheduledDate": zod.string().nullish(),
   "smsReminderEnabled": zod.boolean().optional().describe('When true, the scheduler sends an SMS reminder to the customer before this job'),
   "holdFromBilling": zod.boolean().optional().describe('When true, this job is excluded from the next automatic overnight billing run. Cleared automatically once the job is billed.'),
+  "paymentHoldUntil": zod.coerce.date().nullish().describe('While this is in the future, the job is a light schedule hold waiting for a deposit or prepayment. Null means the time is locked.'),
+  "paymentHoldKind": zod.union([zod.literal('deposit'),zod.literal('prepayment'),zod.literal(null)]).nullish().describe('deposit is payment to get on the schedule. prepayment is payment before the job is done.'),
+  "paymentHoldReleasedAt": zod.coerce.date().nullish().describe('Set when the hold window passed without payment and the time reopened.'),
   "archivedAt": zod.coerce.date().nullish(),
   "tags": zod.array(zod.string()).optional().describe('Tag names applied to this job'),
   "skipReasonId": zod.int().nullish().describe('FK to skip_reasons — set when this occurrence was skipped with a reason'),
@@ -4007,6 +4339,10 @@ export const PauseRecurringSeriesResponse = zod.object({
   "cancellationReason": zod.string().nullish().describe('Optional reason provided by the customer when requesting cancellation'),
   "rescheduleRequestedAt": zod.string().nullish().describe('Set when the customer has requested rescheduling via the portal; null means no pending request'),
   "reschedulePreferredDate": zod.string().nullish().describe('Customer\'s preferred new date (YYYY-MM-DD), if provided with the reschedule request'),
+  "waitlistDeadline": zod.string().regex(pauseRecurringSeriesResponseWaitlistDeadlineRegExp).nullish().describe('YYYY-MM-DD deadline for a waitlist job. Null when none is set.'),
+  "waitlistCompleteAfter": zod.string().regex(pauseRecurringSeriesResponseWaitlistCompleteAfterRegExp).nullish().describe('YYYY-MM-DD earliest day this waitlist job may be scheduled or completed.'),
+  "waitlistRemindDaysBefore": zod.int().nullish().describe('Days before the waitlist deadline to remind office staff.'),
+  "waitlistReminderSentOn": zod.string().regex(pauseRecurringSeriesResponseWaitlistReminderSentOnRegExp).nullish().describe('YYYY-MM-DD the waitlist deadline reminder was sent.'),
   "createdAt": zod.string()
 })
 
@@ -4034,6 +4370,9 @@ export const CompleteJobParams = zod.object({
 
 export const completeJobResponseOffSeasonStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
 export const completeJobResponseOffSeasonEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const completeJobResponseWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const completeJobResponseWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const completeJobResponseWaitlistReminderSentOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 
 
 export const CompleteJobResponse = zod.object({
@@ -4043,7 +4382,7 @@ export const CompleteJobResponse = zod.object({
   "tenantId": zod.int(),
   "title": zod.string(),
   "description": zod.string().nullish(),
-  "status": zod.enum(['scheduled', 'in_progress', 'completed', 'cancelled', 'on_hold']),
+  "status": zod.enum(['scheduled', 'in_progress', 'completed', 'cancelled', 'on_hold', 'waitlist']),
   "priority": zod.enum(['low', 'normal', 'high', 'urgent']).optional(),
   "customerId": zod.int().nullish(),
   "customerName": zod.string().nullish(),
@@ -4057,6 +4396,7 @@ export const CompleteJobResponse = zod.object({
   "estimatedDuration": zod.int().nullish().describe('Duration stored in minutes; display as hours or minutes per tenant durationUnit setting'),
   "completedAt": zod.string().nullish(),
   "totalAmount": zod.number().optional(),
+  "invoiceFrequency": zod.enum(['each_time', 'weekly', 'monthly']).optional().describe('How often this job is invoiced. Each time, weekly, and monthly match the service rates.'),
   "invoiceId": zod.int().nullish(),
   "serviceId": zod.int().nullish(),
   "serviceName": zod.string().nullish().describe('Name of the linked tenant service, when one is linked'),
@@ -4080,8 +4420,15 @@ export const CompleteJobResponse = zod.object({
   "inventoryItemId": zod.int(),
   "name": zod.string(),
   "quantity": zod.number(),
-  "unitPrice": zod.number(),
-  "total": zod.number()
+  "unit": zod.string().optional(),
+  "unitPrice": zod.number().describe('For a linked part, the combined price divided by the quantity used.'),
+  "total": zod.number().describe('Customer price for this line. A linked part uses one combined total, the sum of each component\'s sell price for the quantity used.'),
+  "kitComponents": zod.array(zod.object({
+  "inventoryItemId": zod.int(),
+  "name": zod.string(),
+  "quantity": zod.number(),
+  "unit": zod.string().optional()
+})).optional().describe('Other inventory items deducted with this line. Each is counted once, in its own unit.')
 })).optional().describe('Parts used on this job from inventory'),
   "suppliesNeeded": zod.array(zod.object({
   "inventoryItemId": zod.int(),
@@ -4116,6 +4463,9 @@ export const CompleteJobResponse = zod.object({
   "originalScheduledDate": zod.string().nullish(),
   "smsReminderEnabled": zod.boolean().optional().describe('When true, the scheduler sends an SMS reminder to the customer before this job'),
   "holdFromBilling": zod.boolean().optional().describe('When true, this job is excluded from the next automatic overnight billing run. Cleared automatically once the job is billed.'),
+  "paymentHoldUntil": zod.coerce.date().nullish().describe('While this is in the future, the job is a light schedule hold waiting for a deposit or prepayment. Null means the time is locked.'),
+  "paymentHoldKind": zod.union([zod.literal('deposit'),zod.literal('prepayment'),zod.literal(null)]).nullish().describe('deposit is payment to get on the schedule. prepayment is payment before the job is done.'),
+  "paymentHoldReleasedAt": zod.coerce.date().nullish().describe('Set when the hold window passed without payment and the time reopened.'),
   "archivedAt": zod.coerce.date().nullish(),
   "tags": zod.array(zod.string()).optional().describe('Tag names applied to this job'),
   "skipReasonId": zod.int().nullish().describe('FK to skip_reasons — set when this occurrence was skipped with a reason'),
@@ -4124,6 +4474,10 @@ export const CompleteJobResponse = zod.object({
   "cancellationReason": zod.string().nullish().describe('Optional reason provided by the customer when requesting cancellation'),
   "rescheduleRequestedAt": zod.string().nullish().describe('Set when the customer has requested rescheduling via the portal; null means no pending request'),
   "reschedulePreferredDate": zod.string().nullish().describe('Customer\'s preferred new date (YYYY-MM-DD), if provided with the reschedule request'),
+  "waitlistDeadline": zod.string().regex(completeJobResponseWaitlistDeadlineRegExp).nullish().describe('YYYY-MM-DD deadline for a waitlist job. Null when none is set.'),
+  "waitlistCompleteAfter": zod.string().regex(completeJobResponseWaitlistCompleteAfterRegExp).nullish().describe('YYYY-MM-DD earliest day this waitlist job may be scheduled or completed.'),
+  "waitlistRemindDaysBefore": zod.int().nullish().describe('Days before the waitlist deadline to remind office staff.'),
+  "waitlistReminderSentOn": zod.string().regex(completeJobResponseWaitlistReminderSentOnRegExp).nullish().describe('YYYY-MM-DD the waitlist deadline reminder was sent.'),
   "createdAt": zod.string()
 })
 
@@ -4137,6 +4491,9 @@ export const ReopenJobParams = zod.object({
 
 export const reopenJobResponseOffSeasonStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
 export const reopenJobResponseOffSeasonEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const reopenJobResponseWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const reopenJobResponseWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const reopenJobResponseWaitlistReminderSentOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 
 
 export const ReopenJobResponse = zod.object({
@@ -4146,7 +4503,7 @@ export const ReopenJobResponse = zod.object({
   "tenantId": zod.int(),
   "title": zod.string(),
   "description": zod.string().nullish(),
-  "status": zod.enum(['scheduled', 'in_progress', 'completed', 'cancelled', 'on_hold']),
+  "status": zod.enum(['scheduled', 'in_progress', 'completed', 'cancelled', 'on_hold', 'waitlist']),
   "priority": zod.enum(['low', 'normal', 'high', 'urgent']).optional(),
   "customerId": zod.int().nullish(),
   "customerName": zod.string().nullish(),
@@ -4160,6 +4517,7 @@ export const ReopenJobResponse = zod.object({
   "estimatedDuration": zod.int().nullish().describe('Duration stored in minutes; display as hours or minutes per tenant durationUnit setting'),
   "completedAt": zod.string().nullish(),
   "totalAmount": zod.number().optional(),
+  "invoiceFrequency": zod.enum(['each_time', 'weekly', 'monthly']).optional().describe('How often this job is invoiced. Each time, weekly, and monthly match the service rates.'),
   "invoiceId": zod.int().nullish(),
   "serviceId": zod.int().nullish(),
   "serviceName": zod.string().nullish().describe('Name of the linked tenant service, when one is linked'),
@@ -4183,8 +4541,15 @@ export const ReopenJobResponse = zod.object({
   "inventoryItemId": zod.int(),
   "name": zod.string(),
   "quantity": zod.number(),
-  "unitPrice": zod.number(),
-  "total": zod.number()
+  "unit": zod.string().optional(),
+  "unitPrice": zod.number().describe('For a linked part, the combined price divided by the quantity used.'),
+  "total": zod.number().describe('Customer price for this line. A linked part uses one combined total, the sum of each component\'s sell price for the quantity used.'),
+  "kitComponents": zod.array(zod.object({
+  "inventoryItemId": zod.int(),
+  "name": zod.string(),
+  "quantity": zod.number(),
+  "unit": zod.string().optional()
+})).optional().describe('Other inventory items deducted with this line. Each is counted once, in its own unit.')
 })).optional().describe('Parts used on this job from inventory'),
   "suppliesNeeded": zod.array(zod.object({
   "inventoryItemId": zod.int(),
@@ -4219,6 +4584,9 @@ export const ReopenJobResponse = zod.object({
   "originalScheduledDate": zod.string().nullish(),
   "smsReminderEnabled": zod.boolean().optional().describe('When true, the scheduler sends an SMS reminder to the customer before this job'),
   "holdFromBilling": zod.boolean().optional().describe('When true, this job is excluded from the next automatic overnight billing run. Cleared automatically once the job is billed.'),
+  "paymentHoldUntil": zod.coerce.date().nullish().describe('While this is in the future, the job is a light schedule hold waiting for a deposit or prepayment. Null means the time is locked.'),
+  "paymentHoldKind": zod.union([zod.literal('deposit'),zod.literal('prepayment'),zod.literal(null)]).nullish().describe('deposit is payment to get on the schedule. prepayment is payment before the job is done.'),
+  "paymentHoldReleasedAt": zod.coerce.date().nullish().describe('Set when the hold window passed without payment and the time reopened.'),
   "archivedAt": zod.coerce.date().nullish(),
   "tags": zod.array(zod.string()).optional().describe('Tag names applied to this job'),
   "skipReasonId": zod.int().nullish().describe('FK to skip_reasons — set when this occurrence was skipped with a reason'),
@@ -4227,6 +4595,10 @@ export const ReopenJobResponse = zod.object({
   "cancellationReason": zod.string().nullish().describe('Optional reason provided by the customer when requesting cancellation'),
   "rescheduleRequestedAt": zod.string().nullish().describe('Set when the customer has requested rescheduling via the portal; null means no pending request'),
   "reschedulePreferredDate": zod.string().nullish().describe('Customer\'s preferred new date (YYYY-MM-DD), if provided with the reschedule request'),
+  "waitlistDeadline": zod.string().regex(reopenJobResponseWaitlistDeadlineRegExp).nullish().describe('YYYY-MM-DD deadline for a waitlist job. Null when none is set.'),
+  "waitlistCompleteAfter": zod.string().regex(reopenJobResponseWaitlistCompleteAfterRegExp).nullish().describe('YYYY-MM-DD earliest day this waitlist job may be scheduled or completed.'),
+  "waitlistRemindDaysBefore": zod.int().nullish().describe('Days before the waitlist deadline to remind office staff.'),
+  "waitlistReminderSentOn": zod.string().regex(reopenJobResponseWaitlistReminderSentOnRegExp).nullish().describe('YYYY-MM-DD the waitlist deadline reminder was sent.'),
   "createdAt": zod.string()
 })
 
@@ -4275,7 +4647,10 @@ export const CompleteAndInvoiceJobResponse = zod.object({
   "description": zod.string(),
   "quantity": zod.number(),
   "unitPrice": zod.number(),
-  "total": zod.number()
+  "total": zod.number(),
+  "kind": zod.union([zod.literal('service'),zod.literal('part'),zod.literal('custom'),zod.literal(null)]).nullish(),
+  "unit": zod.string().nullish(),
+  "internalCost": zod.number().nullish()
 })).optional(),
   "stripePaymentUrl": zod.string().nullish(),
   "lobLetterId": zod.string().nullish(),
@@ -4298,8 +4673,15 @@ export const GetJobPartsResponseItem = zod.object({
   "inventoryItemId": zod.int(),
   "name": zod.string(),
   "quantity": zod.number(),
-  "unitPrice": zod.number(),
-  "total": zod.number()
+  "unit": zod.string().optional(),
+  "unitPrice": zod.number().describe('For a linked part, the combined price divided by the quantity used.'),
+  "total": zod.number().describe('Customer price for this line. A linked part uses one combined total, the sum of each component\'s sell price for the quantity used.'),
+  "kitComponents": zod.array(zod.object({
+  "inventoryItemId": zod.int(),
+  "name": zod.string(),
+  "quantity": zod.number(),
+  "unit": zod.string().optional()
+})).optional().describe('Other inventory items deducted with this line. Each is counted once, in its own unit.')
 })
 export const GetJobPartsResponse = zod.array(GetJobPartsResponseItem)
 
@@ -4318,6 +4700,9 @@ export const AddJobPartBody = zod.object({
 
 export const addJobPartResponseOffSeasonStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
 export const addJobPartResponseOffSeasonEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const addJobPartResponseWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const addJobPartResponseWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const addJobPartResponseWaitlistReminderSentOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 
 
 export const AddJobPartResponse = zod.object({
@@ -4327,7 +4712,7 @@ export const AddJobPartResponse = zod.object({
   "tenantId": zod.int(),
   "title": zod.string(),
   "description": zod.string().nullish(),
-  "status": zod.enum(['scheduled', 'in_progress', 'completed', 'cancelled', 'on_hold']),
+  "status": zod.enum(['scheduled', 'in_progress', 'completed', 'cancelled', 'on_hold', 'waitlist']),
   "priority": zod.enum(['low', 'normal', 'high', 'urgent']).optional(),
   "customerId": zod.int().nullish(),
   "customerName": zod.string().nullish(),
@@ -4341,6 +4726,7 @@ export const AddJobPartResponse = zod.object({
   "estimatedDuration": zod.int().nullish().describe('Duration stored in minutes; display as hours or minutes per tenant durationUnit setting'),
   "completedAt": zod.string().nullish(),
   "totalAmount": zod.number().optional(),
+  "invoiceFrequency": zod.enum(['each_time', 'weekly', 'monthly']).optional().describe('How often this job is invoiced. Each time, weekly, and monthly match the service rates.'),
   "invoiceId": zod.int().nullish(),
   "serviceId": zod.int().nullish(),
   "serviceName": zod.string().nullish().describe('Name of the linked tenant service, when one is linked'),
@@ -4364,8 +4750,15 @@ export const AddJobPartResponse = zod.object({
   "inventoryItemId": zod.int(),
   "name": zod.string(),
   "quantity": zod.number(),
-  "unitPrice": zod.number(),
-  "total": zod.number()
+  "unit": zod.string().optional(),
+  "unitPrice": zod.number().describe('For a linked part, the combined price divided by the quantity used.'),
+  "total": zod.number().describe('Customer price for this line. A linked part uses one combined total, the sum of each component\'s sell price for the quantity used.'),
+  "kitComponents": zod.array(zod.object({
+  "inventoryItemId": zod.int(),
+  "name": zod.string(),
+  "quantity": zod.number(),
+  "unit": zod.string().optional()
+})).optional().describe('Other inventory items deducted with this line. Each is counted once, in its own unit.')
 })).optional().describe('Parts used on this job from inventory'),
   "suppliesNeeded": zod.array(zod.object({
   "inventoryItemId": zod.int(),
@@ -4400,6 +4793,9 @@ export const AddJobPartResponse = zod.object({
   "originalScheduledDate": zod.string().nullish(),
   "smsReminderEnabled": zod.boolean().optional().describe('When true, the scheduler sends an SMS reminder to the customer before this job'),
   "holdFromBilling": zod.boolean().optional().describe('When true, this job is excluded from the next automatic overnight billing run. Cleared automatically once the job is billed.'),
+  "paymentHoldUntil": zod.coerce.date().nullish().describe('While this is in the future, the job is a light schedule hold waiting for a deposit or prepayment. Null means the time is locked.'),
+  "paymentHoldKind": zod.union([zod.literal('deposit'),zod.literal('prepayment'),zod.literal(null)]).nullish().describe('deposit is payment to get on the schedule. prepayment is payment before the job is done.'),
+  "paymentHoldReleasedAt": zod.coerce.date().nullish().describe('Set when the hold window passed without payment and the time reopened.'),
   "archivedAt": zod.coerce.date().nullish(),
   "tags": zod.array(zod.string()).optional().describe('Tag names applied to this job'),
   "skipReasonId": zod.int().nullish().describe('FK to skip_reasons — set when this occurrence was skipped with a reason'),
@@ -4408,6 +4804,10 @@ export const AddJobPartResponse = zod.object({
   "cancellationReason": zod.string().nullish().describe('Optional reason provided by the customer when requesting cancellation'),
   "rescheduleRequestedAt": zod.string().nullish().describe('Set when the customer has requested rescheduling via the portal; null means no pending request'),
   "reschedulePreferredDate": zod.string().nullish().describe('Customer\'s preferred new date (YYYY-MM-DD), if provided with the reschedule request'),
+  "waitlistDeadline": zod.string().regex(addJobPartResponseWaitlistDeadlineRegExp).nullish().describe('YYYY-MM-DD deadline for a waitlist job. Null when none is set.'),
+  "waitlistCompleteAfter": zod.string().regex(addJobPartResponseWaitlistCompleteAfterRegExp).nullish().describe('YYYY-MM-DD earliest day this waitlist job may be scheduled or completed.'),
+  "waitlistRemindDaysBefore": zod.int().nullish().describe('Days before the waitlist deadline to remind office staff.'),
+  "waitlistReminderSentOn": zod.string().regex(addJobPartResponseWaitlistReminderSentOnRegExp).nullish().describe('YYYY-MM-DD the waitlist deadline reminder was sent.'),
   "createdAt": zod.string()
 })
 
@@ -4422,6 +4822,9 @@ export const RemoveJobPartParams = zod.object({
 
 export const removeJobPartResponseOffSeasonStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
 export const removeJobPartResponseOffSeasonEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const removeJobPartResponseWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const removeJobPartResponseWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const removeJobPartResponseWaitlistReminderSentOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 
 
 export const RemoveJobPartResponse = zod.object({
@@ -4431,7 +4834,7 @@ export const RemoveJobPartResponse = zod.object({
   "tenantId": zod.int(),
   "title": zod.string(),
   "description": zod.string().nullish(),
-  "status": zod.enum(['scheduled', 'in_progress', 'completed', 'cancelled', 'on_hold']),
+  "status": zod.enum(['scheduled', 'in_progress', 'completed', 'cancelled', 'on_hold', 'waitlist']),
   "priority": zod.enum(['low', 'normal', 'high', 'urgent']).optional(),
   "customerId": zod.int().nullish(),
   "customerName": zod.string().nullish(),
@@ -4445,6 +4848,7 @@ export const RemoveJobPartResponse = zod.object({
   "estimatedDuration": zod.int().nullish().describe('Duration stored in minutes; display as hours or minutes per tenant durationUnit setting'),
   "completedAt": zod.string().nullish(),
   "totalAmount": zod.number().optional(),
+  "invoiceFrequency": zod.enum(['each_time', 'weekly', 'monthly']).optional().describe('How often this job is invoiced. Each time, weekly, and monthly match the service rates.'),
   "invoiceId": zod.int().nullish(),
   "serviceId": zod.int().nullish(),
   "serviceName": zod.string().nullish().describe('Name of the linked tenant service, when one is linked'),
@@ -4468,8 +4872,15 @@ export const RemoveJobPartResponse = zod.object({
   "inventoryItemId": zod.int(),
   "name": zod.string(),
   "quantity": zod.number(),
-  "unitPrice": zod.number(),
-  "total": zod.number()
+  "unit": zod.string().optional(),
+  "unitPrice": zod.number().describe('For a linked part, the combined price divided by the quantity used.'),
+  "total": zod.number().describe('Customer price for this line. A linked part uses one combined total, the sum of each component\'s sell price for the quantity used.'),
+  "kitComponents": zod.array(zod.object({
+  "inventoryItemId": zod.int(),
+  "name": zod.string(),
+  "quantity": zod.number(),
+  "unit": zod.string().optional()
+})).optional().describe('Other inventory items deducted with this line. Each is counted once, in its own unit.')
 })).optional().describe('Parts used on this job from inventory'),
   "suppliesNeeded": zod.array(zod.object({
   "inventoryItemId": zod.int(),
@@ -4504,6 +4915,9 @@ export const RemoveJobPartResponse = zod.object({
   "originalScheduledDate": zod.string().nullish(),
   "smsReminderEnabled": zod.boolean().optional().describe('When true, the scheduler sends an SMS reminder to the customer before this job'),
   "holdFromBilling": zod.boolean().optional().describe('When true, this job is excluded from the next automatic overnight billing run. Cleared automatically once the job is billed.'),
+  "paymentHoldUntil": zod.coerce.date().nullish().describe('While this is in the future, the job is a light schedule hold waiting for a deposit or prepayment. Null means the time is locked.'),
+  "paymentHoldKind": zod.union([zod.literal('deposit'),zod.literal('prepayment'),zod.literal(null)]).nullish().describe('deposit is payment to get on the schedule. prepayment is payment before the job is done.'),
+  "paymentHoldReleasedAt": zod.coerce.date().nullish().describe('Set when the hold window passed without payment and the time reopened.'),
   "archivedAt": zod.coerce.date().nullish(),
   "tags": zod.array(zod.string()).optional().describe('Tag names applied to this job'),
   "skipReasonId": zod.int().nullish().describe('FK to skip_reasons — set when this occurrence was skipped with a reason'),
@@ -4512,6 +4926,10 @@ export const RemoveJobPartResponse = zod.object({
   "cancellationReason": zod.string().nullish().describe('Optional reason provided by the customer when requesting cancellation'),
   "rescheduleRequestedAt": zod.string().nullish().describe('Set when the customer has requested rescheduling via the portal; null means no pending request'),
   "reschedulePreferredDate": zod.string().nullish().describe('Customer\'s preferred new date (YYYY-MM-DD), if provided with the reschedule request'),
+  "waitlistDeadline": zod.string().regex(removeJobPartResponseWaitlistDeadlineRegExp).nullish().describe('YYYY-MM-DD deadline for a waitlist job. Null when none is set.'),
+  "waitlistCompleteAfter": zod.string().regex(removeJobPartResponseWaitlistCompleteAfterRegExp).nullish().describe('YYYY-MM-DD earliest day this waitlist job may be scheduled or completed.'),
+  "waitlistRemindDaysBefore": zod.int().nullish().describe('Days before the waitlist deadline to remind office staff.'),
+  "waitlistReminderSentOn": zod.string().regex(removeJobPartResponseWaitlistReminderSentOnRegExp).nullish().describe('YYYY-MM-DD the waitlist deadline reminder was sent.'),
   "createdAt": zod.string()
 })
 
@@ -5091,14 +5509,20 @@ export const RemoveCrewMemberResponse = zod.void()
 
 
 /**
- * @summary List all inventory items
+ * @summary List all inventory items. Search matches name, SKU, type, and size.
  */
 export const ListInventoryItemsQueryParams = zod.object({
   "q": zod.coerce.string().optional(),
   "category": zod.coerce.string().optional(),
+  "typeId": zod.coerce.number().int().optional().describe('Only parts stored with this type.'),
+  "sizeId": zod.coerce.number().int().optional().describe('Only parts stored with this size.'),
   "lowStock": zod.coerce.boolean().optional(),
   "availableForBlueprint": zod.coerce.boolean().optional().describe('When true, only return items flagged as usable in the Blueprint canvas palette.')
 })
+
+export const listInventoryItemsResponseReorderPointMin = 0;
+
+
 
 export const ListInventoryItemsResponseItem = zod.object({
   "id": zod.int(),
@@ -5107,18 +5531,41 @@ export const ListInventoryItemsResponseItem = zod.object({
   "sku": zod.string(),
   "description": zod.string().nullish(),
   "category": zod.string().nullish(),
+  "typeId": zod.int().nullish().describe('Parent type, such as Pipe or Fitting. Null when the part has no type.'),
+  "typeName": zod.string().nullish().describe('Name of the stored type.'),
+  "sizeId": zod.int().nullish().describe('Size under the part\'s type. Null when the part has no size.'),
+  "sizeName": zod.string().nullish().describe('Name of the stored size.'),
+  "lengthReceived": zod.number().nullish().describe('Feet of pipe recorded when stock arrived. Null when length is not tracked.'),
+  "pricePerFoot": zod.number().nullish().describe('Sell price per foot. When set, this is the price used when the part is sold.'),
+  "vendorId": zod.int().nullish().describe('Supplier chosen from existing vendors. Null when no vendor is assigned.'),
+  "vendorName": zod.string().nullish().describe('Name of the vendor chosen as this part\'s supplier.'),
   "costPrice": zod.number().nullish().describe('What we pay for the item. Only returned for admin/manager roles (or when showCostPriceToTech is true).'),
-  "unitPrice": zod.number().describe('Sell price — what we charge customers.'),
+  "unitPrice": zod.number().describe('Sell price charged to customers. For pipe, this is the per-foot price.'),
   "markupPct": zod.number().optional().describe('Markup percentage applied to cost price.'),
   "markedUpPrice": zod.number().optional(),
-  "quantity": zod.int(),
-  "reorderPoint": zod.int().optional(),
+  "quantity": zod.number().describe('Quantity on hand. Chemical sizes can be fractional after gallon and ounce conversion.'),
+  "reorderPoint": zod.int().min(listInventoryItemsResponseReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock.'),
   "unit": zod.string().optional(),
+  "stockAlerts": zod.boolean().optional().describe('When false, the item stays in inventory but is left out of low-stock and reorder alerts.'),
   "isLowStock": zod.boolean().optional(),
+  "catalogKind": zod.enum(['part', 'kit']).optional().describe('part is a stocked item. kit is its own catalog item. linkedParts are the parts that kit uses. Using the kit on a job, or reducing its quantity in inventory, deducts those parts. Saving an estimate or invoice does not.'),
+  "linkedParts": zod.union([zod.null(),zod.object({
+  "quantity": zod.number().describe('This much of the parent part. 1 means each component quantity is for one unit. Both sides of the ratio are set by the user.'),
+  "components": zod.array(zod.object({
+  "inventoryItemId": zod.int(),
+  "name": zod.string().optional(),
+  "quantity": zod.number().describe('Amount of this part in the ratio. 10 stakes with a parent quantity of 100 means 50 of the parent uses 5 stakes.'),
+  "unit": zod.string().optional().describe('The component\'s own inventory unit. A pound component stays in pounds.'),
+  "onHand": zod.number().optional()
+})),
+  "combinedCost": zod.number().nullish().describe('Buy cost of 1 unit from the sum of component costs. Null when buy prices are hidden.'),
+  "costOverride": zod.number().nullish().describe('Optional buy cost for 1 unit. Null uses the sum of component costs. The job charges this cost with the part\'s markup.')
+})]).optional().describe('Parts this item uses, at a ratio. Present on a kit. Null when the item stands alone.'),
   "availableForBlueprint": zod.boolean().optional().describe('When true, this item is offered as a pickable option in the Blueprint canvas palette.'),
   "commissionPct": zod.number().nullish().describe('Percentage of the markup (sell - buy) awarded to the salesperson as commission. Null means 0%.'),
   "supplierId": zod.int().nullish().describe('FK to inventory_suppliers. Null if no supplier assigned.'),
   "supplierName": zod.string().nullish().describe('Denormalized supplier name for display convenience.'),
+  "stockItemId": zod.int().nullish().describe('Item that owns the on-hand quantity. Null when this row keeps its own stock. Copies share that pile.'),
   "createdAt": zod.string()
 })
 export const ListInventoryItemsResponse = zod.array(ListInventoryItemsResponseItem)
@@ -5127,20 +5574,47 @@ export const ListInventoryItemsResponse = zod.array(ListInventoryItemsResponseIt
 /**
  * @summary Create a new inventory item
  */
+export const createInventoryItemBodyReorderPointMin = 0;
+
+
+
 export const CreateInventoryItemBody = zod.object({
   "name": zod.string(),
   "sku": zod.string(),
   "description": zod.string().optional(),
   "category": zod.string().optional(),
+  "typeId": zod.int().nullish().describe('Type to store on the part. Null leaves the part untyped.'),
+  "sizeId": zod.int().nullish().describe('Size under typeId. Must belong to that type.'),
   "costPrice": zod.number().describe('What we pay for the item (buy price).'),
   "markupPct": zod.number().optional().describe('Override markup %. Defaults to tenant default if omitted.'),
-  "quantity": zod.int(),
-  "reorderPoint": zod.int().optional(),
+  "quantity": zod.number().describe('Quantity on hand. Chemical sizes can include a fraction of a gallon or ounce.'),
+  "reorderPoint": zod.int().min(createInventoryItemBodyReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is saved and is not the same as leaving the field blank.'),
   "unit": zod.string().optional(),
+  "stockAlerts": zod.boolean().optional().describe('When false, the item is left out of low-stock and reorder alerts. Defaults to true.'),
   "availableForBlueprint": zod.boolean().optional().describe('When true, this item is offered as a pickable option in the Blueprint canvas palette.'),
   "commissionPct": zod.number().optional().describe('Percentage of the markup (sell - buy) awarded to the salesperson as commission.'),
-  "supplierId": zod.int().optional().describe('FK to inventory_suppliers.')
+  "supplierId": zod.int().optional().describe('FK to inventory_suppliers.'),
+  "catalogKind": zod.enum(['part', 'kit']).optional().describe('kit creates this row as its own kit. The parts it uses are linkedParts. Omit to store a part, or a kit when linkedParts has components.'),
+  "linkedParts": zod.union([zod.null(),zod.object({
+  "quantity": zod.number().describe('This much of the parent part. 1 means each component quantity is for one unit. Both sides of the ratio are set by the user.'),
+  "components": zod.array(zod.object({
+  "inventoryItemId": zod.int(),
+  "name": zod.string().optional(),
+  "quantity": zod.number().describe('Amount of this part in the ratio. 10 stakes with a parent quantity of 100 means 50 of the parent uses 5 stakes.'),
+  "unit": zod.string().optional().describe('The component\'s own inventory unit. A pound component stays in pounds.'),
+  "onHand": zod.number().optional()
+})),
+  "combinedCost": zod.number().nullish().describe('Buy cost of 1 unit from the sum of component costs. Null when buy prices are hidden.'),
+  "costOverride": zod.number().nullish().describe('Optional buy cost for 1 unit. Null uses the sum of component costs. The job charges this cost with the part\'s markup.')
+})]).optional().describe('Parts this item uses, at a ratio. Sending components stores the row as a kit. Null leaves a new part unlinked.'),
+  "lengthReceived": zod.number().nullish().describe('Feet of pipe received with this stock. Null clears it.'),
+  "pricePerFoot": zod.number().nullish().describe('Per-foot sell price. Null clears it. When set, sales use this price.'),
+  "vendorId": zod.int().nullish().describe('Existing vendor to store as this part\'s supplier. Null clears it.')
 })
+
+export const createInventoryItemResponseReorderPointMin = 0;
+
+
 
 export const CreateInventoryItemResponse = zod.object({
   "id": zod.int(),
@@ -5149,20 +5623,264 @@ export const CreateInventoryItemResponse = zod.object({
   "sku": zod.string(),
   "description": zod.string().nullish(),
   "category": zod.string().nullish(),
+  "typeId": zod.int().nullish().describe('Parent type, such as Pipe or Fitting. Null when the part has no type.'),
+  "typeName": zod.string().nullish().describe('Name of the stored type.'),
+  "sizeId": zod.int().nullish().describe('Size under the part\'s type. Null when the part has no size.'),
+  "sizeName": zod.string().nullish().describe('Name of the stored size.'),
+  "lengthReceived": zod.number().nullish().describe('Feet of pipe recorded when stock arrived. Null when length is not tracked.'),
+  "pricePerFoot": zod.number().nullish().describe('Sell price per foot. When set, this is the price used when the part is sold.'),
+  "vendorId": zod.int().nullish().describe('Supplier chosen from existing vendors. Null when no vendor is assigned.'),
+  "vendorName": zod.string().nullish().describe('Name of the vendor chosen as this part\'s supplier.'),
   "costPrice": zod.number().nullish().describe('What we pay for the item. Only returned for admin/manager roles (or when showCostPriceToTech is true).'),
-  "unitPrice": zod.number().describe('Sell price — what we charge customers.'),
+  "unitPrice": zod.number().describe('Sell price charged to customers. For pipe, this is the per-foot price.'),
   "markupPct": zod.number().optional().describe('Markup percentage applied to cost price.'),
   "markedUpPrice": zod.number().optional(),
-  "quantity": zod.int(),
-  "reorderPoint": zod.int().optional(),
+  "quantity": zod.number().describe('Quantity on hand. Chemical sizes can be fractional after gallon and ounce conversion.'),
+  "reorderPoint": zod.int().min(createInventoryItemResponseReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock.'),
   "unit": zod.string().optional(),
+  "stockAlerts": zod.boolean().optional().describe('When false, the item stays in inventory but is left out of low-stock and reorder alerts.'),
   "isLowStock": zod.boolean().optional(),
+  "catalogKind": zod.enum(['part', 'kit']).optional().describe('part is a stocked item. kit is its own catalog item. linkedParts are the parts that kit uses. Using the kit on a job, or reducing its quantity in inventory, deducts those parts. Saving an estimate or invoice does not.'),
+  "linkedParts": zod.union([zod.null(),zod.object({
+  "quantity": zod.number().describe('This much of the parent part. 1 means each component quantity is for one unit. Both sides of the ratio are set by the user.'),
+  "components": zod.array(zod.object({
+  "inventoryItemId": zod.int(),
+  "name": zod.string().optional(),
+  "quantity": zod.number().describe('Amount of this part in the ratio. 10 stakes with a parent quantity of 100 means 50 of the parent uses 5 stakes.'),
+  "unit": zod.string().optional().describe('The component\'s own inventory unit. A pound component stays in pounds.'),
+  "onHand": zod.number().optional()
+})),
+  "combinedCost": zod.number().nullish().describe('Buy cost of 1 unit from the sum of component costs. Null when buy prices are hidden.'),
+  "costOverride": zod.number().nullish().describe('Optional buy cost for 1 unit. Null uses the sum of component costs. The job charges this cost with the part\'s markup.')
+})]).optional().describe('Parts this item uses, at a ratio. Present on a kit. Null when the item stands alone.'),
   "availableForBlueprint": zod.boolean().optional().describe('When true, this item is offered as a pickable option in the Blueprint canvas palette.'),
   "commissionPct": zod.number().nullish().describe('Percentage of the markup (sell - buy) awarded to the salesperson as commission. Null means 0%.'),
   "supplierId": zod.int().nullish().describe('FK to inventory_suppliers. Null if no supplier assigned.'),
   "supplierName": zod.string().nullish().describe('Denormalized supplier name for display convenience.'),
+  "stockItemId": zod.int().nullish().describe('Item that owns the on-hand quantity. Null when this row keeps its own stock. Copies share that pile.'),
   "createdAt": zod.string()
 })
+
+
+/**
+ * Each copy is its own catalog item with a new SKU and a name ending in " copy". By default the copy has its own stock, starting at 0. Set shareStock to keep the copy on the source pile, including when the source is already a shared copy.
+ * @summary Duplicate inventory items
+ */
+export const duplicateInventoryItemsBodyIdsMax = 100;
+
+export const duplicateInventoryItemsBodyShareStockDefault = false;
+
+export const DuplicateInventoryItemsBody = zod.object({
+  "ids": zod.array(zod.int()).min(1).max(duplicateInventoryItemsBodyIdsMax).describe('Inventory items to copy. Each becomes its own catalog item.'),
+  "shareStock": zod.boolean().default(duplicateInventoryItemsBodyShareStockDefault).describe('When true, each copy uses the source on-hand pile. When false or omitted, each copy has its own stock starting at 0.')
+})
+
+export const duplicateInventoryItemsResponseItemsItemReorderPointMin = 0;
+
+
+
+export const DuplicateInventoryItemsResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.int(),
+  "tenantId": zod.int(),
+  "name": zod.string(),
+  "sku": zod.string(),
+  "description": zod.string().nullish(),
+  "category": zod.string().nullish(),
+  "typeId": zod.int().nullish().describe('Parent type, such as Pipe or Fitting. Null when the part has no type.'),
+  "typeName": zod.string().nullish().describe('Name of the stored type.'),
+  "sizeId": zod.int().nullish().describe('Size under the part\'s type. Null when the part has no size.'),
+  "sizeName": zod.string().nullish().describe('Name of the stored size.'),
+  "lengthReceived": zod.number().nullish().describe('Feet of pipe recorded when stock arrived. Null when length is not tracked.'),
+  "pricePerFoot": zod.number().nullish().describe('Sell price per foot. When set, this is the price used when the part is sold.'),
+  "vendorId": zod.int().nullish().describe('Supplier chosen from existing vendors. Null when no vendor is assigned.'),
+  "vendorName": zod.string().nullish().describe('Name of the vendor chosen as this part\'s supplier.'),
+  "costPrice": zod.number().nullish().describe('What we pay for the item. Only returned for admin/manager roles (or when showCostPriceToTech is true).'),
+  "unitPrice": zod.number().describe('Sell price charged to customers. For pipe, this is the per-foot price.'),
+  "markupPct": zod.number().optional().describe('Markup percentage applied to cost price.'),
+  "markedUpPrice": zod.number().optional(),
+  "quantity": zod.number().describe('Quantity on hand. Chemical sizes can be fractional after gallon and ounce conversion.'),
+  "reorderPoint": zod.int().min(duplicateInventoryItemsResponseItemsItemReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock.'),
+  "unit": zod.string().optional(),
+  "stockAlerts": zod.boolean().optional().describe('When false, the item stays in inventory but is left out of low-stock and reorder alerts.'),
+  "isLowStock": zod.boolean().optional(),
+  "catalogKind": zod.enum(['part', 'kit']).optional().describe('part is a stocked item. kit is its own catalog item. linkedParts are the parts that kit uses. Using the kit on a job, or reducing its quantity in inventory, deducts those parts. Saving an estimate or invoice does not.'),
+  "linkedParts": zod.union([zod.null(),zod.object({
+  "quantity": zod.number().describe('This much of the parent part. 1 means each component quantity is for one unit. Both sides of the ratio are set by the user.'),
+  "components": zod.array(zod.object({
+  "inventoryItemId": zod.int(),
+  "name": zod.string().optional(),
+  "quantity": zod.number().describe('Amount of this part in the ratio. 10 stakes with a parent quantity of 100 means 50 of the parent uses 5 stakes.'),
+  "unit": zod.string().optional().describe('The component\'s own inventory unit. A pound component stays in pounds.'),
+  "onHand": zod.number().optional()
+})),
+  "combinedCost": zod.number().nullish().describe('Buy cost of 1 unit from the sum of component costs. Null when buy prices are hidden.'),
+  "costOverride": zod.number().nullish().describe('Optional buy cost for 1 unit. Null uses the sum of component costs. The job charges this cost with the part\'s markup.')
+})]).optional().describe('Parts this item uses, at a ratio. Present on a kit. Null when the item stands alone.'),
+  "availableForBlueprint": zod.boolean().optional().describe('When true, this item is offered as a pickable option in the Blueprint canvas palette.'),
+  "commissionPct": zod.number().nullish().describe('Percentage of the markup (sell - buy) awarded to the salesperson as commission. Null means 0%.'),
+  "supplierId": zod.int().nullish().describe('FK to inventory_suppliers. Null if no supplier assigned.'),
+  "supplierName": zod.string().nullish().describe('Denormalized supplier name for display convenience.'),
+  "stockItemId": zod.int().nullish().describe('Item that owns the on-hand quantity. Null when this row keeps its own stock. Copies share that pile.'),
+  "createdAt": zod.string()
+}))
+})
+
+
+/**
+ * @summary List inventory types
+ */
+export const ListInventoryTypesResponseItem = zod.object({
+  "id": zod.int(),
+  "tenantId": zod.int(),
+  "name": zod.string(),
+  "sortOrder": zod.int(),
+  "createdAt": zod.string()
+})
+export const ListInventoryTypesResponse = zod.array(ListInventoryTypesResponseItem)
+
+
+/**
+ * @summary Add an inventory type (office only)
+ */
+export const CreateInventoryTypeBody = zod.object({
+  "name": zod.string()
+})
+
+export const CreateInventoryTypeResponse = zod.object({
+  "id": zod.int(),
+  "tenantId": zod.int(),
+  "name": zod.string(),
+  "sortOrder": zod.int(),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Rename an inventory type (office only)
+ */
+export const UpdateInventoryTypeParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const UpdateInventoryTypeBody = zod.object({
+  "name": zod.string()
+})
+
+export const UpdateInventoryTypeResponse = zod.object({
+  "id": zod.int(),
+  "tenantId": zod.int(),
+  "name": zod.string(),
+  "sortOrder": zod.int(),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Remove an inventory type (office only). Parts keep their other details.
+ */
+export const DeleteInventoryTypeParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const DeleteInventoryTypeResponse = zod.void()
+
+
+/**
+ * @summary List inventory sizes
+ */
+export const ListInventorySizesQueryParams = zod.object({
+  "typeId": zod.coerce.number().int().optional().describe('When set, only sizes that belong to this type.')
+})
+
+export const ListInventorySizesResponseItem = zod.object({
+  "id": zod.int(),
+  "tenantId": zod.int(),
+  "typeId": zod.int(),
+  "name": zod.string(),
+  "sortOrder": zod.int(),
+  "volumeAmount": zod.number().nullish().describe('Chemical in one unit of an item that uses this size. Null when the size has no volume.'),
+  "volumeUnit": zod.string().nullish().describe('gal, oz, l, or lb. Gallons and ounces convert. Pounds stay weight.'),
+  "coverageAmount": zod.number().nullish().describe('Area one unit of this size covers, such as 100 square feet per roll.'),
+  "coverageUnit": zod.string().nullish().describe('sqft. Area is not converted to gallons or pounds.'),
+  "lengthAmount": zod.number().nullish().describe('Length this size stores, such as 10 feet or 6 inches. Null when the size has no length.'),
+  "lengthUnit": zod.string().nullish().describe('ft or in. Feet and inches convert. Length is not converted to area, volume, or weight.'),
+  "createdAt": zod.string()
+})
+export const ListInventorySizesResponse = zod.array(ListInventorySizesResponseItem)
+
+
+/**
+ * @summary Add a size under a type (office only)
+ */
+export const CreateInventorySizeBody = zod.object({
+  "typeId": zod.int(),
+  "name": zod.string(),
+  "volumeAmount": zod.number().nullish(),
+  "volumeUnit": zod.string().nullish(),
+  "coverageAmount": zod.number().nullish(),
+  "coverageUnit": zod.string().nullish(),
+  "lengthAmount": zod.number().nullish(),
+  "lengthUnit": zod.string().nullish()
+})
+
+export const CreateInventorySizeResponse = zod.object({
+  "id": zod.int(),
+  "tenantId": zod.int(),
+  "typeId": zod.int(),
+  "name": zod.string(),
+  "sortOrder": zod.int(),
+  "volumeAmount": zod.number().nullish().describe('Chemical in one unit of an item that uses this size. Null when the size has no volume.'),
+  "volumeUnit": zod.string().nullish().describe('gal, oz, l, or lb. Gallons and ounces convert. Pounds stay weight.'),
+  "coverageAmount": zod.number().nullish().describe('Area one unit of this size covers, such as 100 square feet per roll.'),
+  "coverageUnit": zod.string().nullish().describe('sqft. Area is not converted to gallons or pounds.'),
+  "lengthAmount": zod.number().nullish().describe('Length this size stores, such as 10 feet or 6 inches. Null when the size has no length.'),
+  "lengthUnit": zod.string().nullish().describe('ft or in. Feet and inches convert. Length is not converted to area, volume, or weight.'),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Rename a size (office only)
+ */
+export const UpdateInventorySizeParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const UpdateInventorySizeBody = zod.object({
+  "name": zod.string(),
+  "volumeAmount": zod.number().nullish(),
+  "volumeUnit": zod.string().nullish(),
+  "coverageAmount": zod.number().nullish(),
+  "coverageUnit": zod.string().nullish(),
+  "lengthAmount": zod.number().nullish(),
+  "lengthUnit": zod.string().nullish()
+})
+
+export const UpdateInventorySizeResponse = zod.object({
+  "id": zod.int(),
+  "tenantId": zod.int(),
+  "typeId": zod.int(),
+  "name": zod.string(),
+  "sortOrder": zod.int(),
+  "volumeAmount": zod.number().nullish().describe('Chemical in one unit of an item that uses this size. Null when the size has no volume.'),
+  "volumeUnit": zod.string().nullish().describe('gal, oz, l, or lb. Gallons and ounces convert. Pounds stay weight.'),
+  "coverageAmount": zod.number().nullish().describe('Area one unit of this size covers, such as 100 square feet per roll.'),
+  "coverageUnit": zod.string().nullish().describe('sqft. Area is not converted to gallons or pounds.'),
+  "lengthAmount": zod.number().nullish().describe('Length this size stores, such as 10 feet or 6 inches. Null when the size has no length.'),
+  "lengthUnit": zod.string().nullish().describe('ft or in. Feet and inches convert. Length is not converted to area, volume, or weight.'),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Remove a size (office only). Parts keep their type.
+ */
+export const DeleteInventorySizeParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const DeleteInventorySizeResponse = zod.void()
 
 
 /**
@@ -5172,6 +5890,10 @@ export const GetInventoryItemParams = zod.object({
   "id": zod.coerce.number().int()
 })
 
+export const getInventoryItemResponseReorderPointMin = 0;
+
+
+
 export const GetInventoryItemResponse = zod.object({
   "id": zod.int(),
   "tenantId": zod.int(),
@@ -5179,18 +5901,41 @@ export const GetInventoryItemResponse = zod.object({
   "sku": zod.string(),
   "description": zod.string().nullish(),
   "category": zod.string().nullish(),
+  "typeId": zod.int().nullish().describe('Parent type, such as Pipe or Fitting. Null when the part has no type.'),
+  "typeName": zod.string().nullish().describe('Name of the stored type.'),
+  "sizeId": zod.int().nullish().describe('Size under the part\'s type. Null when the part has no size.'),
+  "sizeName": zod.string().nullish().describe('Name of the stored size.'),
+  "lengthReceived": zod.number().nullish().describe('Feet of pipe recorded when stock arrived. Null when length is not tracked.'),
+  "pricePerFoot": zod.number().nullish().describe('Sell price per foot. When set, this is the price used when the part is sold.'),
+  "vendorId": zod.int().nullish().describe('Supplier chosen from existing vendors. Null when no vendor is assigned.'),
+  "vendorName": zod.string().nullish().describe('Name of the vendor chosen as this part\'s supplier.'),
   "costPrice": zod.number().nullish().describe('What we pay for the item. Only returned for admin/manager roles (or when showCostPriceToTech is true).'),
-  "unitPrice": zod.number().describe('Sell price — what we charge customers.'),
+  "unitPrice": zod.number().describe('Sell price charged to customers. For pipe, this is the per-foot price.'),
   "markupPct": zod.number().optional().describe('Markup percentage applied to cost price.'),
   "markedUpPrice": zod.number().optional(),
-  "quantity": zod.int(),
-  "reorderPoint": zod.int().optional(),
+  "quantity": zod.number().describe('Quantity on hand. Chemical sizes can be fractional after gallon and ounce conversion.'),
+  "reorderPoint": zod.int().min(getInventoryItemResponseReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock.'),
   "unit": zod.string().optional(),
+  "stockAlerts": zod.boolean().optional().describe('When false, the item stays in inventory but is left out of low-stock and reorder alerts.'),
   "isLowStock": zod.boolean().optional(),
+  "catalogKind": zod.enum(['part', 'kit']).optional().describe('part is a stocked item. kit is its own catalog item. linkedParts are the parts that kit uses. Using the kit on a job, or reducing its quantity in inventory, deducts those parts. Saving an estimate or invoice does not.'),
+  "linkedParts": zod.union([zod.null(),zod.object({
+  "quantity": zod.number().describe('This much of the parent part. 1 means each component quantity is for one unit. Both sides of the ratio are set by the user.'),
+  "components": zod.array(zod.object({
+  "inventoryItemId": zod.int(),
+  "name": zod.string().optional(),
+  "quantity": zod.number().describe('Amount of this part in the ratio. 10 stakes with a parent quantity of 100 means 50 of the parent uses 5 stakes.'),
+  "unit": zod.string().optional().describe('The component\'s own inventory unit. A pound component stays in pounds.'),
+  "onHand": zod.number().optional()
+})),
+  "combinedCost": zod.number().nullish().describe('Buy cost of 1 unit from the sum of component costs. Null when buy prices are hidden.'),
+  "costOverride": zod.number().nullish().describe('Optional buy cost for 1 unit. Null uses the sum of component costs. The job charges this cost with the part\'s markup.')
+})]).optional().describe('Parts this item uses, at a ratio. Present on a kit. Null when the item stands alone.'),
   "availableForBlueprint": zod.boolean().optional().describe('When true, this item is offered as a pickable option in the Blueprint canvas palette.'),
   "commissionPct": zod.number().nullish().describe('Percentage of the markup (sell - buy) awarded to the salesperson as commission. Null means 0%.'),
   "supplierId": zod.int().nullish().describe('FK to inventory_suppliers. Null if no supplier assigned.'),
   "supplierName": zod.string().nullish().describe('Denormalized supplier name for display convenience.'),
+  "stockItemId": zod.int().nullish().describe('Item that owns the on-hand quantity. Null when this row keeps its own stock. Copies share that pile.'),
   "createdAt": zod.string()
 })
 
@@ -5202,19 +5947,46 @@ export const UpdateInventoryItemParams = zod.object({
   "id": zod.coerce.number().int()
 })
 
+export const updateInventoryItemBodyReorderPointMin = 0;
+
+
+
 export const UpdateInventoryItemBody = zod.object({
   "name": zod.string().optional(),
   "description": zod.string().optional(),
   "category": zod.string().optional(),
+  "typeId": zod.int().nullish().describe('Type to store. Null clears the type and its size.'),
+  "sizeId": zod.int().nullish().describe('Size under the part\'s type. Null clears the size.'),
   "costPrice": zod.number().optional(),
   "markupPct": zod.number().optional(),
-  "quantity": zod.int().optional(),
-  "reorderPoint": zod.int().optional(),
+  "quantity": zod.number().optional().describe('Quantity on hand. Chemical sizes can include a fraction of a gallon or ounce.'),
+  "reorderPoint": zod.int().min(updateInventoryItemBodyReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is saved and is not the same as leaving the field blank.'),
   "unit": zod.string().optional(),
+  "stockAlerts": zod.boolean().optional().describe('When false, the item is left out of low-stock and reorder alerts.'),
   "availableForBlueprint": zod.boolean().optional().describe('When true, this item is offered as a pickable option in the Blueprint canvas palette.'),
   "commissionPct": zod.number().optional().describe('Percentage of the markup (sell - buy) awarded to the salesperson as commission.'),
-  "supplierId": zod.int().nullish().describe('FK to inventory_suppliers. Pass null to unlink.')
+  "supplierId": zod.int().nullish().describe('FK to inventory_suppliers. Pass null to unlink.'),
+  "catalogKind": zod.enum(['part', 'kit']).optional().describe('kit keeps this row as its own kit and requires the parts it uses. Sending linkedParts with components stores a kit. Null linkedParts stores a part.'),
+  "linkedParts": zod.union([zod.null(),zod.object({
+  "quantity": zod.number().describe('This much of the parent part. 1 means each component quantity is for one unit. Both sides of the ratio are set by the user.'),
+  "components": zod.array(zod.object({
+  "inventoryItemId": zod.int(),
+  "name": zod.string().optional(),
+  "quantity": zod.number().describe('Amount of this part in the ratio. 10 stakes with a parent quantity of 100 means 50 of the parent uses 5 stakes.'),
+  "unit": zod.string().optional().describe('The component\'s own inventory unit. A pound component stays in pounds.'),
+  "onHand": zod.number().optional()
+})),
+  "combinedCost": zod.number().nullish().describe('Buy cost of 1 unit from the sum of component costs. Null when buy prices are hidden.'),
+  "costOverride": zod.number().nullish().describe('Optional buy cost for 1 unit. Null uses the sum of component costs. The job charges this cost with the part\'s markup.')
+})]).optional().describe('Parts this item uses, at a ratio. Sending components stores the row as a kit. Null clears the link and stores a part.'),
+  "lengthReceived": zod.number().nullish().describe('Feet of pipe received with this stock. Null clears it.'),
+  "pricePerFoot": zod.number().nullish().describe('Per-foot sell price. Null clears it. When set, sales use this price.'),
+  "vendorId": zod.int().nullish().describe('Existing vendor to store as this part\'s supplier. Null clears it.')
 })
+
+export const updateInventoryItemResponseReorderPointMin = 0;
+
+
 
 export const UpdateInventoryItemResponse = zod.object({
   "id": zod.int(),
@@ -5223,18 +5995,41 @@ export const UpdateInventoryItemResponse = zod.object({
   "sku": zod.string(),
   "description": zod.string().nullish(),
   "category": zod.string().nullish(),
+  "typeId": zod.int().nullish().describe('Parent type, such as Pipe or Fitting. Null when the part has no type.'),
+  "typeName": zod.string().nullish().describe('Name of the stored type.'),
+  "sizeId": zod.int().nullish().describe('Size under the part\'s type. Null when the part has no size.'),
+  "sizeName": zod.string().nullish().describe('Name of the stored size.'),
+  "lengthReceived": zod.number().nullish().describe('Feet of pipe recorded when stock arrived. Null when length is not tracked.'),
+  "pricePerFoot": zod.number().nullish().describe('Sell price per foot. When set, this is the price used when the part is sold.'),
+  "vendorId": zod.int().nullish().describe('Supplier chosen from existing vendors. Null when no vendor is assigned.'),
+  "vendorName": zod.string().nullish().describe('Name of the vendor chosen as this part\'s supplier.'),
   "costPrice": zod.number().nullish().describe('What we pay for the item. Only returned for admin/manager roles (or when showCostPriceToTech is true).'),
-  "unitPrice": zod.number().describe('Sell price — what we charge customers.'),
+  "unitPrice": zod.number().describe('Sell price charged to customers. For pipe, this is the per-foot price.'),
   "markupPct": zod.number().optional().describe('Markup percentage applied to cost price.'),
   "markedUpPrice": zod.number().optional(),
-  "quantity": zod.int(),
-  "reorderPoint": zod.int().optional(),
+  "quantity": zod.number().describe('Quantity on hand. Chemical sizes can be fractional after gallon and ounce conversion.'),
+  "reorderPoint": zod.int().min(updateInventoryItemResponseReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock.'),
   "unit": zod.string().optional(),
+  "stockAlerts": zod.boolean().optional().describe('When false, the item stays in inventory but is left out of low-stock and reorder alerts.'),
   "isLowStock": zod.boolean().optional(),
+  "catalogKind": zod.enum(['part', 'kit']).optional().describe('part is a stocked item. kit is its own catalog item. linkedParts are the parts that kit uses. Using the kit on a job, or reducing its quantity in inventory, deducts those parts. Saving an estimate or invoice does not.'),
+  "linkedParts": zod.union([zod.null(),zod.object({
+  "quantity": zod.number().describe('This much of the parent part. 1 means each component quantity is for one unit. Both sides of the ratio are set by the user.'),
+  "components": zod.array(zod.object({
+  "inventoryItemId": zod.int(),
+  "name": zod.string().optional(),
+  "quantity": zod.number().describe('Amount of this part in the ratio. 10 stakes with a parent quantity of 100 means 50 of the parent uses 5 stakes.'),
+  "unit": zod.string().optional().describe('The component\'s own inventory unit. A pound component stays in pounds.'),
+  "onHand": zod.number().optional()
+})),
+  "combinedCost": zod.number().nullish().describe('Buy cost of 1 unit from the sum of component costs. Null when buy prices are hidden.'),
+  "costOverride": zod.number().nullish().describe('Optional buy cost for 1 unit. Null uses the sum of component costs. The job charges this cost with the part\'s markup.')
+})]).optional().describe('Parts this item uses, at a ratio. Present on a kit. Null when the item stands alone.'),
   "availableForBlueprint": zod.boolean().optional().describe('When true, this item is offered as a pickable option in the Blueprint canvas palette.'),
   "commissionPct": zod.number().nullish().describe('Percentage of the markup (sell - buy) awarded to the salesperson as commission. Null means 0%.'),
   "supplierId": zod.int().nullish().describe('FK to inventory_suppliers. Null if no supplier assigned.'),
   "supplierName": zod.string().nullish().describe('Denormalized supplier name for display convenience.'),
+  "stockItemId": zod.int().nullish().describe('Item that owns the on-hand quantity. Null when this row keeps its own stock. Copies share that pile.'),
   "createdAt": zod.string()
 })
 
@@ -5261,6 +6056,10 @@ export const AdjustInventoryStockBody = zod.object({
   "reason": zod.string().optional()
 })
 
+export const adjustInventoryStockResponseReorderPointMin = 0;
+
+
+
 export const AdjustInventoryStockResponse = zod.object({
   "id": zod.int(),
   "tenantId": zod.int(),
@@ -5268,18 +6067,41 @@ export const AdjustInventoryStockResponse = zod.object({
   "sku": zod.string(),
   "description": zod.string().nullish(),
   "category": zod.string().nullish(),
+  "typeId": zod.int().nullish().describe('Parent type, such as Pipe or Fitting. Null when the part has no type.'),
+  "typeName": zod.string().nullish().describe('Name of the stored type.'),
+  "sizeId": zod.int().nullish().describe('Size under the part\'s type. Null when the part has no size.'),
+  "sizeName": zod.string().nullish().describe('Name of the stored size.'),
+  "lengthReceived": zod.number().nullish().describe('Feet of pipe recorded when stock arrived. Null when length is not tracked.'),
+  "pricePerFoot": zod.number().nullish().describe('Sell price per foot. When set, this is the price used when the part is sold.'),
+  "vendorId": zod.int().nullish().describe('Supplier chosen from existing vendors. Null when no vendor is assigned.'),
+  "vendorName": zod.string().nullish().describe('Name of the vendor chosen as this part\'s supplier.'),
   "costPrice": zod.number().nullish().describe('What we pay for the item. Only returned for admin/manager roles (or when showCostPriceToTech is true).'),
-  "unitPrice": zod.number().describe('Sell price — what we charge customers.'),
+  "unitPrice": zod.number().describe('Sell price charged to customers. For pipe, this is the per-foot price.'),
   "markupPct": zod.number().optional().describe('Markup percentage applied to cost price.'),
   "markedUpPrice": zod.number().optional(),
-  "quantity": zod.int(),
-  "reorderPoint": zod.int().optional(),
+  "quantity": zod.number().describe('Quantity on hand. Chemical sizes can be fractional after gallon and ounce conversion.'),
+  "reorderPoint": zod.int().min(adjustInventoryStockResponseReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock.'),
   "unit": zod.string().optional(),
+  "stockAlerts": zod.boolean().optional().describe('When false, the item stays in inventory but is left out of low-stock and reorder alerts.'),
   "isLowStock": zod.boolean().optional(),
+  "catalogKind": zod.enum(['part', 'kit']).optional().describe('part is a stocked item. kit is its own catalog item. linkedParts are the parts that kit uses. Using the kit on a job, or reducing its quantity in inventory, deducts those parts. Saving an estimate or invoice does not.'),
+  "linkedParts": zod.union([zod.null(),zod.object({
+  "quantity": zod.number().describe('This much of the parent part. 1 means each component quantity is for one unit. Both sides of the ratio are set by the user.'),
+  "components": zod.array(zod.object({
+  "inventoryItemId": zod.int(),
+  "name": zod.string().optional(),
+  "quantity": zod.number().describe('Amount of this part in the ratio. 10 stakes with a parent quantity of 100 means 50 of the parent uses 5 stakes.'),
+  "unit": zod.string().optional().describe('The component\'s own inventory unit. A pound component stays in pounds.'),
+  "onHand": zod.number().optional()
+})),
+  "combinedCost": zod.number().nullish().describe('Buy cost of 1 unit from the sum of component costs. Null when buy prices are hidden.'),
+  "costOverride": zod.number().nullish().describe('Optional buy cost for 1 unit. Null uses the sum of component costs. The job charges this cost with the part\'s markup.')
+})]).optional().describe('Parts this item uses, at a ratio. Present on a kit. Null when the item stands alone.'),
   "availableForBlueprint": zod.boolean().optional().describe('When true, this item is offered as a pickable option in the Blueprint canvas palette.'),
   "commissionPct": zod.number().nullish().describe('Percentage of the markup (sell - buy) awarded to the salesperson as commission. Null means 0%.'),
   "supplierId": zod.int().nullish().describe('FK to inventory_suppliers. Null if no supplier assigned.'),
   "supplierName": zod.string().nullish().describe('Denormalized supplier name for display convenience.'),
+  "stockItemId": zod.int().nullish().describe('Item that owns the on-hand quantity. Null when this row keeps its own stock. Copies share that pile.'),
   "createdAt": zod.string()
 })
 
@@ -5618,7 +6440,10 @@ export const ListInvoicesResponseItem = zod.object({
   "description": zod.string(),
   "quantity": zod.number(),
   "unitPrice": zod.number(),
-  "total": zod.number()
+  "total": zod.number(),
+  "kind": zod.union([zod.literal('service'),zod.literal('part'),zod.literal('custom'),zod.literal(null)]).nullish(),
+  "unit": zod.string().nullish(),
+  "internalCost": zod.number().nullish()
 })).optional(),
   "stripePaymentUrl": zod.string().nullish(),
   "lobLetterId": zod.string().nullish(),
@@ -5646,7 +6471,10 @@ export const CreateInvoiceBody = zod.object({
   "sku": zod.string().nullish(),
   "description": zod.string(),
   "quantity": zod.number(),
-  "unitPrice": zod.number()
+  "unitPrice": zod.number(),
+  "kind": zod.union([zod.literal('service'),zod.literal('part'),zod.literal('custom'),zod.literal(null)]).nullish(),
+  "unit": zod.string().nullish(),
+  "internalCost": zod.number().nullish()
 })).optional()
 })
 
@@ -5687,7 +6515,10 @@ export const CreateInvoiceResponse = zod.object({
   "description": zod.string(),
   "quantity": zod.number(),
   "unitPrice": zod.number(),
-  "total": zod.number()
+  "total": zod.number(),
+  "kind": zod.union([zod.literal('service'),zod.literal('part'),zod.literal('custom'),zod.literal(null)]).nullish(),
+  "unit": zod.string().nullish(),
+  "internalCost": zod.number().nullish()
 })).optional(),
   "stripePaymentUrl": zod.string().nullish(),
   "lobLetterId": zod.string().nullish(),
@@ -5743,7 +6574,10 @@ export const GetInvoiceResponse = zod.object({
   "description": zod.string(),
   "quantity": zod.number(),
   "unitPrice": zod.number(),
-  "total": zod.number()
+  "total": zod.number(),
+  "kind": zod.union([zod.literal('service'),zod.literal('part'),zod.literal('custom'),zod.literal(null)]).nullish(),
+  "unit": zod.string().nullish(),
+  "internalCost": zod.number().nullish()
 })).optional(),
   "stripePaymentUrl": zod.string().nullish(),
   "lobLetterId": zod.string().nullish(),
@@ -5807,7 +6641,10 @@ export const UpdateInvoiceResponse = zod.object({
   "description": zod.string(),
   "quantity": zod.number(),
   "unitPrice": zod.number(),
-  "total": zod.number()
+  "total": zod.number(),
+  "kind": zod.union([zod.literal('service'),zod.literal('part'),zod.literal('custom'),zod.literal(null)]).nullish(),
+  "unit": zod.string().nullish(),
+  "internalCost": zod.number().nullish()
 })).optional(),
   "stripePaymentUrl": zod.string().nullish(),
   "lobLetterId": zod.string().nullish(),
@@ -5891,7 +6728,10 @@ export const MarkInvoicePaidResponse = zod.object({
   "description": zod.string(),
   "quantity": zod.number(),
   "unitPrice": zod.number(),
-  "total": zod.number()
+  "total": zod.number(),
+  "kind": zod.union([zod.literal('service'),zod.literal('part'),zod.literal('custom'),zod.literal(null)]).nullish(),
+  "unit": zod.string().nullish(),
+  "internalCost": zod.number().nullish()
 })).optional(),
   "stripePaymentUrl": zod.string().nullish(),
   "lobLetterId": zod.string().nullish(),
@@ -5947,7 +6787,10 @@ export const ArchiveInvoiceResponse = zod.object({
   "description": zod.string(),
   "quantity": zod.number(),
   "unitPrice": zod.number(),
-  "total": zod.number()
+  "total": zod.number(),
+  "kind": zod.union([zod.literal('service'),zod.literal('part'),zod.literal('custom'),zod.literal(null)]).nullish(),
+  "unit": zod.string().nullish(),
+  "internalCost": zod.number().nullish()
 })).optional(),
   "stripePaymentUrl": zod.string().nullish(),
   "lobLetterId": zod.string().nullish(),
@@ -6003,7 +6846,10 @@ export const RestoreInvoiceResponse = zod.object({
   "description": zod.string(),
   "quantity": zod.number(),
   "unitPrice": zod.number(),
-  "total": zod.number()
+  "total": zod.number(),
+  "kind": zod.union([zod.literal('service'),zod.literal('part'),zod.literal('custom'),zod.literal(null)]).nullish(),
+  "unit": zod.string().nullish(),
+  "internalCost": zod.number().nullish()
 })).optional(),
   "stripePaymentUrl": zod.string().nullish(),
   "lobLetterId": zod.string().nullish(),
@@ -6059,7 +6905,10 @@ export const CreateInvoiceFromJobResponse = zod.object({
   "description": zod.string(),
   "quantity": zod.number(),
   "unitPrice": zod.number(),
-  "total": zod.number()
+  "total": zod.number(),
+  "kind": zod.union([zod.literal('service'),zod.literal('part'),zod.literal('custom'),zod.literal(null)]).nullish(),
+  "unit": zod.string().nullish(),
+  "internalCost": zod.number().nullish()
 })).optional(),
   "stripePaymentUrl": zod.string().nullish(),
   "lobLetterId": zod.string().nullish(),
@@ -7020,6 +7869,98 @@ export const DeleteBlueprintResponse = zod.void()
 
 
 /**
+ * @summary List measured inventory uses on a blueprint
+ */
+export const ListBlueprintInventoryUsesParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const ListBlueprintInventoryUsesResponseItem = zod.object({
+  "id": zod.int(),
+  "blueprintId": zod.int(),
+  "inventoryItemId": zod.int(),
+  "name": zod.string(),
+  "sku": zod.string(),
+  "amount": zod.number(),
+  "unit": zod.string(),
+  "onHand": zod.number().describe('Quantity left in the item\'s measure.'),
+  "measure": zod.string(),
+  "remainingLabel": zod.string().describe('On-hand amount in the item\'s measure, such as 750 sq ft or 75 feet.'),
+  "elementId": zod.string().nullish()
+})
+export const ListBlueprintInventoryUsesResponse = zod.array(ListBlueprintInventoryUsesResponseItem)
+
+
+/**
+ * @summary Use a measured amount of inventory on a blueprint
+ */
+export const CreateBlueprintInventoryUseParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const CreateBlueprintInventoryUseBody = zod.object({
+  "inventoryItemId": zod.int(),
+  "amount": zod.number(),
+  "unit": zod.string().optional().describe('Square feet, gallons, ounces, pounds, feet, or inches. Defaults to the item\'s measure.'),
+  "elementId": zod.string().optional()
+})
+
+export const CreateBlueprintInventoryUseResponse = zod.object({
+  "id": zod.int(),
+  "blueprintId": zod.int(),
+  "inventoryItemId": zod.int(),
+  "name": zod.string(),
+  "sku": zod.string(),
+  "amount": zod.number(),
+  "unit": zod.string(),
+  "onHand": zod.number().describe('Quantity left in the item\'s measure.'),
+  "measure": zod.string(),
+  "remainingLabel": zod.string().describe('On-hand amount in the item\'s measure, such as 750 sq ft or 75 feet.'),
+  "elementId": zod.string().nullish()
+})
+
+
+/**
+ * @summary Change a blueprint inventory use and replace its deduction
+ */
+export const UpdateBlueprintInventoryUseParams = zod.object({
+  "id": zod.coerce.number().int(),
+  "useId": zod.coerce.number().int()
+})
+
+export const UpdateBlueprintInventoryUseBody = zod.object({
+  "inventoryItemId": zod.int(),
+  "amount": zod.number(),
+  "unit": zod.string().optional()
+})
+
+export const UpdateBlueprintInventoryUseResponse = zod.object({
+  "id": zod.int(),
+  "blueprintId": zod.int(),
+  "inventoryItemId": zod.int(),
+  "name": zod.string(),
+  "sku": zod.string(),
+  "amount": zod.number(),
+  "unit": zod.string(),
+  "onHand": zod.number().describe('Quantity left in the item\'s measure.'),
+  "measure": zod.string(),
+  "remainingLabel": zod.string().describe('On-hand amount in the item\'s measure, such as 750 sq ft or 75 feet.'),
+  "elementId": zod.string().nullish()
+})
+
+
+/**
+ * @summary Remove a blueprint inventory use and put the amount back
+ */
+export const DeleteBlueprintInventoryUseParams = zod.object({
+  "id": zod.coerce.number().int(),
+  "useId": zod.coerce.number().int()
+})
+
+export const DeleteBlueprintInventoryUseResponse = zod.void()
+
+
+/**
  * @summary Calculate parts list and price estimate from blueprint canvas
  */
 export const CalculateBlueprintEstimateParams = zod.object({
@@ -7430,13 +8371,14 @@ export const GetTenantSettingsResponse = zod.object({
   "workdayCutoffTime": zod.string().optional(),
   "overageMaterialBuffer": zod.number().optional(),
   "stripeEnabled": zod.boolean().optional(),
-  "cardFeeEnabled": zod.boolean().optional(),
-  "cardFeeType": zod.enum(["percent", "flat"]).optional(),
-  "cardFeeAmount": zod.number().optional(),
+  "cardFeeEnabled": zod.boolean().optional().describe('When true, a percent or flat card fee can be shown on invoices and estimates. It stays off those documents until this is on and cardFeeAmount is greater than zero.'),
+  "cardFeeType": zod.enum(['percent', 'flat']).optional(),
+  "cardFeeAmount": zod.number().optional().describe('Percent or flat dollar amount chosen by the business.'),
   "quickbooksEnabled": zod.boolean().optional(),
   "taxRate": zod.number().optional(),
   "defaultMarkupPct": zod.number().optional().describe('Default markup percentage applied to inventory cost prices.'),
   "showCostPriceToTech": zod.boolean().optional().describe('When true, technicians can see the cost/buy price of inventory items.'),
+  "inventoryGroupBy": zod.enum(['type', 'size']).optional().describe('Whether the inventory list is organized by Type or by Size.'),
   "ownersSchedulable": zod.boolean().optional().describe('When true, company owners can be assigned jobs individually and added to crews.'),
   "durationUnit": zod.enum(['minutes', 'hours']).optional().describe('Whether job duration is displayed/entered in minutes or hours'),
   "invoiceDeliveryMode": zod.enum(['review', 'automatic']).optional(),
@@ -7481,6 +8423,7 @@ export const GetTenantSettingsResponse = zod.object({
   "mode": zod.enum(['area', 'linear']).optional().describe('Default measurement mode for zones of this type — \'area\' (default) for polygon-measured zones like lawns, \'linear\' for open-path zones like fence lines, edging, or hedges.')
 })).optional().describe('Structured zone type definitions with name, color, and measurement mode'),
   "preferredAreaUnit": zod.enum(['sqft', 'acres']).optional().describe('Preferred area unit for property measurements'),
+  "customerMeasurementHover": zod.enum(['sqft', 'linear', 'both']).optional().describe('Units a signed-in customer sees when hovering a measured area. both still shows only the units that area was measured with.'),
   "businessPhone": zod.string().nullish(),
   "businessEmail": zod.string().nullish(),
   "businessWebsite": zod.string().nullish(),
@@ -7510,6 +8453,8 @@ export const GetTenantSettingsResponse = zod.object({
   "paymentReminderChannels": zod.array(zod.enum(['sms', 'email'])).optional(),
   "stopServiceRuleEnabled": zod.boolean().optional(),
   "stopServiceThresholdDays": zod.int().optional(),
+  "engagementQuietAmount": zod.int().nullish().describe('Days or years with no update before an active lead or customer becomes warm, and a warm one becomes cold. Null leaves every stage where it is.'),
+  "engagementQuietUnit": zod.enum(['days', 'years']).optional(),
   "followupTriggerConfig": zod.object({
   "sentEstimate": zod.object({
   "enabled": zod.boolean().optional(),
@@ -7582,12 +8527,13 @@ export const UpdateTenantSettingsBody = zod.object({
   "overageMaterialBuffer": zod.number().optional(),
   "stripeEnabled": zod.boolean().optional(),
   "cardFeeEnabled": zod.boolean().optional(),
-  "cardFeeType": zod.enum(["percent", "flat"]).optional(),
+  "cardFeeType": zod.enum(['percent', 'flat']).optional(),
   "cardFeeAmount": zod.number().optional(),
   "quickbooksEnabled": zod.boolean().optional(),
   "taxRate": zod.number().optional(),
   "defaultMarkupPct": zod.number().optional(),
   "showCostPriceToTech": zod.boolean().optional(),
+  "inventoryGroupBy": zod.enum(['type', 'size']).optional().describe('Organize the inventory list by Type or by Size.'),
   "ownersSchedulable": zod.boolean().optional(),
   "durationUnit": zod.enum(['minutes', 'hours']).optional(),
   "autoInvoiceFrequency": zod.enum(['off', 'daily', 'weekly', 'bi_monthly', 'monthly']).optional(),
@@ -7631,6 +8577,7 @@ export const UpdateTenantSettingsBody = zod.object({
   "mode": zod.enum(['area', 'linear']).optional()
 })).optional(),
   "preferredAreaUnit": zod.enum(['sqft', 'acres']).optional(),
+  "customerMeasurementHover": zod.enum(['sqft', 'linear', 'both']).optional().describe('Units a signed-in customer sees when hovering a measured area.'),
   "businessPhone": zod.string().optional(),
   "businessEmail": zod.string().optional(),
   "businessWebsite": zod.string().optional(),
@@ -7660,6 +8607,8 @@ export const UpdateTenantSettingsBody = zod.object({
   "paymentReminderChannels": zod.array(zod.enum(['sms', 'email'])).optional(),
   "stopServiceRuleEnabled": zod.boolean().optional(),
   "stopServiceThresholdDays": zod.int().optional(),
+  "engagementQuietAmount": zod.int().nullish().describe('Days or years with no update before an active lead or customer becomes warm, and a warm one becomes cold. Null turns the move off.'),
+  "engagementQuietUnit": zod.enum(['days', 'years']).optional(),
   "reviewRequestOnInvoicePaid": zod.boolean().optional(),
   "reviewRequestOnEstimateApproved": zod.boolean().optional(),
   "reviewGoogleUrl": zod.string().optional(),
@@ -7711,13 +8660,14 @@ export const UpdateTenantSettingsResponse = zod.object({
   "workdayCutoffTime": zod.string().optional(),
   "overageMaterialBuffer": zod.number().optional(),
   "stripeEnabled": zod.boolean().optional(),
-  "cardFeeEnabled": zod.boolean().optional(),
-  "cardFeeType": zod.enum(["percent", "flat"]).optional(),
-  "cardFeeAmount": zod.number().optional(),
+  "cardFeeEnabled": zod.boolean().optional().describe('When true, a percent or flat card fee can be shown on invoices and estimates. It stays off those documents until this is on and cardFeeAmount is greater than zero.'),
+  "cardFeeType": zod.enum(['percent', 'flat']).optional(),
+  "cardFeeAmount": zod.number().optional().describe('Percent or flat dollar amount chosen by the business.'),
   "quickbooksEnabled": zod.boolean().optional(),
   "taxRate": zod.number().optional(),
   "defaultMarkupPct": zod.number().optional().describe('Default markup percentage applied to inventory cost prices.'),
   "showCostPriceToTech": zod.boolean().optional().describe('When true, technicians can see the cost/buy price of inventory items.'),
+  "inventoryGroupBy": zod.enum(['type', 'size']).optional().describe('Whether the inventory list is organized by Type or by Size.'),
   "ownersSchedulable": zod.boolean().optional().describe('When true, company owners can be assigned jobs individually and added to crews.'),
   "durationUnit": zod.enum(['minutes', 'hours']).optional().describe('Whether job duration is displayed/entered in minutes or hours'),
   "invoiceDeliveryMode": zod.enum(['review', 'automatic']).optional(),
@@ -7762,6 +8712,7 @@ export const UpdateTenantSettingsResponse = zod.object({
   "mode": zod.enum(['area', 'linear']).optional().describe('Default measurement mode for zones of this type — \'area\' (default) for polygon-measured zones like lawns, \'linear\' for open-path zones like fence lines, edging, or hedges.')
 })).optional().describe('Structured zone type definitions with name, color, and measurement mode'),
   "preferredAreaUnit": zod.enum(['sqft', 'acres']).optional().describe('Preferred area unit for property measurements'),
+  "customerMeasurementHover": zod.enum(['sqft', 'linear', 'both']).optional().describe('Units a signed-in customer sees when hovering a measured area. both still shows only the units that area was measured with.'),
   "businessPhone": zod.string().nullish(),
   "businessEmail": zod.string().nullish(),
   "businessWebsite": zod.string().nullish(),
@@ -7791,6 +8742,8 @@ export const UpdateTenantSettingsResponse = zod.object({
   "paymentReminderChannels": zod.array(zod.enum(['sms', 'email'])).optional(),
   "stopServiceRuleEnabled": zod.boolean().optional(),
   "stopServiceThresholdDays": zod.int().optional(),
+  "engagementQuietAmount": zod.int().nullish().describe('Days or years with no update before an active lead or customer becomes warm, and a warm one becomes cold. Null leaves every stage where it is.'),
+  "engagementQuietUnit": zod.enum(['days', 'years']).optional(),
   "followupTriggerConfig": zod.object({
   "sentEstimate": zod.object({
   "enabled": zod.boolean().optional(),
@@ -7862,7 +8815,7 @@ export const ListUsersResponseItem = zod.object({
   "id": zod.int(),
   "email": zod.string(),
   "name": zod.string(),
-  "role": zod.enum(['super_admin', 'company_owner', 'office_manager', 'department_manager', 'crew_manager', 'technician']),
+  "role": zod.enum(['super_admin', 'company_owner', 'office_manager', 'department_manager', 'crew_manager', 'technician', 'ai_employee']),
   "tenantId": zod.int(),
   "timezone": zod.string().optional().describe('Tenant IANA timezone used for schedule calendar dates'),
   "planTier": zod.string().nullish(),
@@ -7892,7 +8845,7 @@ export const CreateUserResponse = zod.object({
   "id": zod.int(),
   "email": zod.string(),
   "name": zod.string(),
-  "role": zod.enum(['super_admin', 'company_owner', 'office_manager', 'department_manager', 'crew_manager', 'technician']),
+  "role": zod.enum(['super_admin', 'company_owner', 'office_manager', 'department_manager', 'crew_manager', 'technician', 'ai_employee']),
   "tenantId": zod.int(),
   "timezone": zod.string().optional().describe('Tenant IANA timezone used for schedule calendar dates'),
   "planTier": zod.string().nullish(),
@@ -7925,7 +8878,7 @@ export const UpdateUserResponse = zod.object({
   "id": zod.int(),
   "email": zod.string(),
   "name": zod.string(),
-  "role": zod.enum(['super_admin', 'company_owner', 'office_manager', 'department_manager', 'crew_manager', 'technician']),
+  "role": zod.enum(['super_admin', 'company_owner', 'office_manager', 'department_manager', 'crew_manager', 'technician', 'ai_employee']),
   "tenantId": zod.int(),
   "timezone": zod.string().optional().describe('Tenant IANA timezone used for schedule calendar dates'),
   "planTier": zod.string().nullish(),
@@ -7954,7 +8907,7 @@ export const ListChemicalDocumentsParams = zod.object({
 
 export const ListChemicalDocumentsResponseItem = zod.object({
   "id": zod.int(),
-  "documentType": zod.enum(['sds', 'msds', 'label']),
+  "documentType": zod.enum(['sds', 'msds']),
   "fileName": zod.string(),
   "sizeBytes": zod.int(),
   "createdAt": zod.coerce.date()
@@ -7968,12 +8921,12 @@ export const UploadChemicalDocumentParams = zod.object({
 
 export const UploadChemicalDocumentBody = zod.object({
   "file": zod.instanceof(Blob),
-  "documentType": zod.enum(['sds', 'msds', 'label'])
+  "documentType": zod.enum(['sds', 'msds'])
 })
 
 export const UploadChemicalDocumentResponse = zod.object({
   "id": zod.int(),
-  "documentType": zod.enum(['sds', 'msds', 'label']),
+  "documentType": zod.enum(['sds', 'msds']),
   "fileName": zod.string(),
   "sizeBytes": zod.int(),
   "createdAt": zod.coerce.date()
@@ -8012,6 +8965,10 @@ export const ListChemicalProductsResponseItem = zod.object({
   "phi": zod.int().nullish(),
   "labelSdsUrl": zod.string().nullish(),
   "unit": zod.string(),
+  "inventoryItemId": zod.int().nullish().describe('Inventory item this spray product draws from. Null when the product is not linked and applications do not change inventory.'),
+  "inventoryItemName": zod.string().nullish(),
+  "inventoryQuantity": zod.number().nullish().describe('Current quantity of the linked inventory item, in its stock unit.'),
+  "inventoryUnit": zod.string().nullish().describe('Stock unit of the linked inventory item. Gallons and ounces convert; pounds do not.'),
   "isActive": zod.boolean(),
   "createdAt": zod.string(),
   "updatedAt": zod.string()
@@ -8031,7 +8988,8 @@ export const CreateChemicalProductBody = zod.object({
   "phi": zod.int().optional(),
   "labelSdsUrl": zod.string().optional(),
   "unit": zod.string().optional(),
-  "isActive": zod.boolean().optional()
+  "isActive": zod.boolean().optional(),
+  "inventoryItemId": zod.int().nullish().describe('Inventory item to draw from when this product is sprayed. Null clears the link.')
 })
 
 export const CreateChemicalProductResponse = zod.object({
@@ -8045,6 +9003,10 @@ export const CreateChemicalProductResponse = zod.object({
   "phi": zod.int().nullish(),
   "labelSdsUrl": zod.string().nullish(),
   "unit": zod.string(),
+  "inventoryItemId": zod.int().nullish().describe('Inventory item this spray product draws from. Null when the product is not linked and applications do not change inventory.'),
+  "inventoryItemName": zod.string().nullish(),
+  "inventoryQuantity": zod.number().nullish().describe('Current quantity of the linked inventory item, in its stock unit.'),
+  "inventoryUnit": zod.string().nullish().describe('Stock unit of the linked inventory item. Gallons and ounces convert; pounds do not.'),
   "isActive": zod.boolean(),
   "createdAt": zod.string(),
   "updatedAt": zod.string()
@@ -8067,7 +9029,8 @@ export const UpdateChemicalProductBody = zod.object({
   "phi": zod.int().optional(),
   "labelSdsUrl": zod.string().optional(),
   "unit": zod.string().optional(),
-  "isActive": zod.boolean().optional()
+  "isActive": zod.boolean().optional(),
+  "inventoryItemId": zod.int().nullish().describe('Inventory item to draw from when this product is sprayed. Null clears the link.')
 })
 
 export const UpdateChemicalProductResponse = zod.object({
@@ -8081,6 +9044,10 @@ export const UpdateChemicalProductResponse = zod.object({
   "phi": zod.int().nullish(),
   "labelSdsUrl": zod.string().nullish(),
   "unit": zod.string(),
+  "inventoryItemId": zod.int().nullish().describe('Inventory item this spray product draws from. Null when the product is not linked and applications do not change inventory.'),
+  "inventoryItemName": zod.string().nullish(),
+  "inventoryQuantity": zod.number().nullish().describe('Current quantity of the linked inventory item, in its stock unit.'),
+  "inventoryUnit": zod.string().nullish().describe('Stock unit of the linked inventory item. Gallons and ounces convert; pounds do not.'),
   "isActive": zod.boolean(),
   "createdAt": zod.string(),
   "updatedAt": zod.string()
@@ -8247,6 +9214,16 @@ export const ListChemicalApplicationsResponseItem = zod.object({
   "ratePer1000Sqft": zod.number().nullish()
 })),
   "notes": zod.string().nullish(),
+  "weatherSource": zod.string().nullish().describe('Where the recorded conditions were pulled from. Missing when the record predates the company weather choice.'),
+  "rainfastWatch": zod.object({
+  "status": zod.string().optional(),
+  "message": zod.string().optional(),
+  "checkedAt": zod.string().optional(),
+  "alertedAt": zod.string().nullish(),
+  "stationName": zod.string().nullish(),
+  "observedAt": zod.string().nullish(),
+  "rainInches": zod.number().nullish()
+}).nullish().describe('Station watch until rainfastUntil. A message is recorded when rain was measured or when the station could not be reached. No message is invented.'),
   "jobTitle": zod.string().nullish(),
   "propertyAddress": zod.string().nullish(),
   "createdAt": zod.string(),
@@ -8311,16 +9288,16 @@ export const ListJobChemicalApplicationsResponseItem = zod.object({
   "ratePer1000Sqft": zod.number().nullish()
 })),
   "notes": zod.string().nullish(),
-  "weatherSource": zod.string().nullish(),
+  "weatherSource": zod.string().nullish().describe('Where the recorded conditions were pulled from. Missing when the record predates the company weather choice.'),
   "rainfastWatch": zod.object({
-    "status": zod.string().optional(),
-    "message": zod.string().optional(),
-    "checkedAt": zod.string().optional(),
-    "alertedAt": zod.string().nullish(),
-    "stationName": zod.string().nullish(),
-    "observedAt": zod.string().nullish(),
-    "rainInches": zod.number().nullish()
-  }).nullish(),
+  "status": zod.string().optional(),
+  "message": zod.string().optional(),
+  "checkedAt": zod.string().optional(),
+  "alertedAt": zod.string().nullish(),
+  "stationName": zod.string().nullish(),
+  "observedAt": zod.string().nullish(),
+  "rainInches": zod.number().nullish()
+}).nullish().describe('Station watch until rainfastUntil. A message is recorded when rain was measured or when the station could not be reached. No message is invented.'),
   "jobTitle": zod.string().nullish(),
   "propertyAddress": zod.string().nullish(),
   "createdAt": zod.string(),
@@ -8354,7 +9331,7 @@ export const CreateJobChemicalApplicationBody = zod.union([zod.object({
   "applicatorName": zod.string().optional(),
   "applicatorLicenseNumber": zod.string().optional(),
   "notes": zod.string().optional(),
-  "weatherSource": zod.string().optional()
+  "weatherSource": zod.string().optional().describe('Source label returned with the conditions. The server keeps it only when it matches the company weather choice.')
 }),zod.object({
   "serviceId": zod.int().optional(),
   "mixtureId": zod.int().optional(),
@@ -8373,7 +9350,7 @@ export const CreateJobChemicalApplicationBody = zod.union([zod.object({
   "applicatorName": zod.string().optional(),
   "applicatorLicenseNumber": zod.string().optional(),
   "notes": zod.string().optional(),
-  "weatherSource": zod.string().optional()
+  "weatherSource": zod.string().optional().describe('Source label returned with the conditions. The server keeps it only when it matches the company weather choice.')
 })]).and(zod.object({
   "serviceId": zod.int().optional(),
   "mixtureId": zod.int().optional(),
@@ -8391,7 +9368,8 @@ export const CreateJobChemicalApplicationBody = zod.union([zod.object({
   "appliedAt": zod.coerce.date(),
   "applicatorName": zod.string().optional(),
   "applicatorLicenseNumber": zod.string().optional(),
-  "notes": zod.string().optional()
+  "notes": zod.string().optional(),
+  "weatherSource": zod.string().optional().describe('Source label returned with the conditions. The server keeps it only when it matches the company weather choice.')
 })).describe('New applications require exactly one of mixtureId or productId.')
 
 export const CreateJobChemicalApplicationResponse = zod.object({
@@ -8427,6 +9405,132 @@ export const CreateJobChemicalApplicationResponse = zod.object({
   "ratePer1000Sqft": zod.number().nullish()
 })),
   "notes": zod.string().nullish(),
+  "weatherSource": zod.string().nullish().describe('Where the recorded conditions were pulled from. Missing when the record predates the company weather choice.'),
+  "rainfastWatch": zod.object({
+  "status": zod.string().optional(),
+  "message": zod.string().optional(),
+  "checkedAt": zod.string().optional(),
+  "alertedAt": zod.string().nullish(),
+  "stationName": zod.string().nullish(),
+  "observedAt": zod.string().nullish(),
+  "rainInches": zod.number().nullish()
+}).nullish().describe('Station watch until rainfastUntil. A message is recorded when rain was measured or when the station could not be reached. No message is invented.'),
+  "jobTitle": zod.string().nullish(),
+  "propertyAddress": zod.string().nullish(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+})
+
+
+/**
+ * @summary Update a chemical application and adjust linked inventory once
+ */
+export const UpdateChemicalApplicationParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const UpdateChemicalApplicationBody = zod.union([zod.object({
+  "serviceId": zod.int().optional(),
+  "mixtureId": zod.int(),
+  "productId": zod.int().optional(),
+  "volumeApplied": zod.number().optional(),
+  "volumeUnit": zod.string().optional(),
+  "treatedArea": zod.number().optional().describe('Area treated by this application (technician-entered). Used for rate calculation in place of the property\'s stored size.'),
+  "areaUnit": zod.string().optional().describe('Unit for treatedArea: sqft or acres'),
+  "treatedZoneName": zod.string().optional().describe('Optional name of the blueprint/measurement zone the technician selected (e.g. \'Front Lawn\')'),
+  "targetPest": zod.string().optional(),
+  "applicationMethod": zod.string().optional(),
+  "windSpeed": zod.number().optional(),
+  "windDirection": zod.string().optional(),
+  "temperature": zod.number().optional(),
+  "appliedAt": zod.coerce.date().optional(),
+  "applicatorName": zod.string().optional(),
+  "applicatorLicenseNumber": zod.string().optional(),
+  "notes": zod.string().optional(),
+  "weatherSource": zod.string().optional().describe('Source label returned with the conditions. The server keeps it only when it matches the company weather choice.')
+}),zod.object({
+  "serviceId": zod.int().optional(),
+  "mixtureId": zod.int().optional(),
+  "productId": zod.int(),
+  "volumeApplied": zod.number().optional(),
+  "volumeUnit": zod.string().optional(),
+  "treatedArea": zod.number().optional().describe('Area treated by this application (technician-entered). Used for rate calculation in place of the property\'s stored size.'),
+  "areaUnit": zod.string().optional().describe('Unit for treatedArea: sqft or acres'),
+  "treatedZoneName": zod.string().optional().describe('Optional name of the blueprint/measurement zone the technician selected (e.g. \'Front Lawn\')'),
+  "targetPest": zod.string().optional(),
+  "applicationMethod": zod.string().optional(),
+  "windSpeed": zod.number().optional(),
+  "windDirection": zod.string().optional(),
+  "temperature": zod.number().optional(),
+  "appliedAt": zod.coerce.date().optional(),
+  "applicatorName": zod.string().optional(),
+  "applicatorLicenseNumber": zod.string().optional(),
+  "notes": zod.string().optional(),
+  "weatherSource": zod.string().optional().describe('Source label returned with the conditions. The server keeps it only when it matches the company weather choice.')
+})]).and(zod.object({
+  "serviceId": zod.int().optional(),
+  "mixtureId": zod.int().optional(),
+  "productId": zod.int().optional(),
+  "volumeApplied": zod.number(),
+  "volumeUnit": zod.string(),
+  "treatedArea": zod.number().optional().describe('Area treated by this application (technician-entered). Used for rate calculation in place of the property\'s stored size.'),
+  "areaUnit": zod.string().optional().describe('Unit for treatedArea: sqft or acres'),
+  "treatedZoneName": zod.string().optional().describe('Optional name of the blueprint/measurement zone the technician selected (e.g. \'Front Lawn\')'),
+  "targetPest": zod.string().optional(),
+  "applicationMethod": zod.string().optional(),
+  "windSpeed": zod.number().optional(),
+  "windDirection": zod.string().optional(),
+  "temperature": zod.number().optional(),
+  "appliedAt": zod.coerce.date(),
+  "applicatorName": zod.string().optional(),
+  "applicatorLicenseNumber": zod.string().optional(),
+  "notes": zod.string().optional(),
+  "weatherSource": zod.string().optional().describe('Source label returned with the conditions. The server keeps it only when it matches the company weather choice.')
+})).describe('New applications require exactly one of mixtureId or productId.')
+
+export const UpdateChemicalApplicationResponse = zod.object({
+  "serviceId": zod.int().nullish(),
+  "serviceName": zod.string().nullish(),
+  "id": zod.int(),
+  "tenantId": zod.int(),
+  "jobId": zod.int(),
+  "applicatorId": zod.int().nullish(),
+  "applicatorName": zod.string().nullish(),
+  "applicatorLicenseNumber": zod.string().nullish(),
+  "mixtureId": zod.int().nullish(),
+  "productId": zod.int().nullish(),
+  "mixtureName": zod.string().nullish(),
+  "productName": zod.string().nullish(),
+  "volumeApplied": zod.number(),
+  "volumeUnit": zod.string(),
+  "treatedZoneName": zod.string().nullish(),
+  "targetPest": zod.string().nullish(),
+  "applicationMethod": zod.string().nullish(),
+  "windSpeed": zod.number().nullish(),
+  "windDirection": zod.string().nullish(),
+  "temperature": zod.number().nullish(),
+  "appliedAt": zod.string(),
+  "breakdown": zod.array(zod.object({
+  "productId": zod.int(),
+  "productName": zod.string().nullish(),
+  "activeIngredients": zod.string().nullish(),
+  "epaRegNumber": zod.string().nullish(),
+  "amountApplied": zod.number(),
+  "unit": zod.string(),
+  "ratePerAcre": zod.number().nullish(),
+  "ratePer1000Sqft": zod.number().nullish()
+})),
+  "notes": zod.string().nullish(),
+  "weatherSource": zod.string().nullish().describe('Where the recorded conditions were pulled from. Missing when the record predates the company weather choice.'),
+  "rainfastWatch": zod.object({
+  "status": zod.string().optional(),
+  "message": zod.string().optional(),
+  "checkedAt": zod.string().optional(),
+  "alertedAt": zod.string().nullish(),
+  "stationName": zod.string().nullish(),
+  "observedAt": zod.string().nullish(),
+  "rainInches": zod.number().nullish()
+}).nullish().describe('Station watch until rainfastUntil. A message is recorded when rain was measured or when the station could not be reached. No message is invented.'),
   "jobTitle": zod.string().nullish(),
   "propertyAddress": zod.string().nullish(),
   "createdAt": zod.string(),
@@ -10288,6 +11392,10 @@ export const PortalGetMeResponse = zod.object({
 /**
  * @summary Get portal home summary — upcoming jobs, recent invoices, unread alert count
  */
+export const portalGetSummaryResponseUpcomingJobsItemWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const portalGetSummaryResponseUpcomingJobsItemWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+
+
 export const PortalGetSummaryResponse = zod.object({
   "upcomingJobs": zod.array(zod.object({
   "id": zod.int(),
@@ -10302,7 +11410,12 @@ export const PortalGetSummaryResponse = zod.object({
   "cancellationRequestedAt": zod.string().nullish().describe('Set when the customer has a pending cancellation request'),
   "cancellationReason": zod.string().nullish().describe('Optional reason provided by the customer'),
   "rescheduleRequestedAt": zod.string().nullish().describe('Set when the customer has a pending reschedule request'),
-  "reschedulePreferredDate": zod.string().nullish().describe('Customer\'s preferred new date (YYYY-MM-DD), if provided')
+  "reschedulePreferredDate": zod.string().nullish().describe('Customer\'s preferred new date (YYYY-MM-DD), if provided'),
+  "serviceId": zod.int().nullish(),
+  "serviceName": zod.string().nullish(),
+  "waitlistDeadline": zod.string().regex(portalGetSummaryResponseUpcomingJobsItemWaitlistDeadlineRegExp).nullish(),
+  "waitlistCompleteAfter": zod.string().regex(portalGetSummaryResponseUpcomingJobsItemWaitlistCompleteAfterRegExp).nullish(),
+  "waitlistRemindDaysBefore": zod.int().nullish()
 })),
   "recentInvoices": zod.array(zod.object({
   "depositApplied": zod.number().optional(),
@@ -10334,10 +11447,25 @@ export const PortalGetSummaryResponse = zod.object({
   "inventoryItemId": zod.int(),
   "name": zod.string(),
   "quantity": zod.number(),
-  "unitPrice": zod.number(),
-  "total": zod.number()
+  "unit": zod.string().optional(),
+  "unitPrice": zod.number().describe('For a linked part, the combined price divided by the quantity used.'),
+  "total": zod.number().describe('Customer price for this line. A linked part uses one combined total, the sum of each component\'s sell price for the quantity used.'),
+  "kitComponents": zod.array(zod.object({
+  "inventoryItemId": zod.int(),
+  "name": zod.string(),
+  "quantity": zod.number(),
+  "unit": zod.string().optional()
+})).optional().describe('Other inventory items deducted with this line. Each is counted once, in its own unit.')
 })).optional(),
-  "createdAt": zod.string()
+  "createdAt": zod.string(),
+  "measurementNote": zod.object({
+  "text": zod.string().optional(),
+  "properties": zod.array(zod.object({
+  "id": zod.int(),
+  "address": zod.string(),
+  "href": zod.string()
+})).optional()
+}).nullish().describe('Address-only link to the signed-in measurement. Never includes map coordinates.')
 })),
   "unreadAlertCount": zod.int(),
   "openRequestCount": zod.int(),
@@ -10346,8 +11474,95 @@ export const PortalGetSummaryResponse = zod.object({
 
 
 /**
+ * @summary List active catalog services the portal customer can request
+ */
+export const PortalListServicesResponseItem = zod.object({
+  "id": zod.int(),
+  "name": zod.string()
+})
+export const PortalListServicesResponse = zod.array(PortalListServicesResponseItem)
+
+
+/**
+ * @summary List this customer's waitlist jobs
+ */
+export const portalListWaitlistResponseWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const portalListWaitlistResponseWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+
+
+export const PortalListWaitlistResponseItem = zod.object({
+  "id": zod.int(),
+  "title": zod.string(),
+  "description": zod.string().nullish(),
+  "status": zod.string(),
+  "scheduledAt": zod.string(),
+  "completedAt": zod.string().nullish(),
+  "propertyAddress": zod.string().nullish(),
+  "totalAmount": zod.number().optional(),
+  "assignedToName": zod.string().nullish(),
+  "cancellationRequestedAt": zod.string().nullish().describe('Set when the customer has a pending cancellation request'),
+  "cancellationReason": zod.string().nullish().describe('Optional reason provided by the customer'),
+  "rescheduleRequestedAt": zod.string().nullish().describe('Set when the customer has a pending reschedule request'),
+  "reschedulePreferredDate": zod.string().nullish().describe('Customer\'s preferred new date (YYYY-MM-DD), if provided'),
+  "serviceId": zod.int().nullish(),
+  "serviceName": zod.string().nullish(),
+  "waitlistDeadline": zod.string().regex(portalListWaitlistResponseWaitlistDeadlineRegExp).nullish(),
+  "waitlistCompleteAfter": zod.string().regex(portalListWaitlistResponseWaitlistCompleteAfterRegExp).nullish(),
+  "waitlistRemindDaysBefore": zod.int().nullish()
+})
+export const PortalListWaitlistResponse = zod.array(PortalListWaitlistResponseItem)
+
+
+/**
+ * @summary Add a waitlist job from the customer portal
+ */
+export const portalCreateWaitlistJobBodyWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const portalCreateWaitlistJobBodyWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+
+
+export const PortalCreateWaitlistJobBody = zod.object({
+  "propertyId": zod.int(),
+  "title": zod.string(),
+  "description": zod.string().optional(),
+  "serviceId": zod.int().optional(),
+  "waitlistDeadline": zod.string().regex(portalCreateWaitlistJobBodyWaitlistDeadlineRegExp).optional(),
+  "waitlistCompleteAfter": zod.string().regex(portalCreateWaitlistJobBodyWaitlistCompleteAfterRegExp).optional(),
+  "waitlistRemindDaysBefore": zod.int().optional()
+})
+
+export const portalCreateWaitlistJobResponseWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const portalCreateWaitlistJobResponseWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+
+
+export const PortalCreateWaitlistJobResponse = zod.object({
+  "id": zod.int(),
+  "title": zod.string(),
+  "description": zod.string().nullish(),
+  "status": zod.string(),
+  "scheduledAt": zod.string(),
+  "completedAt": zod.string().nullish(),
+  "propertyAddress": zod.string().nullish(),
+  "totalAmount": zod.number().optional(),
+  "assignedToName": zod.string().nullish(),
+  "cancellationRequestedAt": zod.string().nullish().describe('Set when the customer has a pending cancellation request'),
+  "cancellationReason": zod.string().nullish().describe('Optional reason provided by the customer'),
+  "rescheduleRequestedAt": zod.string().nullish().describe('Set when the customer has a pending reschedule request'),
+  "reschedulePreferredDate": zod.string().nullish().describe('Customer\'s preferred new date (YYYY-MM-DD), if provided'),
+  "serviceId": zod.int().nullish(),
+  "serviceName": zod.string().nullish(),
+  "waitlistDeadline": zod.string().regex(portalCreateWaitlistJobResponseWaitlistDeadlineRegExp).nullish(),
+  "waitlistCompleteAfter": zod.string().regex(portalCreateWaitlistJobResponseWaitlistCompleteAfterRegExp).nullish(),
+  "waitlistRemindDaysBefore": zod.int().nullish()
+})
+
+
+/**
  * @summary List all jobs for the portal customer
  */
+export const portalListJobsResponseWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const portalListJobsResponseWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+
+
 export const PortalListJobsResponseItem = zod.object({
   "id": zod.int(),
   "title": zod.string(),
@@ -10361,7 +11576,12 @@ export const PortalListJobsResponseItem = zod.object({
   "cancellationRequestedAt": zod.string().nullish().describe('Set when the customer has a pending cancellation request'),
   "cancellationReason": zod.string().nullish().describe('Optional reason provided by the customer'),
   "rescheduleRequestedAt": zod.string().nullish().describe('Set when the customer has a pending reschedule request'),
-  "reschedulePreferredDate": zod.string().nullish().describe('Customer\'s preferred new date (YYYY-MM-DD), if provided')
+  "reschedulePreferredDate": zod.string().nullish().describe('Customer\'s preferred new date (YYYY-MM-DD), if provided'),
+  "serviceId": zod.int().nullish(),
+  "serviceName": zod.string().nullish(),
+  "waitlistDeadline": zod.string().regex(portalListJobsResponseWaitlistDeadlineRegExp).nullish(),
+  "waitlistCompleteAfter": zod.string().regex(portalListJobsResponseWaitlistCompleteAfterRegExp).nullish(),
+  "waitlistRemindDaysBefore": zod.int().nullish()
 })
 export const PortalListJobsResponse = zod.array(PortalListJobsResponseItem)
 
@@ -10408,6 +11628,9 @@ export const DismissJobRescheduleRequestParams = zod.object({
 
 export const dismissJobRescheduleRequestResponseOffSeasonStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
 export const dismissJobRescheduleRequestResponseOffSeasonEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const dismissJobRescheduleRequestResponseWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const dismissJobRescheduleRequestResponseWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const dismissJobRescheduleRequestResponseWaitlistReminderSentOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 
 
 export const DismissJobRescheduleRequestResponse = zod.object({
@@ -10417,7 +11640,7 @@ export const DismissJobRescheduleRequestResponse = zod.object({
   "tenantId": zod.int(),
   "title": zod.string(),
   "description": zod.string().nullish(),
-  "status": zod.enum(['scheduled', 'in_progress', 'completed', 'cancelled', 'on_hold']),
+  "status": zod.enum(['scheduled', 'in_progress', 'completed', 'cancelled', 'on_hold', 'waitlist']),
   "priority": zod.enum(['low', 'normal', 'high', 'urgent']).optional(),
   "customerId": zod.int().nullish(),
   "customerName": zod.string().nullish(),
@@ -10431,6 +11654,7 @@ export const DismissJobRescheduleRequestResponse = zod.object({
   "estimatedDuration": zod.int().nullish().describe('Duration stored in minutes; display as hours or minutes per tenant durationUnit setting'),
   "completedAt": zod.string().nullish(),
   "totalAmount": zod.number().optional(),
+  "invoiceFrequency": zod.enum(['each_time', 'weekly', 'monthly']).optional().describe('How often this job is invoiced. Each time, weekly, and monthly match the service rates.'),
   "invoiceId": zod.int().nullish(),
   "serviceId": zod.int().nullish(),
   "serviceName": zod.string().nullish().describe('Name of the linked tenant service, when one is linked'),
@@ -10454,8 +11678,15 @@ export const DismissJobRescheduleRequestResponse = zod.object({
   "inventoryItemId": zod.int(),
   "name": zod.string(),
   "quantity": zod.number(),
-  "unitPrice": zod.number(),
-  "total": zod.number()
+  "unit": zod.string().optional(),
+  "unitPrice": zod.number().describe('For a linked part, the combined price divided by the quantity used.'),
+  "total": zod.number().describe('Customer price for this line. A linked part uses one combined total, the sum of each component\'s sell price for the quantity used.'),
+  "kitComponents": zod.array(zod.object({
+  "inventoryItemId": zod.int(),
+  "name": zod.string(),
+  "quantity": zod.number(),
+  "unit": zod.string().optional()
+})).optional().describe('Other inventory items deducted with this line. Each is counted once, in its own unit.')
 })).optional().describe('Parts used on this job from inventory'),
   "suppliesNeeded": zod.array(zod.object({
   "inventoryItemId": zod.int(),
@@ -10490,6 +11721,9 @@ export const DismissJobRescheduleRequestResponse = zod.object({
   "originalScheduledDate": zod.string().nullish(),
   "smsReminderEnabled": zod.boolean().optional().describe('When true, the scheduler sends an SMS reminder to the customer before this job'),
   "holdFromBilling": zod.boolean().optional().describe('When true, this job is excluded from the next automatic overnight billing run. Cleared automatically once the job is billed.'),
+  "paymentHoldUntil": zod.coerce.date().nullish().describe('While this is in the future, the job is a light schedule hold waiting for a deposit or prepayment. Null means the time is locked.'),
+  "paymentHoldKind": zod.union([zod.literal('deposit'),zod.literal('prepayment'),zod.literal(null)]).nullish().describe('deposit is payment to get on the schedule. prepayment is payment before the job is done.'),
+  "paymentHoldReleasedAt": zod.coerce.date().nullish().describe('Set when the hold window passed without payment and the time reopened.'),
   "archivedAt": zod.coerce.date().nullish(),
   "tags": zod.array(zod.string()).optional().describe('Tag names applied to this job'),
   "skipReasonId": zod.int().nullish().describe('FK to skip_reasons — set when this occurrence was skipped with a reason'),
@@ -10498,6 +11732,10 @@ export const DismissJobRescheduleRequestResponse = zod.object({
   "cancellationReason": zod.string().nullish().describe('Optional reason provided by the customer when requesting cancellation'),
   "rescheduleRequestedAt": zod.string().nullish().describe('Set when the customer has requested rescheduling via the portal; null means no pending request'),
   "reschedulePreferredDate": zod.string().nullish().describe('Customer\'s preferred new date (YYYY-MM-DD), if provided with the reschedule request'),
+  "waitlistDeadline": zod.string().regex(dismissJobRescheduleRequestResponseWaitlistDeadlineRegExp).nullish().describe('YYYY-MM-DD deadline for a waitlist job. Null when none is set.'),
+  "waitlistCompleteAfter": zod.string().regex(dismissJobRescheduleRequestResponseWaitlistCompleteAfterRegExp).nullish().describe('YYYY-MM-DD earliest day this waitlist job may be scheduled or completed.'),
+  "waitlistRemindDaysBefore": zod.int().nullish().describe('Days before the waitlist deadline to remind office staff.'),
+  "waitlistReminderSentOn": zod.string().regex(dismissJobRescheduleRequestResponseWaitlistReminderSentOnRegExp).nullish().describe('YYYY-MM-DD the waitlist deadline reminder was sent.'),
   "createdAt": zod.string()
 })
 
@@ -10511,6 +11749,9 @@ export const ApproveJobCancellationParams = zod.object({
 
 export const approveJobCancellationResponseOffSeasonStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
 export const approveJobCancellationResponseOffSeasonEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const approveJobCancellationResponseWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const approveJobCancellationResponseWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const approveJobCancellationResponseWaitlistReminderSentOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 
 
 export const ApproveJobCancellationResponse = zod.object({
@@ -10520,7 +11761,7 @@ export const ApproveJobCancellationResponse = zod.object({
   "tenantId": zod.int(),
   "title": zod.string(),
   "description": zod.string().nullish(),
-  "status": zod.enum(['scheduled', 'in_progress', 'completed', 'cancelled', 'on_hold']),
+  "status": zod.enum(['scheduled', 'in_progress', 'completed', 'cancelled', 'on_hold', 'waitlist']),
   "priority": zod.enum(['low', 'normal', 'high', 'urgent']).optional(),
   "customerId": zod.int().nullish(),
   "customerName": zod.string().nullish(),
@@ -10534,6 +11775,7 @@ export const ApproveJobCancellationResponse = zod.object({
   "estimatedDuration": zod.int().nullish().describe('Duration stored in minutes; display as hours or minutes per tenant durationUnit setting'),
   "completedAt": zod.string().nullish(),
   "totalAmount": zod.number().optional(),
+  "invoiceFrequency": zod.enum(['each_time', 'weekly', 'monthly']).optional().describe('How often this job is invoiced. Each time, weekly, and monthly match the service rates.'),
   "invoiceId": zod.int().nullish(),
   "serviceId": zod.int().nullish(),
   "serviceName": zod.string().nullish().describe('Name of the linked tenant service, when one is linked'),
@@ -10557,8 +11799,15 @@ export const ApproveJobCancellationResponse = zod.object({
   "inventoryItemId": zod.int(),
   "name": zod.string(),
   "quantity": zod.number(),
-  "unitPrice": zod.number(),
-  "total": zod.number()
+  "unit": zod.string().optional(),
+  "unitPrice": zod.number().describe('For a linked part, the combined price divided by the quantity used.'),
+  "total": zod.number().describe('Customer price for this line. A linked part uses one combined total, the sum of each component\'s sell price for the quantity used.'),
+  "kitComponents": zod.array(zod.object({
+  "inventoryItemId": zod.int(),
+  "name": zod.string(),
+  "quantity": zod.number(),
+  "unit": zod.string().optional()
+})).optional().describe('Other inventory items deducted with this line. Each is counted once, in its own unit.')
 })).optional().describe('Parts used on this job from inventory'),
   "suppliesNeeded": zod.array(zod.object({
   "inventoryItemId": zod.int(),
@@ -10593,6 +11842,9 @@ export const ApproveJobCancellationResponse = zod.object({
   "originalScheduledDate": zod.string().nullish(),
   "smsReminderEnabled": zod.boolean().optional().describe('When true, the scheduler sends an SMS reminder to the customer before this job'),
   "holdFromBilling": zod.boolean().optional().describe('When true, this job is excluded from the next automatic overnight billing run. Cleared automatically once the job is billed.'),
+  "paymentHoldUntil": zod.coerce.date().nullish().describe('While this is in the future, the job is a light schedule hold waiting for a deposit or prepayment. Null means the time is locked.'),
+  "paymentHoldKind": zod.union([zod.literal('deposit'),zod.literal('prepayment'),zod.literal(null)]).nullish().describe('deposit is payment to get on the schedule. prepayment is payment before the job is done.'),
+  "paymentHoldReleasedAt": zod.coerce.date().nullish().describe('Set when the hold window passed without payment and the time reopened.'),
   "archivedAt": zod.coerce.date().nullish(),
   "tags": zod.array(zod.string()).optional().describe('Tag names applied to this job'),
   "skipReasonId": zod.int().nullish().describe('FK to skip_reasons — set when this occurrence was skipped with a reason'),
@@ -10601,6 +11853,10 @@ export const ApproveJobCancellationResponse = zod.object({
   "cancellationReason": zod.string().nullish().describe('Optional reason provided by the customer when requesting cancellation'),
   "rescheduleRequestedAt": zod.string().nullish().describe('Set when the customer has requested rescheduling via the portal; null means no pending request'),
   "reschedulePreferredDate": zod.string().nullish().describe('Customer\'s preferred new date (YYYY-MM-DD), if provided with the reschedule request'),
+  "waitlistDeadline": zod.string().regex(approveJobCancellationResponseWaitlistDeadlineRegExp).nullish().describe('YYYY-MM-DD deadline for a waitlist job. Null when none is set.'),
+  "waitlistCompleteAfter": zod.string().regex(approveJobCancellationResponseWaitlistCompleteAfterRegExp).nullish().describe('YYYY-MM-DD earliest day this waitlist job may be scheduled or completed.'),
+  "waitlistRemindDaysBefore": zod.int().nullish().describe('Days before the waitlist deadline to remind office staff.'),
+  "waitlistReminderSentOn": zod.string().regex(approveJobCancellationResponseWaitlistReminderSentOnRegExp).nullish().describe('YYYY-MM-DD the waitlist deadline reminder was sent.'),
   "createdAt": zod.string()
 })
 
@@ -10618,6 +11874,9 @@ export const DenyJobCancellationBody = zod.object({
 
 export const denyJobCancellationResponseOffSeasonStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
 export const denyJobCancellationResponseOffSeasonEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const denyJobCancellationResponseWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const denyJobCancellationResponseWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const denyJobCancellationResponseWaitlistReminderSentOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 
 
 export const DenyJobCancellationResponse = zod.object({
@@ -10627,7 +11886,7 @@ export const DenyJobCancellationResponse = zod.object({
   "tenantId": zod.int(),
   "title": zod.string(),
   "description": zod.string().nullish(),
-  "status": zod.enum(['scheduled', 'in_progress', 'completed', 'cancelled', 'on_hold']),
+  "status": zod.enum(['scheduled', 'in_progress', 'completed', 'cancelled', 'on_hold', 'waitlist']),
   "priority": zod.enum(['low', 'normal', 'high', 'urgent']).optional(),
   "customerId": zod.int().nullish(),
   "customerName": zod.string().nullish(),
@@ -10641,6 +11900,7 @@ export const DenyJobCancellationResponse = zod.object({
   "estimatedDuration": zod.int().nullish().describe('Duration stored in minutes; display as hours or minutes per tenant durationUnit setting'),
   "completedAt": zod.string().nullish(),
   "totalAmount": zod.number().optional(),
+  "invoiceFrequency": zod.enum(['each_time', 'weekly', 'monthly']).optional().describe('How often this job is invoiced. Each time, weekly, and monthly match the service rates.'),
   "invoiceId": zod.int().nullish(),
   "serviceId": zod.int().nullish(),
   "serviceName": zod.string().nullish().describe('Name of the linked tenant service, when one is linked'),
@@ -10664,8 +11924,15 @@ export const DenyJobCancellationResponse = zod.object({
   "inventoryItemId": zod.int(),
   "name": zod.string(),
   "quantity": zod.number(),
-  "unitPrice": zod.number(),
-  "total": zod.number()
+  "unit": zod.string().optional(),
+  "unitPrice": zod.number().describe('For a linked part, the combined price divided by the quantity used.'),
+  "total": zod.number().describe('Customer price for this line. A linked part uses one combined total, the sum of each component\'s sell price for the quantity used.'),
+  "kitComponents": zod.array(zod.object({
+  "inventoryItemId": zod.int(),
+  "name": zod.string(),
+  "quantity": zod.number(),
+  "unit": zod.string().optional()
+})).optional().describe('Other inventory items deducted with this line. Each is counted once, in its own unit.')
 })).optional().describe('Parts used on this job from inventory'),
   "suppliesNeeded": zod.array(zod.object({
   "inventoryItemId": zod.int(),
@@ -10700,6 +11967,9 @@ export const DenyJobCancellationResponse = zod.object({
   "originalScheduledDate": zod.string().nullish(),
   "smsReminderEnabled": zod.boolean().optional().describe('When true, the scheduler sends an SMS reminder to the customer before this job'),
   "holdFromBilling": zod.boolean().optional().describe('When true, this job is excluded from the next automatic overnight billing run. Cleared automatically once the job is billed.'),
+  "paymentHoldUntil": zod.coerce.date().nullish().describe('While this is in the future, the job is a light schedule hold waiting for a deposit or prepayment. Null means the time is locked.'),
+  "paymentHoldKind": zod.union([zod.literal('deposit'),zod.literal('prepayment'),zod.literal(null)]).nullish().describe('deposit is payment to get on the schedule. prepayment is payment before the job is done.'),
+  "paymentHoldReleasedAt": zod.coerce.date().nullish().describe('Set when the hold window passed without payment and the time reopened.'),
   "archivedAt": zod.coerce.date().nullish(),
   "tags": zod.array(zod.string()).optional().describe('Tag names applied to this job'),
   "skipReasonId": zod.int().nullish().describe('FK to skip_reasons — set when this occurrence was skipped with a reason'),
@@ -10708,6 +11978,10 @@ export const DenyJobCancellationResponse = zod.object({
   "cancellationReason": zod.string().nullish().describe('Optional reason provided by the customer when requesting cancellation'),
   "rescheduleRequestedAt": zod.string().nullish().describe('Set when the customer has requested rescheduling via the portal; null means no pending request'),
   "reschedulePreferredDate": zod.string().nullish().describe('Customer\'s preferred new date (YYYY-MM-DD), if provided with the reschedule request'),
+  "waitlistDeadline": zod.string().regex(denyJobCancellationResponseWaitlistDeadlineRegExp).nullish().describe('YYYY-MM-DD deadline for a waitlist job. Null when none is set.'),
+  "waitlistCompleteAfter": zod.string().regex(denyJobCancellationResponseWaitlistCompleteAfterRegExp).nullish().describe('YYYY-MM-DD earliest day this waitlist job may be scheduled or completed.'),
+  "waitlistRemindDaysBefore": zod.int().nullish().describe('Days before the waitlist deadline to remind office staff.'),
+  "waitlistReminderSentOn": zod.string().regex(denyJobCancellationResponseWaitlistReminderSentOnRegExp).nullish().describe('YYYY-MM-DD the waitlist deadline reminder was sent.'),
   "createdAt": zod.string()
 })
 
@@ -10745,10 +12019,25 @@ export const PortalListInvoicesResponseItem = zod.object({
   "inventoryItemId": zod.int(),
   "name": zod.string(),
   "quantity": zod.number(),
-  "unitPrice": zod.number(),
-  "total": zod.number()
+  "unit": zod.string().optional(),
+  "unitPrice": zod.number().describe('For a linked part, the combined price divided by the quantity used.'),
+  "total": zod.number().describe('Customer price for this line. A linked part uses one combined total, the sum of each component\'s sell price for the quantity used.'),
+  "kitComponents": zod.array(zod.object({
+  "inventoryItemId": zod.int(),
+  "name": zod.string(),
+  "quantity": zod.number(),
+  "unit": zod.string().optional()
+})).optional().describe('Other inventory items deducted with this line. Each is counted once, in its own unit.')
 })).optional(),
-  "createdAt": zod.string()
+  "createdAt": zod.string(),
+  "measurementNote": zod.object({
+  "text": zod.string().optional(),
+  "properties": zod.array(zod.object({
+  "id": zod.int(),
+  "address": zod.string(),
+  "href": zod.string()
+})).optional()
+}).nullish().describe('Address-only link to the signed-in measurement. Never includes map coordinates.')
 })
 export const PortalListInvoicesResponse = zod.array(PortalListInvoicesResponseItem)
 
@@ -10790,10 +12079,25 @@ export const PortalGetInvoiceResponse = zod.object({
   "inventoryItemId": zod.int(),
   "name": zod.string(),
   "quantity": zod.number(),
-  "unitPrice": zod.number(),
-  "total": zod.number()
+  "unit": zod.string().optional(),
+  "unitPrice": zod.number().describe('For a linked part, the combined price divided by the quantity used.'),
+  "total": zod.number().describe('Customer price for this line. A linked part uses one combined total, the sum of each component\'s sell price for the quantity used.'),
+  "kitComponents": zod.array(zod.object({
+  "inventoryItemId": zod.int(),
+  "name": zod.string(),
+  "quantity": zod.number(),
+  "unit": zod.string().optional()
+})).optional().describe('Other inventory items deducted with this line. Each is counted once, in its own unit.')
 })).optional(),
-  "createdAt": zod.string()
+  "createdAt": zod.string(),
+  "measurementNote": zod.object({
+  "text": zod.string().optional(),
+  "properties": zod.array(zod.object({
+  "id": zod.int(),
+  "address": zod.string(),
+  "href": zod.string()
+})).optional()
+}).nullish().describe('Address-only link to the signed-in measurement. Never includes map coordinates.')
 })
 
 
@@ -10817,8 +12121,8 @@ export const PortalCreatePaySessionParams = zod.object({
 export const PortalCreatePaySessionBody = zod.object({
   "saveCard": zod.boolean().optional(),
   "authorizationAccepted": zod.boolean().optional(),
-  "returnUrl": zod.string(),
-  "method": zod.enum(["card", "us_bank_account"]).optional()
+  "method": zod.enum(['card', 'us_bank_account']).optional(),
+  "returnUrl": zod.string()
 })
 
 export const PortalCreatePaySessionResponse = zod.object({
@@ -10838,6 +12142,7 @@ export const PortalStripeWebhookResponse = zod.unknown()
 export const PortalListPropertiesResponseItem = zod.object({
   "id": zod.int(),
   "address": zod.string(),
+  "nickname": zod.string().nullish().describe('Optional short name shown with the street address.'),
   "city": zod.string().nullish(),
   "state": zod.string().nullish(),
   "zip": zod.string().nullish(),
@@ -10892,6 +12197,10 @@ export const PortalRespondToAlertResponse = zod.object({
 /**
  * @summary List service requests submitted by the portal customer
  */
+export const portalListServiceRequestsResponseWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const portalListServiceRequestsResponseWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+
+
 export const PortalListServiceRequestsResponseItem = zod.object({
   "id": zod.int(),
   "title": zod.string(),
@@ -10905,7 +12214,12 @@ export const PortalListServiceRequestsResponseItem = zod.object({
   "cancellationRequestedAt": zod.string().nullish().describe('Set when the customer has a pending cancellation request'),
   "cancellationReason": zod.string().nullish().describe('Optional reason provided by the customer'),
   "rescheduleRequestedAt": zod.string().nullish().describe('Set when the customer has a pending reschedule request'),
-  "reschedulePreferredDate": zod.string().nullish().describe('Customer\'s preferred new date (YYYY-MM-DD), if provided')
+  "reschedulePreferredDate": zod.string().nullish().describe('Customer\'s preferred new date (YYYY-MM-DD), if provided'),
+  "serviceId": zod.int().nullish(),
+  "serviceName": zod.string().nullish(),
+  "waitlistDeadline": zod.string().regex(portalListServiceRequestsResponseWaitlistDeadlineRegExp).nullish(),
+  "waitlistCompleteAfter": zod.string().regex(portalListServiceRequestsResponseWaitlistCompleteAfterRegExp).nullish(),
+  "waitlistRemindDaysBefore": zod.int().nullish()
 })
 export const PortalListServiceRequestsResponse = zod.array(PortalListServiceRequestsResponseItem)
 
@@ -10920,6 +12234,10 @@ export const PortalCreateServiceRequestBody = zod.object({
   "preferredDateEnd": zod.string().optional()
 })
 
+export const portalCreateServiceRequestResponseWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const portalCreateServiceRequestResponseWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+
+
 export const PortalCreateServiceRequestResponse = zod.object({
   "id": zod.int(),
   "title": zod.string(),
@@ -10933,7 +12251,12 @@ export const PortalCreateServiceRequestResponse = zod.object({
   "cancellationRequestedAt": zod.string().nullish().describe('Set when the customer has a pending cancellation request'),
   "cancellationReason": zod.string().nullish().describe('Optional reason provided by the customer'),
   "rescheduleRequestedAt": zod.string().nullish().describe('Set when the customer has a pending reschedule request'),
-  "reschedulePreferredDate": zod.string().nullish().describe('Customer\'s preferred new date (YYYY-MM-DD), if provided')
+  "reschedulePreferredDate": zod.string().nullish().describe('Customer\'s preferred new date (YYYY-MM-DD), if provided'),
+  "serviceId": zod.int().nullish(),
+  "serviceName": zod.string().nullish(),
+  "waitlistDeadline": zod.string().regex(portalCreateServiceRequestResponseWaitlistDeadlineRegExp).nullish(),
+  "waitlistCompleteAfter": zod.string().regex(portalCreateServiceRequestResponseWaitlistCompleteAfterRegExp).nullish(),
+  "waitlistRemindDaysBefore": zod.int().nullish()
 })
 
 
@@ -11018,14 +12341,31 @@ export const ResumeCustomerServiceResponse = zod.object({
   "phone": zod.string(),
   "secondaryPhone": zod.string().nullish(),
   "company": zod.string().nullish(),
+  "accountKind": zod.enum(['person', 'business']).optional().describe('person keeps one name, phone, and email. business stores the business name, address, and billing on this customer. People at the business are contacts.'),
+  "contacts": zod.array(zod.object({
+  "id": zod.int().nullish(),
+  "name": zod.string(),
+  "phone": zod.string().nullish(),
+  "email": zod.string().nullish(),
+  "role": zod.string().nullish(),
+  "isCallContact": zod.boolean().describe('The person the office calls. One contact is marked.')
+})).optional(),
+  "callContactName": zod.string().nullish().describe('Person to call when this business marked one. Never replaces the customer name.'),
+  "callContactPhone": zod.string().nullish(),
+  "callContactEmail": zod.string().nullish(),
+  "callContactRole": zod.string().nullish(),
   "customerType": zod.string().nullish(),
   "referralSource": zod.string().nullish(),
+  "quoteLinkId": zod.int().nullish(),
+  "quoteLinkChannel": zod.string().nullish(),
+  "quoteLinkName": zod.string().nullish(),
   "referringCustomerId": zod.int().nullish(),
   "referringCustomerName": zod.string().nullish(),
   "billingAddress": zod.string().nullish(),
   "billingCity": zod.string().nullish(),
   "billingState": zod.string().nullish(),
   "billingZip": zod.string().nullish(),
+  "billingPropertyId": zod.int().nullish().describe('When set, the mailing address is this customer\'s property. Null means the billing fields are a billing address only and are not a property.'),
   "physicalAddress": zod.string().nullish().describe('Service/property street address; billing fields remain the mailing address'),
   "physicalCity": zod.string().nullish(),
   "physicalState": zod.string().nullish(),
@@ -11035,11 +12375,13 @@ export const ResumeCustomerServiceResponse = zod.object({
   "customFieldValues": zod.record(zod.string(), zod.string()).optional(),
   "propertyCount": zod.int().optional(),
   "primaryPropertyAddress": zod.string().nullish().describe('Most-used active property address for customer selection displays'),
+  "listAddress": zod.string().nullish().describe('Address shown on the customer list. One active property uses that property. More than one uses the customer\'s default service address only. Archived or sold properties that are off the active profile are omitted.'),
   "createdPropertyId": zod.int().optional().describe('Property created from the physical address during customer creation'),
   "totalSpend": zod.number().optional(),
   "smsOptOut": zod.boolean().optional(),
   "emailOptOut": zod.boolean().optional(),
   "autoInvoiceOnCompletion": zod.boolean().optional().describe('Automatically create and email an invoice when a job for this customer is marked complete'),
+  "requirePrepayment": zod.boolean().optional().describe('When true, this customer\'s jobs require prepayment even under the company job amount. Scheduling still uses the company hold or block mode. Unmarked customers follow the company amount.'),
   "profilePhotoUrl": zod.string().nullish(),
   "acquiredFromCampaignId": zod.int().nullish(),
   "thisYearSpend": zod.number().nullish().describe('Total paid invoices for the current calendar year'),
@@ -11060,7 +12402,8 @@ export const ResumeCustomerServiceResponse = zod.object({
 })]).optional(),
   "hasPaymentMethod": zod.boolean().optional().describe('True when a Stripe payment method is saved for this customer'),
   "noCardAlertSilenced": zod.boolean().optional().describe('When true, the no-card-on-file alert is suppressed for this customer'),
-  "archivedAt": zod.coerce.date().nullish().describe('Timestamp when the customer was archived; null when active')
+  "archivedAt": zod.coerce.date().nullish().describe('Timestamp when the customer was archived; null when active'),
+  "hiddenAt": zod.coerce.date().nullish().describe('Timestamp when the customer was hidden from the default list; null when visible. Hiding does not change jobs, invoices, or blueprints.')
 })
 
 
@@ -11742,7 +13085,11 @@ export const ListEstimatesResponseItem = zod.object({
   "discount": zod.number(),
   "isOptional": zod.boolean(),
   "optionalPitchLine": zod.string().nullish(),
-  "acceptedByCustomer": zod.boolean()
+  "acceptedByCustomer": zod.boolean(),
+  "kind": zod.union([zod.literal('service'),zod.literal('part'),zod.literal('custom'),zod.literal(null)]).nullish(),
+  "inventoryItemId": zod.int().nullish(),
+  "unit": zod.string().nullish(),
+  "internalCost": zod.number().nullish()
 })).optional(),
   "subtotal": zod.number(),
   "tax": zod.number(),
@@ -11817,7 +13164,11 @@ export const CreateEstimateBody = zod.object({
   "discount": zod.number(),
   "isOptional": zod.boolean(),
   "optionalPitchLine": zod.string().nullish(),
-  "acceptedByCustomer": zod.boolean()
+  "acceptedByCustomer": zod.boolean(),
+  "kind": zod.union([zod.literal('service'),zod.literal('part'),zod.literal('custom'),zod.literal(null)]).nullish(),
+  "inventoryItemId": zod.int().nullish(),
+  "unit": zod.string().nullish(),
+  "internalCost": zod.number().nullish()
 })).optional(),
   "templateId": zod.int().optional(),
   "estimatedDurationMin": zod.int().optional().describe('Expected job duration in minutes'),
@@ -11869,7 +13220,11 @@ export const CreateEstimateResponse = zod.object({
   "discount": zod.number(),
   "isOptional": zod.boolean(),
   "optionalPitchLine": zod.string().nullish(),
-  "acceptedByCustomer": zod.boolean()
+  "acceptedByCustomer": zod.boolean(),
+  "kind": zod.union([zod.literal('service'),zod.literal('part'),zod.literal('custom'),zod.literal(null)]).nullish(),
+  "inventoryItemId": zod.int().nullish(),
+  "unit": zod.string().nullish(),
+  "internalCost": zod.number().nullish()
 })).optional(),
   "subtotal": zod.number(),
   "tax": zod.number(),
@@ -11959,7 +13314,11 @@ export const GetEstimateResponse = zod.object({
   "discount": zod.number(),
   "isOptional": zod.boolean(),
   "optionalPitchLine": zod.string().nullish(),
-  "acceptedByCustomer": zod.boolean()
+  "acceptedByCustomer": zod.boolean(),
+  "kind": zod.union([zod.literal('service'),zod.literal('part'),zod.literal('custom'),zod.literal(null)]).nullish(),
+  "inventoryItemId": zod.int().nullish(),
+  "unit": zod.string().nullish(),
+  "internalCost": zod.number().nullish()
 })).optional(),
   "subtotal": zod.number(),
   "tax": zod.number(),
@@ -12036,7 +13395,11 @@ export const UpdateEstimateBody = zod.object({
   "discount": zod.number(),
   "isOptional": zod.boolean(),
   "optionalPitchLine": zod.string().nullish(),
-  "acceptedByCustomer": zod.boolean()
+  "acceptedByCustomer": zod.boolean(),
+  "kind": zod.union([zod.literal('service'),zod.literal('part'),zod.literal('custom'),zod.literal(null)]).nullish(),
+  "inventoryItemId": zod.int().nullish(),
+  "unit": zod.string().nullish(),
+  "internalCost": zod.number().nullish()
 })).optional(),
   "status": zod.enum(['draft', 'sent', 'approved', 'declined', 'expired']).optional(),
   "estimatedDurationMin": zod.int().optional().describe('Expected job duration in minutes'),
@@ -12088,7 +13451,11 @@ export const UpdateEstimateResponse = zod.object({
   "discount": zod.number(),
   "isOptional": zod.boolean(),
   "optionalPitchLine": zod.string().nullish(),
-  "acceptedByCustomer": zod.boolean()
+  "acceptedByCustomer": zod.boolean(),
+  "kind": zod.union([zod.literal('service'),zod.literal('part'),zod.literal('custom'),zod.literal(null)]).nullish(),
+  "inventoryItemId": zod.int().nullish(),
+  "unit": zod.string().nullish(),
+  "internalCost": zod.number().nullish()
 })).optional(),
   "subtotal": zod.number(),
   "tax": zod.number(),
@@ -12183,7 +13550,11 @@ export const ArchiveEstimateResponse = zod.object({
   "discount": zod.number(),
   "isOptional": zod.boolean(),
   "optionalPitchLine": zod.string().nullish(),
-  "acceptedByCustomer": zod.boolean()
+  "acceptedByCustomer": zod.boolean(),
+  "kind": zod.union([zod.literal('service'),zod.literal('part'),zod.literal('custom'),zod.literal(null)]).nullish(),
+  "inventoryItemId": zod.int().nullish(),
+  "unit": zod.string().nullish(),
+  "internalCost": zod.number().nullish()
 })).optional(),
   "subtotal": zod.number(),
   "tax": zod.number(),
@@ -12264,7 +13635,11 @@ export const RestoreEstimateResponse = zod.object({
   "discount": zod.number(),
   "isOptional": zod.boolean(),
   "optionalPitchLine": zod.string().nullish(),
-  "acceptedByCustomer": zod.boolean()
+  "acceptedByCustomer": zod.boolean(),
+  "kind": zod.union([zod.literal('service'),zod.literal('part'),zod.literal('custom'),zod.literal(null)]).nullish(),
+  "inventoryItemId": zod.int().nullish(),
+  "unit": zod.string().nullish(),
+  "internalCost": zod.number().nullish()
 })).optional(),
   "subtotal": zod.number(),
   "tax": zod.number(),
@@ -12345,7 +13720,11 @@ export const SendEstimateResponse = zod.object({
   "discount": zod.number(),
   "isOptional": zod.boolean(),
   "optionalPitchLine": zod.string().nullish(),
-  "acceptedByCustomer": zod.boolean()
+  "acceptedByCustomer": zod.boolean(),
+  "kind": zod.union([zod.literal('service'),zod.literal('part'),zod.literal('custom'),zod.literal(null)]).nullish(),
+  "inventoryItemId": zod.int().nullish(),
+  "unit": zod.string().nullish(),
+  "internalCost": zod.number().nullish()
 })).optional(),
   "subtotal": zod.number(),
   "tax": zod.number(),
@@ -12451,7 +13830,10 @@ export const GetPublicInvoiceResponse = zod.object({
   "description": zod.string(),
   "quantity": zod.number(),
   "unitPrice": zod.number(),
-  "total": zod.number()
+  "total": zod.number(),
+  "kind": zod.union([zod.literal('service'),zod.literal('part'),zod.literal('custom'),zod.literal(null)]).nullish(),
+  "unit": zod.string().nullish(),
+  "internalCost": zod.number().nullish()
 })).optional(),
   "stripePaymentUrl": zod.string().nullish(),
   "lobLetterId": zod.string().nullish(),
@@ -12470,7 +13852,12 @@ export const GetPublicInvoiceResponse = zod.object({
   "website": zod.string().nullish(),
   "address": zod.string().nullish(),
   "invoiceFooterText": zod.string().nullish()
-}).optional()
+}).optional(),
+  "cardFee": zod.union([zod.object({
+  "type": zod.enum(['percent', 'flat']),
+  "amount": zod.number(),
+  "fee": zod.number().optional().describe('Dollar amount of the fee on the current balance. Omitted on documents that compute it from the displayed total.')
+}),zod.null()]).optional()
 }))
 
 
@@ -12529,7 +13916,11 @@ export const GetPublicEstimateResponse = zod.object({
   "discount": zod.number(),
   "isOptional": zod.boolean(),
   "optionalPitchLine": zod.string().nullish(),
-  "acceptedByCustomer": zod.boolean()
+  "acceptedByCustomer": zod.boolean(),
+  "kind": zod.union([zod.literal('service'),zod.literal('part'),zod.literal('custom'),zod.literal(null)]).nullish(),
+  "inventoryItemId": zod.int().nullish(),
+  "unit": zod.string().nullish(),
+  "internalCost": zod.number().nullish()
 })).optional(),
   "subtotal": zod.number(),
   "tax": zod.number(),
@@ -12582,7 +13973,11 @@ export const GetPublicEstimateResponse = zod.object({
   "discount": zod.number(),
   "isOptional": zod.boolean(),
   "optionalPitchLine": zod.string().nullish(),
-  "acceptedByCustomer": zod.boolean()
+  "acceptedByCustomer": zod.boolean(),
+  "kind": zod.union([zod.literal('service'),zod.literal('part'),zod.literal('custom'),zod.literal(null)]).nullish(),
+  "inventoryItemId": zod.int().nullish(),
+  "unit": zod.string().nullish(),
+  "internalCost": zod.number().nullish()
 })).optional(),
   "optional": zod.array(zod.object({
   "id": zod.string(),
@@ -12602,11 +13997,20 @@ export const GetPublicEstimateResponse = zod.object({
   "discount": zod.number(),
   "isOptional": zod.boolean(),
   "optionalPitchLine": zod.string().nullish(),
-  "acceptedByCustomer": zod.boolean()
+  "acceptedByCustomer": zod.boolean(),
+  "kind": zod.union([zod.literal('service'),zod.literal('part'),zod.literal('custom'),zod.literal(null)]).nullish(),
+  "inventoryItemId": zod.int().nullish(),
+  "unit": zod.string().nullish(),
+  "internalCost": zod.number().nullish()
 })).optional(),
   "expired": zod.boolean().optional(),
   "stripeEnabled": zod.boolean().optional(),
   "stripePublishableKey": zod.string().nullish(),
+  "cardFee": zod.union([zod.object({
+  "type": zod.enum(['percent', 'flat']),
+  "amount": zod.number(),
+  "fee": zod.number().optional().describe('Dollar amount of the fee on the current balance. Omitted on documents that compute it from the displayed total.')
+}),zod.null()]).optional(),
   "businessProfile": zod.object({
   "companyName": zod.string().nullish(),
   "logoUrl": zod.string().nullish(),
@@ -12675,7 +14079,11 @@ export const RespondToEstimateResponse = zod.object({
   "discount": zod.number(),
   "isOptional": zod.boolean(),
   "optionalPitchLine": zod.string().nullish(),
-  "acceptedByCustomer": zod.boolean()
+  "acceptedByCustomer": zod.boolean(),
+  "kind": zod.union([zod.literal('service'),zod.literal('part'),zod.literal('custom'),zod.literal(null)]).nullish(),
+  "inventoryItemId": zod.int().nullish(),
+  "unit": zod.string().nullish(),
+  "internalCost": zod.number().nullish()
 })).optional(),
   "subtotal": zod.number(),
   "tax": zod.number(),
@@ -12720,7 +14128,8 @@ export const CreateEstimateSetupIntentParams = zod.object({
 
 export const CreateEstimateSetupIntentBody = zod.object({
   "saveCard": zod.boolean(),
-  "authorizationAccepted": zod.boolean()
+  "authorizationAccepted": zod.boolean(),
+  "method": zod.enum(['card', 'us_bank_account']).optional()
 })
 
 export const CreateEstimateSetupIntentResponse = zod.object({
@@ -12971,7 +14380,11 @@ export const ListEstimateTemplatesResponseItem = zod.object({
   "discount": zod.number(),
   "isOptional": zod.boolean(),
   "optionalPitchLine": zod.string().nullish(),
-  "acceptedByCustomer": zod.boolean()
+  "acceptedByCustomer": zod.boolean(),
+  "kind": zod.union([zod.literal('service'),zod.literal('part'),zod.literal('custom'),zod.literal(null)]).nullish(),
+  "inventoryItemId": zod.int().nullish(),
+  "unit": zod.string().nullish(),
+  "internalCost": zod.number().nullish()
 })).optional(),
   "createdAt": zod.string(),
   "updatedAt": zod.string()
@@ -13012,7 +14425,11 @@ export const CreateEstimateTemplateBody = zod.object({
   "discount": zod.number(),
   "isOptional": zod.boolean(),
   "optionalPitchLine": zod.string().nullish(),
-  "acceptedByCustomer": zod.boolean()
+  "acceptedByCustomer": zod.boolean(),
+  "kind": zod.union([zod.literal('service'),zod.literal('part'),zod.literal('custom'),zod.literal(null)]).nullish(),
+  "inventoryItemId": zod.int().nullish(),
+  "unit": zod.string().nullish(),
+  "internalCost": zod.number().nullish()
 })).optional()
 })
 
@@ -13048,7 +14465,11 @@ export const CreateEstimateTemplateResponse = zod.object({
   "discount": zod.number(),
   "isOptional": zod.boolean(),
   "optionalPitchLine": zod.string().nullish(),
-  "acceptedByCustomer": zod.boolean()
+  "acceptedByCustomer": zod.boolean(),
+  "kind": zod.union([zod.literal('service'),zod.literal('part'),zod.literal('custom'),zod.literal(null)]).nullish(),
+  "inventoryItemId": zod.int().nullish(),
+  "unit": zod.string().nullish(),
+  "internalCost": zod.number().nullish()
 })).optional(),
   "createdAt": zod.string(),
   "updatedAt": zod.string()
@@ -13094,7 +14515,11 @@ export const GetEstimateTemplateResponse = zod.object({
   "discount": zod.number(),
   "isOptional": zod.boolean(),
   "optionalPitchLine": zod.string().nullish(),
-  "acceptedByCustomer": zod.boolean()
+  "acceptedByCustomer": zod.boolean(),
+  "kind": zod.union([zod.literal('service'),zod.literal('part'),zod.literal('custom'),zod.literal(null)]).nullish(),
+  "inventoryItemId": zod.int().nullish(),
+  "unit": zod.string().nullish(),
+  "internalCost": zod.number().nullish()
 })).optional(),
   "createdAt": zod.string(),
   "updatedAt": zod.string()
@@ -13138,7 +14563,11 @@ export const UpdateEstimateTemplateBody = zod.object({
   "discount": zod.number(),
   "isOptional": zod.boolean(),
   "optionalPitchLine": zod.string().nullish(),
-  "acceptedByCustomer": zod.boolean()
+  "acceptedByCustomer": zod.boolean(),
+  "kind": zod.union([zod.literal('service'),zod.literal('part'),zod.literal('custom'),zod.literal(null)]).nullish(),
+  "inventoryItemId": zod.int().nullish(),
+  "unit": zod.string().nullish(),
+  "internalCost": zod.number().nullish()
 })).optional()
 })
 
@@ -13174,7 +14603,11 @@ export const UpdateEstimateTemplateResponse = zod.object({
   "discount": zod.number(),
   "isOptional": zod.boolean(),
   "optionalPitchLine": zod.string().nullish(),
-  "acceptedByCustomer": zod.boolean()
+  "acceptedByCustomer": zod.boolean(),
+  "kind": zod.union([zod.literal('service'),zod.literal('part'),zod.literal('custom'),zod.literal(null)]).nullish(),
+  "inventoryItemId": zod.int().nullish(),
+  "unit": zod.string().nullish(),
+  "internalCost": zod.number().nullish()
 })).optional(),
   "createdAt": zod.string(),
   "updatedAt": zod.string()
@@ -13230,7 +14663,11 @@ export const DuplicateEstimateTemplateResponse = zod.object({
   "discount": zod.number(),
   "isOptional": zod.boolean(),
   "optionalPitchLine": zod.string().nullish(),
-  "acceptedByCustomer": zod.boolean()
+  "acceptedByCustomer": zod.boolean(),
+  "kind": zod.union([zod.literal('service'),zod.literal('part'),zod.literal('custom'),zod.literal(null)]).nullish(),
+  "inventoryItemId": zod.int().nullish(),
+  "unit": zod.string().nullish(),
+  "internalCost": zod.number().nullish()
 })).optional(),
   "createdAt": zod.string(),
   "updatedAt": zod.string()
@@ -15138,7 +16575,10 @@ export const PrintMailInvoiceResponse = zod.object({
   "description": zod.string(),
   "quantity": zod.number(),
   "unitPrice": zod.number(),
-  "total": zod.number()
+  "total": zod.number(),
+  "kind": zod.union([zod.literal('service'),zod.literal('part'),zod.literal('custom'),zod.literal(null)]).nullish(),
+  "unit": zod.string().nullish(),
+  "internalCost": zod.number().nullish()
 })).optional(),
   "stripePaymentUrl": zod.string().nullish(),
   "lobLetterId": zod.string().nullish(),
@@ -15329,6 +16769,7 @@ export const GetJobProfitabilityReportResponse = zod.object({
   "propertyAddress": zod.string().nullish(),
   "revenue": zod.number(),
   "partsCost": zod.number(),
+  "passThroughCost": zod.number().optional(),
   "laborCost": zod.number(),
   "fuelCost": zod.number(),
   "netProfit": zod.number(),
@@ -15337,6 +16778,7 @@ export const GetJobProfitabilityReportResponse = zod.object({
   "totals": zod.object({
   "revenue": zod.number(),
   "partsCost": zod.number(),
+  "passThroughCost": zod.number().optional(),
   "laborCost": zod.number(),
   "fuelCost": zod.number(),
   "netProfit": zod.number()
@@ -15385,6 +16827,7 @@ export const GetPlStatementReportResponse = zod.object({
   "revenue": zod.number(),
   "costOfGoodsSold": zod.object({
   "partsCost": zod.number(),
+  "passThroughCost": zod.number().optional(),
   "laborCost": zod.number(),
   "fuelCost": zod.number(),
   "total": zod.number()
@@ -17117,6 +18560,21 @@ export const DeleteRepairLogResponse = zod.void()
  * @summary Owner-only external-access permissions and presets
  */
 export const GetExternalAccessCatalogResponse = zod.object({
+  "areas": zod.array(zod.object({
+  "id": zod.string(),
+  "group": zod.string(),
+  "label": zod.string(),
+  "description": zod.string(),
+  "levels": zod.array(zod.enum(['view', 'edit'])),
+  "sensitive": zod.boolean(),
+  "roleKey": zod.string().nullish(),
+  "requires": zod.string().nullish()
+})),
+  "lockedAreas": zod.array(zod.object({
+  "id": zod.string(),
+  "label": zod.string(),
+  "description": zod.string()
+})),
   "permissions": zod.array(zod.object({
   "id": zod.enum(['customers:read', 'customers:contact', 'jobs:read', 'equipment:read', 'invoices:read', 'tasks:read', 'tasks:create', 'communications:read', 'communications:content', 'communications:ingest']),
   "label": zod.string(),
@@ -17129,6 +18587,18 @@ export const GetExternalAccessCatalogResponse = zod.object({
   "label": zod.string(),
   "description": zod.string(),
   "scopes": zod.array(zod.enum(['customers:read', 'customers:contact', 'jobs:read', 'equipment:read', 'invoices:read', 'tasks:read', 'tasks:create', 'communications:read', 'communications:content', 'communications:ingest'])),
+  "areaAccess": zod.object({
+  "customers": zod.enum(['none', 'view', 'edit']),
+  "customerPhone": zod.enum(['none', 'view', 'edit']),
+  "customerEmail": zod.enum(['none', 'view', 'edit']),
+  "jobs": zod.enum(['none', 'view', 'edit']),
+  "equipment": zod.enum(['none', 'view', 'edit']),
+  "billing": zod.enum(['none', 'view', 'edit']),
+  "invoiceAmounts": zod.enum(['none', 'view', 'edit']),
+  "tasks": zod.enum(['none', 'view', 'edit']),
+  "communications": zod.enum(['none', 'view', 'edit']),
+  "messageContent": zod.enum(['none', 'view', 'edit'])
+}),
   "mode": zod.enum(['api', 'mcp', 'both', 'webhook']),
   "provider": zod.enum(['generic', 'quo', 'ringcentral'])
 }))
@@ -17149,6 +18619,18 @@ export const ListExternalConnectionsResponseItem = zod.object({
   "provider": zod.enum(['generic', 'quo', 'ringcentral']),
   "scopes": zod.array(zod.enum(['customers:read', 'customers:contact', 'jobs:read', 'equipment:read', 'invoices:read', 'tasks:read', 'tasks:create', 'communications:read', 'communications:content', 'communications:ingest'])),
   "allowWrites": zod.boolean(),
+  "areaAccess": zod.object({
+  "customers": zod.enum(['none', 'view', 'edit']),
+  "customerPhone": zod.enum(['none', 'view', 'edit']),
+  "customerEmail": zod.enum(['none', 'view', 'edit']),
+  "jobs": zod.enum(['none', 'view', 'edit']),
+  "equipment": zod.enum(['none', 'view', 'edit']),
+  "billing": zod.enum(['none', 'view', 'edit']),
+  "invoiceAmounts": zod.enum(['none', 'view', 'edit']),
+  "tasks": zod.enum(['none', 'view', 'edit']),
+  "communications": zod.enum(['none', 'view', 'edit']),
+  "messageContent": zod.enum(['none', 'view', 'edit'])
+}),
   "enabled": zod.boolean(),
   "expiresAt": zod.coerce.date(),
   "revokedAt": zod.coerce.date().nullable(),
@@ -17176,6 +18658,18 @@ export const CreateExternalConnectionBody = zod.object({
   "provider": zod.enum(['generic', 'quo', 'ringcentral']),
   "scopes": zod.array(zod.enum(['customers:read', 'customers:contact', 'jobs:read', 'equipment:read', 'invoices:read', 'tasks:read', 'tasks:create', 'communications:read', 'communications:content', 'communications:ingest'])),
   "allowWrites": zod.boolean(),
+  "areaAccess": zod.object({
+  "customers": zod.enum(['none', 'view', 'edit']),
+  "customerPhone": zod.enum(['none', 'view', 'edit']),
+  "customerEmail": zod.enum(['none', 'view', 'edit']),
+  "jobs": zod.enum(['none', 'view', 'edit']),
+  "equipment": zod.enum(['none', 'view', 'edit']),
+  "billing": zod.enum(['none', 'view', 'edit']),
+  "invoiceAmounts": zod.enum(['none', 'view', 'edit']),
+  "tasks": zod.enum(['none', 'view', 'edit']),
+  "communications": zod.enum(['none', 'view', 'edit']),
+  "messageContent": zod.enum(['none', 'view', 'edit'])
+}).optional(),
   "expiresAt": zod.coerce.date(),
   "riskAcknowledged": zod.literal(true)
 })
@@ -17192,6 +18686,18 @@ export const CreateExternalConnectionResponse = zod.object({
   "provider": zod.enum(['generic', 'quo', 'ringcentral']),
   "scopes": zod.array(zod.enum(['customers:read', 'customers:contact', 'jobs:read', 'equipment:read', 'invoices:read', 'tasks:read', 'tasks:create', 'communications:read', 'communications:content', 'communications:ingest'])),
   "allowWrites": zod.boolean(),
+  "areaAccess": zod.object({
+  "customers": zod.enum(['none', 'view', 'edit']),
+  "customerPhone": zod.enum(['none', 'view', 'edit']),
+  "customerEmail": zod.enum(['none', 'view', 'edit']),
+  "jobs": zod.enum(['none', 'view', 'edit']),
+  "equipment": zod.enum(['none', 'view', 'edit']),
+  "billing": zod.enum(['none', 'view', 'edit']),
+  "invoiceAmounts": zod.enum(['none', 'view', 'edit']),
+  "tasks": zod.enum(['none', 'view', 'edit']),
+  "communications": zod.enum(['none', 'view', 'edit']),
+  "messageContent": zod.enum(['none', 'view', 'edit'])
+}),
   "enabled": zod.boolean(),
   "expiresAt": zod.coerce.date(),
   "revokedAt": zod.coerce.date().nullable(),
@@ -17227,6 +18733,18 @@ export const UpdateExternalConnectionBody = zod.object({
   "provider": zod.enum(['generic', 'quo', 'ringcentral']).optional(),
   "scopes": zod.array(zod.enum(['customers:read', 'customers:contact', 'jobs:read', 'equipment:read', 'invoices:read', 'tasks:read', 'tasks:create', 'communications:read', 'communications:content', 'communications:ingest'])).optional(),
   "allowWrites": zod.boolean().optional(),
+  "areaAccess": zod.object({
+  "customers": zod.enum(['none', 'view', 'edit']),
+  "customerPhone": zod.enum(['none', 'view', 'edit']),
+  "customerEmail": zod.enum(['none', 'view', 'edit']),
+  "jobs": zod.enum(['none', 'view', 'edit']),
+  "equipment": zod.enum(['none', 'view', 'edit']),
+  "billing": zod.enum(['none', 'view', 'edit']),
+  "invoiceAmounts": zod.enum(['none', 'view', 'edit']),
+  "tasks": zod.enum(['none', 'view', 'edit']),
+  "communications": zod.enum(['none', 'view', 'edit']),
+  "messageContent": zod.enum(['none', 'view', 'edit'])
+}).optional(),
   "enabled": zod.boolean().optional(),
   "expiresAt": zod.coerce.date().optional(),
   "riskAcknowledged": zod.literal(true).optional()
@@ -17243,6 +18761,18 @@ export const UpdateExternalConnectionResponse = zod.object({
   "provider": zod.enum(['generic', 'quo', 'ringcentral']),
   "scopes": zod.array(zod.enum(['customers:read', 'customers:contact', 'jobs:read', 'equipment:read', 'invoices:read', 'tasks:read', 'tasks:create', 'communications:read', 'communications:content', 'communications:ingest'])),
   "allowWrites": zod.boolean(),
+  "areaAccess": zod.object({
+  "customers": zod.enum(['none', 'view', 'edit']),
+  "customerPhone": zod.enum(['none', 'view', 'edit']),
+  "customerEmail": zod.enum(['none', 'view', 'edit']),
+  "jobs": zod.enum(['none', 'view', 'edit']),
+  "equipment": zod.enum(['none', 'view', 'edit']),
+  "billing": zod.enum(['none', 'view', 'edit']),
+  "invoiceAmounts": zod.enum(['none', 'view', 'edit']),
+  "tasks": zod.enum(['none', 'view', 'edit']),
+  "communications": zod.enum(['none', 'view', 'edit']),
+  "messageContent": zod.enum(['none', 'view', 'edit'])
+}),
   "enabled": zod.boolean(),
   "expiresAt": zod.coerce.date(),
   "revokedAt": zod.coerce.date().nullable(),
@@ -17275,6 +18805,18 @@ export const RotateExternalConnectionResponse = zod.object({
   "provider": zod.enum(['generic', 'quo', 'ringcentral']),
   "scopes": zod.array(zod.enum(['customers:read', 'customers:contact', 'jobs:read', 'equipment:read', 'invoices:read', 'tasks:read', 'tasks:create', 'communications:read', 'communications:content', 'communications:ingest'])),
   "allowWrites": zod.boolean(),
+  "areaAccess": zod.object({
+  "customers": zod.enum(['none', 'view', 'edit']),
+  "customerPhone": zod.enum(['none', 'view', 'edit']),
+  "customerEmail": zod.enum(['none', 'view', 'edit']),
+  "jobs": zod.enum(['none', 'view', 'edit']),
+  "equipment": zod.enum(['none', 'view', 'edit']),
+  "billing": zod.enum(['none', 'view', 'edit']),
+  "invoiceAmounts": zod.enum(['none', 'view', 'edit']),
+  "tasks": zod.enum(['none', 'view', 'edit']),
+  "communications": zod.enum(['none', 'view', 'edit']),
+  "messageContent": zod.enum(['none', 'view', 'edit'])
+}),
   "enabled": zod.boolean(),
   "expiresAt": zod.coerce.date(),
   "revokedAt": zod.coerce.date().nullable(),
@@ -17308,6 +18850,18 @@ export const RevokeExternalConnectionResponse = zod.object({
   "provider": zod.enum(['generic', 'quo', 'ringcentral']),
   "scopes": zod.array(zod.enum(['customers:read', 'customers:contact', 'jobs:read', 'equipment:read', 'invoices:read', 'tasks:read', 'tasks:create', 'communications:read', 'communications:content', 'communications:ingest'])),
   "allowWrites": zod.boolean(),
+  "areaAccess": zod.object({
+  "customers": zod.enum(['none', 'view', 'edit']),
+  "customerPhone": zod.enum(['none', 'view', 'edit']),
+  "customerEmail": zod.enum(['none', 'view', 'edit']),
+  "jobs": zod.enum(['none', 'view', 'edit']),
+  "equipment": zod.enum(['none', 'view', 'edit']),
+  "billing": zod.enum(['none', 'view', 'edit']),
+  "invoiceAmounts": zod.enum(['none', 'view', 'edit']),
+  "tasks": zod.enum(['none', 'view', 'edit']),
+  "communications": zod.enum(['none', 'view', 'edit']),
+  "messageContent": zod.enum(['none', 'view', 'edit'])
+}),
   "enabled": zod.boolean(),
   "expiresAt": zod.coerce.date(),
   "revokedAt": zod.coerce.date().nullable(),
@@ -17348,6 +18902,18 @@ export const SetExternalWebhookSecretResponse = zod.object({
   "provider": zod.enum(['generic', 'quo', 'ringcentral']),
   "scopes": zod.array(zod.enum(['customers:read', 'customers:contact', 'jobs:read', 'equipment:read', 'invoices:read', 'tasks:read', 'tasks:create', 'communications:read', 'communications:content', 'communications:ingest'])),
   "allowWrites": zod.boolean(),
+  "areaAccess": zod.object({
+  "customers": zod.enum(['none', 'view', 'edit']),
+  "customerPhone": zod.enum(['none', 'view', 'edit']),
+  "customerEmail": zod.enum(['none', 'view', 'edit']),
+  "jobs": zod.enum(['none', 'view', 'edit']),
+  "equipment": zod.enum(['none', 'view', 'edit']),
+  "billing": zod.enum(['none', 'view', 'edit']),
+  "invoiceAmounts": zod.enum(['none', 'view', 'edit']),
+  "tasks": zod.enum(['none', 'view', 'edit']),
+  "communications": zod.enum(['none', 'view', 'edit']),
+  "messageContent": zod.enum(['none', 'view', 'edit'])
+}),
   "enabled": zod.boolean(),
   "expiresAt": zod.coerce.date(),
   "revokedAt": zod.coerce.date().nullable(),
@@ -18355,7 +19921,7 @@ export const GetGuestDocumentPortalResponse = zod.object({
   "vertices": zod.array(zod.array(zod.number())).describe('Array of [lat, lng] coordinate pairs. For mode \'linear\' this is an open polyline path; for \'area\' (default) it is a closed polygon ring.'),
   "areaSqft": zod.number().describe('Computed polygon area in square feet. 0 for linear zones.'),
   "lengthFt": zod.number().nullish().describe('Computed polyline length in feet. Only set for mode \'linear\' zones (fence lines, edging, hedges, etc).'),
-  "mode": zod.enum(['area', 'linear', 'both']).optional().describe('Measurement mode this zone was drawn in. Defaults to \'area\' when absent (pre-existing zones).'),
+  "mode": zod.enum(['area', 'linear']).optional().describe('Measurement mode this zone was drawn in. Defaults to \'area\' when absent (pre-existing zones).'),
   "enabled": zod.boolean(),
   "color": zod.string()
 }))
@@ -18402,7 +19968,7 @@ export const CreatePublicInvoicePaymentParams = zod.object({
 export const CreatePublicInvoicePaymentBody = zod.object({
   "saveCard": zod.boolean(),
   "authorizationAccepted": zod.boolean(),
-  "method": zod.enum(["card", "us_bank_account"]).optional()
+  "method": zod.enum(['card', 'us_bank_account']).optional()
 })
 
 export const CreatePublicInvoicePaymentResponse = zod.object({
@@ -18451,11 +20017,11 @@ export const GetPortalInvoicePaymentOptionsResponse = zod.object({
   "achRequired": zod.boolean(),
   "paymentStatus": zod.enum(['available', 'processing', 'review', 'paid']),
   "message": zod.string(),
-  "cardFee": zod.object({
-    "type": zod.enum(["percent", "flat"]),
-    "amount": zod.number(),
-    "fee": zod.number()
-  }).nullable().optional()
+  "cardFee": zod.union([zod.object({
+  "type": zod.enum(['percent', 'flat']),
+  "amount": zod.number(),
+  "fee": zod.number().optional().describe('Dollar amount of the fee on the current balance. Omitted on documents that compute it from the displayed total.')
+}),zod.null()]).optional().describe('Present only when the business has turned on a card fee and card payment is available for this invoice.')
 })
 
 
@@ -18468,11 +20034,11 @@ export const GetPublicInvoicePaymentOptionsResponse = zod.object({
   "achRequired": zod.boolean(),
   "paymentStatus": zod.enum(['available', 'processing', 'review', 'paid']),
   "message": zod.string(),
-  "cardFee": zod.object({
-    "type": zod.enum(["percent", "flat"]),
-    "amount": zod.number(),
-    "fee": zod.number()
-  }).nullable().optional()
+  "cardFee": zod.union([zod.object({
+  "type": zod.enum(['percent', 'flat']),
+  "amount": zod.number(),
+  "fee": zod.number().optional().describe('Dollar amount of the fee on the current balance. Omitted on documents that compute it from the displayed total.')
+}),zod.null()]).optional().describe('Present only when the business has turned on a card fee and card payment is available for this invoice.')
 })
 
 
@@ -18574,5 +20140,161 @@ export const ConfirmStaffPasswordResetBody = zod.object({
 })
 
 export const ConfirmStaffPasswordResetResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary List AI employees, their area access, and connected providers
+ */
+export const ListAiEmployeesResponse = zod.object({
+  "areas": zod.array(zod.object({
+  "id": zod.string(),
+  "label": zod.string(),
+  "description": zod.string(),
+  "canEdit": zod.boolean()
+})),
+  "employees": zod.array(zod.object({
+  "id": zod.int(),
+  "name": zod.string(),
+  "email": zod.string(),
+  "isActive": zod.boolean(),
+  "role": zod.enum(['ai_employee']),
+  "areas": zod.record(zod.string(), zod.enum(['none', 'view', 'edit']))
+})),
+  "providers": zod.object({
+  "available": zod.array(zod.object({
+  "id": zod.string(),
+  "label": zod.string(),
+  "needsBaseUrl": zod.boolean()
+})),
+  "connections": zod.array(zod.object({
+  "provider": zod.string(),
+  "label": zod.string(),
+  "enabled": zod.boolean(),
+  "hint": zod.string(),
+  "baseUrl": zod.string().nullish(),
+  "connected": zod.boolean()
+}))
+})
+})
+
+
+/**
+ * @summary Add an AI employee with no area access and no password
+ */
+export const CreateAiEmployeeBody = zod.object({
+  "name": zod.string(),
+  "email": zod.string()
+})
+
+export const CreateAiEmployeeResponse = zod.object({
+  "id": zod.int(),
+  "name": zod.string(),
+  "email": zod.string(),
+  "isActive": zod.boolean(),
+  "role": zod.enum(['ai_employee']),
+  "areas": zod.record(zod.string(), zod.enum(['none', 'view', 'edit']))
+})
+
+
+/**
+ * @summary Turn area access on or off for one AI employee
+ */
+export const UpdateAiEmployeeParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const UpdateAiEmployeeBody = zod.object({
+  "isActive": zod.boolean().optional(),
+  "areas": zod.record(zod.string(), zod.enum(['none', 'view', 'edit'])).optional()
+})
+
+export const UpdateAiEmployeeResponse = zod.object({
+  "id": zod.int(),
+  "name": zod.string(),
+  "email": zod.string(),
+  "isActive": zod.boolean(),
+  "role": zod.enum(['ai_employee']),
+  "areas": zod.record(zod.string(), zod.enum(['none', 'view', 'edit']))
+})
+
+
+/**
+ * @summary Run one view or edit in an area the employee is allowed to use
+ */
+export const ActAsAiEmployeeParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const ActAsAiEmployeeBody = zod.object({
+  "area": zod.enum(['customers', 'jobs', 'equipment', 'services', 'tasks', 'billing', 'reports']),
+  "mode": zod.enum(['view', 'edit']),
+  "provider": zod.enum(['openai', 'anthropic', 'google', 'custom']),
+  "instruction": zod.string(),
+  "recordId": zod.int().optional(),
+  "change": zod.record(zod.string(), zod.string()).optional()
+})
+
+export const ActAsAiEmployeeResponse = zod.object({
+  "employeeId": zod.int(),
+  "area": zod.string(),
+  "mode": zod.string(),
+  "provider": zod.string(),
+  "reply": zod.string(),
+  "record": zod.record(zod.string(), zod.unknown())
+})
+
+
+/**
+ * @summary List AI providers connected for this business
+ */
+export const ListAiProvidersResponse = zod.object({
+  "available": zod.array(zod.object({
+  "id": zod.string(),
+  "label": zod.string(),
+  "needsBaseUrl": zod.boolean()
+})),
+  "connections": zod.array(zod.object({
+  "provider": zod.string(),
+  "label": zod.string(),
+  "enabled": zod.boolean(),
+  "hint": zod.string(),
+  "baseUrl": zod.string().nullish(),
+  "connected": zod.boolean()
+}))
+})
+
+
+/**
+ * @summary Store an AI provider key for this business only
+ */
+export const ConnectAiProviderParams = zod.object({
+  "provider": zod.enum(['openai', 'anthropic', 'google', 'custom'])
+})
+
+export const ConnectAiProviderBody = zod.object({
+  "apiKey": zod.string().optional(),
+  "label": zod.string().optional(),
+  "baseUrl": zod.string().optional(),
+  "enabled": zod.boolean().optional()
+})
+
+export const ConnectAiProviderResponse = zod.object({
+  "provider": zod.string(),
+  "label": zod.string(),
+  "enabled": zod.boolean(),
+  "hint": zod.string(),
+  "baseUrl": zod.string().nullish(),
+  "connected": zod.boolean()
+})
+
+
+/**
+ * @summary Remove this business's AI provider connection
+ */
+export const DisconnectAiProviderParams = zod.object({
+  "provider": zod.coerce.string()
+})
+
+export const DisconnectAiProviderResponse = zod.void()
 
 

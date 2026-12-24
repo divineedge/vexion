@@ -10,5 +10,15 @@ import type { MeasurementZone } from './measurementZone';
 export type GetPortalPropertyMeasurements200 = {
   id: number;
   portalShowMeasurements: boolean;
+  /**
+     * Saved property pin latitude. Same pin the office map shows.
+     * @nullable
+     */
+  lat?: number | null;
+  /**
+     * Saved property pin longitude. Same pin the office map shows.
+     * @nullable
+     */
+  lng?: number | null;
   measurementZones: MeasurementZone[];
 };

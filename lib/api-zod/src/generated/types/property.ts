@@ -14,7 +14,10 @@ export interface Property {
   /** @nullable */
   customerName?: string | null;
   address: string;
-  /** Optional short name shown with the street address. @nullable */
+  /**
+     * Optional short name shown with the street address.
+     * @nullable
+     */
   nickname?: string | null;
   /** @nullable */
   city?: string | null;

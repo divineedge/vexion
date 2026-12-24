@@ -5,8 +5,10 @@
  * Divine Edge OS - Field Service Management Platform API
  * OpenAPI spec version: 0.1.0
  */
+import type { CardPaymentChoiceMethod } from './cardPaymentChoiceMethod';
 
 export interface CardPaymentChoice {
   saveCard: boolean;
   authorizationAccepted: boolean;
+  method?: CardPaymentChoiceMethod;
 }

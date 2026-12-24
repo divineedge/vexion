@@ -5,14 +5,17 @@
  * Divine Edge OS - Field Service Management Platform API
  * OpenAPI spec version: 0.1.0
  */
+import type { ExternalAreaLevelsItem } from './externalAreaLevelsItem';
 
 export interface ExternalArea {
   id: string;
   group: string;
   label: string;
   description: string;
-  levels: ('view' | 'edit')[];
+  levels: ExternalAreaLevelsItem[];
   sensitive: boolean;
+  /** @nullable */
   roleKey?: string | null;
+  /** @nullable */
   requires?: string | null;
 }

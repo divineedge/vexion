@@ -5,8 +5,10 @@
  * Divine Edge OS - Field Service Management Platform API
  * OpenAPI spec version: 0.1.0
  */
+import type { JobInvoiceFrequency } from './jobInvoiceFrequency';
 import type { JobLineItem } from './jobLineItem';
 import type { JobPart } from './jobPart';
+import type { JobPaymentHoldKind } from './jobPaymentHoldKind';
 import type { JobPriority } from './jobPriority';
 import type { JobStatus } from './jobStatus';
 import type { RecurrenceRule } from './recurrenceRule';
@@ -50,6 +52,8 @@ export interface Job {
   /** @nullable */
   completedAt?: string | null;
   totalAmount?: number;
+  /** How often this job is invoiced. Each time, weekly, and monthly match the service rates. */
+  invoiceFrequency?: JobInvoiceFrequency;
   /** @nullable */
   invoiceId?: number | null;
   /** @nullable */
@@ -121,12 +125,21 @@ export interface Job {
   smsReminderEnabled?: boolean;
   /** When true, this job is excluded from the next automatic overnight billing run. Cleared automatically once the job is billed. */
   holdFromBilling?: boolean;
-  /** While this is in the future, the job is a light schedule hold. Null means the time is locked. */
-  paymentHoldUntil?: string | null;
-  /** deposit is payment to get on the schedule. prepayment is payment before the job is done. */
-  paymentHoldKind?: "deposit" | "prepayment" | null;
-  /** Set when the hold window passed without payment and the time reopened. */
-  paymentHoldReleasedAt?: string | null;
+  /**
+     * While this is in the future, the job is a light schedule hold waiting for a deposit or prepayment. Null means the time is locked.
+     * @nullable
+     */
+  paymentHoldUntil?: Date | null;
+  /**
+     * deposit is payment to get on the schedule. prepayment is payment before the job is done.
+     * @nullable
+     */
+  paymentHoldKind?: JobPaymentHoldKind;
+  /**
+     * Set when the hold window passed without payment and the time reopened.
+     * @nullable
+     */
+  paymentHoldReleasedAt?: Date | null;
   /** @nullable */
   archivedAt?: Date | null;
   /** Tag names applied to this job */
@@ -161,5 +174,28 @@ export interface Job {
      * @nullable
      */
   reschedulePreferredDate?: string | null;
+  /**
+     * YYYY-MM-DD deadline for a waitlist job. Null when none is set.
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  waitlistDeadline?: string | null;
+  /**
+     * YYYY-MM-DD earliest day this waitlist job may be scheduled or completed.
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  waitlistCompleteAfter?: string | null;
+  /**
+     * Days before the waitlist deadline to remind office staff.
+     * @nullable
+     */
+  waitlistRemindDaysBefore?: number | null;
+  /**
+     * YYYY-MM-DD the waitlist deadline reminder was sent.
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  waitlistReminderSentOn?: string | null;
   createdAt: string;
 }

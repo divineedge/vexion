@@ -12,9 +12,13 @@ import type { PaymentReminderRule } from './paymentReminderRule';
 import type { PreTripChecklistItem } from './preTripChecklistItem';
 import type { TenantSettingsAutoInvoiceFrequency } from './tenantSettingsAutoInvoiceFrequency';
 import type { TenantSettingsAutomaticInvoicePaymentMode } from './tenantSettingsAutomaticInvoicePaymentMode';
+import type { TenantSettingsCardFeeType } from './tenantSettingsCardFeeType';
+import type { TenantSettingsCustomerMeasurementHover } from './tenantSettingsCustomerMeasurementHover';
 import type { TenantSettingsDefaultGeofenceUnit } from './tenantSettingsDefaultGeofenceUnit';
 import type { TenantSettingsDocumentLinkDestination } from './tenantSettingsDocumentLinkDestination';
 import type { TenantSettingsDurationUnit } from './tenantSettingsDurationUnit';
+import type { TenantSettingsEngagementQuietUnit } from './tenantSettingsEngagementQuietUnit';
+import type { TenantSettingsInventoryGroupBy } from './tenantSettingsInventoryGroupBy';
 import type { TenantSettingsInvoiceDeliveryMode } from './tenantSettingsInvoiceDeliveryMode';
 import type { TenantSettingsMeasurementZoneTypesItem } from './tenantSettingsMeasurementZoneTypesItem';
 import type { TenantSettingsNonRecurringInvoiceCadence } from './tenantSettingsNonRecurringInvoiceCadence';
@@ -44,9 +48,10 @@ export interface TenantSettings {
   workdayCutoffTime?: string;
   overageMaterialBuffer?: number;
   stripeEnabled?: boolean;
-  /** When true, and an amount is set, a card fee is shown on invoices and estimates and added only to card payments. */
+  /** When true, a percent or flat card fee can be shown on invoices and estimates. It stays off those documents until this is on and cardFeeAmount is greater than zero. */
   cardFeeEnabled?: boolean;
-  cardFeeType?: "percent" | "flat";
+  cardFeeType?: TenantSettingsCardFeeType;
+  /** Percent or flat dollar amount chosen by the business. */
   cardFeeAmount?: number;
   quickbooksEnabled?: boolean;
   taxRate?: number;
@@ -54,6 +59,8 @@ export interface TenantSettings {
   defaultMarkupPct?: number;
   /** When true, technicians can see the cost/buy price of inventory items. */
   showCostPriceToTech?: boolean;
+  /** Whether the inventory list is organized by Type or by Size. */
+  inventoryGroupBy?: TenantSettingsInventoryGroupBy;
   /** When true, company owners can be assigned jobs individually and added to crews. */
   ownersSchedulable?: boolean;
   /** Whether job duration is displayed/entered in minutes or hours */
@@ -101,6 +108,8 @@ export interface TenantSettings {
   measurementZoneTypes?: TenantSettingsMeasurementZoneTypesItem[];
   /** Preferred area unit for property measurements */
   preferredAreaUnit?: TenantSettingsPreferredAreaUnit;
+  /** Units a signed-in customer sees when hovering a measured area. both still shows only the units that area was measured with. */
+  customerMeasurementHover?: TenantSettingsCustomerMeasurementHover;
   /** @nullable */
   businessPhone?: string | null;
   /** @nullable */
@@ -144,6 +153,12 @@ export interface TenantSettings {
   paymentReminderChannels?: TenantSettingsPaymentReminderChannelsItem[];
   stopServiceRuleEnabled?: boolean;
   stopServiceThresholdDays?: number;
+  /**
+     * Days or years with no update before an active lead or customer becomes warm, and a warm one becomes cold. Null leaves every stage where it is.
+     * @nullable
+     */
+  engagementQuietAmount?: number | null;
+  engagementQuietUnit?: TenantSettingsEngagementQuietUnit;
   followupTriggerConfig?: FollowupTriggerConfig;
   reviewRequestOnInvoicePaid?: boolean;
   reviewRequestOnEstimateApproved?: boolean;

@@ -1,6 +1,7 @@
 import { formsGuardedJobUpdate,FormError,assertCompletedJobCreationAllowed } from "../lib/jobForms";
 import { promoteLeadAfterAcceptedWork } from "../lib/leadRelationship";
 import { scheduleRangeOmitsWaitlist } from "../lib/scheduleJobQuery";
+import { calendarDateInZone, completeAfterBlocks, parseOptionalCalendarDate, parseOptionalRemindDays } from "../lib/waitlistDates";
 import { isJobBillableMinutesMissing, JOB_BILLABLE_MINUTES_SQL } from "../lib/jobBillableMinutes";
 import { paymentGuardedJobInsert, ensureScheduledJobPayment, jobScheduleDepositWarning, settleSchedulePaymentHolds } from "../lib/paymentPolicy";
 import { capacityCheckedJobUpdate } from "../lib/crewCapacity";
@@ -547,7 +548,7 @@ function formatJob(
 router.get("/jobs", async (req, res): Promise<void> => {
   const tenantId = getTenantId(req);
   const userId = getUserId(req);
-  const { status, assigneeId, startDate, endDate, customerId, crewId, routeTemplateId, propertyId, includeArchived } = req.query as Record<string, string>;
+  const { status, assigneeId, startDate, endDate, customerId, crewId, routeTemplateId, propertyId, includeArchived, serviceId } = req.query as Record<string, string>;
 
   const start = startDate ? new Date(startDate) : null;
   const end = endDate ? new Date(endDate) : null;
@@ -587,6 +588,7 @@ router.get("/jobs", async (req, res): Promise<void> => {
   if (crewId) where = and(where, eq(jobsTable.crewId, parseInt(crewId, 10))) as typeof where;
   if (customerId) where = and(where, eq(jobsTable.customerId, parseInt(customerId, 10))) as typeof where;
   if (propertyId) where = and(where, eq(jobsTable.propertyId, parseInt(propertyId, 10))) as typeof where;
+  if (serviceId && /^\d+$/.test(serviceId)) where = and(where, eq(jobsTable.serviceId, parseInt(serviceId, 10))) as typeof where;
   if (routeTemplateId) where = and(where, eq(jobsTable.routeTemplateId, parseInt(routeTemplateId, 10))) as typeof where;
   if (start) where = and(where, sql`${jobsTable.scheduledAt} >= ${start.toISOString()}::timestamptz`) as typeof where;
   // endDate is exclusive, allowing callers to query local calendar ranges without
@@ -751,11 +753,24 @@ router.post("/jobs", requireVerifiedStaff, async (req, res): Promise<void> => {
     return;
   }
   const { title, description, status, priority, customerId, propertyId, assigneeId, crewId, scheduledAt, estimatedDuration, blueprintId, recurrenceRule, smsReminderEnabled, suppliesNeeded, offSeasonStart, offSeasonEnd, serviceId, lineItems, totalAmount, invoiceFrequency } = req.body;
+  const creatingWaitlist = status === "waitlist";
 
-  if (!title || !scheduledAt) {
-    res.status(400).json({ error: "title and scheduledAt are required" });
+  if (!title || (!scheduledAt && !creatingWaitlist)) {
+    res.status(400).json({ error: creatingWaitlist ? "title is required" : "title and scheduledAt are required" });
     return;
   }
+  let waitlistDeadline: string | null | undefined;
+  let waitlistCompleteAfter: string | null | undefined;
+  let waitlistRemindDaysBefore: number | null | undefined;
+  try {
+    waitlistDeadline = parseOptionalCalendarDate(req.body.waitlistDeadline, "waitlistDeadline");
+    waitlistCompleteAfter = parseOptionalCalendarDate(req.body.waitlistCompleteAfter, "waitlistCompleteAfter");
+    waitlistRemindDaysBefore = parseOptionalRemindDays(req.body.waitlistRemindDaysBefore);
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Invalid waitlist date" });
+    return;
+  }
+  if (creatingWaitlist && waitlistDeadline && waitlistRemindDaysBefore === undefined) waitlistRemindDaysBefore = 1;
   const resolvedAssigneeId = assigneeId ? parseInt(assigneeId, 10) : null;
   const resolvedCrewId = crewId ? parseInt(crewId, 10) : null;
   const assignmentError = await validateJobAssignment(tenantId, resolvedAssigneeId, resolvedCrewId);
@@ -809,8 +824,11 @@ router.post("/jobs", requireVerifiedStaff, async (req, res): Promise<void> => {
     assigneeId: resolvedAssigneeId,
     crewId: resolvedCrewId,
     blueprintId: blueprintId ? parseInt(blueprintId, 10) : null,
-    scheduledAt: new Date(scheduledAt),
+    scheduledAt: scheduledAt ? new Date(scheduledAt) : new Date(),
     serviceId: serviceSnapshot?.service.id ?? null,
+    ...(creatingWaitlist || waitlistDeadline !== undefined ? { waitlistDeadline: waitlistDeadline ?? null } : {}),
+    ...(creatingWaitlist || waitlistCompleteAfter !== undefined ? { waitlistCompleteAfter: waitlistCompleteAfter ?? null } : {}),
+    ...(creatingWaitlist || waitlistRemindDaysBefore !== undefined ? { waitlistRemindDaysBefore: waitlistRemindDaysBefore ?? null } : {}),
     estimatedDuration: estimatedDuration !== undefined ? estimatedDuration : (serviceSnapshot?.estimatedDuration ?? null),
     ...(pricedLines ? { lineItems: pricedLines } : {}),
     ...(chosenPrice != null ? { totalAmount: chosenPrice } : {}),
@@ -934,10 +952,38 @@ router.patch("/jobs/:id", async (req, res): Promise<void> => {
   const id = parseInt(rawId, 10);
 
   const { title, description, status, priority, assigneeId, crewId, scheduledAt, estimatedDuration, recurrenceRule, editScope, smsReminderEnabled, holdFromBilling, planId, tags, suppliesNeeded, offSeasonStart, offSeasonEnd, serviceId, totalAmount, invoiceFrequency } = req.body;
+  let waitlistDeadline: string | null | undefined;
+  let waitlistCompleteAfter: string | null | undefined;
+  let waitlistRemindDaysBefore: number | null | undefined;
+  try {
+    waitlistDeadline = parseOptionalCalendarDate(req.body.waitlistDeadline, "waitlistDeadline");
+    waitlistCompleteAfter = parseOptionalCalendarDate(req.body.waitlistCompleteAfter, "waitlistCompleteAfter");
+    waitlistRemindDaysBefore = parseOptionalRemindDays(req.body.waitlistRemindDaysBefore);
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Invalid waitlist date" });
+    return;
+  }
 
   // Fetch current job to check if it's a recurring instance
   const [currentJob] = await db.select().from(jobsTable).where(and(eq(jobsTable.id, id), eq(jobsTable.tenantId, tenantId)));
   if (!currentJob) { res.status(404).json({ error: "Not found" }); return; }
+  const nextCompleteAfter = waitlistCompleteAfter !== undefined ? waitlistCompleteAfter : currentJob.waitlistCompleteAfter;
+  const leavingWaitlist = currentJob.status === "waitlist" && status !== undefined && status !== "waitlist";
+  const schedulingOrCompleting = currentJob.status === "waitlist" && (
+    leavingWaitlist || status === "completed" || scheduledAt !== undefined
+  );
+  if (schedulingOrCompleting && nextCompleteAfter) {
+    const [tenant] = await db.select({ timezone: tenantsTable.timezone }).from(tenantsTable).where(eq(tenantsTable.id, tenantId));
+    const today = calendarDateInZone(new Date(), tenant?.timezone || "UTC");
+    if (completeAfterBlocks(nextCompleteAfter, today)) {
+      res.status(409).json({ error: `This waitlist job cannot be scheduled or completed until ${nextCompleteAfter}.` });
+      return;
+    }
+  }
+  if (leavingWaitlist && (status === "scheduled" || status === "in_progress") && scheduledAt === undefined && !currentJob.scheduledAt) {
+    res.status(400).json({ error: "Choose a schedule date before moving this waitlist job onto the calendar." });
+    return;
+  }
   let serviceSnapshot: Awaited<ReturnType<typeof resolveServiceJobSnapshot>> | undefined;
   if (serviceId !== undefined) {
     if (serviceId === null || serviceId === "") {
@@ -1041,6 +1087,10 @@ router.patch("/jobs/:id", async (req, res): Promise<void> => {
     ...(shouldSetClockIn && { clockInAt: new Date() } as any),
     ...(assignmentWasRequested && { assigneeId: nextAssigneeId, crewId: nextCrewId }),
     ...(scheduledAt !== undefined && { scheduledAt: new Date(scheduledAt) }),
+    ...(waitlistDeadline !== undefined && { waitlistDeadline }),
+    ...(waitlistCompleteAfter !== undefined && { waitlistCompleteAfter }),
+    ...(waitlistRemindDaysBefore !== undefined && { waitlistRemindDaysBefore }),
+    ...((waitlistDeadline !== undefined || waitlistRemindDaysBefore !== undefined) && { waitlistReminderSentOn: null }),
     ...(serviceSnapshot !== undefined && {
       serviceId: serviceSnapshot?.service.id ?? null,
       estimatedDuration: serviceSnapshot?.estimatedDuration ?? null,

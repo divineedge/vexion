@@ -28,7 +28,10 @@ export interface CommunicationsLogEntry {
   messageType: string;
   /** @nullable */
   jobId?: number | null;
-  /** When a scheduled text or email is set to go out. */
+  /**
+     * When a scheduled text or email is set to go out.
+     * @nullable
+     */
   scheduledAt?: string | null;
   createdAt: string;
 }

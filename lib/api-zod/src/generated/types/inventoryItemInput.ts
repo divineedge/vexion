@@ -5,23 +5,61 @@
  * Divine Edge OS - Field Service Management Platform API
  * OpenAPI spec version: 0.1.0
  */
+import type { InventoryItemInputCatalogKind } from './inventoryItemInputCatalogKind';
+import type { LinkedParts } from './linkedParts';
 
 export interface InventoryItemInput {
   name: string;
   sku: string;
   description?: string;
   category?: string;
+  /**
+     * Type to store on the part. Null leaves the part untyped.
+     * @nullable
+     */
+  typeId?: number | null;
+  /**
+     * Size under typeId. Must belong to that type.
+     * @nullable
+     */
+  sizeId?: number | null;
   /** What we pay for the item (buy price). */
   costPrice: number;
   /** Override markup %. Defaults to tenant default if omitted. */
   markupPct?: number;
+  /** Quantity on hand. Chemical sizes can include a fraction of a gallon or ounce. */
   quantity: number;
+  /**
+     * Reorder when on hand is at or below this number. 0 is saved and is not the same as leaving the field blank.
+     * @minimum 0
+     */
   reorderPoint?: number;
   unit?: string;
+  /** When false, the item is left out of low-stock and reorder alerts. Defaults to true. */
+  stockAlerts?: boolean;
   /** When true, this item is offered as a pickable option in the Blueprint canvas palette. */
   availableForBlueprint?: boolean;
   /** Percentage of the markup (sell - buy) awarded to the salesperson as commission. */
   commissionPct?: number;
   /** FK to inventory_suppliers. */
   supplierId?: number;
+  /** kit creates this row as its own kit. The parts it uses are linkedParts. Omit to store a part, or a kit when linkedParts has components. */
+  catalogKind?: InventoryItemInputCatalogKind;
+  /** Parts this item uses, at a ratio. Sending components stores the row as a kit. Null leaves a new part unlinked. */
+  linkedParts?: null | LinkedParts;
+  /**
+     * Feet of pipe received with this stock. Null clears it.
+     * @nullable
+     */
+  lengthReceived?: number | null;
+  /**
+     * Per-foot sell price. Null clears it. When set, sales use this price.
+     * @nullable
+     */
+  pricePerFoot?: number | null;
+  /**
+     * Existing vendor to store as this part's supplier. Null clears it.
+     * @nullable
+     */
+  vendorId?: number | null;
 }

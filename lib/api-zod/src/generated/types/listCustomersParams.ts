@@ -30,7 +30,7 @@ includeArchived?: boolean;
  */
 archivedOnly?: boolean;
 /**
- * Include customers hidden from the default list
+ * Include customers hidden from the default list. Hidden customers stay out of the list unless this or hiddenOnly is set. Merge search uses this so a hidden duplicate can still be found.
  */
 includeHidden?: boolean;
 /**

@@ -5,6 +5,8 @@
  * Divine Edge OS - Field Service Management Platform API
  * OpenAPI spec version: 0.1.0
  */
+import type { CustomerAccountKind } from './customerAccountKind';
+import type { CustomerContact } from './customerContact';
 import type { CustomerCustomFieldValues } from './customerCustomFieldValues';
 import type { PaymentStanding } from './paymentStanding';
 import type { ReminderFailure } from './reminderFailure';
@@ -23,10 +25,30 @@ export interface Customer {
   secondaryPhone?: string | null;
   /** @nullable */
   company?: string | null;
+  /** person keeps one name, phone, and email. business stores the business name, address, and billing on this customer. People at the business are contacts. */
+  accountKind?: CustomerAccountKind;
+  contacts?: CustomerContact[];
+  /**
+     * Person to call when this business marked one. Never replaces the customer name.
+     * @nullable
+     */
+  callContactName?: string | null;
+  /** @nullable */
+  callContactPhone?: string | null;
+  /** @nullable */
+  callContactEmail?: string | null;
+  /** @nullable */
+  callContactRole?: string | null;
   /** @nullable */
   customerType?: string | null;
   /** @nullable */
   referralSource?: string | null;
+  /** @nullable */
+  quoteLinkId?: number | null;
+  /** @nullable */
+  quoteLinkChannel?: string | null;
+  /** @nullable */
+  quoteLinkName?: string | null;
   /** @nullable */
   referringCustomerId?: number | null;
   /** @nullable */
@@ -40,9 +62,9 @@ export interface Customer {
   /** @nullable */
   billingZip?: string | null;
   /**
-   * When set, the mailing address is this customer's property. Null means the billing fields are a billing address only and are not a property.
-   * @nullable
-   */
+     * When set, the mailing address is this customer's property. Null means the billing fields are a billing address only and are not a property.
+     * @nullable
+     */
   billingPropertyId?: number | null;
   /**
      * Service/property street address; billing fields remain the mailing address
@@ -66,9 +88,9 @@ export interface Customer {
      */
   primaryPropertyAddress?: string | null;
   /**
-   * Address shown on the customer list. One active property uses that property. More than one uses the customer's default service address only.
-   * @nullable
-   */
+     * Address shown on the customer list. One active property uses that property. More than one uses the customer's default service address only. Archived or sold properties that are off the active profile are omitted.
+     * @nullable
+     */
   listAddress?: string | null;
   /** Property created from the physical address during customer creation */
   createdPropertyId?: number;
@@ -105,4 +127,9 @@ export interface Customer {
      * @nullable
      */
   archivedAt?: Date | null;
+  /**
+     * Timestamp when the customer was hidden from the default list; null when visible. Hiding does not change jobs, invoices, or blueprints.
+     * @nullable
+     */
+  hiddenAt?: Date | null;
 }

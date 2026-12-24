@@ -13,7 +13,8 @@ import { recordInvoiceBankEvent, recordInvoiceBankReturn } from "../lib/invoiceB
 import { invoicePaymentOptions } from "../lib/invoicePaymentOptions";
 import { validCardChoice, authorizeSavedCard, CARD_AUTHORIZATION_VERSION } from "../lib/cardAuthorization";
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
-import { db, customersTable, propertiesTable, jobsTable, invoicesTable, customerOtpSessionsTable, customerAlertsTable, mediaAttachmentsTable, tenantsTable, communicationsLogTable, customerPlansTable, usersTable, planCancelRequestsTable, estimatesTable, taskNotificationsTable, portalMessagesTable, internalTasksTable, chemicalApplicationsTable, activityLogTable } from "@workspace/db";
+import { db, customersTable, propertiesTable, jobsTable, invoicesTable, customerOtpSessionsTable, customerAlertsTable, mediaAttachmentsTable, tenantsTable, communicationsLogTable, customerPlansTable, usersTable, planCancelRequestsTable, estimatesTable, taskNotificationsTable, portalMessagesTable, internalTasksTable, chemicalApplicationsTable, activityLogTable, servicesTable } from "@workspace/db";
+import { parseOptionalCalendarDate, parseOptionalRemindDays } from "../lib/waitlistDates";
 import { invoiceMeasurementNote, measuredPropertiesForInvoice, measurementNote, usableMeasuredZones } from "../lib/customerMeasurements";
 import { eq, and, gt, desc, lte, isNotNull, ne, sql, isNull, inArray, or } from "drizzle-orm";
 import { objectStorageService } from "./storage";
@@ -892,16 +893,135 @@ router.get("/portal/active-timers", requirePortalAuth, async (req: any, res): Pr
   })));
 });
 
+// GET /portal/services — active catalog services for waitlist and requests
+router.get("/portal/services", requirePortalAuth, async (req: any, res): Promise<void> => {
+  const { portalTenantId } = req.portalLocals as PortalLocals;
+  const rows = await db
+    .select({ id: servicesTable.id, name: servicesTable.name })
+    .from(servicesTable)
+    .where(and(eq(servicesTable.tenantId, portalTenantId), eq(servicesTable.isActive, true)))
+    .orderBy(servicesTable.name);
+  res.json(rows);
+});
+
+// GET /portal/waitlist
+router.get("/portal/waitlist", requirePortalAuth, async (req: any, res): Promise<void> => {
+  const { portalCustomerId, portalTenantId } = req.portalLocals as PortalLocals;
+  const rows = await db
+    .select({ job: jobsTable, propertyAddress: propertiesTable.address, assignedToName: usersTable.name, serviceName: servicesTable.name })
+    .from(jobsTable)
+    .leftJoin(propertiesTable, eq(jobsTable.propertyId, propertiesTable.id))
+    .leftJoin(usersTable, eq(jobsTable.assigneeId, usersTable.id))
+    .leftJoin(servicesTable, and(eq(jobsTable.serviceId, servicesTable.id), eq(servicesTable.tenantId, portalTenantId)))
+    .where(and(
+      eq(jobsTable.customerId, portalCustomerId),
+      eq(jobsTable.tenantId, portalTenantId),
+      eq(jobsTable.status, "waitlist"),
+      isNull(jobsTable.archivedAt),
+    ))
+    .orderBy(desc(jobsTable.createdAt));
+  res.json(rows.map(r => formatPortalJob(r.job, r.propertyAddress, r.assignedToName, r.serviceName)));
+});
+
+// POST /portal/waitlist — customer adds a waitlist job on the existing jobs table
+router.post("/portal/waitlist", requirePortalAuth, async (req: any, res): Promise<void> => {
+  const { portalCustomerId, portalTenantId } = req.portalLocals as PortalLocals;
+  const { propertyId, title, description, serviceId } = req.body as {
+    propertyId?: number;
+    title?: string;
+    description?: string;
+    serviceId?: number;
+  };
+  if (!propertyId || !title?.trim()) {
+    res.status(400).json({ error: "propertyId and title are required" });
+    return;
+  }
+  const [ownedProperty] = await db.select().from(propertiesTable).where(and(
+    eq(propertiesTable.id, propertyId),
+    eq(propertiesTable.customerId, portalCustomerId),
+    eq(propertiesTable.tenantId, portalTenantId),
+  )).limit(1);
+  if (!ownedProperty) {
+    res.status(404).json({ error: "Property not found" });
+    return;
+  }
+  let waitlistDeadline: string | null | undefined;
+  let waitlistCompleteAfter: string | null | undefined;
+  let waitlistRemindDaysBefore: number | null | undefined;
+  try {
+    waitlistDeadline = parseOptionalCalendarDate(req.body.waitlistDeadline, "waitlistDeadline");
+    waitlistCompleteAfter = parseOptionalCalendarDate(req.body.waitlistCompleteAfter, "waitlistCompleteAfter");
+    waitlistRemindDaysBefore = parseOptionalRemindDays(req.body.waitlistRemindDaysBefore);
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Invalid waitlist date" });
+    return;
+  }
+  if (waitlistDeadline && waitlistRemindDaysBefore === undefined) waitlistRemindDaysBefore = 1;
+
+  let resolvedServiceId: number | null = null;
+  let serviceName: string | null = null;
+  if (serviceId) {
+    const [service] = await db.select({ id: servicesTable.id, name: servicesTable.name }).from(servicesTable).where(and(
+      eq(servicesTable.id, serviceId),
+      eq(servicesTable.tenantId, portalTenantId),
+      eq(servicesTable.isActive, true),
+    )).limit(1);
+    if (!service) {
+      res.status(400).json({ error: "Selected service is not available" });
+      return;
+    }
+    resolvedServiceId = service.id;
+    serviceName = service.name;
+  }
+
+  const [job] = await paymentGuardedJobInsert(db).values({
+    tenantId: portalTenantId,
+    title: title.trim(),
+    description: description?.trim() || null,
+    status: "waitlist",
+    priority: "normal",
+    customerId: portalCustomerId,
+    propertyId,
+    serviceId: resolvedServiceId,
+    scheduledAt: new Date(),
+    totalAmount: 0,
+    source: "portal",
+    waitlistDeadline: waitlistDeadline ?? null,
+    waitlistCompleteAfter: waitlistCompleteAfter ?? null,
+    waitlistRemindDaysBefore: waitlistRemindDaysBefore ?? null,
+  }).returning();
+
+  const [customerRow, staffUsers] = await Promise.all([
+    db.select({ name: customersTable.name }).from(customersTable).where(eq(customersTable.id, portalCustomerId)).limit(1),
+    db.select({ id: usersTable.id }).from(usersTable).where(and(eq(usersTable.tenantId, portalTenantId), ne(usersTable.role, "technician"))),
+  ]);
+  const customerName = customerRow[0]?.name ?? "A customer";
+  if (staffUsers.length > 0) {
+    db.insert(taskNotificationsTable).values(staffUsers.map(u => ({
+      tenantId: portalTenantId,
+      recipientUserId: u.id,
+      taskId: null,
+      type: "portal_waitlist",
+      message: `${customerName} added "${job.title}" to the waitlist (Job #${job.id})`,
+      linkPath: `/waitlist?jobId=${job.id}`,
+      isRead: false,
+    }))).catch(err => logger.error({ err, jobId: job.id }, "Waitlist notification failed"));
+  }
+
+  res.status(201).json(formatPortalJob(job, ownedProperty.address, null, serviceName));
+});
+
 // GET /portal/jobs
 // ---------------------------------------------------------------------------
 router.get("/portal/jobs", requirePortalAuth, async (req: any, res): Promise<void> => {
   const { portalCustomerId, portalTenantId } = req.portalLocals as PortalLocals;
 
   const rows = await db
-    .select({ job: jobsTable, propertyAddress: propertiesTable.address, assignedToName: usersTable.name })
+    .select({ job: jobsTable, propertyAddress: propertiesTable.address, assignedToName: usersTable.name, serviceName: servicesTable.name })
     .from(jobsTable)
     .leftJoin(propertiesTable, eq(jobsTable.propertyId, propertiesTable.id))
     .leftJoin(usersTable, eq(jobsTable.assigneeId, usersTable.id))
+    .leftJoin(servicesTable, and(eq(jobsTable.serviceId, servicesTable.id), eq(servicesTable.tenantId, portalTenantId)))
     .where(
       and(
         eq(jobsTable.customerId, portalCustomerId),
@@ -910,7 +1030,7 @@ router.get("/portal/jobs", requirePortalAuth, async (req: any, res): Promise<voi
     )
     .orderBy(desc(jobsTable.scheduledAt));
 
-  res.json(rows.map(r => formatPortalJob(r.job, r.propertyAddress, r.assignedToName)));
+  res.json(rows.map(r => formatPortalJob(r.job, r.propertyAddress, r.assignedToName, r.serviceName)));
 });
 
 // ---------------------------------------------------------------------------
@@ -2963,7 +3083,7 @@ function formatPortalPlan(p: typeof customerPlansTable.$inferSelect, propertyAdd
   };
 }
 
-function formatPortalJob(j: typeof jobsTable.$inferSelect, propertyAddress: string | null | undefined, assignedToName?: string | null) {
+function formatPortalJob(j: typeof jobsTable.$inferSelect, propertyAddress: string | null | undefined, assignedToName?: string | null, serviceName?: string | null) {
   return {
     id: j.id,
     title: j.title,
@@ -2975,6 +3095,11 @@ function formatPortalJob(j: typeof jobsTable.$inferSelect, propertyAddress: stri
     totalAmount: j.totalAmount,
     planId: j.planId ?? null,
     assignedToName: assignedToName ?? null,
+    serviceId: j.serviceId ?? null,
+    serviceName: serviceName ?? null,
+    waitlistDeadline: j.waitlistDeadline ?? null,
+    waitlistCompleteAfter: j.waitlistCompleteAfter ?? null,
+    waitlistRemindDaysBefore: j.waitlistRemindDaysBefore ?? null,
     cancellationRequestedAt: (j as any).cancellationRequestedAt ? new Date((j as any).cancellationRequestedAt).toISOString() : null,
     cancellationReason: (j as any).cancellationReason ?? null,
     cancelRequestStatus: (j as any).cancelRequestStatus ?? null,

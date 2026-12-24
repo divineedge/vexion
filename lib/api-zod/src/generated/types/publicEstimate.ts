@@ -5,6 +5,7 @@
  * Divine Edge OS - Field Service Management Platform API
  * OpenAPI spec version: 0.1.0
  */
+import type { CardFeeRule } from './cardFeeRule';
 import type { Estimate } from './estimate';
 import type { EstimateLineItem } from './estimateLineItem';
 import type { PublicEstimateBusinessProfile } from './publicEstimateBusinessProfile';
@@ -17,5 +18,6 @@ export type PublicEstimate = Estimate & ({
   stripeEnabled?: boolean;
   /** @nullable */
   stripePublishableKey?: string | null;
+  cardFee?: CardFeeRule | null;
   businessProfile?: PublicEstimateBusinessProfile;
 });

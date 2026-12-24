@@ -15,4 +15,5 @@ export const JobStatus = {
   completed: 'completed',
   cancelled: 'cancelled',
   on_hold: 'on_hold',
+  waitlist: 'waitlist',
 } as const;

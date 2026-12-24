@@ -29,6 +29,7 @@ import {
   setCompanyAutoAdd,
 } from "../lib/aiEmployeeDrafts";
 import { contextIsSafe, scrubAiText, wallBlocks, wallRefusal } from "../lib/aiEmployeeWall";
+import { createQuestion, looksLost } from "../lib/aiEmployeeHub";
 import {
   AI_PROVIDER_CATALOG,
   callAiProvider,
@@ -262,7 +263,17 @@ router.post("/ai-employees/:id/chat", async (req, res): Promise<void> => {
     context,
   });
   if (!called.ok) { res.status(502).json({ error: called.error }); return; }
-  res.json({ employeeId: user.id, reply: scrubAiText(called.reply, [connected]) });
+  const reply = scrubAiText(called.reply, [connected]);
+  const lostKind = looksLost(reply);
+  if (lostKind) {
+    await createQuestion({
+      tenantId: staff.tenantId,
+      employeeId: user.id,
+      kind: lostKind,
+      question: `${question}\n\n${reply}`.slice(0, 2000),
+    });
+  }
+  res.json({ employeeId: user.id, reply });
 });
 
 router.post("/ai-employees", async (req, res): Promise<void> => {

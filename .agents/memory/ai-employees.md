@@ -16,3 +16,5 @@ Write creates a draft customer, job, job price, invoice, or estimate. The draft 
 An AI employee has a display name and a job role from the existing staff role list. The security role stays `ai_employee`. The job role is a label only. It does not grant staff login, office permissions, or code access.
 
 Staff can chat with an AI employee about jobs, notes, or the schedule. Every call is wrapped in a server-side wall: the model never receives source, keys, or admin tools, and a question that asks for those is refused before the provider is called.
+
+The AI Employees Hub is for the owner and office admin. Roster uses `users` plus `ai_employee_grants`. Draft customers and quotes stay on `ai_employee_drafts` until Approve and Convert. Playbooks live on `ai_employee_sops`. Missing-rule and I'm-lost questions live on `ai_employee_notifications`. Do not create a second employees, drafts, or customers table for the hub. The AI still has no code access.

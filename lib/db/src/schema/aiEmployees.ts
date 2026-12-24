@@ -67,3 +67,45 @@ export const aiEmployeeDraftsTable = pgTable("ai_employee_drafts", {
 }, (table) => [
   index("ai_employee_drafts_tenant_status_idx").on(table.tenantId, table.status),
 ]);
+
+/**
+ * Company playbook an AI employee follows. External playbooks are rules that
+ * came from outside this app. Existing businesses start with no rows.
+ */
+export const aiEmployeeSopsTable = pgTable("ai_employee_sops", {
+  id: serial("id").primaryKey(),
+  tenantId: integer("tenant_id").notNull().references(() => tenantsTable.id, { onDelete: "cascade" }),
+  employeeId: integer("employee_id").references(() => usersTable.id, { onDelete: "set null" }),
+  title: text("title").notNull(),
+  body: text("body").notNull(),
+  category: text("category").notNull().default("general"),
+  /** internal | external */
+  source: text("source").notNull().default("internal"),
+  createdByUserId: integer("created_by_user_id").references(() => usersTable.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
+}, (table) => [
+  index("ai_employee_sops_tenant_idx").on(table.tenantId),
+]);
+
+/**
+ * A missing-rule or I'm-lost question from an AI employee, plus other hub alerts.
+ * An admin can save an answer and copy that answer into a playbook.
+ */
+export const aiEmployeeNotificationsTable = pgTable("ai_employee_notifications", {
+  id: serial("id").primaryKey(),
+  tenantId: integer("tenant_id").notNull().references(() => tenantsTable.id, { onDelete: "cascade" }),
+  employeeId: integer("employee_id").references(() => usersTable.id, { onDelete: "set null" }),
+  /** missing_rule | lost | alert */
+  kind: text("kind").notNull(),
+  question: text("question").notNull(),
+  answer: text("answer"),
+  /** open | answered */
+  status: text("status").notNull().default("open"),
+  sopId: integer("sop_id").references(() => aiEmployeeSopsTable.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  answeredAt: timestamp("answered_at", { withTimezone: true }),
+  answeredByUserId: integer("answered_by_user_id").references(() => usersTable.id),
+}, (table) => [
+  index("ai_employee_notifications_tenant_status_idx").on(table.tenantId, table.status),
+]);

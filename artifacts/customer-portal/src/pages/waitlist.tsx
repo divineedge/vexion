@@ -35,12 +35,25 @@ export default function Waitlist() {
   const [windowStart, setWindowStart] = useState("");
   const [windowEnd, setWindowEnd] = useState("");
 
+  function monthDayFromCalendarDate(value: string) {
+    return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value.slice(5) : "";
+  }
+
+  function copyDatesToYearlyWindow(nextCompleteAfter: string, nextDeadline: string) {
+    const start = monthDayFromCalendarDate(nextCompleteAfter);
+    const end = monthDayFromCalendarDate(nextDeadline);
+    if (start) setWindowStart(start);
+    if (end) setWindowEnd(end);
+  }
+
   function submit() {
     if (!propertyId || !title.trim()) {
       toast.error("Choose a property and enter a title.");
       return;
     }
-    if (recursYearly && (!windowStart || !windowEnd)) {
+    const yearlyStart = windowStart || monthDayFromCalendarDate(completeAfter);
+    const yearlyEnd = windowEnd || monthDayFromCalendarDate(deadline);
+    if (recursYearly && (!yearlyStart || !yearlyEnd)) {
       toast.error("A yearly waitlist job needs a window start and window end.");
       return;
     }
@@ -54,8 +67,8 @@ export default function Waitlist() {
         waitlistCompleteAfter: completeAfter || undefined,
         waitlistRemindDaysBefore: deadline || recursYearly ? 1 : undefined,
         waitlistRecursYearly: recursYearly || undefined,
-        waitlistWindowStart: recursYearly ? windowStart : undefined,
-        waitlistWindowEnd: recursYearly ? windowEnd : undefined,
+        waitlistWindowStart: recursYearly ? yearlyStart : undefined,
+        waitlistWindowEnd: recursYearly ? yearlyEnd : undefined,
       },
     }, {
       onSuccess: () => {
@@ -133,18 +146,30 @@ export default function Waitlist() {
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <label className="text-sm font-medium">Need it done by</label>
-              <Input type="date" value={deadline} onChange={e => setDeadline(e.target.value)} data-testid="input-portal-waitlist-deadline" />
+              <Input type="date" value={deadline} onChange={e => {
+                const next = e.target.value;
+                setDeadline(next);
+                if (recursYearly) copyDatesToYearlyWindow(completeAfter, next);
+              }} data-testid="input-portal-waitlist-deadline" />
             </div>
             <div className="space-y-1.5">
               <label className="text-sm font-medium">Complete after</label>
-              <Input type="date" value={completeAfter} onChange={e => setCompleteAfter(e.target.value)} data-testid="input-portal-waitlist-complete-after" />
+              <Input type="date" value={completeAfter} onChange={e => {
+                const next = e.target.value;
+                setCompleteAfter(next);
+                if (recursYearly) copyDatesToYearlyWindow(next, deadline);
+              }} data-testid="input-portal-waitlist-complete-after" />
             </div>
           </div>
           <label className="flex items-center gap-2 text-sm font-medium">
             <input
               type="checkbox"
               checked={recursYearly}
-              onChange={e => setRecursYearly(e.target.checked)}
+              onChange={e => {
+                const checked = e.target.checked;
+                setRecursYearly(checked);
+                if (checked) copyDatesToYearlyWindow(completeAfter, deadline);
+              }}
               data-testid="checkbox-portal-waitlist-yearly"
             />
             Repeats every year

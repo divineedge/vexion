@@ -4,6 +4,7 @@ import {
   useListJobs, getListJobsQueryKey,
   useCreateJob, useUpdateJob,
   useListCustomers, getListCustomersQueryKey,
+  useGetCustomer, getGetCustomerQueryKey,
   useListProperties, getListPropertiesQueryKey,
   useListServices, getListServicesQueryKey,
 } from '@workspace/api-client-react';
@@ -15,10 +16,14 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { ListEnd, Plus, Search, Calendar, MapPin } from 'lucide-react';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
+import { ListEnd, Plus, Search, Calendar, MapPin, Check, ChevronsUpDown } from 'lucide-react';
 import { toast } from 'sonner';
 import { useDebounce } from '@/hooks/use-debounce';
 import { useAuth } from '@/contexts/AuthContext';
+import { personPickerLabel } from '@/lib/personPickerLabel';
+import { cn } from '@/lib/utils';
 
 type WaitlistJob = {
   id: number;
@@ -65,6 +70,17 @@ function formatDay(value?: string | null) {
   return new Date(year, month - 1, day).toLocaleDateString();
 }
 
+function monthDayFromCalendarDate(value: string) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value.slice(5) : '';
+}
+
+function yearlyWindowFromDates(completeAfter: string, deadline: string, currentStart: string, currentEnd: string) {
+  return {
+    waitlistWindowStart: monthDayFromCalendarDate(completeAfter) || currentStart,
+    waitlistWindowEnd: monthDayFromCalendarDate(deadline) || currentEnd,
+  };
+}
+
 export default function WaitlistPage() {
   const [, setLocation] = useLocation();
   const search = useSearch();
@@ -76,6 +92,8 @@ export default function WaitlistPage() {
   const [query, setQuery] = useState('');
   const [customerSearch, setCustomerSearch] = useState('');
   const debouncedCustomerSearch = useDebounce(customerSearch, 250);
+  const [customerPickerOpen, setCustomerPickerOpen] = useState(false);
+  const [selectedCustomerName, setSelectedCustomerName] = useState('');
   const [form, setForm] = useState(EMPTY_FORM);
   const [scheduleAt, setScheduleAt] = useState('');
 
@@ -95,6 +113,9 @@ export default function WaitlistPage() {
     query: { enabled: createOpen, queryKey: getListCustomersQueryKey(customerQuery) },
   });
   const selectedCustomerId = form.customerId ? Number(form.customerId) : undefined;
+  const { data: selectedCustomer } = useGetCustomer(selectedCustomerId ?? 0, {
+    query: { enabled: !!selectedCustomerId, queryKey: getGetCustomerQueryKey(selectedCustomerId ?? 0) },
+  });
   const { data: properties = [] } = useListProperties(
     selectedCustomerId ? { customerId: selectedCustomerId } : undefined,
     { query: { enabled: createOpen && !!selectedCustomerId, queryKey: getListPropertiesQueryKey(selectedCustomerId ? { customerId: selectedCustomerId } : undefined) } },
@@ -136,7 +157,10 @@ export default function WaitlistPage() {
       toast.error('Title is required');
       return;
     }
-    if (form.waitlistRecursYearly && (!form.waitlistWindowStart || !form.waitlistWindowEnd)) {
+    const yearlyWindow = form.waitlistRecursYearly
+      ? yearlyWindowFromDates(form.waitlistCompleteAfter, form.waitlistDeadline, form.waitlistWindowStart, form.waitlistWindowEnd)
+      : { waitlistWindowStart: '', waitlistWindowEnd: '' };
+    if (form.waitlistRecursYearly && (!yearlyWindow.waitlistWindowStart || !yearlyWindow.waitlistWindowEnd)) {
       toast.error('A yearly waitlist job needs a window start and window end');
       return;
     }
@@ -153,14 +177,16 @@ export default function WaitlistPage() {
         waitlistCompleteAfter: form.waitlistCompleteAfter || null,
         waitlistRemindDaysBefore: form.waitlistDeadline || form.waitlistRecursYearly ? Number(form.waitlistRemindDaysBefore || 1) : null,
         waitlistRecursYearly: form.waitlistRecursYearly,
-        waitlistWindowStart: form.waitlistRecursYearly ? form.waitlistWindowStart : null,
-        waitlistWindowEnd: form.waitlistRecursYearly ? form.waitlistWindowEnd : null,
+        waitlistWindowStart: form.waitlistRecursYearly ? yearlyWindow.waitlistWindowStart : null,
+        waitlistWindowEnd: form.waitlistRecursYearly ? yearlyWindow.waitlistWindowEnd : null,
       } as any,
     }, {
       onSuccess: () => {
         toast.success('Waitlist job added');
         setCreateOpen(false);
         setForm(EMPTY_FORM);
+        setCustomerSearch('');
+        setSelectedCustomerName('');
         refresh();
       },
       onError: () => toast.error('Could not add the waitlist job'),
@@ -283,7 +309,15 @@ export default function WaitlistPage() {
         </CardContent>
       </Card>
 
-      <Sheet open={createOpen} onOpenChange={open => { setCreateOpen(open); if (!open) setForm(EMPTY_FORM); }}>
+      <Sheet open={createOpen} onOpenChange={open => {
+        setCreateOpen(open);
+        if (!open) {
+          setForm(EMPTY_FORM);
+          setCustomerSearch('');
+          setSelectedCustomerName('');
+          setCustomerPickerOpen(false);
+        }
+      }}>
         <SheetContent className="w-full sm:max-w-lg overflow-y-auto">
           <SheetHeader>
             <SheetTitle>Add waitlist job</SheetTitle>
@@ -310,14 +344,77 @@ export default function WaitlistPage() {
             </div>
             <div className="space-y-1.5">
               <label className="text-sm font-medium">Customer</label>
-              <Input placeholder="Search customers" value={customerSearch} onChange={e => setCustomerSearch(e.target.value)} />
-              <Select value={form.customerId || 'none'} onValueChange={value => setForm(f => ({ ...f, customerId: value === 'none' ? '' : value, propertyId: '' }))}>
-                <SelectTrigger><SelectValue placeholder="Optional customer" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">No customer</SelectItem>
-                  {(customers?.items ?? []).map(customer => <SelectItem key={customer.id} value={String(customer.id)}>{customer.name}</SelectItem>)}
-                </SelectContent>
-              </Select>
+              <Popover open={customerPickerOpen} onOpenChange={open => {
+                setCustomerPickerOpen(open);
+                if (!open) setCustomerSearch('');
+              }}>
+                <PopoverTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    role="combobox"
+                    aria-expanded={customerPickerOpen}
+                    className="w-full justify-between font-normal"
+                    data-testid="button-waitlist-customer-picker"
+                  >
+                    <span className={cn('truncate', !form.customerId && 'text-muted-foreground')}>
+                      {form.customerId
+                        ? selectedCustomerName || (selectedCustomer ? personPickerLabel(selectedCustomer) : `Person #${form.customerId}`)
+                        : 'Search customers'}
+                    </span>
+                    <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0 z-[1300]" align="start">
+                  <Command shouldFilter={false}>
+                    <CommandInput
+                      placeholder="Type a customer name..."
+                      value={customerSearch}
+                      onValueChange={setCustomerSearch}
+                      data-testid="input-waitlist-customer-search"
+                    />
+                    <CommandList>
+                      <CommandEmpty>{customerSearch !== debouncedCustomerSearch ? 'Searching...' : 'No customers found.'}</CommandEmpty>
+                      <CommandGroup>
+                        <CommandItem
+                          value="no-customer"
+                          onSelect={() => {
+                            setForm(current => ({ ...current, customerId: '', propertyId: '' }));
+                            setSelectedCustomerName('');
+                            setCustomerSearch('');
+                            setCustomerPickerOpen(false);
+                          }}
+                        >
+                          No customer
+                        </CommandItem>
+                        {(customers?.items ?? []).map(customer => (
+                          <CommandItem
+                            key={customer.id}
+                            value={`${customer.name} ${customer.id}`}
+                            onSelect={() => {
+                              setSelectedCustomerName(personPickerLabel(customer));
+                              setForm(current => ({ ...current, customerId: String(customer.id), propertyId: '' }));
+                              setCustomerSearch('');
+                              setCustomerPickerOpen(false);
+                            }}
+                            data-testid={`option-waitlist-customer-${customer.id}`}
+                          >
+                            <Check className={cn('mr-2 h-4 w-4', form.customerId === String(customer.id) ? 'opacity-100' : 'opacity-0')} />
+                            <span className="min-w-0">
+                              <span className="block truncate">{personPickerLabel(customer)}</span>
+                              {(customer.company || customer.email || customer.phone) && (
+                                <span className="block truncate text-xs text-muted-foreground">
+                                  {[customer.company, customer.email, customer.phone].filter(Boolean).join(' · ')}
+                                </span>
+                              )}
+                            </span>
+                          </CommandItem>
+                        ))}
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
             </div>
             {form.customerId && (
               <div className="space-y-1.5">
@@ -340,7 +437,17 @@ export default function WaitlistPage() {
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <label className="text-sm font-medium">Deadline</label>
-                <Input type="date" value={form.waitlistDeadline} onChange={e => setForm(f => ({ ...f, waitlistDeadline: e.target.value }))} data-testid="input-waitlist-deadline" />
+                <Input
+                  type="date"
+                  value={form.waitlistDeadline}
+                  onChange={e => setForm(f => {
+                    const waitlistDeadline = e.target.value;
+                    return f.waitlistRecursYearly
+                      ? { ...f, waitlistDeadline, ...yearlyWindowFromDates(f.waitlistCompleteAfter, waitlistDeadline, f.waitlistWindowStart, f.waitlistWindowEnd) }
+                      : { ...f, waitlistDeadline };
+                  })}
+                  data-testid="input-waitlist-deadline"
+                />
               </div>
               <div className="space-y-1.5">
                 <label className="text-sm font-medium">Remind days before</label>
@@ -349,14 +456,26 @@ export default function WaitlistPage() {
             </div>
             <div className="space-y-1.5">
               <label className="text-sm font-medium">Complete after</label>
-              <Input type="date" value={form.waitlistCompleteAfter} onChange={e => setForm(f => ({ ...f, waitlistCompleteAfter: e.target.value }))} data-testid="input-waitlist-complete-after" />
+              <Input
+                type="date"
+                value={form.waitlistCompleteAfter}
+                onChange={e => setForm(f => {
+                  const waitlistCompleteAfter = e.target.value;
+                  return f.waitlistRecursYearly
+                    ? { ...f, waitlistCompleteAfter, ...yearlyWindowFromDates(waitlistCompleteAfter, f.waitlistDeadline, f.waitlistWindowStart, f.waitlistWindowEnd) }
+                    : { ...f, waitlistCompleteAfter };
+                })}
+                data-testid="input-waitlist-complete-after"
+              />
               <p className="text-xs text-muted-foreground">The job stays on the waitlist until this date. Leave blank if it can be scheduled anytime.</p>
             </div>
             <label className="flex items-center gap-2 text-sm font-medium">
               <input
                 type="checkbox"
                 checked={form.waitlistRecursYearly}
-                onChange={e => setForm(f => ({ ...f, waitlistRecursYearly: e.target.checked }))}
+                onChange={e => setForm(f => e.target.checked
+                  ? { ...f, waitlistRecursYearly: true, ...yearlyWindowFromDates(f.waitlistCompleteAfter, f.waitlistDeadline, f.waitlistWindowStart, f.waitlistWindowEnd) }
+                  : { ...f, waitlistRecursYearly: false })}
                 data-testid="checkbox-waitlist-yearly"
               />
               Repeats every year

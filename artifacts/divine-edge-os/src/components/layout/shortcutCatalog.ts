@@ -9,6 +9,8 @@ import {
   Receipt,
   Calendar,
   BarChart2,
+  StickyNote,
+  NotebookPen,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -81,6 +83,18 @@ export const SHORTCUT_CATALOG: ShortcutDef[] = [
     label: 'Go to Reports',
     icon: BarChart2,
     action: { kind: 'navigate', to: '/reports' },
+  },
+  {
+    id: 'whiteboard',
+    label: 'Whiteboard',
+    icon: StickyNote,
+    action: { kind: 'navigate', to: '/whiteboard' },
+  },
+  {
+    id: 'new-note',
+    label: 'New note',
+    icon: NotebookPen,
+    action: { kind: 'navigate', to: '/whiteboard?action=create' },
   },
 ];
 

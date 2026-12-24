@@ -84,3 +84,5 @@ export * from "./platformBilling";
 export * from "./portalMessageReads";
 export * from "./dashboardLayouts";
 export * from "./scheduleForecastViews";
+export * from "./whiteboard";
+export * from "./operatingSystem";

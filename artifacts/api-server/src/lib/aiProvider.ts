@@ -81,6 +81,7 @@ export async function callAiProvider(input: {
   instruction: string;
   context: unknown;
   fetchImpl?: typeof fetch;
+  maxReplyChars?: number;
 }): Promise<{ ok: true; reply: string } | { ok: false; error: string }> {
   const fixed = input.provider === "custom" ? null : FIXED_URLS[input.provider];
   const url = fixed?.url ?? (input.baseUrl ? validCustomBaseUrl(input.baseUrl) : null);
@@ -120,7 +121,7 @@ export async function callAiProvider(input: {
   }
   const reply = extractReply(payload).trim();
   if (!reply) return { ok: false, error: "The AI provider refused the request" };
-  return { ok: true, reply: reply.slice(0, 4000) };
+  return { ok: true, reply: reply.slice(0, input.maxReplyChars ?? 4000) };
 }
 
 function extractReply(payload: unknown): string {

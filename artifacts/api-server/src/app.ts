@@ -19,6 +19,7 @@ import { startEngagementQuietScheduler } from "./lib/engagementQuietScheduler";
 import { startRainfastWatch } from "./lib/rainfastWatch";
 import { startWaitlistReminderScheduler } from "./lib/waitlistReminderScheduler";
 import { startYearlyWaitlistScheduler } from "./lib/waitlistYearly";
+import { startWhiteboardReminderScheduler } from "./lib/whiteboardReminderScheduler";
 import { startExpoPushReceiptPolling, startStaffPushRecoveryPolling } from "./lib/pushNotifications";
 
 const app: Express = express();
@@ -105,6 +106,7 @@ startEngagementQuietScheduler();
 startRainfastWatch();
 startWaitlistReminderScheduler();
 startYearlyWaitlistScheduler();
+startWhiteboardReminderScheduler();
 startExpoPushReceiptPolling();
 startStaffPushRecoveryPolling();
 }

@@ -315,7 +315,7 @@ function ProviderList({ available, connections, onChanged }: { available: Provid
         {connections.map((connection) => (
           <div key={connection.provider} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3" data-testid={`ai-provider-${connection.provider}`}>
             <div>
-              <p className="font-medium capitalize">{connection.provider === 'custom' ? (connection.label || 'Other provider') : connection.provider}</p>
+              <p className="font-medium">{connection.provider === 'custom' ? (connection.label || 'Other provider') : (available.find((item) => item.id === connection.provider)?.label ?? connection.provider)}</p>
               <p className="text-sm text-muted-foreground">{connection.enabled ? 'Connected' : 'Paused'} · {connection.hint}</p>
               {connection.baseUrl && <p className="text-xs text-muted-foreground">{connection.baseUrl}</p>}
             </div>

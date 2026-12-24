@@ -283,6 +283,28 @@ export async function approveDraft(tenantId: number, draftId: number, reviewerId
   return present(updated);
 }
 
+export async function updateDraft(
+  tenantId: number,
+  draftId: number,
+  change: Record<string, unknown>,
+): Promise<DraftRecord> {
+  const [row] = await db.select().from(aiEmployeeDraftsTable).where(and(
+    eq(aiEmployeeDraftsTable.id, draftId), eq(aiEmployeeDraftsTable.tenantId, tenantId),
+  )).limit(1);
+  if (!row) throw Object.assign(new Error("Draft not found"), { status: 404 });
+  if (row.status !== "pending") throw Object.assign(new Error("Draft is already reviewed"), { status: 409 });
+  const kind = row.kind as DraftKind;
+  if (!isDraftKind(kind)) throw Object.assign(new Error("Unknown draft"), { status: 400 });
+  const current = (row.payload && typeof row.payload === "object" && !Array.isArray(row.payload) ? row.payload : {}) as Record<string, unknown>;
+  const built = await buildDraftPayload(tenantId, kind, { ...current, ...change }, row.targetId ?? undefined);
+  if (!built.ok) throw Object.assign(new Error(built.error), { status: built.status });
+  const [updated] = await db.update(aiEmployeeDraftsTable).set({
+    payload: built.payload,
+    targetId: built.targetId,
+  }).where(and(eq(aiEmployeeDraftsTable.id, draftId), eq(aiEmployeeDraftsTable.tenantId, tenantId))).returning();
+  return present(updated);
+}
+
 export async function rejectDraft(tenantId: number, draftId: number, reviewerId: number): Promise<DraftRecord> {
   const [row] = await db.select().from(aiEmployeeDraftsTable).where(and(
     eq(aiEmployeeDraftsTable.id, draftId), eq(aiEmployeeDraftsTable.tenantId, tenantId),

@@ -164,6 +164,7 @@ export const adminNavSections: NavSection[] = [
       { name: 'Portal Inbox',    href: '/portal-inbox',  icon: Inbox },
       { name: 'Staff Messages', href: '/staff-messages', icon: MessageSquare },
       { name: 'Ask AI', href: '/ai-chat', icon: MessageSquare },
+      { name: 'AI Employees', href: '/ai-employees', icon: Users },
       { name: 'Getting Started', href: '/getting-started', icon: Rocket },
     ],
   },

@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { EstimateLineItemBundledServicesItem } from './estimateLineItemBundledServicesItem';
+import type { EstimateLineItemKind } from './estimateLineItemKind';
 
 export interface EstimateLineItem {
   id: string;
@@ -29,7 +30,7 @@ export interface EstimateLineItem {
   optionalPitchLine?: string | null;
   acceptedByCustomer: boolean;
   /** @nullable */
-  kind?: string | null;
+  kind?: EstimateLineItemKind;
   /** @nullable */
   inventoryItemId?: number | null;
   /** @nullable */

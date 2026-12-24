@@ -7,6 +7,7 @@ import { AppShell } from '@/components/layout/app-shell';
 import Login from '@/pages/login';
 import Home from '@/pages/home';
 import Jobs from '@/pages/jobs';
+import Waitlist from '@/pages/waitlist';
 import Invoices from '@/pages/invoices';
 import InvoiceDetail from '@/pages/invoice-detail';
 import Properties from '@/pages/properties';
@@ -53,6 +54,9 @@ function Router() {
       </Route>
       <Route path="/jobs">
         <AppShell><Jobs /></AppShell>
+      </Route>
+      <Route path="/waitlist">
+        <AppShell><Waitlist /></AppShell>
       </Route>
       <Route path="/invoices">
         <AppShell><Invoices /></AppShell>

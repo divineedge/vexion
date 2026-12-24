@@ -17,6 +17,7 @@ import CustomerDetailPage from '@/pages/customer-detail';
 import PropertiesPage from '@/pages/properties';
 import PropertyDetailPage from '@/pages/property-detail';
 import SchedulePage from '@/pages/schedule';
+import WaitlistPage from '@/pages/waitlist';
 import InventoryPage from '@/pages/inventory';
 import FinancialsPage from '@/pages/financials';
 import ReportsPage from '@/pages/reports';
@@ -105,6 +106,7 @@ function ProtectedRoutes() {
         <Route path="/properties/:id" component={PropertyDetailPage} />
         <Route path="/properties" component={PropertiesPage} />
         <Route path="/schedule" component={SchedulePage} />
+        <Route path="/waitlist" component={WaitlistPage} />
         <Route path="/inventory" component={InventoryPage} />
         <Route path="/financials" component={FinancialsPage} />
         <Route path="/invoices" component={FinancialsPage} />

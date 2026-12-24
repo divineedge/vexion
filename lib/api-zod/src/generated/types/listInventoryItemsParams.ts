@@ -9,6 +9,14 @@
 export type ListInventoryItemsParams = {
 q?: string;
 category?: string;
+/**
+ * Only parts stored with this type.
+ */
+typeId?: number;
+/**
+ * Only parts stored with this size.
+ */
+sizeId?: number;
 lowStock?: boolean;
 /**
  * When true, only return items flagged as usable in the Blueprint canvas palette.

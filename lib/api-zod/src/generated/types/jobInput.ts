@@ -5,6 +5,7 @@
  * Divine Edge OS - Field Service Management Platform API
  * OpenAPI spec version: 0.1.0
  */
+import type { JobInputInvoiceFrequency } from './jobInputInvoiceFrequency';
 import type { JobInputPriority } from './jobInputPriority';
 import type { JobInputStatus } from './jobInputStatus';
 import type { JobLineItem } from './jobLineItem';
@@ -13,6 +14,8 @@ import type { SupplyItem } from './supplyItem';
 
 export interface JobInput {
   capacityOverrideReason?: string;
+  /** Schedule dialog acknowledgment that no card is on file. Records customers.no_card_alert_silenced when the customer has no saved payment method. Does not waive a bank account, an expired card, or deposit rules. */
+  acknowledgeNoCard?: boolean;
   title: string;
   description?: string;
   status?: JobInputStatus;
@@ -22,10 +25,35 @@ export interface JobInput {
   serviceId?: number;
   assigneeId?: number;
   crewId?: number;
-  scheduledAt: string;
+  scheduledAt?: string;
   estimatedDuration?: number;
+  /**
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  waitlistDeadline?: string | null;
+  /**
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  waitlistCompleteAfter?: string | null;
+  /** @nullable */
+  waitlistRemindDaysBefore?: number | null;
+  waitlistRecursYearly?: boolean;
+  /**
+     * @nullable
+     * @pattern ^\d{2}-\d{2}$
+     */
+  waitlistWindowStart?: string | null;
+  /**
+     * @nullable
+     * @pattern ^\d{2}-\d{2}$
+     */
+  waitlistWindowEnd?: string | null;
   lineItems?: JobLineItem[];
   totalAmount?: number;
+  /** How often this job is invoiced. */
+  invoiceFrequency?: JobInputInvoiceFrequency;
   blueprintId?: number;
   recurrenceRule?: RecurrenceRule;
   /**

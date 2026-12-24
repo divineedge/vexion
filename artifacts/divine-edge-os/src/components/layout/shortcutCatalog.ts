@@ -1,5 +1,6 @@
 import {
   Briefcase,
+  ListEnd,
   Users,
   UserPlus,
   FileText,
@@ -26,6 +27,12 @@ export const SHORTCUT_CATALOG: ShortcutDef[] = [
     label: 'New Job',
     icon: Briefcase,
     action: { kind: 'navigate', to: '/schedule?action=create' },
+  },
+  {
+    id: 'new-waitlist-job',
+    label: 'Waitlist job',
+    icon: ListEnd,
+    action: { kind: 'navigate', to: '/waitlist?action=create' },
   },
   {
     id: 'new-customer',

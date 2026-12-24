@@ -5,6 +5,8 @@
  * Divine Edge OS - Field Service Management Platform API
  * OpenAPI spec version: 0.1.0
  */
+import type { InventoryItemCatalogKind } from './inventoryItemCatalogKind';
+import type { LinkedParts } from './linkedParts';
 
 export interface InventoryItem {
   id: number;
@@ -16,19 +18,70 @@ export interface InventoryItem {
   /** @nullable */
   category?: string | null;
   /**
+     * Parent type, such as Pipe or Fitting. Null when the part has no type.
+     * @nullable
+     */
+  typeId?: number | null;
+  /**
+     * Name of the stored type.
+     * @nullable
+     */
+  typeName?: string | null;
+  /**
+     * Size under the part's type. Null when the part has no size.
+     * @nullable
+     */
+  sizeId?: number | null;
+  /**
+     * Name of the stored size.
+     * @nullable
+     */
+  sizeName?: string | null;
+  /**
+     * Feet of pipe recorded when stock arrived. Null when length is not tracked.
+     * @nullable
+     */
+  lengthReceived?: number | null;
+  /**
+     * Sell price per foot. When set, this is the price used when the part is sold.
+     * @nullable
+     */
+  pricePerFoot?: number | null;
+  /**
+     * Supplier chosen from existing vendors. Null when no vendor is assigned.
+     * @nullable
+     */
+  vendorId?: number | null;
+  /**
+     * Name of the vendor chosen as this part's supplier.
+     * @nullable
+     */
+  vendorName?: string | null;
+  /**
      * What we pay for the item. Only returned for admin/manager roles (or when showCostPriceToTech is true).
      * @nullable
      */
   costPrice?: number | null;
-  /** Sell price — what we charge customers. */
+  /** Sell price charged to customers. For pipe, this is the per-foot price. */
   unitPrice: number;
   /** Markup percentage applied to cost price. */
   markupPct?: number;
   markedUpPrice?: number;
+  /** Quantity on hand. Chemical sizes can be fractional after gallon and ounce conversion. */
   quantity: number;
+  /**
+     * Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock.
+     * @minimum 0
+     */
   reorderPoint?: number;
   unit?: string;
+  /** When false, the item stays in inventory but is left out of low-stock and reorder alerts. */
+  stockAlerts?: boolean;
   isLowStock?: boolean;
+  /** part is a stocked item. kit is its own catalog item. linkedParts are the parts that kit uses. Using the kit on a job, or reducing its quantity in inventory, deducts those parts. Saving an estimate or invoice does not. */
+  catalogKind?: InventoryItemCatalogKind;
+  /** Parts this item uses, at a ratio. Present on a kit. Null when the item stands alone. */
+  linkedParts?: null | LinkedParts;
   /** When true, this item is offered as a pickable option in the Blueprint canvas palette. */
   availableForBlueprint?: boolean;
   /**
@@ -46,5 +99,10 @@ export interface InventoryItem {
      * @nullable
      */
   supplierName?: string | null;
+  /**
+     * Item that owns the on-hand quantity. Null when this row keeps its own stock. Copies share that pile.
+     * @nullable
+     */
+  stockItemId?: number | null;
   createdAt: string;
 }

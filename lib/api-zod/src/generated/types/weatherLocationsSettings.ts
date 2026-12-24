@@ -6,24 +6,13 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { WeatherLocationsSettingsLocationsItem } from './weatherLocationsSettingsLocationsItem';
+import type { WeatherLocationsSettingsSource } from './weatherLocationsSettingsSource';
+import type { WeatherLocationsSettingsStationAppsItem } from './weatherLocationsSettingsStationAppsItem';
 
 export interface WeatherLocationsSettings {
   /** @maxItems 30 */
   locations: WeatherLocationsSettingsLocationsItem[];
-  source?: "estimated" | "combined" | "stations";
+  source?: WeatherLocationsSettingsSource;
   outsideAccess?: boolean;
-  stationApps?: WeatherStationApp[];
+  stationApps?: WeatherLocationsSettingsStationAppsItem[];
 }
-
-export type WeatherStationApp = {
-  id: string;
-  name: string;
-  connected: boolean;
-  keyHint?: string | null;
-  fields: Array<{ name: string; label: string }>;
-  disconnect?: boolean;
-  applicationKey?: string;
-  apiKey?: string;
-  token?: string;
-  apiSecret?: string;
-};

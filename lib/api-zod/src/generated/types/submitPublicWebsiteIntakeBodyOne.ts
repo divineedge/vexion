@@ -19,4 +19,5 @@ export type SubmitPublicWebsiteIntakeBodyOne = {
   consent: boolean;
   referralCode?: string;
   doorHangerCode?: string;
+  quoteLinkCode?: string;
 };

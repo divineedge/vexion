@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { JobUpdateEditScope } from './jobUpdateEditScope';
+import type { JobUpdateInvoiceFrequency } from './jobUpdateInvoiceFrequency';
 import type { JobUpdatePriority } from './jobUpdatePriority';
 import type { JobUpdateStatus } from './jobUpdateStatus';
 import type { RecurrenceRule } from './recurrenceRule';
@@ -25,7 +26,35 @@ export interface JobUpdate {
   /** @nullable */
   serviceId?: number | null;
   scheduledAt?: string;
+  /**
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  waitlistDeadline?: string | null;
+  /**
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  waitlistCompleteAfter?: string | null;
+  /** @nullable */
+  waitlistRemindDaysBefore?: number | null;
+  /** @nullable */
+  waitlistRecursYearly?: boolean | null;
+  /**
+     * @nullable
+     * @pattern ^\d{2}-\d{2}$
+     */
+  waitlistWindowStart?: string | null;
+  /**
+     * @nullable
+     * @pattern ^\d{2}-\d{2}$
+     */
+  waitlistWindowEnd?: string | null;
   estimatedDuration?: number;
+  /** Customer price for this job. An edited price is kept. */
+  totalAmount?: number;
+  /** How often this job is invoiced. */
+  invoiceFrequency?: JobUpdateInvoiceFrequency;
   recurrenceRule?: RecurrenceRule;
   /**
      * Annual pause start. Set both pause fields to null to clear the window.

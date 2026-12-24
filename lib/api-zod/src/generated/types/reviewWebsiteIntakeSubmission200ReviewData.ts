@@ -17,6 +17,7 @@ export type ReviewWebsiteIntakeSubmission200ReviewData = {
   /** @minimum 1 */
   propertyId?: number;
   confirmCustomerChoice?: boolean;
+  confirmPropertyTransfer?: boolean;
   /** @nullable */
   readonly customerChoice?: ReviewWebsiteIntakeSubmission200ReviewDataCustomerChoice;
   /** @nullable */

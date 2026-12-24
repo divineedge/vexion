@@ -5,6 +5,8 @@
  * Divine Edge OS - Field Service Management Platform API
  * OpenAPI spec version: 0.1.0
  */
+import type { CustomerContact } from './customerContact';
+import type { CustomerInputAccountKind } from './customerInputAccountKind';
 import type { CustomerInputCustomFieldValues } from './customerInputCustomFieldValues';
 
 export interface CustomerInput {
@@ -13,6 +15,8 @@ export interface CustomerInput {
   phone: string;
   secondaryPhone?: string;
   company?: string;
+  accountKind?: CustomerInputAccountKind;
+  contacts?: CustomerContact[];
   customerType?: string;
   referralSource?: string;
   referringCustomerId?: number;

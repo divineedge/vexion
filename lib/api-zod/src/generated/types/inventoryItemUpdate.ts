@@ -5,16 +5,35 @@
  * Divine Edge OS - Field Service Management Platform API
  * OpenAPI spec version: 0.1.0
  */
+import type { InventoryItemUpdateCatalogKind } from './inventoryItemUpdateCatalogKind';
+import type { LinkedParts } from './linkedParts';
 
 export interface InventoryItemUpdate {
   name?: string;
   description?: string;
   category?: string;
+  /**
+     * Type to store. Null clears the type and its size.
+     * @nullable
+     */
+  typeId?: number | null;
+  /**
+     * Size under the part's type. Null clears the size.
+     * @nullable
+     */
+  sizeId?: number | null;
   costPrice?: number;
   markupPct?: number;
+  /** Quantity on hand. Chemical sizes can include a fraction of a gallon or ounce. */
   quantity?: number;
+  /**
+     * Reorder when on hand is at or below this number. 0 is saved and is not the same as leaving the field blank.
+     * @minimum 0
+     */
   reorderPoint?: number;
   unit?: string;
+  /** When false, the item is left out of low-stock and reorder alerts. */
+  stockAlerts?: boolean;
   /** When true, this item is offered as a pickable option in the Blueprint canvas palette. */
   availableForBlueprint?: boolean;
   /** Percentage of the markup (sell - buy) awarded to the salesperson as commission. */
@@ -24,4 +43,23 @@ export interface InventoryItemUpdate {
      * @nullable
      */
   supplierId?: number | null;
+  /** kit keeps this row as its own kit and requires the parts it uses. Sending linkedParts with components stores a kit. Null linkedParts stores a part. */
+  catalogKind?: InventoryItemUpdateCatalogKind;
+  /** Parts this item uses, at a ratio. Sending components stores the row as a kit. Null clears the link and stores a part. */
+  linkedParts?: null | LinkedParts;
+  /**
+     * Feet of pipe received with this stock. Null clears it.
+     * @nullable
+     */
+  lengthReceived?: number | null;
+  /**
+     * Per-foot sell price. Null clears it. When set, sales use this price.
+     * @nullable
+     */
+  pricePerFoot?: number | null;
+  /**
+     * Existing vendor to store as this part's supplier. Null clears it.
+     * @nullable
+     */
+  vendorId?: number | null;
 }

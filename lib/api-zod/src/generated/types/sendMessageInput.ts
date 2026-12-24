@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { SendMessageInputChannel } from './sendMessageInputChannel';
+import type { SendMessageInputPurpose } from './sendMessageInputPurpose';
 
 export interface SendMessageInput {
   customerId: number;
@@ -15,6 +16,6 @@ export interface SendMessageInput {
   jobId?: number;
   /** ISO date-time. The message waits until this time and is not sent early. */
   scheduledFor?: string;
-  /** Marketing honors unsubscribe and the receive toggles. Service keeps the existing opt-out check. */
-  purpose?: 'service' | 'marketing';
+  /** Marketing honors unsubscribe and the receive-texts / receive-emails choices. Service messages keep their existing opt-out check. Schedule-change notices are not sent here. */
+  purpose?: SendMessageInputPurpose;
 }

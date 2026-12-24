@@ -40,4 +40,34 @@ export interface PortalJob {
      * @nullable
      */
   reschedulePreferredDate?: string | null;
+  /** @nullable */
+  serviceId?: number | null;
+  /** @nullable */
+  serviceName?: string | null;
+  /**
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  waitlistDeadline?: string | null;
+  /**
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  waitlistCompleteAfter?: string | null;
+  /** @nullable */
+  waitlistRemindDaysBefore?: number | null;
+  /** @nullable */
+  waitlistRecursYearly?: boolean | null;
+  /**
+     * @nullable
+     * @pattern ^\d{2}-\d{2}$
+     */
+  waitlistWindowStart?: string | null;
+  /**
+     * @nullable
+     * @pattern ^\d{2}-\d{2}$
+     */
+  waitlistWindowEnd?: string | null;
+  /** @nullable */
+  waitlistSeriesId?: number | null;
 }

@@ -17,7 +17,12 @@ export interface Service {
   description?: string | null;
   /** @nullable */
   category?: string | null;
+  /** Each-time (per visit) price. Also the per-unit rate for measured pricing modes. */
   basePrice: number;
+  /** Flat rate used when a job for this service is invoiced weekly. */
+  weeklyRate?: number;
+  /** Flat rate used when a job for this service is invoiced monthly. */
+  monthlyRate?: number;
   /**
      * Default estimated duration in minutes
      * @nullable

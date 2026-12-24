@@ -16,4 +16,5 @@ export const UserRole = {
   department_manager: 'department_manager',
   crew_manager: 'crew_manager',
   technician: 'technician',
+  ai_employee: 'ai_employee',
 } as const;

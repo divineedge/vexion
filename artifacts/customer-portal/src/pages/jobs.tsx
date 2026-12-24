@@ -44,6 +44,7 @@ export default function Jobs() {
       case "in_progress": return <Badge variant="secondary" className="bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300"><Clock className="w-3 h-3 mr-1"/> In Progress</Badge>;
       case "completed": return <Badge variant="secondary" className="bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300"><CheckCircle2 className="w-3 h-3 mr-1"/> Completed</Badge>;
       case "cancelled": return <Badge variant="destructive">Cancelled</Badge>;
+      case "waitlist": return <Badge variant="outline" className="border-amber-400 text-amber-700">Waitlist</Badge>;
       default: return <Badge variant="outline">{status}</Badge>;
     }
   };
@@ -69,6 +70,7 @@ export default function Jobs() {
     .filter(j => !jobSearch || j.title.toLowerCase().includes(jobSearch.toLowerCase()) || ((j as any).propertyAddress ?? '').toLowerCase().includes(jobSearch.toLowerCase()));
 
   const pastJobs = (jobs?.filter(j => j.status === 'completed' || j.status === 'cancelled') || []).filter(j => !jobSearch || j.title.toLowerCase().includes(jobSearch.toLowerCase()) || ((j as any).propertyAddress ?? '').toLowerCase().includes(jobSearch.toLowerCase()));
+  const waitlistJobs = (jobs?.filter(j => j.status === 'waitlist') || []).filter(j => !jobSearch || j.title.toLowerCase().includes(jobSearch.toLowerCase()) || ((j as any).propertyAddress ?? '').toLowerCase().includes(jobSearch.toLowerCase()) || ((j as any).serviceName ?? '').toLowerCase().includes(jobSearch.toLowerCase()));
 
   const handleSubmitRequest = () => {
     if (!requestDialog) return;
@@ -192,8 +194,8 @@ export default function Jobs() {
                 <div className="flex items-start gap-2">
                   <CalendarClock className="w-4 h-4 text-muted-foreground mt-0.5" />
                   <div>
-                    <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">SCHEDULED</p>
-                    <p className="text-sm text-foreground">{formatDateTime(job.scheduledAt)}</p>
+                    <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">{job.status === 'waitlist' ? 'WAITLIST' : 'SCHEDULED'}</p>
+                    <p className="text-sm text-foreground">{job.status === 'waitlist' ? (job.waitlistDeadline ? `Need it done by ${job.waitlistDeadline}` : 'Not on the calendar yet') : formatDateTime(job.scheduledAt)}</p>
                   </div>
                 </div>
                 <div className="flex items-start gap-2">
@@ -318,7 +320,7 @@ export default function Jobs() {
     <div className="space-y-6 animate-in fade-in duration-500">
       <div>
         <h1 className="text-3xl font-bold tracking-tight text-foreground">My Services</h1>
-        <p className="text-muted-foreground mt-1">Upcoming appointments and past service history.</p>
+        <p className="text-muted-foreground mt-1">Upcoming appointments, waitlist jobs, and past service history.</p>
       </div>
 
       <div className="relative max-w-xs">
@@ -327,8 +329,9 @@ export default function Jobs() {
       </div>
 
       <Tabs defaultValue="upcoming" className="w-full">
-        <TabsList className="grid w-full max-w-md grid-cols-2">
+        <TabsList className="grid w-full max-w-lg grid-cols-3">
           <TabsTrigger value="upcoming">Next 30 Days {upcomingJobs.length > 0 && <span className="ml-1.5 inline-flex items-center justify-center bg-primary text-primary-foreground rounded-full text-[10px] font-bold w-4 h-4">{upcomingJobs.length}</span>}</TabsTrigger>
+          <TabsTrigger value="waitlist">Waitlist {waitlistJobs.length > 0 && <span className="ml-1.5 inline-flex items-center justify-center bg-amber-500 text-white rounded-full text-[10px] font-bold w-4 h-4">{waitlistJobs.length}</span>}</TabsTrigger>
           <TabsTrigger value="past">Past Services {pastJobs.length > 0 && <span className="ml-1.5 inline-flex items-center justify-center bg-muted text-muted-foreground rounded-full text-[10px] font-medium w-4 h-4">{pastJobs.length}</span>}</TabsTrigger>
         </TabsList>
         
@@ -343,6 +346,25 @@ export default function Jobs() {
                 <Briefcase className="w-12 h-12 text-muted-foreground mx-auto mb-4 opacity-50" />
                 <h3 className="text-lg font-medium text-foreground mb-2">No upcoming services</h3>
                 <p className="text-muted-foreground">You don't have any jobs scheduled at the moment.</p>
+              </CardContent>
+            </Card>
+          )}
+        </TabsContent>
+
+        <TabsContent value="waitlist" className="mt-6 space-y-4">
+          <p className="text-sm text-muted-foreground">
+            Waitlist jobs are not on the calendar yet. Add one from the Waitlist page if you need work done without a visit date.
+          </p>
+          {isLoading ? (
+            Array(2).fill(0).map((_, i) => <Skeleton key={i} className="h-40 w-full rounded-xl" />)
+          ) : waitlistJobs.length > 0 ? (
+            waitlistJobs.map(job => <JobCard key={job.id} job={job} />)
+          ) : (
+            <Card className="border-dashed shadow-none bg-muted/20">
+              <CardContent className="p-12 text-center">
+                <Briefcase className="w-12 h-12 text-muted-foreground mx-auto mb-4 opacity-50" />
+                <h3 className="text-lg font-medium text-foreground mb-2">No waitlist jobs</h3>
+                <p className="text-muted-foreground">You do not have any jobs waiting to be scheduled.</p>
               </CardContent>
             </Card>
           )}

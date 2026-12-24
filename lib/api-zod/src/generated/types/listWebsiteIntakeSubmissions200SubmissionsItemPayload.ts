@@ -21,4 +21,8 @@ export type ListWebsiteIntakeSubmissions200SubmissionsItemPayload = {
   attachments?: ListWebsiteIntakeSubmissions200SubmissionsItemPayloadAttachmentsItem[];
   referralCode?: string;
   doorHangerCode?: string;
+  quoteLinkCode?: string;
+  quoteLinkId?: number;
+  quoteLinkName?: string;
+  quoteLinkChannel?: string;
 };

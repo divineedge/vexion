@@ -5,9 +5,11 @@
  * Divine Edge OS - Field Service Management Platform API
  * OpenAPI spec version: 0.1.0
  */
+import type { PortalPaySessionInputMethod } from './portalPaySessionInputMethod';
 
 export interface PortalPaySessionInput {
   saveCard?: boolean;
   authorizationAccepted?: boolean;
+  method?: PortalPaySessionInputMethod;
   returnUrl: string;
 }

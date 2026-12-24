@@ -5,9 +5,11 @@
  * Divine Edge OS - Field Service Management Platform API
  * OpenAPI spec version: 0.1.0
  */
+import type { CardFeeRule } from './cardFeeRule';
 import type { Invoice } from './invoice';
 import type { PublicInvoiceBusinessProfile } from './publicInvoiceBusinessProfile';
 
-export type PublicInvoice = Invoice & {
+export type PublicInvoice = Invoice & ({
   businessProfile?: PublicInvoiceBusinessProfile;
-};
+  cardFee?: CardFeeRule | null;
+});

@@ -155,6 +155,7 @@ const STATUS_COLORS: Record<string, string> = {
   completed:   'bg-emerald-100 text-emerald-800 border-emerald-200',
   cancelled:   'bg-red-100 text-red-800 border-red-200',
   on_hold:     'bg-gray-100 text-gray-800 border-gray-200',
+  waitlist:    'bg-amber-100 text-amber-800 border-amber-200',
 };
 
 const PRIORITY_COLORS: Record<string, string> = {
@@ -1327,16 +1328,13 @@ export default function SchedulePage() {
             <MapPin className="w-3 h-3" /> No Route
           </Button>
           <Button
-            variant={waitlistOpen ? 'default' : 'outline'}
+            variant="outline"
             size="sm"
             className="h-8 text-xs px-3 gap-1.5 order-first shrink-0"
-            onClick={() => setWaitlistOpen(v => !v)}
-            title="View and manage the job waitlist"
+            onClick={() => setLocation('/waitlist')}
+            title="Open the job waitlist"
           >
             <ListEnd className="w-3 h-3" /> Waitlist
-            {waitlistJobs.length > 0 && (
-              <span className="ml-1 bg-amber-500 text-white rounded-full text-[10px] w-4 h-4 flex items-center justify-center font-bold shrink-0">{waitlistJobs.length > 99 ? '99+' : waitlistJobs.length}</span>
-            )}
           </Button>
           {crews.length > 0 && (
             <Select value={crewFilter} onValueChange={setCrewFilter}>
@@ -2278,6 +2276,7 @@ export default function SchedulePage() {
                       <SelectTrigger title="Update the current job status"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="scheduled">Scheduled</SelectItem>
+                        <SelectItem value="waitlist">Waitlist</SelectItem>
                         <SelectItem value="in_progress">In Progress</SelectItem>
                         <SelectItem value="completed">Completed</SelectItem>
                         <SelectItem value="on_hold">On Hold</SelectItem>
@@ -2374,7 +2373,18 @@ export default function SchedulePage() {
 
                 {/* Details */}
                 <div className="grid grid-cols-2 gap-4 text-sm">
-                  <div className="space-y-1">
+                  {selectedJob.status === 'waitlist' && (
+                    <div className="space-y-1 col-span-2">
+                      <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Waitlist</p>
+                      <p>Deadline: {selectedJob.waitlistDeadline ?? 'None'}</p>
+                      <p>Complete after: {selectedJob.waitlistCompleteAfter ?? 'Anytime'}</p>
+                      {selectedJob.waitlistRecursYearly && (
+                        <p>Every year: {selectedJob.waitlistWindowStart && selectedJob.waitlistWindowEnd ? `${selectedJob.waitlistWindowStart} to ${selectedJob.waitlistWindowEnd}` : 'Window not set'}</p>
+                      )}
+                      <p>Reminder: {selectedJob.waitlistRemindDaysBefore != null ? `${selectedJob.waitlistRemindDaysBefore} day(s) before deadline` : 'None'}</p>
+                    </div>
+                  )}
+                  {selectedJob.status !== 'waitlist' && <div className="space-y-1">
                     <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Scheduled</p>
                     <div className="flex items-center gap-2 flex-wrap">
                       <Calendar className="w-4 h-4 text-muted-foreground" />
@@ -2409,7 +2419,7 @@ export default function SchedulePage() {
                         </>
                       )}
                     </div>
-                  </div>
+                  </div>}
                   <div className="space-y-1">
                     <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Duration</p>
                     {editingDuration ? (

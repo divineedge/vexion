@@ -8,6 +8,7 @@
 
 export type ExternalAreaLevel = typeof ExternalAreaLevel[keyof typeof ExternalAreaLevel];
 
+
 export const ExternalAreaLevel = {
   none: 'none',
   view: 'view',

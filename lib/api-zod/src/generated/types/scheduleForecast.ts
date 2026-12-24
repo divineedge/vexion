@@ -7,6 +7,7 @@
  */
 import type { ScheduleForecastDay } from './scheduleForecastDay';
 import type { ScheduleForecastHour } from './scheduleForecastHour';
+import type { ScheduleForecastObservationsItem } from './scheduleForecastObservationsItem';
 
 export interface ScheduleForecast {
   /** @nullable */
@@ -17,6 +18,9 @@ export interface ScheduleForecast {
   timezone: string;
   fetchedAt: Date;
   source: string;
+  /** @nullable */
+  note?: string | null;
+  observations?: ScheduleForecastObservationsItem[];
   daily: ScheduleForecastDay[];
   hourly: ScheduleForecastHour[];
 }

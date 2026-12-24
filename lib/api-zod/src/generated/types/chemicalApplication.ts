@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { ChemicalApplicationBreakdownItem } from './chemicalApplicationBreakdownItem';
+import type { ChemicalApplicationRainfastWatch } from './chemicalApplicationRainfastWatch';
 
 export interface ChemicalApplication {
   /** @nullable */
@@ -47,6 +48,16 @@ export interface ChemicalApplication {
   breakdown: ChemicalApplicationBreakdownItem[];
   /** @nullable */
   notes?: string | null;
+  /**
+     * Where the recorded conditions were pulled from. Missing when the record predates the company weather choice.
+     * @nullable
+     */
+  weatherSource?: string | null;
+  /**
+     * Station watch until rainfastUntil. A message is recorded when rain was measured or when the station could not be reached. No message is invented.
+     * @nullable
+     */
+  rainfastWatch?: ChemicalApplicationRainfastWatch;
   /** @nullable */
   jobTitle?: string | null;
   /** @nullable */

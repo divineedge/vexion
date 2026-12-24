@@ -5,6 +5,8 @@
  * Divine Edge OS - Field Service Management Platform API
  * OpenAPI spec version: 0.1.0
  */
+import type { CustomerContact } from './customerContact';
+import type { CustomerUpdateAccountKind } from './customerUpdateAccountKind';
 import type { CustomerUpdateCustomFieldValues } from './customerUpdateCustomFieldValues';
 
 export interface CustomerUpdate {
@@ -13,6 +15,8 @@ export interface CustomerUpdate {
   phone?: string;
   secondaryPhone?: string;
   company?: string;
+  accountKind?: CustomerUpdateAccountKind;
+  contacts?: CustomerContact[];
   customerType?: string;
   referralSource?: string;
   /** @nullable */
@@ -22,9 +26,9 @@ export interface CustomerUpdate {
   billingState?: string;
   billingZip?: string;
   /**
-   * Set to one of this customer's properties to use that property as the mailing address. Set null to save the billing fields as a billing address only.
-   * @nullable
-   */
+     * Set to one of this customer's properties to use that property as the mailing address. Set null to save the billing fields as a billing address only. A billing-only address is not saved as a property.
+     * @nullable
+     */
   billingPropertyId?: number | null;
   /** @nullable */
   physicalAddress?: string | null;

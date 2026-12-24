@@ -17,6 +17,9 @@ export interface ChemicalProductInput {
   labelSdsUrl?: string;
   unit?: string;
   isActive?: boolean;
-  /** Inventory item to draw from. Null clears the link. */
+  /**
+     * Inventory item to draw from when this product is sprayed. Null clears the link.
+     * @nullable
+     */
   inventoryItemId?: number | null;
 }

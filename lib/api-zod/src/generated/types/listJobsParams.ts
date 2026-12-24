@@ -26,4 +26,8 @@ customerId?: number;
  */
 includeArchived?: boolean;
 routeTemplateId?: number;
+/**
+ * Filter jobs by linked catalog service.
+ */
+serviceId?: number;
 };

@@ -23,13 +23,22 @@ export interface ChemicalProduct {
   /** @nullable */
   labelSdsUrl?: string | null;
   unit: string;
-  /** Inventory item this spray product draws from. Null when applications do not change inventory. */
+  /**
+     * Inventory item this spray product draws from. Null when the product is not linked and applications do not change inventory.
+     * @nullable
+     */
   inventoryItemId?: number | null;
   /** @nullable */
   inventoryItemName?: string | null;
-  /** @nullable */
+  /**
+     * Current quantity of the linked inventory item, in its stock unit.
+     * @nullable
+     */
   inventoryQuantity?: number | null;
-  /** @nullable */
+  /**
+     * Stock unit of the linked inventory item. Gallons and ounces convert; pounds do not.
+     * @nullable
+     */
   inventoryUnit?: string | null;
   isActive: boolean;
   createdAt: string;

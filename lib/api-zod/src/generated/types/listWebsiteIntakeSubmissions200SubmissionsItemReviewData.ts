@@ -17,6 +17,7 @@ export type ListWebsiteIntakeSubmissions200SubmissionsItemReviewData = {
   /** @minimum 1 */
   propertyId?: number;
   confirmCustomerChoice?: boolean;
+  confirmPropertyTransfer?: boolean;
   /** @nullable */
   readonly customerChoice?: ListWebsiteIntakeSubmissions200SubmissionsItemReviewDataCustomerChoice;
   /** @nullable */

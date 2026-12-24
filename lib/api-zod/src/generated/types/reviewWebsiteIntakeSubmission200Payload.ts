@@ -21,4 +21,8 @@ export type ReviewWebsiteIntakeSubmission200Payload = {
   attachments?: ReviewWebsiteIntakeSubmission200PayloadAttachmentsItem[];
   referralCode?: string;
   doorHangerCode?: string;
+  quoteLinkCode?: string;
+  quoteLinkId?: number;
+  quoteLinkName?: string;
+  quoteLinkChannel?: string;
 };

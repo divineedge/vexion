@@ -11,9 +11,13 @@ import type { PaymentReminderRule } from './paymentReminderRule';
 import type { PreTripChecklistItem } from './preTripChecklistItem';
 import type { TenantSettingsUpdateAutoInvoiceFrequency } from './tenantSettingsUpdateAutoInvoiceFrequency';
 import type { TenantSettingsUpdateAutomaticInvoicePaymentMode } from './tenantSettingsUpdateAutomaticInvoicePaymentMode';
+import type { TenantSettingsUpdateCardFeeType } from './tenantSettingsUpdateCardFeeType';
+import type { TenantSettingsUpdateCustomerMeasurementHover } from './tenantSettingsUpdateCustomerMeasurementHover';
 import type { TenantSettingsUpdateDefaultGeofenceUnit } from './tenantSettingsUpdateDefaultGeofenceUnit';
 import type { TenantSettingsUpdateDocumentLinkDestination } from './tenantSettingsUpdateDocumentLinkDestination';
 import type { TenantSettingsUpdateDurationUnit } from './tenantSettingsUpdateDurationUnit';
+import type { TenantSettingsUpdateEngagementQuietUnit } from './tenantSettingsUpdateEngagementQuietUnit';
+import type { TenantSettingsUpdateInventoryGroupBy } from './tenantSettingsUpdateInventoryGroupBy';
 import type { TenantSettingsUpdateInvoiceDeliveryMode } from './tenantSettingsUpdateInvoiceDeliveryMode';
 import type { TenantSettingsUpdateMeasurementZoneTypesItem } from './tenantSettingsUpdateMeasurementZoneTypesItem';
 import type { TenantSettingsUpdateNonRecurringInvoiceCadence } from './tenantSettingsUpdateNonRecurringInvoiceCadence';
@@ -38,12 +42,14 @@ export interface TenantSettingsUpdate {
   overageMaterialBuffer?: number;
   stripeEnabled?: boolean;
   cardFeeEnabled?: boolean;
-  cardFeeType?: "percent" | "flat";
+  cardFeeType?: TenantSettingsUpdateCardFeeType;
   cardFeeAmount?: number;
   quickbooksEnabled?: boolean;
   taxRate?: number;
   defaultMarkupPct?: number;
   showCostPriceToTech?: boolean;
+  /** Organize the inventory list by Type or by Size. */
+  inventoryGroupBy?: TenantSettingsUpdateInventoryGroupBy;
   ownersSchedulable?: boolean;
   durationUnit?: TenantSettingsUpdateDurationUnit;
   autoInvoiceFrequency?: TenantSettingsUpdateAutoInvoiceFrequency;
@@ -74,6 +80,8 @@ export interface TenantSettingsUpdate {
   measurementZoneLabels?: string[];
   measurementZoneTypes?: TenantSettingsUpdateMeasurementZoneTypesItem[];
   preferredAreaUnit?: TenantSettingsUpdatePreferredAreaUnit;
+  /** Units a signed-in customer sees when hovering a measured area. */
+  customerMeasurementHover?: TenantSettingsUpdateCustomerMeasurementHover;
   businessPhone?: string;
   businessEmail?: string;
   businessWebsite?: string;
@@ -108,6 +116,12 @@ export interface TenantSettingsUpdate {
   paymentReminderChannels?: TenantSettingsUpdatePaymentReminderChannelsItem[];
   stopServiceRuleEnabled?: boolean;
   stopServiceThresholdDays?: number;
+  /**
+     * Days or years with no update before an active lead or customer becomes warm, and a warm one becomes cold. Null turns the move off.
+     * @nullable
+     */
+  engagementQuietAmount?: number | null;
+  engagementQuietUnit?: TenantSettingsUpdateEngagementQuietUnit;
   reviewRequestOnInvoicePaid?: boolean;
   reviewRequestOnEstimateApproved?: boolean;
   reviewGoogleUrl?: string;

@@ -7,6 +7,7 @@
  */
 import type { JobLineItem } from './jobLineItem';
 import type { JobPart } from './jobPart';
+import type { PortalInvoiceMeasurementNote } from './portalInvoiceMeasurementNote';
 
 export interface PortalInvoice {
   depositApplied?: number;
@@ -33,4 +34,9 @@ export interface PortalInvoice {
   lineItems?: JobLineItem[];
   jobParts?: JobPart[];
   createdAt: string;
+  /**
+     * Address-only link to the signed-in measurement. Never includes map coordinates.
+     * @nullable
+     */
+  measurementNote?: PortalInvoiceMeasurementNote;
 }

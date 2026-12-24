@@ -182,6 +182,23 @@ describe("AI employee access", () => {
     expect(connected.body.apiKey).toBeUndefined();
     const listed = await request(app).get("/ai-providers");
     expect(JSON.stringify(listed.body)).not.toContain(SECRET);
+    expect(listed.body.available.map((item: { id: string }) => item.id)).toEqual(["openai", "anthropic", "google", "grok", "custom"]);
+    const grokSecret = "xai-test-secret-key-5678";
+    const grok = await request(app).put("/ai-providers/grok").send({ apiKey: grokSecret, label: "Grok office" });
+    expect(grok.status).toBe(200);
+    expect(grok.body.provider).toBe("grok");
+    expect(JSON.stringify(grok.body)).not.toContain(grokSecret);
+    expect(grok.body.hint).toContain("5678");
+    expect(grok.body.apiKey).toBeUndefined();
+    const listedAfterGrok = await request(app).get("/ai-providers");
+    expect(JSON.stringify(listedAfterGrok.body)).not.toContain(grokSecret);
+    const [grokStored] = await db.select({
+      ciphertext: aiProviderConnectionsTable.apiKeyEncrypted, tenantId: aiProviderConnectionsTable.tenantId,
+    }).from(aiProviderConnectionsTable).where(and(
+      eq(aiProviderConnectionsTable.tenantId, tenant), eq(aiProviderConnectionsTable.provider, "grok"),
+    ));
+    expect(grokStored.tenantId).toBe(tenant);
+    expect(grokStored.ciphertext).not.toContain(grokSecret);
     const [stored] = await db.select({
       ciphertext: aiProviderConnectionsTable.apiKeyEncrypted, tenantId: aiProviderConnectionsTable.tenantId,
     }).from(aiProviderConnectionsTable).where(and(

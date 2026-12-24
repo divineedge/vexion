@@ -20228,7 +20228,7 @@ export const ActAsAiEmployeeParams = zod.object({
 export const ActAsAiEmployeeBody = zod.object({
   "area": zod.enum(['customers', 'jobs', 'equipment', 'services', 'tasks', 'billing', 'reports']),
   "mode": zod.enum(['view', 'edit']),
-  "provider": zod.enum(['openai', 'anthropic', 'google', 'custom']),
+  "provider": zod.enum(['openai', 'anthropic', 'google', 'grok', 'custom']),
   "instruction": zod.string(),
   "recordId": zod.int().optional(),
   "change": zod.record(zod.string(), zod.string()).optional()
@@ -20268,7 +20268,7 @@ export const ListAiProvidersResponse = zod.object({
  * @summary Store an AI provider key for this business only
  */
 export const ConnectAiProviderParams = zod.object({
-  "provider": zod.enum(['openai', 'anthropic', 'google', 'custom'])
+  "provider": zod.enum(['openai', 'anthropic', 'google', 'grok', 'custom'])
 })
 
 export const ConnectAiProviderBody = zod.object({

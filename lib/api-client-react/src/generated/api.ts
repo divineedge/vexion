@@ -49101,7 +49101,7 @@ export function useListAiProviders<TData = Awaited<ReturnType<typeof listAiProvi
 
 
 
-export const getConnectAiProviderUrl = (provider: 'openai' | 'anthropic' | 'google' | 'custom',) => {
+export const getConnectAiProviderUrl = (provider: 'openai' | 'anthropic' | 'google' | 'grok' | 'custom',) => {
 
 
 
@@ -49112,7 +49112,7 @@ export const getConnectAiProviderUrl = (provider: 'openai' | 'anthropic' | 'goog
 /**
  * @summary Store an AI provider key for this business only
  */
-export const connectAiProvider = async (provider: 'openai' | 'anthropic' | 'google' | 'custom',
+export const connectAiProvider = async (provider: 'openai' | 'anthropic' | 'google' | 'grok' | 'custom',
     connectAiProviderBody: ConnectAiProviderBody, options?: Parameters<typeof customFetch>[1]): Promise<AiProviderConnection> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
@@ -49174,7 +49174,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ConnectAiProviderMutationResult = NonNullable<Awaited<ReturnType<typeof connectAiProvider>>>
     export type ConnectAiProviderMutationBody = BodyType<ConnectAiProviderBody>
     export type ConnectAiProviderMutationError = ErrorType<unknown>
-    export type ConnectAiProviderMutationVariables = {provider: 'openai' | 'anthropic' | 'google' | 'custom';data: BodyType<ConnectAiProviderBody>}
+    export type ConnectAiProviderMutationVariables = {provider: 'openai' | 'anthropic' | 'google' | 'grok' | 'custom';data: BodyType<ConnectAiProviderBody>}
 
     /**
  * @summary Store an AI provider key for this business only

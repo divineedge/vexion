@@ -1,13 +1,14 @@
 import { encryptSecretConfig, decryptSecretConfig, maskSecret } from "./secretsCrypto";
 import { AI_WALL_RULES } from "./aiEmployeeWall";
 
-export const AI_PROVIDER_IDS = ["openai", "anthropic", "google", "custom"] as const;
+export const AI_PROVIDER_IDS = ["openai", "anthropic", "google", "grok", "custom"] as const;
 export type AiProviderId = (typeof AI_PROVIDER_IDS)[number];
 
 export const AI_PROVIDER_CATALOG: ReadonlyArray<{ id: AiProviderId; label: string; needsBaseUrl: boolean }> = [
   { id: "openai", label: "OpenAI", needsBaseUrl: false },
   { id: "anthropic", label: "Anthropic", needsBaseUrl: false },
   { id: "google", label: "Google", needsBaseUrl: false },
+  { id: "grok", label: "Grok", needsBaseUrl: false },
   { id: "custom", label: "Other provider", needsBaseUrl: true },
 ];
 
@@ -15,6 +16,7 @@ const FIXED_URLS: Record<Exclude<AiProviderId, "custom">, { url: string; style: 
   openai: { url: "https://api.openai.com/v1/chat/completions", style: "openai", model: "gpt-4o-mini" },
   anthropic: { url: "https://api.anthropic.com/v1/messages", style: "anthropic", model: "claude-3-5-haiku-latest" },
   google: { url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", style: "openai", model: "gemini-2.0-flash" },
+  grok: { url: "https://api.x.ai/v1/chat/completions", style: "openai", model: "grok-4.7" },
 };
 
 export function isAiProviderId(value: string): value is AiProviderId {

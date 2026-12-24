@@ -13,5 +13,6 @@ export const AiEmployeeActInputProvider = {
   openai: 'openai',
   anthropic: 'anthropic',
   google: 'google',
+  grok: 'grok',
   custom: 'custom',
 } as const;

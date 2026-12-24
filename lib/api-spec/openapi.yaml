@@ -10347,7 +10347,7 @@ paths:
         - name: provider
           in: path
           required: true
-          schema: { type: string, enum: [openai, anthropic, google, custom] }
+          schema: { type: string, enum: [openai, anthropic, google, grok, custom] }
       requestBody:
         required: true
         content:
@@ -12506,7 +12506,7 @@ components:
       properties:
         area: { type: string, enum: [customers, jobs, equipment, services, tasks, billing, reports] }
         mode: { type: string, enum: [view, edit] }
-        provider: { type: string, enum: [openai, anthropic, google, custom] }
+        provider: { type: string, enum: [openai, anthropic, google, grok, custom] }
         instruction: { type: string }
         recordId: { type: integer }
         change:

@@ -4,7 +4,7 @@ import {
   PackageSearch, Briefcase, Wrench,
   DollarSign,
   Megaphone, FlaskConical,
-  Settings, FileText, Footprints, BarChart3, Star, Repeat, ListTodo, Calculator, Scale, ListEnd,
+  Settings, FileText, Footprints, BarChart3, Star, Repeat, ListTodo, Calculator, Scale,
   Map, Route, ClipboardList, PhoneMissed, PhoneIncoming, Inbox, Layers,
   MessageSquare, Store, ClipboardCheck, IdCard, UserPlus, Globe, ShieldCheck, LifeBuoy, Rocket,
   StickyNote, Compass,
@@ -84,7 +84,6 @@ export const adminNavSections: NavSection[] = [
     roles: ['canManageOffice', 'isCrewManager'],
     items: [
       { name: 'Schedule',      href: '/schedule',      icon: CalendarDays },
-      { name: 'Waitlist',      href: '/waitlist',      icon: ListEnd },
       { name: 'Visits',        href: '/visits',        icon: Footprints },
       { name: 'Daily Tasks',   href: '/daily-tasks',   icon: ClipboardList },
       { name: 'Equipment', href: '/equipment', icon: Wrench, roles: ['isCrewManager'] },
@@ -213,6 +212,7 @@ export function buildNavIndex(sections: NavSection[]) {
   map['/settings']  = { sectionLabel: '', itemName: 'Settings' };
   map['/whiteboard'] = { sectionLabel: '', itemName: 'Whiteboard' };
   map['/operating-system'] = { sectionLabel: '', itemName: 'Operating system' };
+  map['/waitlist']  = { sectionLabel: 'Field Ops', itemName: 'Waitlist' };
   map['/help'] = { sectionLabel: '', itemName: 'Help & Feedback' };
   map['/account-security'] = { sectionLabel: '', itemName: 'Account security' };
   map['/software-billing'] = { sectionLabel: 'Settings', itemName: 'Software billing & payouts' };

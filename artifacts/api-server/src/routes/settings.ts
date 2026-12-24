@@ -693,7 +693,7 @@ router.patch("/settings", async (req, res): Promise<void> => {
 
   if (quickShortcuts !== undefined) {
     const VALID_IDS = new Set([
-      'new-job', 'new-customer', 'new-lead', 'new-invoice', 'new-estimate',
+      'new-job', 'new-waitlist-job', 'new-customer', 'new-lead', 'new-invoice', 'new-estimate',
       'new-task', 'new-expense', 'go-calendar', 'go-reports',
       'whiteboard', 'new-note',
     ]);

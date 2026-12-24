@@ -2,8 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { useLocation } from 'wouter';
 import { useAuth } from '@/contexts/AuthContext';
 import { useListTasks, useBulkArchiveTasks, useUpdateTask, getListTasksQueryKey, type InternalTask } from '@workspace/api-client-react';
-import { useQueryClient } from '@tanstack/react-query';
-import { Card, CardContent } from '@/components/ui/card';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { customFetch } from '@workspace/api-client-react';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -60,10 +62,34 @@ function TaskContextLink({ task }: { task: InternalTask }) {
   );
 }
 
+type AiDraft = { id: number; kind: string; status: string; employeeId: number; payload: Record<string, unknown> };
+
+const DRAFT_KIND: Record<string, string> = {
+  customer: 'Customer', estimate: 'Quote', invoice: 'Invoice', job: 'Job', job_price: 'Job price',
+};
+
+function draftTitle(draft: AiDraft): string {
+  const name = typeof draft.payload.name === 'string' ? draft.payload.name.trim() : '';
+  const description = typeof draft.payload.description === 'string' ? draft.payload.description.trim() : '';
+  const title = typeof draft.payload.title === 'string' ? draft.payload.title.trim() : '';
+  if (draft.kind === 'customer' && name) return name;
+  if (draft.kind === 'estimate' && description) return description;
+  if (draft.kind === 'job' && title) return title;
+  return DRAFT_KIND[draft.kind] ?? draft.kind;
+}
+
 export default function TasksPage() {
-  const { user, isOwner, isManager, isDepartmentManager } = useAuth();
+  const { user, isOwner, isManager, isDepartmentManager, canManageOffice } = useAuth();
   const isAdmin = isOwner || isManager || isDepartmentManager;
   const qc = useQueryClient();
+  const [, navigate] = useLocation();
+  const [pageTab, setPageTab] = useState(() => new URLSearchParams(window.location.search).get('tab') === 'ai-drafts' ? 'ai-drafts' : 'internal');
+  const draftsQuery = useQuery({
+    queryKey: ['ai-employee-drafts'],
+    queryFn: () => customFetch<{ drafts: AiDraft[] }>('/api/ai-employee-drafts'),
+    enabled: canManageOffice,
+  });
+  const pendingDrafts = draftsQuery.data?.drafts ?? [];
 
   const [createOpen, setCreateOpen] = useState(false);
   const [prefillData, setPrefillData] = useState<{ title?: string; description?: string; contextType?: string } | null>(null);
@@ -185,6 +211,31 @@ export default function TasksPage() {
         </Button>
       </div>
 
+      {canManageOffice && (
+        <Tabs value={pageTab} onValueChange={setPageTab}>
+          <TabsList>
+            <TabsTrigger value="internal" data-testid="tasks-tab-internal">Internal tasks</TabsTrigger>
+            <TabsTrigger value="ai-drafts" data-testid="tasks-tab-ai-drafts">
+              AI drafts{pendingDrafts.length > 0 ? ` (${pendingDrafts.length})` : ''}
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="ai-drafts" className="mt-4">
+            <AiDraftAlerts
+              drafts={pendingDrafts}
+              loading={draftsQuery.isLoading}
+              onOpenHub={() => navigate('/ai-employees?tab=drafts')}
+              onChanged={() => {
+                void qc.invalidateQueries({ queryKey: ['ai-employee-drafts'] });
+                void qc.invalidateQueries({ queryKey: ['ai-employee-drafts-badge'] });
+                void qc.invalidateQueries({ queryKey: ['operations-dashboard'] });
+                void qc.invalidateQueries({ queryKey: ['ai-hub'] });
+              }}
+            />
+          </TabsContent>
+        </Tabs>
+      )}
+
+      {(!canManageOffice || pageTab === 'internal') && (
       <Card>
         <CardContent className="p-0">
           <div className="p-4 border-b flex items-center gap-3 flex-wrap">
@@ -296,6 +347,7 @@ export default function TasksPage() {
           </div>
         </CardContent>
       </Card>
+      )}
 
       <TaskFormDrawer
         open={createOpen}
@@ -375,5 +427,49 @@ function TaskRow({ task, isAdmin, showArchived, selected, onToggle }: {
       )}
       <TaskActions task={task} />
     </div>
+  );
+}
+
+function AiDraftAlerts({ drafts, loading, onOpenHub, onChanged }: {
+  drafts: AiDraft[];
+  loading: boolean;
+  onOpenHub: () => void;
+  onChanged: () => void;
+}) {
+  const convert = async (id: number) => {
+    try {
+      await customFetch(`/api/ai-employee-drafts/${id}/convert`, { method: 'POST' });
+      toast.success('Draft approved and converted');
+      onChanged();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message.replace(/^HTTP \d+ [^:]+:\s*/, '') : 'That draft was not converted');
+    }
+  };
+
+  return (
+    <Card data-testid="tasks-ai-drafts">
+      <CardHeader>
+        <CardTitle>AI drafts to add</CardTitle>
+        <CardDescription>
+          These records stay off the customer page, billing, and portal until you Approve and Convert them.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {loading && <p className="text-sm text-muted-foreground">Loading drafts…</p>}
+        {!loading && drafts.length === 0 && <p className="text-sm text-muted-foreground">No AI drafts waiting.</p>}
+        {drafts.map((draft) => (
+          <div key={draft.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3" data-testid={`tasks-ai-draft-${draft.id}`}>
+            <div>
+              <p className="font-medium">{draftTitle(draft)}</p>
+              <p className="text-sm text-muted-foreground">{DRAFT_KIND[draft.kind] ?? draft.kind} · Waiting for approval</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" onClick={onOpenHub} data-testid={`tasks-ai-draft-review-${draft.id}`}>Review</Button>
+              <Button type="button" onClick={() => { void convert(draft.id); }} data-testid={`tasks-ai-draft-convert-${draft.id}`}>Approve and Convert</Button>
+            </div>
+          </div>
+        ))}
+      </CardContent>
+    </Card>
   );
 }

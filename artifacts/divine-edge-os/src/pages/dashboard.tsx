@@ -151,15 +151,26 @@ function NeedsAction({
               <p className="text-sm font-medium">{task.title}</p>
               <p className="text-xs text-muted-foreground truncate">{task.detail}</p>
             </button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={pending}
-              data-testid={`button-complete-${task.source}-${task.sourceId}`}
-              onClick={() => onComplete(task)}
-            >
-              <Check className="mr-1 h-3.5 w-3.5" /> Done
-            </Button>
+            {task.source === 'ai_draft' ? (
+              <Button
+                size="sm"
+                variant="outline"
+                data-testid={`button-review-${task.source}-${task.sourceId}`}
+                onClick={() => onOpen(task.href)}
+              >
+                Review
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={pending}
+                data-testid={`button-complete-${task.source}-${task.sourceId}`}
+                onClick={() => onComplete(task)}
+              >
+                <Check className="mr-1 h-3.5 w-3.5" /> Done
+              </Button>
+            )}
           </div>
         ))}
       </CardContent>

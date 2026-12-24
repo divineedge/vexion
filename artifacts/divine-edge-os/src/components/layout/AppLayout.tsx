@@ -125,8 +125,17 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     },
   });
 
+  const { data: pendingDrafts } = useQuery<{ drafts: unknown[] }>({
+    queryKey: ['ai-employee-drafts-badge'],
+    queryFn: () => customFetch<{ drafts: unknown[] }>('/api/ai-employee-drafts'),
+    enabled: isAuthenticated && canManageOffice,
+    refetchInterval: 60000,
+  });
+  const pendingDraftCount = pendingDrafts?.drafts.length ?? 0;
+
   const badgeCounts: Record<string, number> = {
-    '/tasks': myOpenTaskCount,
+    '/tasks': myOpenTaskCount + pendingDraftCount,
+    ...(pendingDraftCount > 0 ? { '/ai-employees': pendingDraftCount } : {}),
     '/followup-queue': openFollowups.length,
     '/financials': pendingStopFlags.length,
     '/invoices': pendingStopFlags.length,

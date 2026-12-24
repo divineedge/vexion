@@ -7,6 +7,14 @@ export const ADMIN_ROLES = new Set(["company_owner", "office_manager", "departme
 /** A user in the business. Not an office admin, and not a staff login. */
 export const AI_EMPLOYEE_ROLE = "ai_employee";
 
+/** Existing staff roles an AI employee can be labeled with. The security role stays ai_employee. */
+export const AI_EMPLOYEE_JOB_ROLES = ["office_manager", "department_manager", "crew_manager", "technician"] as const;
+export type AiEmployeeJobRole = (typeof AI_EMPLOYEE_JOB_ROLES)[number];
+
+export function isAiEmployeeJobRole(value: string): value is AiEmployeeJobRole {
+  return (AI_EMPLOYEE_JOB_ROLES as readonly string[]).includes(value);
+}
+
 export async function getCallerRole(tenantId: number, userId: number): Promise<string> {
   const [u] = await db.select({ role: usersTable.role }).from(usersTable).where(and(eq(usersTable.id, userId), eq(usersTable.tenantId, tenantId)));
   return u?.role ?? "technician";

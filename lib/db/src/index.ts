@@ -80,6 +80,7 @@ async function ensureAiEmployeeTables(): Promise<void> {
       grants jsonb NOT NULL DEFAULT '{}'::jsonb
     )`);
     await pool.query(`CREATE INDEX IF NOT EXISTS ai_employee_grants_tenant_idx ON ai_employee_grants (tenant_id)`);
+    await pool.query(`ALTER TABLE ai_employee_grants ADD COLUMN IF NOT EXISTS job_role text`);
     await pool.query(`CREATE TABLE IF NOT EXISTS ai_provider_connections (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
       tenant_id integer NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
@@ -94,6 +95,25 @@ async function ensureAiEmployeeTables(): Promise<void> {
       updated_at timestamptz NOT NULL DEFAULT now()
     )`);
     await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS ai_provider_connections_tenant_provider_uidx ON ai_provider_connections (tenant_id, provider)`);
+    await pool.query(`CREATE TABLE IF NOT EXISTS ai_employee_settings (
+      tenant_id integer PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
+      auto_add boolean NOT NULL DEFAULT false,
+      updated_at timestamptz NOT NULL DEFAULT now()
+    )`);
+    await pool.query(`CREATE TABLE IF NOT EXISTS ai_employee_drafts (
+      id serial PRIMARY KEY,
+      tenant_id integer NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      employee_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind text NOT NULL,
+      status text NOT NULL DEFAULT 'pending',
+      payload jsonb NOT NULL DEFAULT '{}'::jsonb,
+      target_id integer,
+      live_id integer,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      reviewed_at timestamptz,
+      reviewed_by_user_id integer REFERENCES users(id)
+    )`);
+    await pool.query(`CREATE INDEX IF NOT EXISTS ai_employee_drafts_tenant_status_idx ON ai_employee_drafts (tenant_id, status)`);
   } catch (error) {
     if (!ignorable(error)) throw error;
   }

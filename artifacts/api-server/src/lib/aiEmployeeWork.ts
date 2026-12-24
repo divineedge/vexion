@@ -9,6 +9,7 @@ import {
   servicesTable,
 } from "@workspace/db";
 import type { AiAreaId } from "./aiEmployeeAccess";
+import { buildDraftPayload, createKindFor, saveDraft, type DraftKind } from "./aiEmployeeDrafts";
 
 type WorkResult = { ok: true; data: Record<string, unknown>; commit?: () => Promise<Record<string, unknown>> } | { ok: false; status: number; error: string };
 
@@ -37,6 +38,8 @@ export async function prepareAiWork(input: {
     const [row] = await db.select({ n: count() }).from(jobsTable).where(eq(jobsTable.tenantId, input.tenantId));
     return { ok: true, data: { jobCount: Number(row?.n ?? 0) } };
   }
+  const createKind = input.mode === "edit" ? createKindFor(input.area, input.change, recordId) : null;
+  if (createKind) return draftWork(input.tenantId, input.employeeId, createKind, recordId, input.change);
   if (input.area !== "tasks" && (!Number.isInteger(recordId) || (recordId ?? 0) <= 0)) {
     return { ok: false, status: 400, error: "recordId is required" };
   }
@@ -160,8 +163,29 @@ async function taskWork(tenantId: number, employeeId: number, recordId: number |
   };
 }
 
+async function draftWork(
+  tenantId: number,
+  employeeId: number,
+  kind: DraftKind,
+  recordId: number | undefined,
+  change?: Record<string, unknown>,
+): Promise<WorkResult> {
+  const built = await buildDraftPayload(tenantId, kind, change, recordId);
+  if (!built.ok) return built;
+  return {
+    ok: true,
+    data: { draft: true, kind, ...built.payload },
+    commit: async () => {
+      const saved = await saveDraft({
+        tenantId, employeeId, kind, payload: built.payload, targetId: built.targetId,
+      });
+      return { draft: saved.status === "pending", kind, draftId: saved.id, status: saved.status, liveId: saved.liveId, ...saved.payload };
+    },
+  };
+}
+
 async function billingWork(tenantId: number, recordId: number, mode: "view" | "edit"): Promise<WorkResult> {
-  if (mode === "edit") return { ok: false, status: 403, error: "Billing can only be viewed" };
+  if (mode === "edit") return { ok: false, status: 403, error: "Choose invoice or estimate to create" };
   const [row] = await db.select({
     id: invoicesTable.id, invoiceNumber: invoicesTable.invoiceNumber, status: invoicesTable.status,
   }).from(invoicesTable).where(and(eq(invoicesTable.id, recordId), eq(invoicesTable.tenantId, tenantId))).limit(1);

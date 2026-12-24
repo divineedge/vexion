@@ -41,6 +41,7 @@ export const techNavItems: NavItem[] = [
   { name: 'Daily Tasks',  href: '/daily-tasks',  icon: ClipboardList },
   { name: 'Forms',        href: '/forms',        icon: ClipboardCheck },
   { name: 'Messages',     href: '/staff-messages', icon: MessageSquare },
+  { name: 'Ask AI',       href: '/ai-chat',        icon: MessageSquare },
 ];
 
 /**
@@ -162,6 +163,7 @@ export const adminNavSections: NavSection[] = [
       { name: 'Follow-Up Queue', href: '/followup-queue', icon: PhoneMissed },
       { name: 'Portal Inbox',    href: '/portal-inbox',  icon: Inbox },
       { name: 'Staff Messages', href: '/staff-messages', icon: MessageSquare },
+      { name: 'Ask AI', href: '/ai-chat', icon: MessageSquare },
       { name: 'Getting Started', href: '/getting-started', icon: Rocket },
     ],
   },

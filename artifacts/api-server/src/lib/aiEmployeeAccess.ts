@@ -21,14 +21,14 @@ export const AI_AREAS: ReadonlyArray<{
   {
     id: "customers",
     label: "Customers",
-    description: "Basic customer identity. Phone, email, notes, and addresses stay off.",
+    description: "Read is view only. Write can add a customer for review.",
     view: ["customers:read"],
     edit: ["actions.editCustomers"],
   },
   {
     id: "jobs",
     label: "Jobs",
-    description: "Job title and status. Notes, prices, and access codes stay off.",
+    description: "Read is view only. Write can add a job or a job price for review.",
     view: ["jobs:read"],
     edit: ["actions.createJobs"],
   },
@@ -56,9 +56,9 @@ export const AI_AREAS: ReadonlyArray<{
   {
     id: "billing",
     label: "Billing",
-    description: "Invoice number and status. Amounts stay off.",
+    description: "Read is view only. Write can add an invoice or estimate for review.",
     view: ["pages.billing", "invoices:read"],
-    edit: [],
+    edit: ["financials.invoiceAmounts"],
   },
   {
     id: "reports",

@@ -40,6 +40,8 @@ describe("AI employee grants", () => {
 
   it("keeps office route checks closed for the AI role even when the tenant map is widened", async () => {
     await expect(checkPermission(1, AI_EMPLOYEE_ROLE, "actions.manageEquipment")).resolves.toBe(false);
-    expect(applyAreaLevels({}, { billing: "edit" })).toEqual({ ok: false, error: "Billing can only be viewed" });
+    const billing = applyAreaLevels({}, { billing: "edit" });
+    expect(billing.ok).toBe(true);
+    if (billing.ok) expect(aiEmployeeMay(billing.grants, "billing", "edit")).toBe(true);
   });
 });

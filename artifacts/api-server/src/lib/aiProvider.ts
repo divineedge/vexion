@@ -1,4 +1,5 @@
 import { encryptSecretConfig, decryptSecretConfig, maskSecret } from "./secretsCrypto";
+import { AI_WALL_RULES } from "./aiEmployeeWall";
 
 export const AI_PROVIDER_IDS = ["openai", "anthropic", "google", "custom"] as const;
 export type AiProviderId = (typeof AI_PROVIDER_IDS)[number];
@@ -84,7 +85,7 @@ export async function callAiProvider(input: {
   const style = fixed?.style ?? "openai";
   const model = fixed?.model ?? "custom";
   if (!url) return { ok: false, error: "AI provider is not connected" };
-  const prompt = `${input.instruction}\n\nRecord:\n${JSON.stringify(input.context)}`;
+  const prompt = `${AI_WALL_RULES}\n\n${input.instruction}\n\nRecord:\n${JSON.stringify(input.context)}`;
   const headers: Record<string, string> = { "content-type": "application/json" };
   let body: unknown;
   if (style === "anthropic") {

@@ -1,7 +1,8 @@
 import { formsGuardedJobUpdate,FormError,assertCompletedJobCreationAllowed } from "../lib/jobForms";
 import { promoteLeadAfterAcceptedWork } from "../lib/leadRelationship";
 import { scheduleRangeOmitsWaitlist } from "../lib/scheduleJobQuery";
-import { calendarDateInZone, completeAfterBlocks, parseOptionalCalendarDate, parseOptionalRemindDays } from "../lib/waitlistDates";
+import { calendarDateInZone, completeAfterBlocks, parseOptionalCalendarDate, parseOptionalMonthDay, parseOptionalRemindDays, yearlyWindowForDate } from "../lib/waitlistDates";
+import { ensureYearlyWaitlistOccurrence } from "../lib/waitlistYearly";
 import { isJobBillableMinutesMissing, JOB_BILLABLE_MINUTES_SQL } from "../lib/jobBillableMinutes";
 import { paymentGuardedJobInsert, ensureScheduledJobPayment, jobScheduleDepositWarning, settleSchedulePaymentHolds } from "../lib/paymentPolicy";
 import { capacityCheckedJobUpdate } from "../lib/crewCapacity";
@@ -770,6 +771,27 @@ router.post("/jobs", requireVerifiedStaff, async (req, res): Promise<void> => {
     res.status(400).json({ error: error instanceof Error ? error.message : "Invalid waitlist date" });
     return;
   }
+  let waitlistRecursYearly = req.body.waitlistRecursYearly === true;
+  let waitlistWindowStart: string | null | undefined;
+  let waitlistWindowEnd: string | null | undefined;
+  try {
+    waitlistWindowStart = parseOptionalMonthDay(req.body.waitlistWindowStart, "waitlistWindowStart");
+    waitlistWindowEnd = parseOptionalMonthDay(req.body.waitlistWindowEnd, "waitlistWindowEnd");
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Invalid waitlist window" });
+    return;
+  }
+  if (creatingWaitlist && waitlistRecursYearly) {
+    if (!waitlistWindowStart || !waitlistWindowEnd) {
+      res.status(400).json({ error: "A yearly waitlist job needs a window start and window end." });
+      return;
+    }
+    const [tenant] = await db.select({ timezone: tenantsTable.timezone }).from(tenantsTable).where(eq(tenantsTable.id, tenantId));
+    const today = calendarDateInZone(new Date(), tenant?.timezone || "UTC");
+    const window = yearlyWindowForDate(waitlistWindowStart, waitlistWindowEnd, today);
+    if (waitlistCompleteAfter == null) waitlistCompleteAfter = window.completeAfter;
+    if (waitlistDeadline == null) waitlistDeadline = window.deadline;
+  }
   if (creatingWaitlist && waitlistDeadline && waitlistRemindDaysBefore === undefined) waitlistRemindDaysBefore = 1;
   const resolvedAssigneeId = assigneeId ? parseInt(assigneeId, 10) : null;
   const resolvedCrewId = crewId ? parseInt(crewId, 10) : null;
@@ -829,6 +851,11 @@ router.post("/jobs", requireVerifiedStaff, async (req, res): Promise<void> => {
     ...(creatingWaitlist || waitlistDeadline !== undefined ? { waitlistDeadline: waitlistDeadline ?? null } : {}),
     ...(creatingWaitlist || waitlistCompleteAfter !== undefined ? { waitlistCompleteAfter: waitlistCompleteAfter ?? null } : {}),
     ...(creatingWaitlist || waitlistRemindDaysBefore !== undefined ? { waitlistRemindDaysBefore: waitlistRemindDaysBefore ?? null } : {}),
+    ...(creatingWaitlist && waitlistRecursYearly ? {
+      waitlistRecursYearly: true,
+      waitlistWindowStart: waitlistWindowStart ?? null,
+      waitlistWindowEnd: waitlistWindowEnd ?? null,
+    } : {}),
     estimatedDuration: estimatedDuration !== undefined ? estimatedDuration : (serviceSnapshot?.estimatedDuration ?? null),
     ...(pricedLines ? { lineItems: pricedLines } : {}),
     ...(chosenPrice != null ? { totalAmount: chosenPrice } : {}),
@@ -839,12 +866,18 @@ router.post("/jobs", requireVerifiedStaff, async (req, res): Promise<void> => {
     ...(offSeasonWindow && { ...offSeasonWindow }),
   }).returning();
 
+  let savedJob = job;
+  if (creatingWaitlist && waitlistRecursYearly) {
+    const [withSeries] = await db.update(jobsTable).set({ waitlistSeriesId: job.id }).where(and(eq(jobsTable.id, job.id), eq(jobsTable.tenantId, tenantId))).returning();
+    if (withSeries) savedJob = withSeries;
+  }
+
   await db.insert(activityLogTable).values({ tenantId, userId, type: "job_created", message: `Job "${title}" created`, entityId: job.id });
   if (job.assigneeId || job.crewId) {
     notifyJobAssignment(tenantId, job, `job-assignment:${job.id}:create`, userId);
   }
 
-  res.status(201).json(formatJob(job));
+  res.status(201).json(formatJob(savedJob));
 });
 
 // ---------------------------------------------------------------------------
@@ -963,10 +996,28 @@ router.patch("/jobs/:id", async (req, res): Promise<void> => {
     res.status(400).json({ error: error instanceof Error ? error.message : "Invalid waitlist date" });
     return;
   }
+  let waitlistRecursYearly: boolean | undefined;
+  if (req.body.waitlistRecursYearly !== undefined) waitlistRecursYearly = req.body.waitlistRecursYearly === true || req.body.waitlistRecursYearly === "true";
+  let waitlistWindowStart: string | null | undefined;
+  let waitlistWindowEnd: string | null | undefined;
+  try {
+    waitlistWindowStart = parseOptionalMonthDay(req.body.waitlistWindowStart, "waitlistWindowStart");
+    waitlistWindowEnd = parseOptionalMonthDay(req.body.waitlistWindowEnd, "waitlistWindowEnd");
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Invalid waitlist window" });
+    return;
+  }
 
   // Fetch current job to check if it's a recurring instance
   const [currentJob] = await db.select().from(jobsTable).where(and(eq(jobsTable.id, id), eq(jobsTable.tenantId, tenantId)));
   if (!currentJob) { res.status(404).json({ error: "Not found" }); return; }
+  const nextYearly = waitlistRecursYearly ?? currentJob.waitlistRecursYearly;
+  const nextWindowStart = waitlistWindowStart !== undefined ? waitlistWindowStart : currentJob.waitlistWindowStart;
+  const nextWindowEnd = waitlistWindowEnd !== undefined ? waitlistWindowEnd : currentJob.waitlistWindowEnd;
+  if (nextYearly && (!nextWindowStart || !nextWindowEnd)) {
+    res.status(400).json({ error: "A yearly waitlist job needs a window start and window end." });
+    return;
+  }
   const nextCompleteAfter = waitlistCompleteAfter !== undefined ? waitlistCompleteAfter : currentJob.waitlistCompleteAfter;
   const leavingWaitlist = currentJob.status === "waitlist" && status !== undefined && status !== "waitlist";
   const schedulingOrCompleting = currentJob.status === "waitlist" && (
@@ -1090,6 +1141,10 @@ router.patch("/jobs/:id", async (req, res): Promise<void> => {
     ...(waitlistDeadline !== undefined && { waitlistDeadline }),
     ...(waitlistCompleteAfter !== undefined && { waitlistCompleteAfter }),
     ...(waitlistRemindDaysBefore !== undefined && { waitlistRemindDaysBefore }),
+    ...(waitlistRecursYearly !== undefined && { waitlistRecursYearly }),
+    ...(waitlistWindowStart !== undefined && { waitlistWindowStart }),
+    ...(waitlistWindowEnd !== undefined && { waitlistWindowEnd }),
+    ...(waitlistRecursYearly === true && !currentJob.waitlistSeriesId ? { waitlistSeriesId: currentJob.id } : {}),
     ...((waitlistDeadline !== undefined || waitlistRemindDaysBefore !== undefined) && { waitlistReminderSentOn: null }),
     ...(serviceSnapshot !== undefined && {
       serviceId: serviceSnapshot?.service.id ?? null,
@@ -1202,8 +1257,12 @@ router.patch("/jobs/:id", async (req, res): Promise<void> => {
       if (refreshed) completedJob = refreshed;
     }
     await promoteLeadAfterAcceptedWork(tenantId, completedJob.customerId);
+    await ensureYearlyWaitlistOccurrence(completedJob);
   } else if ((status === "scheduled" || status === "in_progress") && status !== currentJob.status) {
     await promoteLeadAfterAcceptedWork(tenantId, completedJob.customerId);
+  }
+  if (status === "cancelled" && currentJob.status !== "cancelled") {
+    await ensureYearlyWaitlistOccurrence(completedJob);
   }
   if (didChangeAssignment) {
     notifyJobAssignment(
@@ -1622,6 +1681,7 @@ router.post("/jobs/:id/complete", async (req, res): Promise<void> => {
   // via the shared helper so every completion path has identical side effects.
   await runJobCompletionSideEffects({ id, tenantId, userId, jobTitle: billedJob.title, propertyId: billedJob.propertyId, blueprintId: (billedJob as any).blueprintId ?? null, completedAt: now });
   await promoteLeadAfterAcceptedWork(tenantId, billedJob.customerId);
+  await ensureYearlyWaitlistOccurrence(updated);
   inventoryReconciliation = await openJobReservations(tenantId, id);
 
   // If this job was converted from an estimate with "Invoice after job" chosen, auto-create a draft invoice now.
@@ -1861,6 +1921,8 @@ router.post("/jobs/:id/complete-and-invoice", async (req, res): Promise<void> =>
   if (!wasAlreadyCompleted) {
     await runJobCompletionSideEffects({ id, tenantId, userId, jobTitle: job.title, propertyId: job.propertyId, blueprintId: (job as any).blueprintId ?? null, completedAt: now });
     await promoteLeadAfterAcceptedWork(tenantId, job.customerId);
+    const [completedYearly] = await db.select().from(jobsTable).where(and(eq(jobsTable.id, id), eq(jobsTable.tenantId, tenantId)));
+    if (completedYearly) await ensureYearlyWaitlistOccurrence(completedYearly);
   }
   const inventoryReconciliation = await openJobReservations(tenantId, id);
 

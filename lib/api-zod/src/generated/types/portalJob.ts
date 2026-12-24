@@ -56,4 +56,18 @@ export interface PortalJob {
   waitlistCompleteAfter?: string | null;
   /** @nullable */
   waitlistRemindDaysBefore?: number | null;
+  /** @nullable */
+  waitlistRecursYearly?: boolean | null;
+  /**
+     * @nullable
+     * @pattern ^\d{2}-\d{2}$
+     */
+  waitlistWindowStart?: string | null;
+  /**
+     * @nullable
+     * @pattern ^\d{2}-\d{2}$
+     */
+  waitlistWindowEnd?: string | null;
+  /** @nullable */
+  waitlistSeriesId?: number | null;
 }

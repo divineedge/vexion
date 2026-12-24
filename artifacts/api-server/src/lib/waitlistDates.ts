@@ -47,3 +47,45 @@ export function waitlistReminderDue(deadline: string, remindDaysBefore: number, 
 export function completeAfterBlocks(completeAfter: string | null | undefined, today: string): boolean {
   return !!completeAfter && today < completeAfter;
 }
+
+const MONTH_DAY = /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+
+export function isMonthDay(value: unknown): value is string {
+  if (typeof value !== "string" || !MONTH_DAY.test(value)) return false;
+  const [month, day] = value.split("-").map(Number);
+  const probe = new Date(Date.UTC(2024, month - 1, day));
+  return probe.getUTCMonth() === month - 1 && probe.getUTCDate() === day;
+}
+
+export function parseOptionalMonthDay(value: unknown, field: string): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null || value === "") return null;
+  if (!isMonthDay(value)) throw new Error(`${field} must be an MM-DD date`);
+  return value;
+}
+
+function dateInYear(year: number, monthDay: string): string {
+  const [month, day] = monthDay.split("-").map(Number);
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return `${year}-${monthDay.slice(0, 2)}-${String(Math.min(day, lastDay)).padStart(2, "0")}`;
+}
+
+/** Current or next yearly window for today. Window end may fall in the next calendar year. */
+export function yearlyWindowForDate(startMd: string, endMd: string, today: string): { completeAfter: string; deadline: string } {
+  const year = Number(today.slice(0, 4));
+  if (startMd <= endMd) {
+    const end = dateInYear(year, endMd);
+    if (today > end) return { completeAfter: dateInYear(year + 1, startMd), deadline: dateInYear(year + 1, endMd) };
+    return { completeAfter: dateInYear(year, startMd), deadline: end };
+  }
+  const endThisYear = dateInYear(year, endMd);
+  if (today <= endThisYear) return { completeAfter: dateInYear(year - 1, startMd), deadline: endThisYear };
+  return { completeAfter: dateInYear(year, startMd), deadline: dateInYear(year + 1, endMd) };
+}
+
+/** Next yearly window after a finished occurrence. */
+export function nextYearlyWindowAfter(startMd: string, endMd: string, afterDate: string): { completeAfter: string; deadline: string } {
+  const current = yearlyWindowForDate(startMd, endMd, afterDate);
+  const nextDay = addCalendarDays(current.deadline, 1);
+  return yearlyWindowForDate(startMd, endMd, nextDay);
+}

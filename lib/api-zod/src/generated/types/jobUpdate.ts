@@ -38,6 +38,18 @@ export interface JobUpdate {
   waitlistCompleteAfter?: string | null;
   /** @nullable */
   waitlistRemindDaysBefore?: number | null;
+  /** @nullable */
+  waitlistRecursYearly?: boolean | null;
+  /**
+     * @nullable
+     * @pattern ^\d{2}-\d{2}$
+     */
+  waitlistWindowStart?: string | null;
+  /**
+     * @nullable
+     * @pattern ^\d{2}-\d{2}$
+     */
+  waitlistWindowEnd?: string | null;
   estimatedDuration?: number;
   /** Customer price for this job. An edited price is kept. */
   totalAmount?: number;

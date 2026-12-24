@@ -31,10 +31,17 @@ export default function Waitlist() {
   const [description, setDescription] = useState("");
   const [deadline, setDeadline] = useState("");
   const [completeAfter, setCompleteAfter] = useState("");
+  const [recursYearly, setRecursYearly] = useState(false);
+  const [windowStart, setWindowStart] = useState("");
+  const [windowEnd, setWindowEnd] = useState("");
 
   function submit() {
     if (!propertyId || !title.trim()) {
       toast.error("Choose a property and enter a title.");
+      return;
+    }
+    if (recursYearly && (!windowStart || !windowEnd)) {
+      toast.error("A yearly waitlist job needs a window start and window end.");
       return;
     }
     createWaitlist.mutate({
@@ -45,7 +52,10 @@ export default function Waitlist() {
         serviceId: serviceId ? Number(serviceId) : undefined,
         waitlistDeadline: deadline || undefined,
         waitlistCompleteAfter: completeAfter || undefined,
-        waitlistRemindDaysBefore: deadline ? 1 : undefined,
+        waitlistRemindDaysBefore: deadline || recursYearly ? 1 : undefined,
+        waitlistRecursYearly: recursYearly || undefined,
+        waitlistWindowStart: recursYearly ? windowStart : undefined,
+        waitlistWindowEnd: recursYearly ? windowEnd : undefined,
       },
     }, {
       onSuccess: () => {
@@ -54,6 +64,9 @@ export default function Waitlist() {
         setDescription("");
         setDeadline("");
         setCompleteAfter("");
+        setRecursYearly(false);
+        setWindowStart("");
+        setWindowEnd("");
         qc.invalidateQueries({ queryKey: getPortalListWaitlistQueryKey() });
       },
       onError: () => toast.error("Could not add this waitlist job."),
@@ -69,7 +82,9 @@ export default function Waitlist() {
         <p className="text-muted-foreground mt-2" data-testid="text-waitlist-explanation">
           The waitlist is for work that is not on the calendar yet. Use it when you want a service done
           but do not have a visit date. We keep the job here until we can schedule it. A deadline tells
-          us when you need it finished. Complete-after is the first day the work can happen.
+          us when you need it finished. Complete-after is the first day the work can happen. For work
+          that comes back every year, such as winterizing and starting a sprinkler system, choose a
+          yearly window. The exact day can wait for weather, and the job returns to the waitlist next year.
         </p>
       </div>
 
@@ -125,6 +140,28 @@ export default function Waitlist() {
               <Input type="date" value={completeAfter} onChange={e => setCompleteAfter(e.target.value)} data-testid="input-portal-waitlist-complete-after" />
             </div>
           </div>
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <input
+              type="checkbox"
+              checked={recursYearly}
+              onChange={e => setRecursYearly(e.target.checked)}
+              data-testid="checkbox-portal-waitlist-yearly"
+            />
+            Repeats every year
+          </label>
+          {recursYearly && (
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium">Window start</label>
+                <Input placeholder="10-01" value={windowStart} onChange={e => setWindowStart(e.target.value)} data-testid="input-portal-waitlist-window-start" />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium">Window end</label>
+                <Input placeholder="11-30" value={windowEnd} onChange={e => setWindowEnd(e.target.value)} data-testid="input-portal-waitlist-window-end" />
+              </div>
+              <p className="col-span-2 text-xs text-muted-foreground">Use MM-DD. We keep this on the waitlist each year until it is scheduled.</p>
+            </div>
+          )}
           <Button onClick={submit} disabled={createWaitlist.isPending} data-testid="button-portal-add-waitlist">
             {createWaitlist.isPending ? "Saving…" : "Add to waitlist"}
           </Button>
@@ -145,10 +182,15 @@ export default function Waitlist() {
                   <p className="font-medium">{job.title}</p>
                   <p className="text-xs text-muted-foreground">{job.serviceName ?? "No service selected"}{job.propertyAddress ? ` · ${job.propertyAddress}` : ""}</p>
                 </div>
-                <Badge variant="outline">Waitlist</Badge>
+                <div className="flex items-center gap-1">
+                  {job.waitlistRecursYearly && <Badge variant="outline">Yearly</Badge>}
+                  <Badge variant="outline">Waitlist</Badge>
+                </div>
               </div>
-              {(job.waitlistDeadline || job.waitlistCompleteAfter) && (
+              {(job.waitlistDeadline || job.waitlistCompleteAfter || job.waitlistRecursYearly) && (
                 <p className="text-xs text-muted-foreground mt-2">
+                  {job.waitlistRecursYearly && job.waitlistWindowStart && job.waitlistWindowEnd ? `Every year ${job.waitlistWindowStart} to ${job.waitlistWindowEnd}` : ""}
+                  {job.waitlistRecursYearly && (job.waitlistDeadline || job.waitlistCompleteAfter) ? " · " : ""}
                   {job.waitlistDeadline ? `Deadline ${job.waitlistDeadline}` : ""}
                   {job.waitlistDeadline && job.waitlistCompleteAfter ? " · " : ""}
                   {job.waitlistCompleteAfter ? `Complete after ${job.waitlistCompleteAfter}` : ""}

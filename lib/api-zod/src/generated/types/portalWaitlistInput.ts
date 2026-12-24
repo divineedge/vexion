@@ -16,4 +16,9 @@ export interface PortalWaitlistInput {
   /** @pattern ^\d{4}-\d{2}-\d{2}$ */
   waitlistCompleteAfter?: string;
   waitlistRemindDaysBefore?: number;
+  waitlistRecursYearly?: boolean;
+  /** @pattern ^\d{2}-\d{2}$ */
+  waitlistWindowStart?: string;
+  /** @pattern ^\d{2}-\d{2}$ */
+  waitlistWindowEnd?: string;
 }

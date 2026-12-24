@@ -202,6 +202,14 @@ export const jobsTable = pgTable("jobs", {
   waitlistRemindDaysBefore: integer("waitlist_remind_days_before"),
   /** YYYY-MM-DD the deadline reminder was claimed. Null until the reminder is sent. */
   waitlistReminderSentOn: text("waitlist_reminder_sent_on"),
+  /** True when this waitlist job should return every year. Null on existing jobs. */
+  waitlistRecursYearly: boolean("waitlist_recurs_yearly"),
+  /** Yearly window start as MM-DD. Null when the job does not repeat. */
+  waitlistWindowStart: text("waitlist_window_start"),
+  /** Yearly window end as MM-DD. Null when the job does not repeat. */
+  waitlistWindowEnd: text("waitlist_window_end"),
+  /** Series root job id for a yearly waitlist job. Null on one-off waitlist jobs. */
+  waitlistSeriesId: integer("waitlist_series_id"),
 
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),

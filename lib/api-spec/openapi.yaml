@@ -13567,6 +13567,20 @@ components:
           type: ["string", "null"]
           pattern: '^\d{4}-\d{2}-\d{2}$'
           description: "YYYY-MM-DD the waitlist deadline reminder was sent."
+        waitlistRecursYearly:
+          type: ["boolean", "null"]
+          description: "True when this waitlist job should return every year."
+        waitlistWindowStart:
+          type: ["string", "null"]
+          pattern: '^\d{2}-\d{2}$'
+          description: "Yearly window start as MM-DD."
+        waitlistWindowEnd:
+          type: ["string", "null"]
+          pattern: '^\d{2}-\d{2}$'
+          description: "Yearly window end as MM-DD. May wrap into the next calendar year."
+        waitlistSeriesId:
+          type: ["integer", "null"]
+          description: "Series root job id for a yearly waitlist job."
         createdAt:
           type: string
 
@@ -13923,6 +13937,14 @@ components:
           pattern: '^\d{4}-\d{2}-\d{2}$'
         waitlistRemindDaysBefore:
           type: ["integer", "null"]
+        waitlistRecursYearly:
+          type: boolean
+        waitlistWindowStart:
+          type: ["string", "null"]
+          pattern: '^\d{2}-\d{2}$'
+        waitlistWindowEnd:
+          type: ["string", "null"]
+          pattern: '^\d{2}-\d{2}$'
         lineItems:
           type: array
           items: { $ref: "#/components/schemas/JobLineItem" }
@@ -13988,6 +14010,14 @@ components:
           pattern: '^\d{4}-\d{2}-\d{2}$'
         waitlistRemindDaysBefore:
           type: ["integer", "null"]
+        waitlistRecursYearly:
+          type: ["boolean", "null"]
+        waitlistWindowStart:
+          type: ["string", "null"]
+          pattern: '^\d{2}-\d{2}$'
+        waitlistWindowEnd:
+          type: ["string", "null"]
+          pattern: '^\d{2}-\d{2}$'
         estimatedDuration:
           type: integer
         totalAmount:
@@ -18357,6 +18387,16 @@ components:
           pattern: '^\d{4}-\d{2}-\d{2}$'
         waitlistRemindDaysBefore:
           type: ["integer", "null"]
+        waitlistRecursYearly:
+          type: ["boolean", "null"]
+        waitlistWindowStart:
+          type: ["string", "null"]
+          pattern: '^\d{2}-\d{2}$'
+        waitlistWindowEnd:
+          type: ["string", "null"]
+          pattern: '^\d{2}-\d{2}$'
+        waitlistSeriesId:
+          type: ["integer", "null"]
 
     PortalWaitlistInput:
       type: object
@@ -18378,6 +18418,14 @@ components:
           pattern: '^\d{4}-\d{2}-\d{2}$'
         waitlistRemindDaysBefore:
           type: integer
+        waitlistRecursYearly:
+          type: boolean
+        waitlistWindowStart:
+          type: string
+          pattern: '^\d{2}-\d{2}$'
+        waitlistWindowEnd:
+          type: string
+          pattern: '^\d{2}-\d{2}$'
 
     PortalServiceOption:
       type: object

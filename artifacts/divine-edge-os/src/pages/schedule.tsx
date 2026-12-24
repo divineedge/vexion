@@ -2378,6 +2378,9 @@ export default function SchedulePage() {
                       <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Waitlist</p>
                       <p>Deadline: {selectedJob.waitlistDeadline ?? 'None'}</p>
                       <p>Complete after: {selectedJob.waitlistCompleteAfter ?? 'Anytime'}</p>
+                      {selectedJob.waitlistRecursYearly && (
+                        <p>Every year: {selectedJob.waitlistWindowStart && selectedJob.waitlistWindowEnd ? `${selectedJob.waitlistWindowStart} to ${selectedJob.waitlistWindowEnd}` : 'Window not set'}</p>
+                      )}
                       <p>Reminder: {selectedJob.waitlistRemindDaysBefore != null ? `${selectedJob.waitlistRemindDaysBefore} day(s) before deadline` : 'None'}</p>
                     </div>
                   )}

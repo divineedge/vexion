@@ -39,6 +39,17 @@ export interface JobInput {
   waitlistCompleteAfter?: string | null;
   /** @nullable */
   waitlistRemindDaysBefore?: number | null;
+  waitlistRecursYearly?: boolean;
+  /**
+     * @nullable
+     * @pattern ^\d{2}-\d{2}$
+     */
+  waitlistWindowStart?: string | null;
+  /**
+     * @nullable
+     * @pattern ^\d{2}-\d{2}$
+     */
+  waitlistWindowEnd?: string | null;
   lineItems?: JobLineItem[];
   totalAmount?: number;
   /** How often this job is invoiced. */

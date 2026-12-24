@@ -33,6 +33,9 @@ type WaitlistJob = {
   waitlistCompleteAfter?: string | null;
   waitlistRemindDaysBefore?: number | null;
   waitlistReminderSentOn?: string | null;
+  waitlistRecursYearly?: boolean | null;
+  waitlistWindowStart?: string | null;
+  waitlistWindowEnd?: string | null;
   createdAt?: string;
 };
 
@@ -45,7 +48,15 @@ const EMPTY_FORM = {
   waitlistDeadline: '',
   waitlistCompleteAfter: '',
   waitlistRemindDaysBefore: '1',
+  waitlistRecursYearly: false,
+  waitlistWindowStart: '',
+  waitlistWindowEnd: '',
 };
+
+function formatWindow(start?: string | null, end?: string | null) {
+  if (!start || !end) return null;
+  return `${start} to ${end}`;
+}
 
 function formatDay(value?: string | null) {
   if (!value) return null;
@@ -125,6 +136,10 @@ export default function WaitlistPage() {
       toast.error('Title is required');
       return;
     }
+    if (form.waitlistRecursYearly && (!form.waitlistWindowStart || !form.waitlistWindowEnd)) {
+      toast.error('A yearly waitlist job needs a window start and window end');
+      return;
+    }
     createJob.mutate({
       data: {
         title: form.title.trim(),
@@ -136,7 +151,10 @@ export default function WaitlistPage() {
         serviceId: form.serviceId ? Number(form.serviceId) : undefined,
         waitlistDeadline: form.waitlistDeadline || null,
         waitlistCompleteAfter: form.waitlistCompleteAfter || null,
-        waitlistRemindDaysBefore: form.waitlistDeadline ? Number(form.waitlistRemindDaysBefore || 1) : null,
+        waitlistRemindDaysBefore: form.waitlistDeadline || form.waitlistRecursYearly ? Number(form.waitlistRemindDaysBefore || 1) : null,
+        waitlistRecursYearly: form.waitlistRecursYearly,
+        waitlistWindowStart: form.waitlistRecursYearly ? form.waitlistWindowStart : null,
+        waitlistWindowEnd: form.waitlistRecursYearly ? form.waitlistWindowEnd : null,
       } as any,
     }, {
       onSuccess: () => {
@@ -176,7 +194,7 @@ export default function WaitlistPage() {
             <ListEnd className="w-6 h-6 text-amber-500" /> Waitlist
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Jobs waiting for a schedule date. Add a deadline, a complete-after date, and a catalog service.
+            Jobs waiting for a schedule date. Add a deadline, a complete-after date, a catalog service, or a yearly window.
           </p>
         </div>
         {canManageJobs && (
@@ -239,10 +257,16 @@ export default function WaitlistPage() {
                       <p className="font-medium text-sm truncate">{job.title}</p>
                       <p className="text-xs text-muted-foreground truncate">{job.customerName ?? 'No customer'}</p>
                     </div>
-                    <Badge variant="outline" className="text-[10px] border-amber-400 text-amber-600 shrink-0">Waitlist</Badge>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {job.waitlistRecursYearly && <Badge variant="outline" className="text-[10px]">Yearly</Badge>}
+                      <Badge variant="outline" className="text-[10px] border-amber-400 text-amber-600">Waitlist</Badge>
+                    </div>
                   </div>
                   <div className="mt-2 flex flex-wrap gap-2 text-xs text-muted-foreground">
                     {job.serviceName && <span>Service: {job.serviceName}</span>}
+                    {job.waitlistRecursYearly && formatWindow(job.waitlistWindowStart, job.waitlistWindowEnd) && (
+                      <span>Every year: {formatWindow(job.waitlistWindowStart, job.waitlistWindowEnd)}</span>
+                    )}
                     {job.waitlistDeadline && <span>Deadline: {formatDay(job.waitlistDeadline)}</span>}
                     {job.waitlistCompleteAfter && <span>Complete after: {formatDay(job.waitlistCompleteAfter)}</span>}
                     {job.waitlistReminderSentOn && <span>Reminder sent {formatDay(job.waitlistReminderSentOn)}</span>}
@@ -328,6 +352,28 @@ export default function WaitlistPage() {
               <Input type="date" value={form.waitlistCompleteAfter} onChange={e => setForm(f => ({ ...f, waitlistCompleteAfter: e.target.value }))} data-testid="input-waitlist-complete-after" />
               <p className="text-xs text-muted-foreground">The job stays on the waitlist until this date. Leave blank if it can be scheduled anytime.</p>
             </div>
+            <label className="flex items-center gap-2 text-sm font-medium">
+              <input
+                type="checkbox"
+                checked={form.waitlistRecursYearly}
+                onChange={e => setForm(f => ({ ...f, waitlistRecursYearly: e.target.checked }))}
+                data-testid="checkbox-waitlist-yearly"
+              />
+              Repeats every year
+            </label>
+            {form.waitlistRecursYearly && (
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label className="text-sm font-medium">Window start</label>
+                  <Input placeholder="10-01" value={form.waitlistWindowStart} onChange={e => setForm(f => ({ ...f, waitlistWindowStart: e.target.value }))} data-testid="input-waitlist-window-start" />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-sm font-medium">Window end</label>
+                  <Input placeholder="11-30" value={form.waitlistWindowEnd} onChange={e => setForm(f => ({ ...f, waitlistWindowEnd: e.target.value }))} data-testid="input-waitlist-window-end" />
+                </div>
+                <p className="col-span-2 text-xs text-muted-foreground">Use MM-DD. The exact visit date can wait for weather. After this season is finished, the job returns to the waitlist for next year.</p>
+              </div>
+            )}
             <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
               <Button onClick={handleCreate} disabled={createJob.isPending} data-testid="button-save-waitlist-job">
@@ -350,6 +396,9 @@ export default function WaitlistPage() {
                 {selected.description && <p className="text-muted-foreground">{selected.description}</p>}
                 <p>Deadline: {formatDay(selected.waitlistDeadline) ?? 'None'}</p>
                 <p>Complete after: {formatDay(selected.waitlistCompleteAfter) ?? 'Anytime'}</p>
+                {selected.waitlistRecursYearly && (
+                  <p>Every year: {formatWindow(selected.waitlistWindowStart, selected.waitlistWindowEnd) ?? 'Window not set'}</p>
+                )}
                 <p>Reminder: {selected.waitlistRemindDaysBefore != null ? `${selected.waitlistRemindDaysBefore} day(s) before deadline` : 'None'}</p>
                 {selected.waitlistReminderSentOn && <p>Reminder sent on {formatDay(selected.waitlistReminderSentOn)}</p>}
                 {canManageJobs && (

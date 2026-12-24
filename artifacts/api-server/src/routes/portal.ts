@@ -14,7 +14,7 @@ import { invoicePaymentOptions } from "../lib/invoicePaymentOptions";
 import { validCardChoice, authorizeSavedCard, CARD_AUTHORIZATION_VERSION } from "../lib/cardAuthorization";
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
 import { db, customersTable, propertiesTable, jobsTable, invoicesTable, customerOtpSessionsTable, customerAlertsTable, mediaAttachmentsTable, tenantsTable, communicationsLogTable, customerPlansTable, usersTable, planCancelRequestsTable, estimatesTable, taskNotificationsTable, portalMessagesTable, internalTasksTable, chemicalApplicationsTable, activityLogTable, servicesTable } from "@workspace/db";
-import { parseOptionalCalendarDate, parseOptionalRemindDays } from "../lib/waitlistDates";
+import { calendarDateInZone, parseOptionalCalendarDate, parseOptionalMonthDay, parseOptionalRemindDays, yearlyWindowForDate } from "../lib/waitlistDates";
 import { invoiceMeasurementNote, measuredPropertiesForInvoice, measurementNote, usableMeasuredZones } from "../lib/customerMeasurements";
 import { eq, and, gt, desc, lte, isNotNull, ne, sql, isNull, inArray, or } from "drizzle-orm";
 import { objectStorageService } from "./storage";
@@ -956,6 +956,27 @@ router.post("/portal/waitlist", requirePortalAuth, async (req: any, res): Promis
     res.status(400).json({ error: error instanceof Error ? error.message : "Invalid waitlist date" });
     return;
   }
+  const waitlistRecursYearly = req.body.waitlistRecursYearly === true;
+  let waitlistWindowStart: string | null | undefined;
+  let waitlistWindowEnd: string | null | undefined;
+  try {
+    waitlistWindowStart = parseOptionalMonthDay(req.body.waitlistWindowStart, "waitlistWindowStart");
+    waitlistWindowEnd = parseOptionalMonthDay(req.body.waitlistWindowEnd, "waitlistWindowEnd");
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Invalid waitlist window" });
+    return;
+  }
+  if (waitlistRecursYearly) {
+    if (!waitlistWindowStart || !waitlistWindowEnd) {
+      res.status(400).json({ error: "A yearly waitlist job needs a window start and window end." });
+      return;
+    }
+    const [tenant] = await db.select({ timezone: tenantsTable.timezone }).from(tenantsTable).where(eq(tenantsTable.id, portalTenantId));
+    const today = calendarDateInZone(new Date(), tenant?.timezone || "UTC");
+    const window = yearlyWindowForDate(waitlistWindowStart, waitlistWindowEnd, today);
+    if (waitlistCompleteAfter == null) waitlistCompleteAfter = window.completeAfter;
+    if (waitlistDeadline == null) waitlistDeadline = window.deadline;
+  }
   if (waitlistDeadline && waitlistRemindDaysBefore === undefined) waitlistRemindDaysBefore = 1;
 
   let resolvedServiceId: number | null = null;
@@ -989,7 +1010,18 @@ router.post("/portal/waitlist", requirePortalAuth, async (req: any, res): Promis
     waitlistDeadline: waitlistDeadline ?? null,
     waitlistCompleteAfter: waitlistCompleteAfter ?? null,
     waitlistRemindDaysBefore: waitlistRemindDaysBefore ?? null,
+    ...(waitlistRecursYearly ? {
+      waitlistRecursYearly: true,
+      waitlistWindowStart: waitlistWindowStart ?? null,
+      waitlistWindowEnd: waitlistWindowEnd ?? null,
+    } : {}),
   }).returning();
+
+  let savedJob = job;
+  if (waitlistRecursYearly) {
+    const [withSeries] = await db.update(jobsTable).set({ waitlistSeriesId: job.id }).where(and(eq(jobsTable.id, job.id), eq(jobsTable.tenantId, portalTenantId))).returning();
+    if (withSeries) savedJob = withSeries;
+  }
 
   const [customerRow, staffUsers] = await Promise.all([
     db.select({ name: customersTable.name }).from(customersTable).where(eq(customersTable.id, portalCustomerId)).limit(1),
@@ -1002,13 +1034,13 @@ router.post("/portal/waitlist", requirePortalAuth, async (req: any, res): Promis
       recipientUserId: u.id,
       taskId: null,
       type: "portal_waitlist",
-      message: `${customerName} added "${job.title}" to the waitlist (Job #${job.id})`,
-      linkPath: `/waitlist?jobId=${job.id}`,
+      message: `${customerName} added "${savedJob.title}" to the waitlist (Job #${savedJob.id})`,
+      linkPath: `/waitlist?jobId=${savedJob.id}`,
       isRead: false,
-    }))).catch(err => logger.error({ err, jobId: job.id }, "Waitlist notification failed"));
+    }))).catch(err => logger.error({ err, jobId: savedJob.id }, "Waitlist notification failed"));
   }
 
-  res.status(201).json(formatPortalJob(job, ownedProperty.address, null, serviceName));
+  res.status(201).json(formatPortalJob(savedJob, ownedProperty.address, null, serviceName));
 });
 
 // GET /portal/jobs
@@ -3100,6 +3132,10 @@ function formatPortalJob(j: typeof jobsTable.$inferSelect, propertyAddress: stri
     waitlistDeadline: j.waitlistDeadline ?? null,
     waitlistCompleteAfter: j.waitlistCompleteAfter ?? null,
     waitlistRemindDaysBefore: j.waitlistRemindDaysBefore ?? null,
+    waitlistRecursYearly: j.waitlistRecursYearly ?? null,
+    waitlistWindowStart: j.waitlistWindowStart ?? null,
+    waitlistWindowEnd: j.waitlistWindowEnd ?? null,
+    waitlistSeriesId: j.waitlistSeriesId ?? null,
     cancellationRequestedAt: (j as any).cancellationRequestedAt ? new Date((j as any).cancellationRequestedAt).toISOString() : null,
     cancellationReason: (j as any).cancellationReason ?? null,
     cancelRequestStatus: (j as any).cancelRequestStatus ?? null,

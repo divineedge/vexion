@@ -3518,6 +3518,28 @@ export interface Job {
      * @pattern ^\d{4}-\d{2}-\d{2}$
      */
   waitlistReminderSentOn?: string | null;
+  /**
+     * True when this waitlist job should return every year.
+     * @nullable
+     */
+  waitlistRecursYearly?: boolean | null;
+  /**
+     * Yearly window start as MM-DD.
+     * @nullable
+     * @pattern ^\d{2}-\d{2}$
+     */
+  waitlistWindowStart?: string | null;
+  /**
+     * Yearly window end as MM-DD. May wrap into the next calendar year.
+     * @nullable
+     * @pattern ^\d{2}-\d{2}$
+     */
+  waitlistWindowEnd?: string | null;
+  /**
+     * Series root job id for a yearly waitlist job.
+     * @nullable
+     */
+  waitlistSeriesId?: number | null;
   createdAt: string;
 }
 
@@ -3801,6 +3823,17 @@ export interface JobInput {
   waitlistCompleteAfter?: string | null;
   /** @nullable */
   waitlistRemindDaysBefore?: number | null;
+  waitlistRecursYearly?: boolean;
+  /**
+     * @nullable
+     * @pattern ^\d{2}-\d{2}$
+     */
+  waitlistWindowStart?: string | null;
+  /**
+     * @nullable
+     * @pattern ^\d{2}-\d{2}$
+     */
+  waitlistWindowEnd?: string | null;
   lineItems?: JobLineItem[];
   totalAmount?: number;
   /** How often this job is invoiced. */
@@ -3895,6 +3928,18 @@ export interface JobUpdate {
   waitlistCompleteAfter?: string | null;
   /** @nullable */
   waitlistRemindDaysBefore?: number | null;
+  /** @nullable */
+  waitlistRecursYearly?: boolean | null;
+  /**
+     * @nullable
+     * @pattern ^\d{2}-\d{2}$
+     */
+  waitlistWindowStart?: string | null;
+  /**
+     * @nullable
+     * @pattern ^\d{2}-\d{2}$
+     */
+  waitlistWindowEnd?: string | null;
   estimatedDuration?: number;
   /** Customer price for this job. An edited price is kept. */
   totalAmount?: number;
@@ -7755,6 +7800,20 @@ export interface PortalJob {
   waitlistCompleteAfter?: string | null;
   /** @nullable */
   waitlistRemindDaysBefore?: number | null;
+  /** @nullable */
+  waitlistRecursYearly?: boolean | null;
+  /**
+     * @nullable
+     * @pattern ^\d{2}-\d{2}$
+     */
+  waitlistWindowStart?: string | null;
+  /**
+     * @nullable
+     * @pattern ^\d{2}-\d{2}$
+     */
+  waitlistWindowEnd?: string | null;
+  /** @nullable */
+  waitlistSeriesId?: number | null;
 }
 
 export type PortalInvoiceMeasurementNotePropertiesItem = {
@@ -7823,6 +7882,11 @@ export interface PortalWaitlistInput {
   /** @pattern ^\d{4}-\d{2}-\d{2}$ */
   waitlistCompleteAfter?: string;
   waitlistRemindDaysBefore?: number;
+  waitlistRecursYearly?: boolean;
+  /** @pattern ^\d{2}-\d{2}$ */
+  waitlistWindowStart?: string;
+  /** @pattern ^\d{2}-\d{2}$ */
+  waitlistWindowEnd?: string;
 }
 
 export interface PortalServiceOption {

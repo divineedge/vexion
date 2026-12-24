@@ -197,5 +197,27 @@ export interface Job {
      * @pattern ^\d{4}-\d{2}-\d{2}$
      */
   waitlistReminderSentOn?: string | null;
+  /**
+     * True when this waitlist job should return every year.
+     * @nullable
+     */
+  waitlistRecursYearly?: boolean | null;
+  /**
+     * Yearly window start as MM-DD.
+     * @nullable
+     * @pattern ^\d{2}-\d{2}$
+     */
+  waitlistWindowStart?: string | null;
+  /**
+     * Yearly window end as MM-DD. May wrap into the next calendar year.
+     * @nullable
+     * @pattern ^\d{2}-\d{2}$
+     */
+  waitlistWindowEnd?: string | null;
+  /**
+     * Series root job id for a yearly waitlist job.
+     * @nullable
+     */
+  waitlistSeriesId?: number | null;
   createdAt: string;
 }

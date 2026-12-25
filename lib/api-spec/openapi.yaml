@@ -16141,7 +16141,7 @@ components:
           type: array
           items:
             type: string
-          description: "Ordered list of shortcut IDs shown in the header quick-add bar (tenant-wide, max 6)"
+          description: "Ordered list of shortcut IDs shown in the header quick-add bar (tenant-wide)"
         slug:
           type: ["string", "null"]
           description: "URL-safe slug used in the customer portal link (?tenant=slug)"
@@ -16717,7 +16717,7 @@ components:
           type: array
           items:
             type: string
-          description: "Ordered list of shortcut IDs shown in the header quick-add bar (max 6)"
+          description: "Ordered list of shortcut IDs shown in the header quick-add bar"
         defaultInvoiceTemplateId:
           type: ["integer", "null"]
           description: "FK to invoice_templates — template applied when creating new invoices"

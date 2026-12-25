@@ -100,8 +100,6 @@ export const SHORTCUT_CATALOG: ShortcutDef[] = [
 
 export const DEFAULT_SHORTCUTS = ['new-job', 'new-customer', 'new-invoice'];
 
-export const MAX_SHORTCUTS = 6;
-
 export function getCatalogEntry(id: string): ShortcutDef | undefined {
   return SHORTCUT_CATALOG.find(s => s.id === id);
 }
@@ -109,10 +107,8 @@ export function getCatalogEntry(id: string): ShortcutDef | undefined {
 /** On Leads, New lead takes the New customer slot so the top-right shortcut actually renders. */
 export function shortcutIdsForLocation(ids: string[], pathname: string): string[] {
   const onLeads = pathname === '/leads' || pathname.startsWith('/leads/');
-  const capped = ids.slice(0, MAX_SHORTCUTS);
-  if (!onLeads || capped.includes('new-lead')) return capped;
-  const next = capped.includes('new-customer')
-    ? capped.map(id => id === 'new-customer' ? 'new-lead' : id)
-    : ['new-lead', ...capped];
-  return next.slice(0, MAX_SHORTCUTS);
+  if (!onLeads || ids.includes('new-lead')) return ids;
+  return ids.includes('new-customer')
+    ? ids.map(id => id === 'new-customer' ? 'new-lead' : id)
+    : ['new-lead', ...ids];
 }

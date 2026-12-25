@@ -706,8 +706,8 @@ router.patch("/settings", async (req, res): Promise<void> => {
       res.status(400).json({ error: `Invalid shortcut IDs: ${invalid.join(', ')}` });
       return;
     }
-    // Dedupe and cap at 6
-    const deduped = [...new Set(quickShortcuts as string[])].slice(0, 6);
+    // Dedupe while keeping the saved order. Visible shortcuts are not capped.
+    const deduped = [...new Set(quickShortcuts as string[])];
     updates.quickShortcuts = deduped;
   }
 

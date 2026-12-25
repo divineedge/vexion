@@ -73,6 +73,7 @@ export default function OperatingSystemPage() {
     if (tabs.length && !tabs.some(item => item.id === tab)) setTab(tabs[0].id);
   }, [tabs, tab]);
 
+  if (settingsQuery.isError) return <p className="text-sm text-muted-foreground">Could not load operating system.</p>;
   if (!settings) return <p className="text-sm text-muted-foreground">Loading operating system…</p>;
 
   return (

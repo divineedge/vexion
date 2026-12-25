@@ -5849,7 +5849,7 @@ export interface TenantSettings {
   endOfDayChecklist?: PreTripChecklistItem[];
   /** $/hour flat rate applied to daily task / compliance time for payroll. 0 = display-only. */
   dailyTaskHourlyRate?: number;
-  /** Ordered list of shortcut IDs shown in the header quick-add bar (tenant-wide, max 6) */
+  /** Ordered list of shortcut IDs shown in the header quick-add bar (tenant-wide) */
   quickShortcuts?: string[];
   /**
      * URL-safe slug used in the customer portal link (?tenant=slug)
@@ -6364,7 +6364,7 @@ export interface TenantSettingsUpdate {
   endOfDayChecklist?: PreTripChecklistItem[];
   /** $/hour flat rate applied to daily task / compliance time for payroll. 0 = display-only. */
   dailyTaskHourlyRate?: number;
-  /** Ordered list of shortcut IDs shown in the header quick-add bar (max 6) */
+  /** Ordered list of shortcut IDs shown in the header quick-add bar */
   quickShortcuts?: string[];
   /**
      * FK to invoice_templates — template applied when creating new invoices

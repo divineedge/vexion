@@ -11,7 +11,6 @@ import { toast } from 'sonner';
 import {
   SHORTCUT_CATALOG,
   DEFAULT_SHORTCUTS,
-  MAX_SHORTCUTS,
   getCatalogEntry,
   shortcutIdsForLocation,
   type ShortcutDef,
@@ -20,7 +19,6 @@ import {
 // ── Single shortcut button ─────────────────────────────────────────────────────
 function ShortcutButton({ def, onNavigate }: { def: ShortcutDef; onNavigate: (to: string) => void }) {
   const Icon = def.icon;
-  const showLabel = def.id === 'new-lead';
   function handleClick() {
     onNavigate(def.action.to);
   }
@@ -29,15 +27,11 @@ function ShortcutButton({ def, onNavigate }: { def: ShortcutDef; onNavigate: (to
       <TooltipTrigger asChild>
         <button
           onClick={handleClick}
-          className={cn(
-            'h-8 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors',
-            showLabel ? 'gap-1.5 px-2.5 text-sm font-medium' : 'w-8',
-          )}
+          className="h-8 w-8 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
           aria-label={def.label}
           data-testid={`shortcut-${def.id}`}
         >
           <Icon className="h-4 w-4" />
-          {showLabel && <span>{def.label}</span>}
         </button>
       </TooltipTrigger>
       <TooltipContent side="bottom" className="text-xs">
@@ -75,8 +69,7 @@ function CustomizePanel({
   }
 
   function add(id: string) {
-    if (draft.length >= MAX_SHORTCUTS) return;
-    setDraft(d => [...d, id]);
+    setDraft(d => d.includes(id) ? d : [...d, id]);
   }
 
   // Drag-and-drop reorder within active list
@@ -103,7 +96,7 @@ function CustomizePanel({
         <SheetHeader className="px-6 py-5 border-b border-border shrink-0">
           <SheetTitle className="text-base">Customize Shortcuts</SheetTitle>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Pin up to {MAX_SHORTCUTS} shortcuts to the header bar. Drag to reorder.
+            Pin shortcuts to the header bar. Drag to reorder.
           </p>
         </SheetHeader>
 
@@ -111,7 +104,7 @@ function CustomizePanel({
           {/* Active shortcuts */}
           <div>
             <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">
-              Active ({draft.length}/{MAX_SHORTCUTS})
+              Active ({draft.length})
             </p>
             {draft.length === 0 ? (
               <p className="text-sm text-muted-foreground italic py-4 text-center border border-dashed rounded-md">
@@ -165,22 +158,15 @@ function CustomizePanel({
               <div className="grid grid-cols-2 gap-2">
                 {availableToAdd.map(def => {
                   const Icon = def.icon;
-                  const canAdd = draft.length < MAX_SHORTCUTS;
                   return (
                     <button
                       key={def.id}
                       onClick={() => add(def.id)}
-                      disabled={!canAdd}
-                      className={cn(
-                        'flex items-center gap-2 px-3 py-2.5 rounded-md border text-sm text-left transition-colors',
-                        canAdd
-                          ? 'border-border hover:border-primary hover:bg-accent cursor-pointer'
-                          : 'border-border/40 text-muted-foreground/50 cursor-not-allowed'
-                      )}
+                      className="flex items-center gap-2 px-3 py-2.5 rounded-md border text-sm text-left transition-colors border-border hover:border-primary hover:bg-accent cursor-pointer"
                     >
                       <Icon className="h-4 w-4 shrink-0" />
                       <span className="flex-1 font-medium leading-tight">{def.label}</span>
-                      {canAdd && <Plus className="h-3.5 w-3.5 text-muted-foreground shrink-0" />}
+                      <Plus className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                     </button>
                   );
                 })}
@@ -214,8 +200,7 @@ export function QuickAddBar({ canCustomize }: { canCustomize: boolean }) {
   const activeIds: string[] = (settings?.quickShortcuts as string[] | null | undefined) ?? DEFAULT_SHORTCUTS;
   const activeDefs = shortcutIdsForLocation(activeIds, location)
     .map(id => getCatalogEntry(id))
-    .filter((d): d is ShortcutDef => !!d)
-    .slice(0, MAX_SHORTCUTS);
+    .filter((d): d is ShortcutDef => !!d);
 
   function handleSave(ids: string[]) {
     updateSettings(
@@ -233,7 +218,7 @@ export function QuickAddBar({ canCustomize }: { canCustomize: boolean }) {
   }
 
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex flex-wrap items-center justify-end gap-1 max-w-full">
       {activeDefs.map(def => (
         <ShortcutButton key={def.id} def={def} onNavigate={setLocation} />
       ))}

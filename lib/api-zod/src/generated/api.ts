@@ -8498,7 +8498,7 @@ export const GetTenantSettingsResponse = zod.object({
   "equipmentTypes": zod.array(zod.string()).optional().describe('Equipment type labels this question applies to. Missing or empty applies to all equipment.')
 })).optional().describe('Trip charge auto-appended to a job\'s invoice when it uses a one-time reschedule'),
   "dailyTaskHourlyRate": zod.number().optional().describe('$/hour flat rate applied to daily task / compliance time for payroll. 0 = display-only.'),
-  "quickShortcuts": zod.array(zod.string()).optional().describe('Ordered list of shortcut IDs shown in the header quick-add bar (tenant-wide, max 6)'),
+  "quickShortcuts": zod.array(zod.string()).optional().describe('Ordered list of shortcut IDs shown in the header quick-add bar (tenant-wide)'),
   "slug": zod.string().nullish().describe('URL-safe slug used in the customer portal link (?tenant=slug)'),
   "defaultInvoiceTemplateId": zod.int().nullish().describe('FK to invoice_templates — template applied when creating new invoices'),
   "defaultEstimateTemplateId": zod.int().nullish().describe('FK to estimate_templates — template applied when creating new estimates')
@@ -8633,7 +8633,7 @@ export const UpdateTenantSettingsBody = zod.object({
   "equipmentTypes": zod.array(zod.string()).optional().describe('Equipment type labels this question applies to. Missing or empty applies to all equipment.')
 })).optional(),
   "dailyTaskHourlyRate": zod.number().optional().describe('$/hour flat rate applied to daily task / compliance time for payroll. 0 = display-only.'),
-  "quickShortcuts": zod.array(zod.string()).optional().describe('Ordered list of shortcut IDs shown in the header quick-add bar (max 6)'),
+  "quickShortcuts": zod.array(zod.string()).optional().describe('Ordered list of shortcut IDs shown in the header quick-add bar'),
   "defaultInvoiceTemplateId": zod.int().nullish().describe('FK to invoice_templates — template applied when creating new invoices'),
   "defaultEstimateTemplateId": zod.int().nullish().describe('FK to estimate_templates — template applied when creating new estimates')
 })
@@ -8787,7 +8787,7 @@ export const UpdateTenantSettingsResponse = zod.object({
   "equipmentTypes": zod.array(zod.string()).optional().describe('Equipment type labels this question applies to. Missing or empty applies to all equipment.')
 })).optional().describe('Trip charge auto-appended to a job\'s invoice when it uses a one-time reschedule'),
   "dailyTaskHourlyRate": zod.number().optional().describe('$/hour flat rate applied to daily task / compliance time for payroll. 0 = display-only.'),
-  "quickShortcuts": zod.array(zod.string()).optional().describe('Ordered list of shortcut IDs shown in the header quick-add bar (tenant-wide, max 6)'),
+  "quickShortcuts": zod.array(zod.string()).optional().describe('Ordered list of shortcut IDs shown in the header quick-add bar (tenant-wide)'),
   "slug": zod.string().nullish().describe('URL-safe slug used in the customer portal link (?tenant=slug)'),
   "defaultInvoiceTemplateId": zod.int().nullish().describe('FK to invoice_templates — template applied when creating new invoices'),
   "defaultEstimateTemplateId": zod.int().nullish().describe('FK to estimate_templates — template applied when creating new estimates')

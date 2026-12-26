@@ -1,4 +1,5 @@
 import { boolean, index, integer, jsonb, pgTable, serial, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { externalConnectionsTable } from "./externalAccess";
 import { tenantsTable } from "./tenants";
 import { usersTable } from "./users";
 
@@ -19,6 +20,24 @@ export const aiEmployeeGrantsTable = pgTable("ai_employee_grants", {
   jobRole: text("job_role"),
 }, (table) => [
   index("ai_employee_grants_tenant_idx").on(table.tenantId),
+]);
+
+/**
+ * Hash-only access code for one AI employee. The raw code is shown once at
+ * create or rotate. The matching API code lives on the bound external connection.
+ */
+export const aiEmployeeAccessCodesTable = pgTable("ai_employee_access_codes", {
+  employeeId: integer("employee_id").primaryKey().references(() => usersTable.id, { onDelete: "cascade" }),
+  tenantId: integer("tenant_id").notNull().references(() => tenantsTable.id, { onDelete: "cascade" }),
+  connectionId: uuid("connection_id").notNull().references(() => externalConnectionsTable.id, { onDelete: "cascade" }),
+  accessCodeHash: text("access_code_hash").notNull(),
+  accessCodePrefix: text("access_code_prefix").notNull(),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
+}, (table) => [
+  uniqueIndex("ai_employee_access_codes_hash_uidx").on(table.accessCodeHash),
+  index("ai_employee_access_codes_tenant_idx").on(table.tenantId),
 ]);
 
 /**

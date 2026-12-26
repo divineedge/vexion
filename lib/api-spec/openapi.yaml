@@ -10255,14 +10255,14 @@ paths:
     post:
       operationId: createAiEmployee
       tags: [settings]
-      summary: Add an AI employee with no area access and no password
+      summary: Add an AI employee with no area access and no password. The API code and access code are returned once.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [name, email]
+              required: [name]
               properties:
                 name: { type: string }
                 email: { type: string }
@@ -12482,6 +12482,12 @@ components:
         areas:
           type: object
           additionalProperties: { type: string, enum: [none, view, draft, edit] }
+        credentials:
+          type: ["object", "null"]
+          properties:
+            apiCodePrefix: { type: string }
+            accessCodePrefix: { type: string }
+            active: { type: boolean }
     AiEmployeeWorkspace:
       type: object
       required: [areas, employees, providers]

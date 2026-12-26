@@ -36,7 +36,8 @@ router.get("/external-access/catalog", async (req, res): Promise<void> => {
 router.get("/external-access/connections", async (req, res): Promise<void> => {
   const identity = await requireOwner(req, res); if (!identity) return;
   const rows = await db.select().from(externalConnectionsTable)
-    .where(eq(externalConnectionsTable.tenantId, identity.tenantId)).orderBy(desc(externalConnectionsTable.createdAt));
+    .where(and(eq(externalConnectionsTable.tenantId, identity.tenantId), isNull(externalConnectionsTable.employeeId)))
+    .orderBy(desc(externalConnectionsTable.createdAt));
   res.json(rows.map(serializeConnection));
 });
 
@@ -61,6 +62,7 @@ router.patch("/external-access/connections/:id", async (req, res): Promise<void>
   const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const [existing] = await db.select().from(externalConnectionsTable).where(and(eq(externalConnectionsTable.id, id), eq(externalConnectionsTable.tenantId, identity.tenantId))).limit(1);
   if (!existing) { res.status(404).json({ error: "Connection not found" }); return; }
+  if (existing.employeeId) { res.status(409).json({ error: "Change an AI employee's codes from that employee's setup" }); return; }
   if (existing.revokedAt) { res.status(409).json({ error: "Revoked connections cannot be updated" }); return; }
   const raw = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body as Record<string, unknown> : {};
   const [oauthClient] = await db.select({ id: externalOAuthClientsTable.id }).from(externalOAuthClientsTable).where(eq(externalOAuthClientsTable.connectionId, existing.id)).limit(1);
@@ -99,6 +101,7 @@ router.post("/external-access/connections/:id/rotate", async (req, res): Promise
   const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const [existing] = await db.select().from(externalConnectionsTable).where(and(eq(externalConnectionsTable.id, id), eq(externalConnectionsTable.tenantId, identity.tenantId))).limit(1);
   if (!existing) { res.status(404).json({ error: "Connection not found" }); return; }
+  if (existing.employeeId) { res.status(409).json({ error: "Change an AI employee's codes from that employee's setup" }); return; }
   if (existing.revokedAt) { res.status(409).json({ error: "Revoked connections cannot be rotated" }); return; }
   const [oauthClient] = await db.select({ id: externalOAuthClientsTable.id }).from(externalOAuthClientsTable).where(eq(externalOAuthClientsTable.connectionId, existing.id)).limit(1);
   if (oauthClient) { res.status(409).json({ error: "OAuth MCP connections do not have a reusable bearer token; authorize the registered client instead" }); return; }
@@ -111,8 +114,11 @@ router.post("/external-access/connections/:id/rotate", async (req, res): Promise
 router.post("/external-access/connections/:id/revoke", async (req, res): Promise<void> => {
   const identity = await requireOwner(req, res); if (!identity) return;
   const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const [existingEmployee] = await db.select({ employeeId: externalConnectionsTable.employeeId }).from(externalConnectionsTable)
+    .where(and(eq(externalConnectionsTable.id, id), eq(externalConnectionsTable.tenantId, identity.tenantId))).limit(1);
+  if (existingEmployee?.employeeId) { res.status(409).json({ error: "Change an AI employee's codes from that employee's setup" }); return; }
   const [connection] = await db.update(externalConnectionsTable).set({ revokedAt: new Date(), enabled: false })
-    .where(and(eq(externalConnectionsTable.id, id), eq(externalConnectionsTable.tenantId, identity.tenantId), isNull(externalConnectionsTable.revokedAt))).returning();
+    .where(and(eq(externalConnectionsTable.id, id), eq(externalConnectionsTable.tenantId, identity.tenantId), isNull(externalConnectionsTable.revokedAt), isNull(externalConnectionsTable.employeeId))).returning();
   if (!connection) { res.status(404).json({ error: "Active connection not found" }); return; }
   // Minute buckets are disposable rate-limit state; removing them at revoke
   // prevents abandoned connections from retaining bucket rows.

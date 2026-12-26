@@ -11,6 +11,14 @@ import { getTenantId, getUserId } from "../lib/tenantHelper";
 import { AI_EMPLOYEE_ROLE, isAdminRole, isAiEmployeeJobRole } from "../lib/roles";
 import { SoftwareCapacityError, withSoftwareCapacity } from "../lib/experienceCore";
 import { AI_AREAS, applyAreaLevels, areasSnapshot, readGrantMap } from "../lib/aiEmployeeAccess";
+import {
+  credentialsForEmployees,
+  issueAiEmployeeCredentials,
+  readRotateTarget,
+  revokeAiEmployeeCredentials,
+  rotateAiEmployeeCredentials,
+  type AiEmployeeCredentialPublic,
+} from "../lib/aiEmployeeCredentials";
 import { approveDraft, listDrafts, updateDraft } from "../lib/aiEmployeeDrafts";
 import {
   addAnswerToSop,
@@ -83,6 +91,7 @@ function presentEmployee(
   user: { id: number; name: string; email: string; isActive: boolean },
   grants: Record<string, boolean>,
   jobRole: string | null,
+  credentials: AiEmployeeCredentialPublic | null = null,
 ) {
   const displayName = user.name.trim() || "AI employee";
   return {
@@ -95,6 +104,7 @@ function presentEmployee(
     jobRole,
     areas: areasSnapshot(grants),
     status: user.isActive ? "active" : "inactive",
+    credentials,
   };
 }
 
@@ -107,7 +117,8 @@ async function loadEmployees(tenantId: number) {
   }).from(aiEmployeeGrantsTable).where(eq(aiEmployeeGrantsTable.tenantId, tenantId));
   const byUser = new Map(grantRows.map((row) => [row.userId, readGrantMap(row.grants)]));
   const jobByUser = new Map(grantRows.map((row) => [row.userId, row.jobRole && isAiEmployeeJobRole(row.jobRole) ? row.jobRole : null]));
-  return users.map((user) => presentEmployee(user, byUser.get(user.id) ?? {}, jobByUser.get(user.id) ?? null));
+  const credentials = await credentialsForEmployees(tenantId);
+  return users.map((user) => presentEmployee(user, byUser.get(user.id) ?? {}, jobByUser.get(user.id) ?? null, credentials.get(user.id) ?? null));
 }
 
 async function loadEmployee(tenantId: number, id: number) {
@@ -141,11 +152,15 @@ router.post("/ai-hub/employees", async (req, res): Promise<void> => {
   const admin = await requireAdmin(req, res);
   if (!admin) return;
   const name = typeof req.body?.name === "string" ? req.body.name.trim() : (typeof req.body?.displayName === "string" ? req.body.displayName.trim() : "");
-  const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+  const incomingEmail = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
   const job = readJobRole(req.body?.jobRole);
   if (!job.ok) { res.status(400).json({ error: job.error }); return; }
   if (!name || name.length > 100) { res.status(400).json({ error: "Name is required" }); return; }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) { res.status(400).json({ error: "A valid email is required" }); return; }
+  if (incomingEmail && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(incomingEmail) || incomingEmail.length > 200)) {
+    res.status(400).json({ error: "A valid email is required" });
+    return;
+  }
+  const email = incomingEmail || `ai-employee-${randomBytes(12).toString("hex")}@ai.invalid`;
   if (req.body?.role && req.body.role !== AI_EMPLOYEE_ROLE) { res.status(400).json({ error: "An AI employee stays an AI employee" }); return; }
   const passwordHash = await bcrypt.hash(randomBytes(32).toString("hex"), 10);
   try {
@@ -164,12 +179,66 @@ router.post("/ai-hub/employees", async (req, res): Promise<void> => {
       `);
       return created;
     });
-    res.status(201).json(presentEmployee(user, {}, job.role));
+    const issued = await issueAiEmployeeCredentials({
+      tenantId: admin.tenantId, employeeId: user.id, createdByUserId: admin.userId, employeeName: user.name,
+    });
+    res.status(201).json({
+      ...presentEmployee(user, {}, job.role, { apiCodePrefix: issued.apiCodePrefix, accessCodePrefix: issued.accessCodePrefix, active: true }),
+      apiCode: issued.apiCode,
+      accessCode: issued.accessCode,
+    });
   } catch (error) {
     if (error instanceof SoftwareCapacityError) throw error;
     if (uniqueViolation(error)) { res.status(409).json({ error: "That email is already used" }); return; }
     throw error;
   }
+});
+
+router.post("/ai-hub/employees/:id/credentials", async (req, res): Promise<void> => {
+  const admin = await requireAdmin(req, res);
+  if (!admin) return;
+  const user = await loadEmployee(admin.tenantId, Number(req.params.id));
+  if (!user) { res.status(404).json({ error: "AI employee not found" }); return; }
+  const existing = (await credentialsForEmployees(admin.tenantId)).get(user.id);
+  if (existing?.active) { res.status(409).json({ error: "This employee already has codes. Rotate them to get a new secret." }); return; }
+  const issued = await issueAiEmployeeCredentials({
+    tenantId: admin.tenantId, employeeId: user.id, createdByUserId: admin.userId, employeeName: user.name,
+  });
+  res.status(201).json({
+    employeeId: user.id,
+    apiCode: issued.apiCode,
+    accessCode: issued.accessCode,
+    credentials: { apiCodePrefix: issued.apiCodePrefix, accessCodePrefix: issued.accessCodePrefix, active: true },
+  });
+});
+
+router.post("/ai-hub/employees/:id/credentials/rotate", async (req, res): Promise<void> => {
+  const admin = await requireAdmin(req, res);
+  if (!admin) return;
+  const user = await loadEmployee(admin.tenantId, Number(req.params.id));
+  if (!user) { res.status(404).json({ error: "AI employee not found" }); return; }
+  const target = readRotateTarget(req.body?.target);
+  if (!target) { res.status(400).json({ error: "Choose api, access, or both" }); return; }
+  const rotated = await rotateAiEmployeeCredentials({ tenantId: admin.tenantId, employeeId: user.id, target });
+  if ("error" in rotated) { res.status(rotated.status).json({ error: rotated.error }); return; }
+  res.json({
+    employeeId: user.id,
+    ...(rotated.apiCode ? { apiCode: rotated.apiCode } : {}),
+    ...(rotated.accessCode ? { accessCode: rotated.accessCode } : {}),
+    credentials: { apiCodePrefix: rotated.apiCodePrefix, accessCodePrefix: rotated.accessCodePrefix, active: true },
+  });
+});
+
+router.post("/ai-hub/employees/:id/credentials/revoke", async (req, res): Promise<void> => {
+  const admin = await requireAdmin(req, res);
+  if (!admin) return;
+  const user = await loadEmployee(admin.tenantId, Number(req.params.id));
+  if (!user) { res.status(404).json({ error: "AI employee not found" }); return; }
+  if (!await revokeAiEmployeeCredentials(admin.tenantId, user.id)) {
+    res.status(404).json({ error: "Active codes not found" });
+    return;
+  }
+  res.json({ employeeId: user.id, credentials: { ...(await credentialsForEmployees(admin.tenantId)).get(user.id), active: false } });
 });
 
 router.patch("/ai-hub/employees/:id", async (req, res): Promise<void> => {
@@ -213,7 +282,8 @@ router.patch("/ai-hub/employees/:id", async (req, res): Promise<void> => {
     isActive = req.body.isActive;
     await db.update(usersTable).set({ isActive }).where(and(eq(usersTable.id, user.id), eq(usersTable.tenantId, admin.tenantId)));
   }
-  res.json(presentEmployee({ ...user, name, isActive }, grants, jobRole));
+  const credentials = (await credentialsForEmployees(admin.tenantId)).get(user.id) ?? null;
+  res.json(presentEmployee({ ...user, name, isActive }, grants, jobRole, credentials));
 });
 
 router.patch("/ai-employee-drafts/:id", async (req, res): Promise<void> => {

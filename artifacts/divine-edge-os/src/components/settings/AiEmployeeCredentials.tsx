@@ -1,0 +1,153 @@
+import { useState } from 'react';
+import { customFetch } from '@workspace/api-client-react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+
+export type AiEmployeeCredentialPublic = {
+  apiCodePrefix: string;
+  accessCodePrefix: string;
+  active: boolean;
+};
+
+export type RevealedCodes = {
+  employeeName: string;
+  apiCode?: string;
+  accessCode?: string;
+};
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message.replace(/^HTTP \d+ [^:]+:\s*/, '') : 'Something went wrong';
+}
+
+export function AiEmployeeCodesDialog({
+  revealed,
+  onClose,
+}: {
+  revealed: RevealedCodes | null;
+  onClose: () => void;
+}) {
+  const copy = async (value: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success(`${label} copied`);
+    } catch {
+      toast.error('Could not copy');
+    }
+  };
+
+  return (
+    <Dialog open={!!revealed} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent data-testid="ai-employee-codes-dialog">
+        <DialogHeader>
+          <DialogTitle>{revealed?.employeeName ?? 'AI employee'} codes</DialogTitle>
+          <DialogDescription>
+            Copy these now. They are shown once and are not stored in the browser after you close this.
+            The API code and access code work only as this employee, within this employee's page grants.
+          </DialogDescription>
+        </DialogHeader>
+        {revealed?.apiCode && (
+          <div className="space-y-1">
+            <Label htmlFor="ai-employee-api-code">API code</Label>
+            <div className="flex gap-2">
+              <Input id="ai-employee-api-code" readOnly value={revealed.apiCode} className="font-mono text-sm" data-testid="ai-employee-api-code" />
+              <Button type="button" variant="outline" onClick={() => { void copy(revealed.apiCode!, 'API code'); }}>Copy</Button>
+            </div>
+          </div>
+        )}
+        {revealed?.accessCode && (
+          <div className="space-y-1">
+            <Label htmlFor="ai-employee-access-code">Access code</Label>
+            <div className="flex gap-2">
+              <Input id="ai-employee-access-code" readOnly value={revealed.accessCode} className="font-mono text-sm" data-testid="ai-employee-access-code" />
+              <Button type="button" variant="outline" onClick={() => { void copy(revealed.accessCode!, 'Access code'); }}>Copy</Button>
+            </div>
+          </div>
+        )}
+        <DialogFooter>
+          <Button type="button" onClick={onClose} data-testid="ai-employee-codes-done">I saved these codes</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function AiEmployeeCredentialPanel({
+  employeeId,
+  employeeName,
+  credentials,
+  basePath,
+  onChanged,
+  onRevealed,
+}: {
+  employeeId: number;
+  employeeName: string;
+  credentials: AiEmployeeCredentialPublic | null | undefined;
+  basePath: string;
+  onChanged: () => void;
+  onRevealed: (codes: RevealedCodes) => void;
+}) {
+  const [pending, setPending] = useState(false);
+
+  const run = async (path: string, body?: object) => {
+    setPending(true);
+    try {
+      const result = await customFetch<{ apiCode?: string; accessCode?: string }>(path, {
+        method: 'POST',
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      if (result.apiCode || result.accessCode) {
+        onRevealed({ employeeName, apiCode: result.apiCode, accessCode: result.accessCode });
+      }
+      onChanged();
+    } catch (error) {
+      toast.error(errorText(error));
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <div className="rounded-lg border p-3 space-y-3" data-testid={`ai-employee-credentials-${employeeId}`}>
+      <div>
+        <p className="font-medium">API code and access code</p>
+        <p className="text-sm text-muted-foreground">
+          An outside bot uses both codes to act as this employee only. Read, Draft write, and Write still follow this employee's page grants.
+          Draft write waits for an employee to approve. These codes are not the company AI provider key, and this employee still cannot sign in.
+        </p>
+      </div>
+      {credentials ? (
+        <p className="text-sm text-muted-foreground" data-testid={`ai-employee-code-prefixes-${employeeId}`}>
+          {credentials.active ? 'Active' : 'Revoked'} · API {credentials.apiCodePrefix} · Access {credentials.accessCodePrefix}
+        </p>
+      ) : (
+        <p className="text-sm text-muted-foreground">No codes yet. Create them to connect a bot as this employee.</p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {(!credentials || !credentials.active) && (
+          <Button type="button" disabled={pending} onClick={() => { void run(`${basePath}/${employeeId}/credentials`); }} data-testid={`ai-employee-create-codes-${employeeId}`}>
+            Create codes
+          </Button>
+        )}
+        {credentials?.active && (
+          <>
+            <Button type="button" variant="outline" disabled={pending} onClick={() => { void run(`${basePath}/${employeeId}/credentials/rotate`, { target: 'api' }); }} data-testid={`ai-employee-rotate-api-${employeeId}`}>
+              Change API code
+            </Button>
+            <Button type="button" variant="outline" disabled={pending} onClick={() => { void run(`${basePath}/${employeeId}/credentials/rotate`, { target: 'access' }); }} data-testid={`ai-employee-rotate-access-${employeeId}`}>
+              Change access code
+            </Button>
+            <Button type="button" variant="outline" disabled={pending} onClick={() => { void run(`${basePath}/${employeeId}/credentials/rotate`, { target: 'both' }); }} data-testid={`ai-employee-rotate-both-${employeeId}`}>
+              Change both codes
+            </Button>
+            <Button type="button" variant="outline" disabled={pending} onClick={() => { void run(`${basePath}/${employeeId}/credentials/revoke`); }} data-testid={`ai-employee-revoke-codes-${employeeId}`}>
+              Revoke codes
+            </Button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

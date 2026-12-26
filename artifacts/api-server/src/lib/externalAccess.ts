@@ -222,6 +222,9 @@ export async function authorizeExternalRequest(req: Request, transport: "rest" |
   const row = oauthRow ?? legacyRows[0];
   if (!row) return { ok: false, status: 401, error: oauthToken ? "OAuth access token is invalid or expired" : "Invalid external credential" };
   const connection = row.connection;
+  if (connection.employeeId) {
+    return { ok: false, status: 403, error: "This credential belongs to an AI employee and cannot use the business-wide API" };
+  }
   const grant = grantForConnection(connection, oauthToken ? { scopes: oauthRow!.oauth.scopes as string[], allowWrites: oauthRow!.oauth.allowWrites } : undefined);
   const context: ExternalConnectionContext = {
     id: connection.id, tenantId: connection.tenantId, createdByUserId: connection.createdByUserId, name: connection.name,

@@ -13,6 +13,8 @@ export const externalConnectionsTable = pgTable("external_connections", {
   id: uuid("id").primaryKey().defaultRandom(),
   tenantId: integer("tenant_id").notNull().references(() => tenantsTable.id, { onDelete: "cascade" }),
   createdByUserId: integer("created_by_user_id").notNull().references(() => usersTable.id),
+  /** When set, this connection is that AI employee's API code. Null stays a business-wide connection. */
+  employeeId: integer("employee_id").references(() => usersTable.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   description: text("description").notNull().default(""),
   mode: text("mode").notNull(),
@@ -33,6 +35,7 @@ export const externalConnectionsTable = pgTable("external_connections", {
 }, (table) => [
   uniqueIndex("external_connections_token_hash_uidx").on(table.tokenHash),
   index("external_connections_tenant_idx").on(table.tenantId),
+  uniqueIndex("external_connections_employee_uidx").on(table.employeeId).where(sql`${table.employeeId} is not null`),
 ]);
 
 /** Metadata-only immutable activity ledger. It intentionally contains no request payload or credentials. */

@@ -14,10 +14,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from 'sonner';
 import { AiPermissionHelp } from '@/components/settings/AiPermissionHelp';
 import { AiPermissionGrid, type AccessLevel } from '@/components/settings/AiPermissionGrid';
+import { AiEmployeeCodesDialog, AiEmployeeCredentialPanel, type AiEmployeeCredentialPublic, type RevealedCodes } from '@/components/settings/AiEmployeeCredentials';
 type Area = { id: string; label: string; description: string; canEdit: boolean; group?: string };
 type Employee = {
   id: number; name: string; displayName?: string; email: string; isActive: boolean;
   role: string; jobRole: string | null; areas: Record<string, AccessLevel>; status: string;
+  credentials?: AiEmployeeCredentialPublic | null;
 };
 type Draft = { id: number; kind: string; status: string; employeeId: number; payload: Record<string, unknown>; liveId: number | null };
 type Question = { id: number; employeeId: number | null; kind: string; question: string; answer: string | null; status: string; sopId: number | null };
@@ -104,17 +106,19 @@ export default function AiEmployeesHubPage() {
 
 function RosterTab({ areas, employees, onChanged }: { areas: Area[]; employees: Employee[]; onChanged: () => void }) {
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
   const [jobRole, setJobRole] = useState('technician');
   const [pending, setPending] = useState(false);
+  const [revealed, setRevealed] = useState<RevealedCodes | null>(null);
 
   const add = async () => {
     setPending(true);
     try {
-      await customFetch('/api/ai-hub/employees', { method: 'POST', body: JSON.stringify({ name, displayName: name, email, jobRole }) });
+      const created = await customFetch<{ name: string; displayName?: string; apiCode?: string; accessCode?: string }>('/api/ai-hub/employees', { method: 'POST', body: JSON.stringify({ name, displayName: name, jobRole }) });
       setName('');
-      setEmail('');
       toast.success('AI employee added with no area access');
+      if (created.apiCode && created.accessCode) {
+        setRevealed({ employeeName: created.displayName ?? created.name, apiCode: created.apiCode, accessCode: created.accessCode });
+      }
       onChanged();
     } catch (error) {
       toast.error(errorText(error));
@@ -130,22 +134,19 @@ function RosterTab({ areas, employees, onChanged }: { areas: Area[]; employees: 
           <div className="space-y-1.5">
             <CardTitle>Roster and status</CardTitle>
             <CardDescription>
-              Each AI employee is a user in this business. The job role is a label. It does not give a staff login, office permissions, or code access.
+              Each AI employee is a user in this business. The job role is a label. It does not give a staff login, office permissions, or the company AI provider key.
               Read is view only. Write can create or change records. Draft write prepares a change that waits for an employee to approve.
+              Each employee gets its own API code and access code. Those codes are shown once. An owner or office admin can change them later.
             </CardDescription>
           </div>
           <AiPermissionHelp testId="hub-permission-help" />
         </div>
       </CardHeader>
       <CardContent className="space-y-6">
-        <div className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end">
+        <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
           <div className="space-y-1">
             <Label htmlFor="hub-employee-name">Display name</Label>
             <Input id="hub-employee-name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Scheduling assistant" />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="hub-employee-email">Email</Label>
-            <Input id="hub-employee-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="assistant@example.com" />
           </div>
           <div className="space-y-1">
             <Label>Role</Label>
@@ -160,14 +161,15 @@ function RosterTab({ areas, employees, onChanged }: { areas: Area[]; employees: 
         </div>
         {employees.length === 0 && <p className="text-sm text-muted-foreground">No AI employees yet.</p>}
         {employees.map((employee) => (
-          <EmployeeCard key={employee.id} employee={employee} areas={areas} onChanged={onChanged} />
+          <EmployeeCard key={employee.id} employee={employee} areas={areas} onChanged={onChanged} onRevealed={setRevealed} />
         ))}
       </CardContent>
+      <AiEmployeeCodesDialog revealed={revealed} onClose={() => setRevealed(null)} />
     </Card>
   );
 }
 
-function EmployeeCard({ employee, areas, onChanged }: { employee: Employee; areas: Area[]; onChanged: () => void }) {
+function EmployeeCard({ employee, areas, onChanged, onRevealed }: { employee: Employee; areas: Area[]; onChanged: () => void; onRevealed: (codes: RevealedCodes) => void }) {
   const patch = async (body: object) => {
     try {
       await customFetch(`/api/ai-hub/employees/${employee.id}`, { method: 'PATCH', body: JSON.stringify(body) });
@@ -185,7 +187,6 @@ function EmployeeCard({ employee, areas, onChanged }: { employee: Employee; area
             const next = event.target.value.trim();
             if (next && next !== employee.name) void patch({ displayName: next });
           }} />
-          <p className="text-sm text-muted-foreground">{employee.email}</p>
           <Select value={employee.jobRole ?? undefined} onValueChange={(value) => { void patch({ jobRole: value }); }}>
             <SelectTrigger><SelectValue placeholder="Choose a role" /></SelectTrigger>
             <SelectContent>
@@ -199,6 +200,14 @@ function EmployeeCard({ employee, areas, onChanged }: { employee: Employee; area
           <Switch checked={employee.isActive} onCheckedChange={(checked) => { void patch({ isActive: checked }); }} data-testid={`hub-employee-active-${employee.id}`} />
         </div>
       </div>
+      <AiEmployeeCredentialPanel
+        employeeId={employee.id}
+        employeeName={employee.displayName ?? employee.name}
+        credentials={employee.credentials}
+        basePath="/api/ai-hub/employees"
+        onChanged={onChanged}
+        onRevealed={onRevealed}
+      />
       <AiPermissionGrid
         employeeId={employee.id}
         employeeName={employee.displayName ?? employee.name}

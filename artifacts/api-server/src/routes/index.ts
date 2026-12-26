@@ -40,6 +40,7 @@ import blueprintPlanningRouter from "./blueprintPlanning";
 import settingsRouter from "./settings";
 import aiEmployeesRouter from "./aiEmployees";
 import aiEmployeeHubRouter from "./aiEmployeeHub";
+import aiEmployeeApiRouter from "./aiEmployeeApi";
 import plansRouter from "./plans";
 import platformBillingRouter from "./platformBilling";
 import servicePlansRouter from "./servicePlans";
@@ -138,6 +139,7 @@ router.use(externalRestRouter);
 router.use(externalMcpRouter);
 router.use(externalWebhooksRouter);
 router.use(externalOAuthRouter);
+router.use(aiEmployeeApiRouter);
 
 /**
  * Server-wide staff boundary. The narrowly enumerated paths below implement

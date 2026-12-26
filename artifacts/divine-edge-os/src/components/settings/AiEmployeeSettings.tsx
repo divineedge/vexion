@@ -11,8 +11,9 @@ import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { AiPermissionHelp } from '@/components/settings/AiPermissionHelp';
 import { AiPermissionGrid, type AccessLevel } from '@/components/settings/AiPermissionGrid';
+import { AiEmployeeCodesDialog, AiEmployeeCredentialPanel, type AiEmployeeCredentialPublic, type RevealedCodes } from '@/components/settings/AiEmployeeCredentials';
 type Area = { id: string; label: string; description: string; canEdit: boolean; group?: string };
-type Employee = { id: number; name: string; displayName?: string; email: string; isActive: boolean; role: string; jobRole: string | null; areas: Record<string, AccessLevel> };
+type Employee = { id: number; name: string; displayName?: string; email: string; isActive: boolean; role: string; jobRole: string | null; areas: Record<string, AccessLevel>; credentials?: AiEmployeeCredentialPublic | null };
 const JOB_ROLES = [
   { id: 'office_manager', label: 'Office manager' },
   { id: 'department_manager', label: 'Department manager' },
@@ -54,17 +55,19 @@ export default function AiEmployeeSettings() {
 
 function AiEmployeeList({ areas, employees, onChanged }: { areas: Area[]; employees: Employee[]; onChanged: () => void }) {
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
   const [jobRole, setJobRole] = useState('technician');
   const [pending, setPending] = useState(false);
+  const [revealed, setRevealed] = useState<RevealedCodes | null>(null);
 
   const add = async () => {
     setPending(true);
     try {
-      await customFetch('/api/ai-employees', { method: 'POST', body: JSON.stringify({ name, displayName: name, email, jobRole }) });
+      const created = await customFetch<{ name: string; displayName?: string; apiCode?: string; accessCode?: string }>('/api/ai-employees', { method: 'POST', body: JSON.stringify({ name, displayName: name, jobRole }) });
       setName('');
-      setEmail('');
       toast.success('AI employee added with no area access');
+      if (created.apiCode && created.accessCode) {
+        setRevealed({ employeeName: created.displayName ?? created.name, apiCode: created.apiCode, accessCode: created.accessCode });
+      }
       onChanged();
     } catch (error) {
       toast.error(errorText(error));
@@ -124,20 +127,17 @@ function AiEmployeeList({ areas, employees, onChanged }: { areas: Area[]; employ
               An AI employee is a user in this business. A new one can read or write nothing until you turn an area on.
               Read is view only. Write can create or change records. Draft write prepares a change that waits for an employee to approve.
               One area does not open another. They do not get a password or a staff login. The AI cannot see the program, keys, or admin tools.
+              Each employee gets its own API code and access code. Those codes are shown once and can be changed later.
             </CardDescription>
           </div>
           <AiPermissionHelp />
         </div>
       </CardHeader>
       <CardContent className="space-y-6">
-        <div className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end">
+        <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
           <div className="space-y-1">
             <Label htmlFor="ai-employee-name">Display name</Label>
             <Input id="ai-employee-name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Scheduling assistant" />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="ai-employee-email">Email</Label>
-            <Input id="ai-employee-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="assistant@example.com" />
           </div>
           <div className="space-y-1">
             <Label>Role</Label>
@@ -157,7 +157,6 @@ function AiEmployeeList({ areas, employees, onChanged }: { areas: Area[]; employ
               <div className="space-y-2 min-w-[16rem]">
                 <Label htmlFor={`ai-display-${employee.id}`}>Display name</Label>
                 <Input id={`ai-display-${employee.id}`} defaultValue={employee.displayName ?? employee.name} onBlur={(event) => { void rename(employee, event.target.value); }} data-testid={`ai-display-name-${employee.id}`} />
-                <p className="text-sm text-muted-foreground">{employee.email}</p>
                 <div className="space-y-1">
                   <Label>Role</Label>
                   <Select value={employee.jobRole ?? undefined} onValueChange={(value) => { void setJob(employee, value); }}>
@@ -175,6 +174,14 @@ function AiEmployeeList({ areas, employees, onChanged }: { areas: Area[]; employ
                 <Switch id={`ai-active-${employee.id}`} checked={employee.isActive} onCheckedChange={(checked) => { void setActive(employee, checked); }} />
               </div>
             </div>
+            <AiEmployeeCredentialPanel
+              employeeId={employee.id}
+              employeeName={employee.displayName ?? employee.name}
+              credentials={employee.credentials}
+              basePath="/api/ai-employees"
+              onChanged={onChanged}
+              onRevealed={setRevealed}
+            />
             <AiPermissionGrid
               employeeId={employee.id}
               employeeName={employee.name}
@@ -186,6 +193,7 @@ function AiEmployeeList({ areas, employees, onChanged }: { areas: Area[]; employ
           </div>
         ))}
       </CardContent>
+      <AiEmployeeCodesDialog revealed={revealed} onClose={() => setRevealed(null)} />
     </Card>
   );
 }

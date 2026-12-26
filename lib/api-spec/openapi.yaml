@@ -19978,6 +19978,8 @@ components:
         createdAt: { type: string, format: date-time }
         tokenPrefix: { type: string }
         webhookSecretConfigured: { type: boolean }
+        employeeId: { type: ["integer", "null"] }
+        employeeName: { type: ["string", "null"] }
     ExternalConnectionInput:
       type: object
       additionalProperties: false

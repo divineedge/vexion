@@ -17,6 +17,7 @@ import { toast } from 'sonner';
 import { format, addYears } from 'date-fns';
 import { Copy, Plus, MoreHorizontal, RefreshCw, XCircle, AlertTriangle, Play, Pause, Zap, Shield, Key, Eye, EyeOff, BookOpen } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
+import { useAuth } from '@/contexts/AuthContext';
 
 import {
   useGetExternalAccessCatalog, getGetExternalAccessCatalogQueryKey,
@@ -36,6 +37,11 @@ import {
    type ExternalAccessAuditRow,
    customFetch,
 } from '@workspace/api-client-react';
+
+type AccessConnection = ExternalConnection & {
+  employeeId?: number | null;
+  employeeName?: string | null;
+};
 
 type OAuthMcpRegistration = {
   connection: ExternalConnection;
@@ -87,6 +93,7 @@ function summarizeAccess(access?: ExternalAreaAccess): string {
 }
 
 export default function ExternalAccessSettings() {
+  const { isOwner } = useAuth();
   const qc = useQueryClient();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editingConn, setEditingConn] = useState<ExternalConnection | null>(null);
@@ -98,7 +105,7 @@ export default function ExternalAccessSettings() {
   const [oauthRegistrationResult, setOauthRegistrationResult] = useState<OAuthMcpRegistrationResult | null>(null);
   
   const { data: catalogData, isLoading: catalogLoading } = useGetExternalAccessCatalog({
-    query: { queryKey: getGetExternalAccessCatalogQueryKey() }
+    query: { queryKey: getGetExternalAccessCatalogQueryKey(), enabled: isOwner }
   });
   
   const { data: connections = [], isLoading: connectionsLoading } = useListExternalConnections({
@@ -114,6 +121,7 @@ export default function ExternalAccessSettings() {
   } = useQuery({
     queryKey: oauthMcpConnectionsQueryKey,
     queryFn: () => customFetch<OAuthMcpRegistration[]>('/api/external-access/oauth-mcp-connections', { responseType: 'json' }),
+    enabled: isOwner,
   });
 
   const oauthConnectionIds = new Set(oauthRegistrations.map((registration) => registration.connection.id));
@@ -121,7 +129,7 @@ export default function ExternalAccessSettings() {
   // rotating one would create an unintended bearer credential. The list query
   // is authoritative, while the server's OAuth-only prefix keeps that safe if
   // the separate registration list has a transient loading/error state.
-  const bearerConnections = connections.filter((connection) => !oauthConnectionIds.has(connection.id) && connection.tokenPrefix !== 'OAuth only');
+  const bearerConnections = (connections as AccessConnection[]).filter((connection) => !oauthConnectionIds.has(connection.id) && connection.tokenPrefix !== 'OAuth only');
 
   const revoke = useRevokeExternalConnection({
     mutation: {
@@ -174,18 +182,21 @@ export default function ExternalAccessSettings() {
   return (
     <div className="space-y-6">
       <Card>
-        <CardHeader className="flex flex-row items-start justify-between pb-4">
-          <div>
+        <CardHeader className="flex flex-col gap-3 pb-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0 flex-1">
             <CardTitle>API & AI Access</CardTitle>
             <CardDescription>
-              Manage external third-party tools, custom VoIP integrations, and AI assistants. 
+              Manage external third-party tools, custom VoIP integrations, and AI assistants.
+              AI employee codes created on an employee also appear here with that employee's name, so they can be disconnected in one place.
               <br />
               <strong>Warning:</strong> A new connection cannot read or change business data until you turn on View or Edit for an area. Edit on one area does not unlock the others.
             </CardDescription>
           </div>
-          <Button onClick={() => { setEditingConn(null); setSheetOpen(true); }} className="shrink-0 gap-1.5">
-            <Plus className="w-4 h-4" /> New Connection
-          </Button>
+          {isOwner && (
+            <Button onClick={() => { setEditingConn(null); setSheetOpen(true); }} className="shrink-0 gap-1.5">
+              <Plus className="w-4 h-4" /> New Connection
+            </Button>
+          )}
         </CardHeader>
         <CardContent>
           {connectionsLoading || oauthRegistrationsLoading ? (
@@ -194,10 +205,12 @@ export default function ExternalAccessSettings() {
             <div className="text-center py-12 border rounded-lg bg-muted/20">
               <Zap className="w-8 h-8 mx-auto text-muted-foreground mb-3 opacity-50" />
               <h3 className="font-medium">No Bearer Connections</h3>
-              <p className="text-sm text-muted-foreground mt-1 mb-4">Create a bearer connection for APIs, header-capable MCP clients, or webhooks.</p>
-              <Button variant="outline" onClick={() => { setEditingConn(null); setSheetOpen(true); }}>
-                Create Connection
-              </Button>
+              <p className="text-sm text-muted-foreground mt-1 mb-4">Create a bearer connection for APIs, header-capable MCP clients, or webhooks. AI employee codes also show here after they are created on that employee.</p>
+              {isOwner && (
+                <Button variant="outline" onClick={() => { setEditingConn(null); setSheetOpen(true); }}>
+                  Create Connection
+                </Button>
+              )}
             </div>
           ) : (
             <Table>
@@ -211,12 +224,15 @@ export default function ExternalAccessSettings() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {bearerConnections.map((conn: ExternalConnection) => (
-                  <TableRow key={conn.id} className={conn.revokedAt ? 'opacity-60 bg-muted/10' : ''}>
+                {bearerConnections.map((conn: AccessConnection) => (
+                  <TableRow key={conn.id} className={conn.revokedAt ? 'opacity-60 bg-muted/10' : ''} data-testid={conn.employeeId ? `ai-employee-connection-${conn.employeeId}` : `external-connection-${conn.id}`}>
                     <TableCell>
-                      <p className="font-medium text-sm">{conn.name}</p>
+                      <p className="font-medium text-sm">{conn.employeeName ? `${conn.employeeName} · ${conn.name}` : conn.name}</p>
+                      {conn.employeeName && (
+                        <p className="text-xs text-muted-foreground" data-testid={`ai-employee-connection-name-${conn.employeeId}`}>AI employee: {conn.employeeName}</p>
+                      )}
                       <p className="text-xs text-muted-foreground">{conn.tokenPrefix}... • Expires {format(new Date(conn.expiresAt), 'MMM d, yyyy')}</p>
-                      <p className="text-xs text-muted-foreground">{summarizeAccess(conn.areaAccess)}</p>
+                      <p className="text-xs text-muted-foreground">{conn.employeeId ? 'Acts only as this AI employee, within that employee\'s page grants.' : summarizeAccess(conn.areaAccess)}</p>
                     </TableCell>
                     <TableCell>
                       <Badge variant="outline" className="capitalize text-xs font-normal">
@@ -250,25 +266,29 @@ export default function ExternalAccessSettings() {
                           <Button variant="ghost" size="sm" className="h-8 w-8 p-0"><MoreHorizontal className="w-4 h-4" /></Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                          <DropdownMenuItem onClick={() => { setEditingConn(conn); setSheetOpen(true); }} disabled={!!conn.revokedAt}>
-                            Edit Permissions
-                          </DropdownMenuItem>
-                          {conn.provider === 'quo' && (
-                            <DropdownMenuItem onClick={() => setWebhookDialogId(conn.id)} disabled={!!conn.revokedAt}>
-                              Set Webhook Secret
-                            </DropdownMenuItem>
+                          {!conn.employeeId && isOwner && (
+                            <>
+                              <DropdownMenuItem onClick={() => { setEditingConn(conn); setSheetOpen(true); }} disabled={!!conn.revokedAt}>
+                                Edit Permissions
+                              </DropdownMenuItem>
+                              {conn.provider === 'quo' && (
+                                <DropdownMenuItem onClick={() => setWebhookDialogId(conn.id)} disabled={!!conn.revokedAt}>
+                                  Set Webhook Secret
+                                </DropdownMenuItem>
+                              )}
+                              {!conn.revokedAt && (
+                                <DropdownMenuItem onClick={() => handlePauseResume(conn)}>
+                                  {conn.enabled ? 'Pause Access' : 'Resume Access'}
+                                </DropdownMenuItem>
+                              )}
+                              <DropdownMenuItem onClick={() => setRotateConfirmId(conn.id)} disabled={!!conn.revokedAt}>
+                                Rotate Token
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                            </>
                           )}
-                          {!conn.revokedAt && (
-                            <DropdownMenuItem onClick={() => handlePauseResume(conn)}>
-                              {conn.enabled ? 'Pause Access' : 'Resume Access'}
-                            </DropdownMenuItem>
-                          )}
-                          <DropdownMenuItem onClick={() => setRotateConfirmId(conn.id)} disabled={!!conn.revokedAt}>
-                            Rotate Token
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem onClick={() => setRevokeConfirmId(conn.id)} disabled={!!conn.revokedAt} className="text-red-600 focus:text-red-700">
-                            Revoke Permanently
+                          <DropdownMenuItem onClick={() => setRevokeConfirmId(conn.id)} disabled={!!conn.revokedAt} className="text-red-600 focus:text-red-700" data-testid={conn.employeeId ? `ai-employee-disconnect-${conn.employeeId}` : undefined}>
+                            {conn.employeeId ? 'Disconnect' : 'Revoke Permanently'}
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
@@ -281,14 +301,16 @@ export default function ExternalAccessSettings() {
         </CardContent>
       </Card>
 
-      <OAuthMcpRegistrations
-        registrations={oauthRegistrations}
-        isLoading={oauthRegistrationsLoading}
-        error={oauthRegistrationsError ? oauthRegistrationsLoadError : null}
-        onRetry={() => void refetchOauthRegistrations()}
-        onPauseResume={handlePauseResume}
-        onRevoke={(connection) => setRevokeConfirmId(connection.id)}
-      />
+      {isOwner && (
+        <OAuthMcpRegistrations
+          registrations={oauthRegistrations}
+          isLoading={oauthRegistrationsLoading}
+          error={oauthRegistrationsError ? oauthRegistrationsLoadError : null}
+          onRetry={() => void refetchOauthRegistrations()}
+          onPauseResume={handlePauseResume}
+          onRevoke={(connection) => setRevokeConfirmId(connection.id)}
+        />
+      )}
 
       <Card>
         <CardHeader className="pb-3">
@@ -344,7 +366,7 @@ export default function ExternalAccessSettings() {
         </CardContent>
       </Card>
 
-      <AuditLogViewer connections={connections} />
+      {isOwner && <AuditLogViewer connections={connections} />}
 
       {sheetOpen && (
         <ConnectionSheet 
@@ -371,6 +393,7 @@ export default function ExternalAccessSettings() {
             <DialogTitle className="text-red-600 flex items-center gap-2"><AlertTriangle className="w-5 h-5" /> Revoke Connection?</DialogTitle>
             <DialogDescription>
               This action is permanent and cannot be undone. All future requests using this connection's credentials will fail immediately. Data already copied by the third party cannot be retrieved.
+              Disconnecting an AI employee code stops that employee's API code and access code.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

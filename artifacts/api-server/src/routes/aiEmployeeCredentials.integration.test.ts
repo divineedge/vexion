@@ -23,6 +23,7 @@ import {
   aiEmployeeAccessCodesTable,
   customersTable,
   db,
+  ensureAiEmployeeAccessSchema,
   externalConnectionsTable,
   pool,
   staffSessionsTable,
@@ -114,7 +115,12 @@ describe.skipIf(!RUN)("AI employee access codes", () => {
 
   afterAll(async () => {
     if (client) {
-      try { await client.query("ROLLBACK"); } finally { holder.connection = null; client.release(); await pool.end(); }
+      try { await client.query("ROLLBACK"); } finally {
+        holder.connection = null;
+        client.release();
+        await ensureAiEmployeeAccessSchema();
+        await pool.end();
+      }
     }
   });
 

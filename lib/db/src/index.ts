@@ -26,6 +26,8 @@ pool.on("error", (error) => {
 
 export const db = drizzle(pool, { schema });
 
+let aiEmployeeAccessSchemaEnsure: Promise<void> | null = null;
+
 // Kit identity is additive. Existing quantities and part links are left in place.
 // Classifying a linked item as a kit does not change its stock. A database that
 // does not have inventory yet skips this until the tables exist.
@@ -147,29 +149,64 @@ async function ensureAiEmployeeTables(): Promise<void> {
   await ensureAiEmployeeAccessSchema();
 }
 
+async function publicRelationExists(name: string): Promise<boolean> {
+  const result = await pool.query<{ oid: string | null }>(`SELECT to_regclass($1) AS oid`, [`public.${name}`]);
+  return Boolean(result.rows[0]?.oid);
+}
+
 /** Additive credential tables. Safe to call again if a process started before these columns existed. */
 export async function ensureAiEmployeeAccessSchema(): Promise<void> {
-  const ignorable = (error: unknown) => {
-    const message = error instanceof Error ? error.message : String(error);
-    return /does not exist/i.test(message);
-  };
-  try {
-    await pool.query(`ALTER TABLE external_connections ADD COLUMN IF NOT EXISTS employee_id integer REFERENCES users(id) ON DELETE CASCADE`);
-    await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS external_connections_employee_uidx ON external_connections (employee_id) WHERE employee_id IS NOT NULL`);
-    await pool.query(`CREATE TABLE IF NOT EXISTS ai_employee_access_codes (
-      employee_id integer PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-      tenant_id integer NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-      connection_id uuid NOT NULL REFERENCES external_connections(id) ON DELETE CASCADE,
-      access_code_hash text NOT NULL,
-      access_code_prefix text NOT NULL,
-      revoked_at timestamptz,
-      created_at timestamptz NOT NULL DEFAULT now(),
-      updated_at timestamptz NOT NULL DEFAULT now()
-    )`);
-    await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS ai_employee_access_codes_hash_uidx ON ai_employee_access_codes (access_code_hash)`);
-    await pool.query(`CREATE INDEX IF NOT EXISTS ai_employee_access_codes_tenant_idx ON ai_employee_access_codes (tenant_id)`);
-  } catch (error) {
-    if (!ignorable(error)) throw error;
+  if (!aiEmployeeAccessSchemaEnsure) {
+    aiEmployeeAccessSchemaEnsure = installAiEmployeeAccessSchema().finally(() => {
+      aiEmployeeAccessSchemaEnsure = null;
+    });
+  }
+  await aiEmployeeAccessSchemaEnsure;
+}
+
+async function credentialSchemaReady(): Promise<boolean> {
+  if (!await publicRelationExists("external_connections") || !await publicRelationExists("ai_employee_access_codes")) {
+    return false;
+  }
+  const column = await pool.query(
+    `SELECT 1 FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = 'external_connections' AND column_name = 'employee_id'`,
+  );
+  return (column.rowCount ?? 0) > 0;
+}
+
+async function installAiEmployeeAccessSchema(): Promise<void> {
+  // Empty databases can import this module before the base tables exist.
+  if (!await publicRelationExists("users") || !await publicRelationExists("tenants") || !await publicRelationExists("external_connections")) {
+    return;
+  }
+  // Skip ALTER when the additive objects are already present so request-time
+  // checks do not take schema locks on a live database.
+  if (await credentialSchemaReady()) return;
+  await pool.query(`ALTER TABLE external_connections ADD COLUMN IF NOT EXISTS employee_id integer REFERENCES users(id) ON DELETE CASCADE`);
+  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS external_connections_employee_uidx ON external_connections (employee_id) WHERE employee_id IS NOT NULL`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS ai_employee_access_codes (
+    employee_id integer PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    tenant_id integer NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    connection_id uuid NOT NULL REFERENCES external_connections(id) ON DELETE CASCADE,
+    access_code_hash text NOT NULL,
+    access_code_prefix text NOT NULL,
+    revoked_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+  )`);
+  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS ai_employee_access_codes_hash_uidx ON ai_employee_access_codes (access_code_hash)`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS ai_employee_access_codes_tenant_idx ON ai_employee_access_codes (tenant_id)`);
+
+  const column = await pool.query(
+    `SELECT 1 FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = 'external_connections' AND column_name = 'employee_id'`,
+  );
+  if ((column.rowCount ?? 0) === 0) {
+    throw new Error("external_connections.employee_id is still missing after additive schema ensure");
+  }
+  if (!await publicRelationExists("ai_employee_access_codes")) {
+    throw new Error("ai_employee_access_codes is still missing after additive schema ensure");
   }
 }
 

@@ -2514,6 +2514,7 @@ export const AiEmployeeActInputArea = {
   billing: 'billing',
   estimates: 'estimates',
   campaigns: 'campaigns',
+  templates: 'templates',
   quoteLinks: 'quoteLinks',
   reports: 'reports',
   callbacks: 'callbacks',

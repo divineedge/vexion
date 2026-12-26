@@ -394,6 +394,8 @@ function draftAlertTitle(kind: string, payload: Record<string, unknown>): string
   if (kind === "task") return title ? `Add task ${title}` : "Add a task from an AI draft";
   if (kind === "lead") return name ? `Add lead ${name}` : "Add a lead from an AI draft";
   if (kind === "campaign") return name ? `Add campaign ${name}` : "Add a campaign from an AI draft";
+  if (kind === "broadcast") return name ? `Review ${payload.channel === "sms" ? "text" : "email"} campaign ${name}` : "Review a text or email campaign from an AI draft";
+  if (kind === "message_template") return name ? `Add template ${name}` : "Add a message template from an AI draft";
   if (kind === "quote_link") return name ? `Add quote link ${name}` : "Add a quote link from an AI draft";
   if (kind === "pricing_update") return name ? `Review price change for ${name}` : "Review a price change from an AI draft";
   if (kind === "area_change") {

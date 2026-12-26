@@ -13,6 +13,9 @@ import {
   marketingCampaignsTable,
   quoteLinksTable,
   servicesTable,
+  broadcastsTable,
+  broadcastTemplatesTable,
+  communicationTemplatesTable,
 } from "@workspace/db";
 import { applyCatalogChange, buildCatalogDraft, isCatalogArea } from "./aiEmployeeCatalog";
 
@@ -29,6 +32,8 @@ export const DRAFT_KINDS = [
   "service_update",
   "pricing_update",
   "campaign",
+  "broadcast",
+  "message_template",
   "quote_link",
   "task",
   "area_change",
@@ -264,6 +269,44 @@ export async function buildDraftPayload(
     }
     return { ok: true, targetId: null, payload: { name, channel, notes: text(input.notes, 2000) } };
   }
+  if (kind === "broadcast") {
+    const channel = text(input.channel, 20);
+    const body = text(input.body ?? input.message, 20000);
+    if (channel !== "sms" && channel !== "email") return { ok: false, status: 400, error: "channel must be sms or email" };
+    if (!body) return { ok: false, status: 400, error: "body is required" };
+    const subject = channel === "email" ? text(input.subject, 200) : null;
+    if (channel === "email" && !subject) return { ok: false, status: 400, error: "subject is required for email campaigns" };
+    return {
+      ok: true,
+      targetId: null,
+      payload: {
+        name: text(input.name, 120) ?? (channel === "sms" ? "Text campaign" : "Email campaign"),
+        channel,
+        subject,
+        body,
+        audience: "customers",
+        purpose: "marketing",
+        status: "draft",
+      },
+    };
+  }
+  if (kind === "message_template") {
+    const name = text(input.name, 120);
+    const channel = text(input.channel, 20);
+    const body = text(input.body ?? input.message, 20000);
+    if (!name || !body) return { ok: false, status: 400, error: "name and body are required" };
+    if (channel !== "sms" && channel !== "email") return { ok: false, status: 400, error: "channel must be sms or email" };
+    const subject = channel === "email" ? text(input.subject, 200) : null;
+    if (channel === "email" && !subject) return { ok: false, status: 400, error: "subject is required for email templates" };
+    const category = text(input.category, 40);
+    const allowed = ["quick_reply", "appointment_reminder", "delay_notice", "pre_service", "follow_up"];
+    if (category && !allowed.includes(category)) return { ok: false, status: 400, error: "Choose a communication category." };
+    return {
+      ok: true,
+      targetId: null,
+      payload: { name, channel, subject, body, category, templateKind: category ? "communication" : "broadcast" },
+    };
+  }
   if (kind === "quote_link") {
     const name = text(input.name, 120);
     const channel = text(input.channel, 40);
@@ -430,6 +473,45 @@ async function promote(
     }).returning({ id: marketingCampaignsTable.id });
     return created.id;
   }
+  if (kind === "broadcast") {
+    const channel = text(payload.channel, 20);
+    const body = text(payload.body, 20000);
+    const subject = channel === "email" ? text(payload.subject, 200) : null;
+    if ((channel !== "sms" && channel !== "email") || !body) throw new Error("Campaign draft is incomplete");
+    if (channel === "email" && !subject) throw new Error("Campaign draft is incomplete");
+    const [created] = await db.insert(broadcastsTable).values({
+      tenantId,
+      channel,
+      subject,
+      body,
+      audience: "customers",
+      purpose: "marketing",
+      recipientFilter: {},
+      recipientCount: 0,
+      status: "draft",
+      createdBy: employeeId,
+    }).returning({ id: broadcastsTable.id });
+    return created.id;
+  }
+  if (kind === "message_template") {
+    const name = text(payload.name, 120);
+    const channel = text(payload.channel, 20);
+    const body = text(payload.body, 20000);
+    const subject = channel === "email" ? text(payload.subject, 200) : null;
+    if (!name || (channel !== "sms" && channel !== "email") || !body) throw new Error("Template draft is incomplete");
+    if (channel === "email" && !subject) throw new Error("Template draft is incomplete");
+    if (payload.templateKind === "communication" || typeof payload.category === "string") {
+      const category = text(payload.category, 40) ?? "quick_reply";
+      const [created] = await db.insert(communicationTemplatesTable).values({
+        tenantId, name, channel, category, subject, body,
+      }).returning({ id: communicationTemplatesTable.id });
+      return created.id;
+    }
+    const [created] = await db.insert(broadcastTemplatesTable).values({
+      tenantId, name, channel, subject, body,
+    }).returning({ id: broadcastTemplatesTable.id });
+    return created.id;
+  }
   if (kind === "quote_link") {
     const name = text(payload.name, 120);
     const channel = text(payload.channel, 40);
@@ -526,7 +608,13 @@ export function createKindFor(area: string, change: Record<string, unknown> | un
   if ((area === "billing" || area === "estimates") && (kind === "estimate" || action === "create_estimate")) return "estimate";
   if (area === "estimates" && (action === "create" || (!recordId && change?.customerId))) return "estimate";
   if (area === "billing" && (action === "create" || kind === "invoice" || (!recordId && change?.customerId))) return "invoice";
-  if (area === "campaigns" && (action === "create" || (!recordId && change?.name))) return "campaign";
+  if (area === "campaigns") {
+    const channel = typeof change?.channel === "string" ? change.channel : "";
+    const wantsBroadcast = kind === "broadcast" || action === "create_broadcast" || channel === "sms" || channel === "email" || Boolean(change?.body);
+    if (wantsBroadcast && (action === "create" || action === "create_broadcast" || !recordId)) return "broadcast";
+    if (action === "create" || (!recordId && change?.name)) return "campaign";
+  }
+  if (area === "templates" && (action === "create" || (!recordId && (change?.name || change?.body)))) return "message_template";
   if (area === "quoteLinks" && (action === "create" || (!recordId && change?.name))) return "quote_link";
   if (isCatalogArea(area) && (action === "create" || !recordId)) return "area_change";
   return null;

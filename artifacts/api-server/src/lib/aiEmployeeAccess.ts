@@ -25,6 +25,7 @@ export type AiAreaId =
   | "billing"
   | "estimates"
   | "campaigns"
+  | "templates"
   | "quoteLinks"
   | "reports"
   | "callbacks"
@@ -177,17 +178,26 @@ export const AI_AREAS: ReadonlyArray<{
   {
     id: "campaigns",
     label: "Campaigns",
-    description: "Marketing campaign name and channel.",
-    group: "Growth",
+    description: "Marketing campaigns, plus text or email campaign copy. Sends still follow receive-texts, receive-emails, and unsubscribe.",
+    group: "Marketing",
     view: ["ai.view.campaigns"],
     edit: ["ai.edit.campaigns"],
     draft: "ai.draftWrite.campaigns",
   },
   {
+    id: "templates",
+    label: "Templates",
+    description: "Text and email campaign templates and communication templates.",
+    group: "Marketing",
+    view: ["ai.view.templates"],
+    edit: ["ai.edit.templates"],
+    draft: "ai.draftWrite.templates",
+  },
+  {
     id: "quoteLinks",
     label: "Quote links",
     description: "Tracked quote links and QR codes.",
-    group: "Growth",
+    group: "Marketing",
     view: ["ai.view.quoteLinks"],
     edit: ["ai.edit.quoteLinks"],
     draft: "ai.draftWrite.quoteLinks",

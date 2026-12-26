@@ -20226,7 +20226,7 @@ export const ActAsAiEmployeeParams = zod.object({
 })
 
 export const ActAsAiEmployeeBody = zod.object({
-  "area": zod.enum(['customers', 'leads', 'jobs', 'visits', 'dailyTasks', 'equipment', 'forms', 'crews', 'routes', 'dispatch', 'blueprints', 'timeTracking', 'efficiency', 'payroll', 'waitlist', 'services', 'pricing', 'tasks', 'billing', 'estimates', 'campaigns', 'quoteLinks', 'reports', 'callbacks', 'whiteboard', 'operatingSystem', 'calls', 'followUpQueue', 'portalInbox', 'staffMessages']),
+  "area": zod.enum(['customers', 'leads', 'jobs', 'visits', 'dailyTasks', 'equipment', 'forms', 'crews', 'routes', 'dispatch', 'blueprints', 'timeTracking', 'efficiency', 'payroll', 'waitlist', 'services', 'pricing', 'tasks', 'billing', 'estimates', 'campaigns', 'templates', 'quoteLinks', 'reports', 'callbacks', 'whiteboard', 'operatingSystem', 'calls', 'followUpQueue', 'portalInbox', 'staffMessages']),
   "mode": zod.enum(['view', 'edit']),
   "provider": zod.enum(['openai', 'anthropic', 'google', 'grok', 'custom']),
   "instruction": zod.string(),

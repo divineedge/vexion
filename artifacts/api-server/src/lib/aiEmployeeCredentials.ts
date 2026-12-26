@@ -4,6 +4,7 @@ import {
   aiEmployeeAccessCodesTable,
   aiEmployeeGrantsTable,
   db,
+  ensureAiEmployeeAccessSchema,
   externalConnectionsTable,
   usersTable,
 } from "@workspace/db";
@@ -56,6 +57,7 @@ function connectionExpiry(): Date {
 }
 
 export async function credentialsForEmployees(tenantId: number): Promise<Map<number, AiEmployeeCredentialPublic>> {
+  await ensureAiEmployeeAccessSchema();
   const rows = await db.select({
     employeeId: aiEmployeeAccessCodesTable.employeeId,
     accessCodePrefix: aiEmployeeAccessCodesTable.accessCodePrefix,
@@ -79,6 +81,7 @@ export async function issueAiEmployeeCredentials(input: {
   createdByUserId: number;
   employeeName: string;
 }): Promise<AiEmployeeIssuedCodes> {
+  await ensureAiEmployeeAccessSchema();
   const api = makeExternalToken();
   const access = makeAccessCode();
   const [existing] = await db.select().from(externalConnectionsTable).where(and(
@@ -144,6 +147,7 @@ export async function rotateAiEmployeeCredentials(input: {
   employeeId: number;
   target: "api" | "access" | "both";
 }): Promise<AiEmployeeIssuedCodes | { error: string; status: number }> {
+  await ensureAiEmployeeAccessSchema();
   const [row] = await db.select({
     access: aiEmployeeAccessCodesTable,
     connection: externalConnectionsTable,
@@ -194,6 +198,7 @@ export async function rotateAiEmployeeCredentials(input: {
 }
 
 export async function revokeAiEmployeeCredentials(tenantId: number, employeeId: number): Promise<boolean> {
+  await ensureAiEmployeeAccessSchema();
   const [row] = await db.select({
     connectionId: aiEmployeeAccessCodesTable.connectionId,
   }).from(aiEmployeeAccessCodesTable).where(and(
@@ -229,6 +234,7 @@ function accessCodeFromRequest(req: Request): string | null {
 export async function authorizeAiEmployeeApi(req: Request): Promise<
   { ok: true; context: AiEmployeeApiContext } | { ok: false; status: number; error: string }
 > {
+  await ensureAiEmployeeAccessSchema();
   const apiCode = bearerFromRequest(req);
   const accessCode = accessCodeFromRequest(req);
   if (!apiCode || !API_CODE_RE.test(apiCode) || !accessCode) {

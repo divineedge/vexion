@@ -262,6 +262,27 @@ describe.skipIf(!RUN)("AI employee access codes", () => {
     expect(afterRename.email).toBe(stored.email);
   });
 
+  it("creates codes later for an employee who does not have them yet", async () => {
+    const passwordHash = await bcrypt.hash("unused-ai-employee", 4);
+    const [employee] = await db.insert(usersTable).values({
+      tenantId: tenant, role: "ai_employee", name: "Hub Legacy", email: `hub-legacy-${suffix}@ai.invalid`, passwordHash, isActive: true,
+    }).returning();
+    const created = await request(app).post(`/ai-hub/employees/${employee.id}/credentials`).set("x-qa-user", "office");
+    expect(created.status).toBe(201);
+    expect(created.body.apiCode).toMatch(/^eac_/);
+    expect(created.body.accessCode).toMatch(/^aea_/);
+    expect(created.body.credentials.active).toBe(true);
+
+    const listed = await request(app).get("/external-access/connections").set("x-staff-session", ownerSession);
+    expect(listed.status).toBe(200);
+    const row = listed.body.find((item: { employeeId: number | null }) => item.employeeId === employee.id);
+    expect(row?.employeeName).toBe("Hub Legacy");
+
+    const revoked = await request(app).post(`/external-access/connections/${row.id}/revoke`).set("x-staff-session", officeSession);
+    expect(revoked.status).toBe(200);
+    expect((await asEmployee(created.body.apiCode, created.body.accessCode).get("/ai-employee-api/v1/me")).status).toBe(403);
+  });
+
   it("lists AI employee codes in Settings API access and lets an office admin disconnect them", async () => {
     const created = await request(app).post("/ai-hub/employees").set("x-qa-user", "office").send({ name: "Settings Bot" });
     expect(created.status).toBe(201);

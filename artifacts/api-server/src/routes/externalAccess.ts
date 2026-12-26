@@ -1,6 +1,6 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
-import { db, externalAccessAuditTable, externalConnectionRateLimitsTable, externalConnectionsTable, externalOAuthClientsTable, usersTable } from "@workspace/db";
+import { db, ensureAiEmployeeAccessSchema, externalAccessAuditTable, externalConnectionRateLimitsTable, externalConnectionsTable, externalOAuthClientsTable, usersTable } from "@workspace/db";
 import { decryptSecretConfig, encryptSecretConfig } from "../lib/secretsCrypto";
 import { isAdminRole, isOwnerRole } from "../lib/roles";
 import { requireVerifiedStaff, verifiedStaffIdentity } from "../lib/verifiedStaff";
@@ -44,6 +44,7 @@ router.get("/external-access/catalog", async (req, res): Promise<void> => {
 
 router.get("/external-access/connections", async (req, res): Promise<void> => {
   const identity = await requireAdmin(req, res); if (!identity) return;
+  await ensureAiEmployeeAccessSchema();
   const owner = await isOwnerRole(identity.tenantId, identity.userId);
   const rows = await db.select({
     connection: externalConnectionsTable,
@@ -65,6 +66,7 @@ router.get("/external-access/connections", async (req, res): Promise<void> => {
 
 router.post("/external-access/connections", async (req, res): Promise<void> => {
   const identity = await requireOwner(req, res); if (!identity) return;
+  await ensureAiEmployeeAccessSchema();
   const parsed = validateConnectionInput(req.body);
   if (!parsed.ok) { res.status(400).json({ error: parsed.error }); return; }
   const generated = makeExternalToken();
@@ -81,6 +83,7 @@ router.post("/external-access/connections", async (req, res): Promise<void> => {
 
 router.patch("/external-access/connections/:id", async (req, res): Promise<void> => {
   const identity = await requireOwner(req, res); if (!identity) return;
+  await ensureAiEmployeeAccessSchema();
   const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const [existing] = await db.select().from(externalConnectionsTable).where(and(eq(externalConnectionsTable.id, id), eq(externalConnectionsTable.tenantId, identity.tenantId))).limit(1);
   if (!existing) { res.status(404).json({ error: "Connection not found" }); return; }
@@ -120,6 +123,7 @@ router.patch("/external-access/connections/:id", async (req, res): Promise<void>
 
 router.post("/external-access/connections/:id/rotate", async (req, res): Promise<void> => {
   const identity = await requireOwner(req, res); if (!identity) return;
+  await ensureAiEmployeeAccessSchema();
   const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const [existing] = await db.select().from(externalConnectionsTable).where(and(eq(externalConnectionsTable.id, id), eq(externalConnectionsTable.tenantId, identity.tenantId))).limit(1);
   if (!existing) { res.status(404).json({ error: "Connection not found" }); return; }
@@ -135,6 +139,7 @@ router.post("/external-access/connections/:id/rotate", async (req, res): Promise
 
 router.post("/external-access/connections/:id/revoke", async (req, res): Promise<void> => {
   const identity = await requireAdmin(req, res); if (!identity) return;
+  await ensureAiEmployeeAccessSchema();
   const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const [existing] = await db.select().from(externalConnectionsTable)
     .where(and(eq(externalConnectionsTable.id, id), eq(externalConnectionsTable.tenantId, identity.tenantId))).limit(1);

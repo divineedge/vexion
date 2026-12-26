@@ -10,6 +10,9 @@ import {
   marketingCampaignsTable,
   quoteLinksTable,
   servicesTable,
+  broadcastsTable,
+  broadcastTemplatesTable,
+  communicationTemplatesTable,
 } from "@workspace/db";
 import type { AiAreaId } from "./aiEmployeeAccess";
 import { catalogWork, isCatalogArea } from "./aiEmployeeCatalog";
@@ -54,7 +57,7 @@ export async function prepareAiWork(input: {
   if (input.mode === "edit" && input.area === "pricing") {
     return draftWork(input.tenantId, input.employeeId, "pricing_update", recordId, input.change);
   }
-  const listAreas = new Set(["leads", "estimates", "campaigns", "quoteLinks", "pricing"]);
+  const listAreas = new Set(["leads", "estimates", "campaigns", "templates", "quoteLinks", "pricing"]);
   if (input.mode === "view" && listAreas.has(input.area) && (!Number.isInteger(recordId) || (recordId ?? 0) <= 0)) {
     return listWork(input.tenantId, input.area);
   }
@@ -81,6 +84,7 @@ export async function prepareAiWork(input: {
   if (input.area === "tasks") return taskWork(input.tenantId, input.employeeId, recordId, input.mode, change);
   if (input.area === "estimates") return estimateWork(input.tenantId, recordId!, input.mode);
   if (input.area === "campaigns") return campaignWork(input.tenantId, recordId!, input.mode);
+  if (input.area === "templates") return templateWork(input.tenantId, recordId!, input.mode);
   if (input.area === "quoteLinks") return quoteLinkWork(input.tenantId, recordId!, input.mode);
   return billingWork(input.tenantId, recordId!, input.mode);
 }
@@ -101,10 +105,25 @@ async function listWork(tenantId: number, area: AiAreaId): Promise<WorkResult> {
     return { ok: true, data: { estimates: rows } };
   }
   if (area === "campaigns") {
-    const rows = await db.select({
+    const campaigns = await db.select({
       id: marketingCampaignsTable.id, name: marketingCampaignsTable.name, channel: marketingCampaignsTable.channel,
     }).from(marketingCampaignsTable).where(eq(marketingCampaignsTable.tenantId, tenantId)).limit(40);
-    return { ok: true, data: { campaigns: rows } };
+    const broadcasts = await db.select({
+      id: broadcastsTable.id, channel: broadcastsTable.channel, subject: broadcastsTable.subject,
+      status: broadcastsTable.status, purpose: broadcastsTable.purpose,
+    }).from(broadcastsTable).where(eq(broadcastsTable.tenantId, tenantId)).limit(40);
+    return { ok: true, data: { campaigns, broadcasts } };
+  }
+  if (area === "templates") {
+    const broadcastTemplates = await db.select({
+      id: broadcastTemplatesTable.id, name: broadcastTemplatesTable.name, channel: broadcastTemplatesTable.channel,
+      subject: broadcastTemplatesTable.subject, body: broadcastTemplatesTable.body,
+    }).from(broadcastTemplatesTable).where(eq(broadcastTemplatesTable.tenantId, tenantId)).limit(40);
+    const communicationTemplates = await db.select({
+      id: communicationTemplatesTable.id, name: communicationTemplatesTable.name, channel: communicationTemplatesTable.channel,
+      category: communicationTemplatesTable.category, subject: communicationTemplatesTable.subject, body: communicationTemplatesTable.body,
+    }).from(communicationTemplatesTable).where(eq(communicationTemplatesTable.tenantId, tenantId)).limit(40);
+    return { ok: true, data: { broadcastTemplates, communicationTemplates } };
   }
   if (area === "quoteLinks") {
     const rows = await db.select({
@@ -152,8 +171,28 @@ async function campaignWork(tenantId: number, recordId: number, mode: "view" | "
   const [row] = await db.select({
     id: marketingCampaignsTable.id, name: marketingCampaignsTable.name, channel: marketingCampaignsTable.channel,
   }).from(marketingCampaignsTable).where(and(eq(marketingCampaignsTable.id, recordId), eq(marketingCampaignsTable.tenantId, tenantId))).limit(1);
-  if (!row) return { ok: false, status: 404, error: "Record not found" };
-  return { ok: true, data: row };
+  if (row) return { ok: true, data: row };
+  const [broadcast] = await db.select({
+    id: broadcastsTable.id, channel: broadcastsTable.channel, subject: broadcastsTable.subject,
+    body: broadcastsTable.body, status: broadcastsTable.status, purpose: broadcastsTable.purpose,
+  }).from(broadcastsTable).where(and(eq(broadcastsTable.id, recordId), eq(broadcastsTable.tenantId, tenantId))).limit(1);
+  if (!broadcast) return { ok: false, status: 404, error: "Record not found" };
+  return { ok: true, data: broadcast };
+}
+
+async function templateWork(tenantId: number, recordId: number, mode: "view" | "edit"): Promise<WorkResult> {
+  if (mode === "edit") return { ok: false, status: 400, error: "Choose create to add a template" };
+  const [broadcast] = await db.select({
+    id: broadcastTemplatesTable.id, name: broadcastTemplatesTable.name, channel: broadcastTemplatesTable.channel,
+    subject: broadcastTemplatesTable.subject, body: broadcastTemplatesTable.body,
+  }).from(broadcastTemplatesTable).where(and(eq(broadcastTemplatesTable.id, recordId), eq(broadcastTemplatesTable.tenantId, tenantId))).limit(1);
+  if (broadcast) return { ok: true, data: { ...broadcast, templateKind: "broadcast" } };
+  const [communication] = await db.select({
+    id: communicationTemplatesTable.id, name: communicationTemplatesTable.name, channel: communicationTemplatesTable.channel,
+    category: communicationTemplatesTable.category, subject: communicationTemplatesTable.subject, body: communicationTemplatesTable.body,
+  }).from(communicationTemplatesTable).where(and(eq(communicationTemplatesTable.id, recordId), eq(communicationTemplatesTable.tenantId, tenantId))).limit(1);
+  if (!communication) return { ok: false, status: 404, error: "Record not found" };
+  return { ok: true, data: { ...communication, templateKind: "communication" } };
 }
 
 async function quoteLinkWork(tenantId: number, recordId: number, mode: "view" | "edit"): Promise<WorkResult> {

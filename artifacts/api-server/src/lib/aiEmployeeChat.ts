@@ -8,6 +8,9 @@ import {
   quoteLinksTable,
   servicesTable,
   staffNotesTable,
+  broadcastsTable,
+  broadcastTemplatesTable,
+  communicationTemplatesTable,
 } from "@workspace/db";
 import { aiEmployeeMay } from "./aiEmployeeAccess";
 import { CATALOG_AREAS, listCatalog } from "./aiEmployeeCatalog";
@@ -82,6 +85,20 @@ export async function chatContext(input: {
     context.campaigns = await db.select({
       id: marketingCampaignsTable.id, name: marketingCampaignsTable.name, channel: marketingCampaignsTable.channel,
     }).from(marketingCampaignsTable).where(eq(marketingCampaignsTable.tenantId, input.tenantId)).limit(40);
+    context.broadcasts = await db.select({
+      id: broadcastsTable.id, channel: broadcastsTable.channel, subject: broadcastsTable.subject,
+      status: broadcastsTable.status, purpose: broadcastsTable.purpose,
+    }).from(broadcastsTable).where(eq(broadcastsTable.tenantId, input.tenantId)).limit(40);
+  }
+  if (aiEmployeeMay(input.grants, "templates", "view")) {
+    context.broadcastTemplates = await db.select({
+      id: broadcastTemplatesTable.id, name: broadcastTemplatesTable.name, channel: broadcastTemplatesTable.channel,
+      subject: broadcastTemplatesTable.subject,
+    }).from(broadcastTemplatesTable).where(eq(broadcastTemplatesTable.tenantId, input.tenantId)).limit(40);
+    context.communicationTemplates = await db.select({
+      id: communicationTemplatesTable.id, name: communicationTemplatesTable.name, channel: communicationTemplatesTable.channel,
+      category: communicationTemplatesTable.category, subject: communicationTemplatesTable.subject,
+    }).from(communicationTemplatesTable).where(eq(communicationTemplatesTable.tenantId, input.tenantId)).limit(40);
   }
   if (aiEmployeeMay(input.grants, "quoteLinks", "view")) {
     context.quoteLinks = await db.select({

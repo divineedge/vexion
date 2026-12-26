@@ -29,6 +29,9 @@ import {
   tenantsTable,
   usersTable,
   visitsTable,
+  marketingCampaignsTable,
+  broadcastsTable,
+  broadcastTemplatesTable,
 } from "@workspace/db";
 import aiRouter from "./aiEmployees";
 import customersRouter from "./customers";
@@ -315,6 +318,69 @@ describe("AI employee drafts and chat", () => {
     expect((await request(app).post(`/ai-employee-drafts/${drafted.body.record.draftId}/approve`).set("x-qa-user", "office")).status).toBe(200);
     expect(await db.select({ id: visitsTable.id }).from(visitsTable).where(and(
       eq(visitsTable.tenantId, tenant), eq(visitsTable.purpose, "Draft write walkthrough"),
+    ))).toHaveLength(1);
+    await request(app).patch("/ai-employee-settings").send({ autoAdd: false });
+  });
+
+  it("keeps a campaign and template Draft write pending until an employee approves it", async () => {
+    expect((await request(app).patch(`/ai-employees/${employee}`).send({
+      areas: { campaigns: "draft", templates: "draft", quoteLinks: "none" },
+    })).status).toBe(200);
+    const saved = await request(app).get("/ai-employees");
+    const writer = saved.body.employees.find((row: { id: number }) => row.id === employee);
+    expect(writer.areas.campaigns).toBe("draft");
+    expect(writer.areas.templates).toBe("draft");
+    expect(writer.areas.quoteLinks).toBe("none");
+
+    expect((await request(app).patch("/ai-employee-settings").send({ autoAdd: true })).status).toBe(200);
+
+    const campaign = await act({
+      area: "campaigns", mode: "edit",
+      change: { action: "create", name: "Spring mailer draft", channel: "mailer" },
+    });
+    expect(campaign.status).toBe(200);
+    expect(campaign.body.record.draft).toBe(true);
+    expect(campaign.body.record.status).toBe("pending");
+    expect(await db.select({ id: marketingCampaignsTable.id }).from(marketingCampaignsTable).where(and(
+      eq(marketingCampaignsTable.tenantId, tenant), eq(marketingCampaignsTable.name, "Spring mailer draft"),
+    ))).toHaveLength(0);
+
+    const textCampaign = await act({
+      area: "campaigns", mode: "edit",
+      change: { action: "create_broadcast", channel: "sms", body: "Spring cleanup text draft", name: "Spring text" },
+    });
+    expect(textCampaign.status).toBe(200);
+    expect(textCampaign.body.record.draft).toBe(true);
+    expect(await db.select({ id: broadcastsTable.id }).from(broadcastsTable).where(and(
+      eq(broadcastsTable.tenantId, tenant), eq(broadcastsTable.body, "Spring cleanup text draft"),
+    ))).toHaveLength(0);
+
+    const template = await act({
+      area: "templates", mode: "edit",
+      change: { action: "create", name: "Spring email template", channel: "email", subject: "Spring cleanup", body: "Book your spring cleanup." },
+    });
+    expect(template.status).toBe(200);
+    expect(template.body.record.draft).toBe(true);
+    expect(await db.select({ id: broadcastTemplatesTable.id }).from(broadcastTemplatesTable).where(and(
+      eq(broadcastTemplatesTable.tenantId, tenant), eq(broadcastTemplatesTable.name, "Spring email template"),
+    ))).toHaveLength(0);
+
+    const blocked = await act({ area: "quoteLinks", mode: "view" });
+    expect(blocked.status).toBe(403);
+
+    expect((await request(app).post(`/ai-employee-drafts/${campaign.body.record.draftId}/approve`).set("x-qa-user", "office")).status).toBe(200);
+    expect((await request(app).post(`/ai-employee-drafts/${textCampaign.body.record.draftId}/approve`).set("x-qa-user", "office")).status).toBe(200);
+    expect((await request(app).post(`/ai-employee-drafts/${template.body.record.draftId}/approve`).set("x-qa-user", "office")).status).toBe(200);
+
+    expect(await db.select({ id: marketingCampaignsTable.id }).from(marketingCampaignsTable).where(and(
+      eq(marketingCampaignsTable.tenantId, tenant), eq(marketingCampaignsTable.name, "Spring mailer draft"),
+    ))).toHaveLength(1);
+    const [liveBroadcast] = await db.select({ status: broadcastsTable.status, purpose: broadcastsTable.purpose }).from(broadcastsTable).where(and(
+      eq(broadcastsTable.tenantId, tenant), eq(broadcastsTable.body, "Spring cleanup text draft"),
+    ));
+    expect(liveBroadcast).toMatchObject({ status: "draft", purpose: "marketing" });
+    expect(await db.select({ id: broadcastTemplatesTable.id }).from(broadcastTemplatesTable).where(and(
+      eq(broadcastTemplatesTable.tenantId, tenant), eq(broadcastTemplatesTable.name, "Spring email template"),
     ))).toHaveLength(1);
     await request(app).patch("/ai-employee-settings").send({ autoAdd: false });
   });

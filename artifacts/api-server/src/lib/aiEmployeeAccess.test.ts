@@ -77,6 +77,15 @@ describe("AI employee grants", () => {
     expect(aiAreaLevel(quoting.grants, "customers")).toBe("none");
     expect(aiEmployeeMay(quoting.grants, "leads", "edit")).toBe(true);
     expect(aiEmployeeMay(quoting.grants, "campaigns", "view")).toBe(false);
+    expect(aiEmployeeMay(quoting.grants, "templates", "view")).toBe(false);
+
+    const marketing = applyAreaLevels({}, { campaigns: "draft", templates: "view" });
+    expect(marketing.ok).toBe(true);
+    if (!marketing.ok) return;
+    expect(aiAreaLevel(marketing.grants, "campaigns")).toBe("draft");
+    expect(aiAreaLevel(marketing.grants, "templates")).toBe("view");
+    expect(aiEmployeeMay(marketing.grants, "templates", "edit")).toBe(false);
+    expect(aiEmployeeDraftOnly(marketing.grants, "campaigns")).toBe(true);
 
     const legacyBilling = applyAreaLevels({}, { billing: "edit" });
     expect(legacyBilling.ok).toBe(true);

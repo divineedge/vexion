@@ -34,7 +34,8 @@ const JOB_ROLES = [
 const KIND_LABEL: Record<string, string> = {
   customer: 'Customer', customer_update: 'Customer change', lead: 'Lead', estimate: 'Quote', invoice: 'Invoice',
   job: 'Job', job_update: 'Job change', job_price: 'Job price', equipment_update: 'Equipment change',
-  service_update: 'Service change', pricing_update: 'Price change', campaign: 'Campaign', quote_link: 'Quote link', task: 'Task',
+  service_update: 'Service change', pricing_update: 'Price change', campaign: 'Campaign', broadcast: 'Text or email campaign',
+  message_template: 'Template', quote_link: 'Quote link', task: 'Task',
   area_change: 'Area change',
   missing_rule: 'Missing rule', lost: "I'm lost", alert: 'Alert',
 };
@@ -73,7 +74,7 @@ export default function AiEmployeesHubPage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">AI Employees Hub</h1>
         <p className="text-sm text-muted-foreground mt-1">
-          Manage AI employees, answer missing-rule questions, review draft customers and quotes, and edit playbooks.
+          Manage AI employees, answer missing-rule questions, review drafts, and edit playbooks.
           An AI employee cannot see the program, keys, or admin tools.
         </p>
       </div>
@@ -81,7 +82,7 @@ export default function AiEmployeesHubPage() {
         <TabsList className="flex h-auto flex-wrap justify-start gap-1">
           <TabsTrigger value="roster" data-testid="hub-tab-roster">Roster and status</TabsTrigger>
           <TabsTrigger value="questions" data-testid="hub-tab-questions">Questions and alerts</TabsTrigger>
-          <TabsTrigger value="drafts" data-testid="hub-tab-drafts">Draft customers and quotes</TabsTrigger>
+          <TabsTrigger value="drafts" data-testid="hub-tab-drafts">Drafts</TabsTrigger>
           <TabsTrigger value="playbooks" data-testid="hub-tab-playbooks">Playbooks</TabsTrigger>
         </TabsList>
         <TabsContent value="roster" className="mt-4">
@@ -340,9 +341,9 @@ function DraftsTab({ drafts, employees, onChanged }: { drafts: Draft[]; employee
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Draft customers and quotes</CardTitle>
+        <CardTitle>Drafts waiting for approval</CardTitle>
         <CardDescription>
-          Edit a draft, then Approve and Convert to make it a real customer or quote. Until then it stays off the customer page, billing, and portal.
+          Edit a draft, then Approve and Convert. Until then a campaign, template, customer, or quote stays off the live pages. A text or email campaign stays unsent, and marketing sends still follow receive-texts, receive-emails, and unsubscribe.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -355,7 +356,7 @@ function DraftsTab({ drafts, employees, onChanged }: { drafts: Draft[]; employee
             </div>
             <p className="text-xs text-muted-foreground">{names.get(draft.employeeId) ?? 'AI employee'}</p>
             <div className="grid gap-2 sm:grid-cols-2">
-              {Object.entries(draft.payload).filter(([key, value]) => key !== 'recordKind' && key !== 'lineItems' && value !== null && value !== undefined).map(([key]) => (
+              {Object.entries(draft.payload).filter(([key, value]) => !['recordKind', 'lineItems', 'templateKind', 'status', 'audience', 'purpose'].includes(key) && value !== null && value !== undefined).map(([key]) => (
                 <div key={key} className="space-y-1">
                   <Label>{key}</Label>
                   <Input

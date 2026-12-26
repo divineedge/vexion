@@ -424,6 +424,7 @@ export default function BroadcastPanel({ campaigns }: { campaigns: Campaign[] })
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all" className="text-xs">All</SelectItem>
+                <SelectItem value="draft" className="text-xs">Draft</SelectItem>
                 <SelectItem value="completed" className="text-xs">Sent</SelectItem>
                 <SelectItem value="scheduled" className="text-xs">Scheduled</SelectItem>
                 <SelectItem value="failed" className="text-xs">Failed</SelectItem>
@@ -447,7 +448,7 @@ export default function BroadcastPanel({ campaigns }: { campaigns: Campaign[] })
                     <TableCell>
                       <div className="flex items-center gap-1.5 text-sm">
                         {b.channel === 'sms' ? <MessageSquare className="w-3.5 h-3.5" /> : <Mail className="w-3.5 h-3.5" />}
-                        {b.recipientCount}
+                        {b.status === 'draft' ? (b.channel === 'sms' ? 'Text campaign draft' : 'Email campaign draft') : b.recipientCount}
                       </div>
                       <p className="text-xs text-muted-foreground" title={b.status === 'scheduled' && b.scheduledFor ? `Scheduled for ${new Date(b.scheduledFor).toLocaleString()}` : `Created ${new Date(b.createdAt).toLocaleString()}`}>
                         {b.status === 'scheduled' && b.scheduledFor
@@ -457,7 +458,7 @@ export default function BroadcastPanel({ campaigns }: { campaigns: Campaign[] })
                       </p>
                     </TableCell>
                     <TableCell className="text-right text-sm">
-                      {b.status === 'scheduled' || b.status === 'cancelled' ? '—' : `${b.stats?.sent ?? 0} / ${b.recipientCount}`}
+                      {b.status === 'scheduled' || b.status === 'cancelled' || b.status === 'draft' ? '—' : `${b.stats?.sent ?? 0} / ${b.recipientCount}`}
                     </TableCell>
                     <TableCell className="text-right">
                       <Badge variant={statusBadgeVariant(b.status)} className="text-xs" title={`Broadcast status: ${b.status}`}>
@@ -532,7 +533,7 @@ export default function BroadcastPanel({ campaigns }: { campaigns: Campaign[] })
                     {detail.status}
                   </Badge>
                   <div className="flex gap-2">
-                    {((['completed', 'failed', 'cancelled'] as string[]).includes(detail.status)) && (
+                    {((['completed', 'failed', 'cancelled', 'draft'] as string[]).includes(detail.status)) && (
                       <Button
                         variant="outline"
                         size="sm"
@@ -543,9 +544,9 @@ export default function BroadcastPanel({ campaigns }: { campaigns: Campaign[] })
                           setBody(detail.body ?? '');
                           setSelectedBroadcastId(null);
                         }}
-                        title="Use as template for a new broadcast"
+                        title={detail.status === 'draft' ? 'Load this draft into the composer. Sending still uses receive-texts, receive-emails, and unsubscribe.' : 'Use as template for a new broadcast'}
                       >
-                        <Copy className="w-3.5 h-3.5" /> Duplicate
+                        <Copy className="w-3.5 h-3.5" /> {detail.status === 'draft' ? 'Load draft' : 'Duplicate'}
                       </Button>
                     )}
                     {detail.status === 'scheduled' && !editMode && (

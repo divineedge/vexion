@@ -668,7 +668,7 @@ export default function SettingsPage() {
           <TabsTrigger value="notification-templates"><MessageSquare className="w-4 h-4 mr-2" />Message Templates</TabsTrigger>
           <p className="w-full text-[11px] font-semibold uppercase tracking-wide text-muted-foreground px-2 pt-3 first:pt-1">Integrations & developer</p>
           <TabsTrigger value="payments"><CreditCard className="w-4 h-4 mr-2" />Payments & Integrations</TabsTrigger>
-          {isOwner && <TabsTrigger value="api-access"><Zap className="w-4 h-4 mr-2" />API & AI Access</TabsTrigger>}
+          {canManageOffice && <TabsTrigger value="api-access"><Zap className="w-4 h-4 mr-2" />API & AI Access</TabsTrigger>}
           {isOwner && <TabsTrigger value="advanced" data-testid="tab-run-automations"><Shield className="w-4 h-4 mr-2" />Run Automations Manually</TabsTrigger>}
           {isSuperAdmin && <TabsTrigger value="plans"><Shield className="w-4 h-4 mr-2" />Plans</TabsTrigger>}
         </TabsList>
@@ -1888,9 +1888,9 @@ export default function SettingsPage() {
 
         {/* ── Team ── */}
 
-        {isOwner && (
+        {canManageOffice && (
           <TabsContent value="api-access" className="space-y-8 focus-visible:outline-none">
-            <AiEmployeeSettings />
+            {isOwner && <AiEmployeeSettings />}
             <ExternalAccessSettings />
           </TabsContent>
         )}

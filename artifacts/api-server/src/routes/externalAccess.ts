@@ -1,12 +1,13 @@
 import { Router, type IRouter, type Request, type Response } from "express";
-import { and, desc, eq, isNull } from "drizzle-orm";
-import { db, externalAccessAuditTable, externalConnectionRateLimitsTable, externalConnectionsTable, externalOAuthClientsTable } from "@workspace/db";
+import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
+import { db, externalAccessAuditTable, externalConnectionRateLimitsTable, externalConnectionsTable, externalOAuthClientsTable, usersTable } from "@workspace/db";
 import { decryptSecretConfig, encryptSecretConfig } from "../lib/secretsCrypto";
-import { isOwnerRole } from "../lib/roles";
+import { isAdminRole, isOwnerRole } from "../lib/roles";
 import { requireVerifiedStaff, verifiedStaffIdentity } from "../lib/verifiedStaff";
 import {
   appendExternalAudit, externalAccessCatalog, makeExternalToken, serializeConnection, validateConnectionInput,
 } from "../lib/externalAccess";
+import { revokeAiEmployeeCredentials } from "../lib/aiEmployeeCredentials";
 import type { ExternalAreaAccess } from "../lib/externalAreaAccess";
 
 const router: IRouter = Router();
@@ -15,6 +16,14 @@ async function requireOwner(req: Request, res: Response): Promise<{ tenantId: nu
   const identity = verifiedStaffIdentity(res);
   if (!await isOwnerRole(identity.tenantId, identity.userId)) {
     res.status(403).json({ error: "Company owner role required" });
+    return null;
+  }
+  return identity;
+}
+async function requireAdmin(req: Request, res: Response): Promise<{ tenantId: number; userId: number } | null> {
+  const identity = verifiedStaffIdentity(res);
+  if (!await isAdminRole(identity.tenantId, identity.userId)) {
+    res.status(403).json({ error: "Only the owner or office admin can manage AI employee codes" });
     return null;
   }
   return identity;
@@ -34,11 +43,24 @@ router.get("/external-access/catalog", async (req, res): Promise<void> => {
 });
 
 router.get("/external-access/connections", async (req, res): Promise<void> => {
-  const identity = await requireOwner(req, res); if (!identity) return;
-  const rows = await db.select().from(externalConnectionsTable)
-    .where(and(eq(externalConnectionsTable.tenantId, identity.tenantId), isNull(externalConnectionsTable.employeeId)))
+  const identity = await requireAdmin(req, res); if (!identity) return;
+  const owner = await isOwnerRole(identity.tenantId, identity.userId);
+  const rows = await db.select({
+    connection: externalConnectionsTable,
+    employeeName: usersTable.name,
+  }).from(externalConnectionsTable)
+    .leftJoin(usersTable, and(
+      eq(usersTable.id, externalConnectionsTable.employeeId),
+      eq(usersTable.tenantId, externalConnectionsTable.tenantId),
+    ))
+    .where(and(
+      eq(externalConnectionsTable.tenantId, identity.tenantId),
+      owner ? undefined : isNotNull(externalConnectionsTable.employeeId),
+    ))
     .orderBy(desc(externalConnectionsTable.createdAt));
-  res.json(rows.map(serializeConnection));
+  res.json(rows.map((row) => serializeConnection(row.connection, {
+    employeeName: row.connection.employeeId ? (row.employeeName?.trim() || "AI employee") : null,
+  })));
 });
 
 router.post("/external-access/connections", async (req, res): Promise<void> => {
@@ -112,11 +134,29 @@ router.post("/external-access/connections/:id/rotate", async (req, res): Promise
 });
 
 router.post("/external-access/connections/:id/revoke", async (req, res): Promise<void> => {
-  const identity = await requireOwner(req, res); if (!identity) return;
+  const identity = await requireAdmin(req, res); if (!identity) return;
   const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-  const [existingEmployee] = await db.select({ employeeId: externalConnectionsTable.employeeId }).from(externalConnectionsTable)
+  const [existing] = await db.select().from(externalConnectionsTable)
     .where(and(eq(externalConnectionsTable.id, id), eq(externalConnectionsTable.tenantId, identity.tenantId))).limit(1);
-  if (existingEmployee?.employeeId) { res.status(409).json({ error: "Change an AI employee's codes from that employee's setup" }); return; }
+  if (!existing) { res.status(404).json({ error: "Active connection not found" }); return; }
+  if (existing.employeeId) {
+    if (!await revokeAiEmployeeCredentials(identity.tenantId, existing.employeeId)) {
+      res.status(404).json({ error: "Active connection not found" });
+      return;
+    }
+    const [connection] = await db.select().from(externalConnectionsTable).where(eq(externalConnectionsTable.id, existing.id)).limit(1);
+    const [employee] = await db.select({ name: usersTable.name }).from(usersTable).where(and(
+      eq(usersTable.id, existing.employeeId), eq(usersTable.tenantId, identity.tenantId),
+    )).limit(1);
+    await db.delete(externalConnectionRateLimitsTable).where(eq(externalConnectionRateLimitsTable.connectionId, existing.id));
+    if (connection) await auditStaffConnection(connection, "connection.revoked", req);
+    res.json(serializeConnection(connection ?? existing, { employeeName: employee?.name.trim() || "AI employee" }));
+    return;
+  }
+  if (!await isOwnerRole(identity.tenantId, identity.userId)) {
+    res.status(403).json({ error: "Company owner role required" });
+    return;
+  }
   const [connection] = await db.update(externalConnectionsTable).set({ revokedAt: new Date(), enabled: false })
     .where(and(eq(externalConnectionsTable.id, id), eq(externalConnectionsTable.tenantId, identity.tenantId), isNull(externalConnectionsTable.revokedAt), isNull(externalConnectionsTable.employeeId))).returning();
   if (!connection) { res.status(404).json({ error: "Active connection not found" }); return; }

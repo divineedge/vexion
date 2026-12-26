@@ -25,6 +25,7 @@ import {
   db,
   externalConnectionsTable,
   pool,
+  staffSessionsTable,
   tenantsTable,
   usersTable,
 } from "@workspace/db";
@@ -33,6 +34,7 @@ import hubRouter from "./aiEmployeeHub";
 import apiRouter from "./aiEmployeeApi";
 import authRouter from "./auth";
 import externalRestRouter from "./externalRest";
+import externalAccessRouter from "./externalAccess";
 
 const RUN = !!process.env.DATABASE_URL;
 
@@ -44,6 +46,8 @@ describe.skipIf(!RUN)("AI employee access codes", () => {
   let owner = 0;
   let office = 0;
   let customerId = 0;
+  let ownerSession = "";
+  let officeSession = "";
   const suffix = randomBytes(4).toString("hex");
 
   app.use((req, _res, next) => {
@@ -59,6 +63,7 @@ describe.skipIf(!RUN)("AI employee access codes", () => {
   app.use(authRouter);
   app.use(aiRouter);
   app.use(hubRouter);
+  app.use(externalAccessRouter);
 
   const asEmployee = (apiCode: string, accessCode: string) => ({
     get: (path: string) => request(app).get(path).set("authorization", `Bearer ${apiCode}`).set("x-access-code", accessCode),
@@ -98,6 +103,13 @@ describe.skipIf(!RUN)("AI employee access codes", () => {
     customerId = (await db.insert(customersTable).values({
       tenantId: tenant, name: "Pat Secret", email: `pat-codes-${suffix}@example.invalid`, phone: "555-0199", company: "Original Co",
     }).returning())[0].id;
+    ownerSession = randomBytes(32).toString("hex");
+    officeSession = randomBytes(32).toString("hex");
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    await db.insert(staffSessionsTable).values([
+      { tenantId: tenant, userId: owner, tokenHash: createHash("sha256").update(ownerSession).digest("hex"), expiresAt },
+      { tenantId: tenant, userId: office, tokenHash: createHash("sha256").update(officeSession).digest("hex"), expiresAt },
+    ]);
   });
 
   afterAll(async () => {
@@ -248,6 +260,36 @@ describe.skipIf(!RUN)("AI employee access codes", () => {
     expect(renamed.body.name).toBe("Renamed Without Email");
     const [afterRename] = await db.select({ email: usersTable.email }).from(usersTable).where(eq(usersTable.id, created.body.id));
     expect(afterRename.email).toBe(stored.email);
+  });
+
+  it("lists AI employee codes in Settings API access and lets an office admin disconnect them", async () => {
+    const created = await request(app).post("/ai-hub/employees").set("x-qa-user", "office").send({ name: "Settings Bot" });
+    expect(created.status).toBe(201);
+    expect(created.body.apiCode).toMatch(/^eac_/);
+    expect(created.body.accessCode).toMatch(/^aea_/);
+
+    const listed = await request(app).get("/external-access/connections").set("x-staff-session", ownerSession);
+    expect(listed.status).toBe(200);
+    const row = listed.body.find((item: { employeeId: number | null }) => item.employeeId === created.body.id);
+    expect(row).toBeTruthy();
+    expect(row.employeeName).toBe("Settings Bot");
+    expect(row.name).toContain("Settings Bot");
+    expect(JSON.stringify(listed.body)).not.toContain(created.body.apiCode);
+    expect(JSON.stringify(listed.body)).not.toContain(created.body.accessCode);
+
+    const officeListed = await request(app).get("/external-access/connections").set("x-staff-session", officeSession);
+    expect(officeListed.status).toBe(200);
+    expect(officeListed.body.some((item: { employeeId: number | null }) => item.employeeId === created.body.id)).toBe(true);
+    expect(officeListed.body.every((item: { employeeId: number | null }) => item.employeeId != null)).toBe(true);
+
+    expect((await asEmployee(created.body.apiCode, created.body.accessCode).get("/ai-employee-api/v1/me")).status).toBe(200);
+    const revoked = await request(app).post(`/external-access/connections/${row.id}/revoke`).set("x-staff-session", officeSession);
+    expect(revoked.status).toBe(200);
+    expect(revoked.body.employeeName).toBe("Settings Bot");
+    expect((await asEmployee(created.body.apiCode, created.body.accessCode).get("/ai-employee-api/v1/me")).status).toBe(403);
+
+    const after = await request(app).get("/ai-hub").set("x-qa-user", "office");
+    expect(after.body.employees.find((item: { id: number }) => item.id === created.body.id).credentials.active).toBe(false);
   });
 
   it("does not let an employee API code open the business-wide external API", async () => {

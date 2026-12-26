@@ -148,7 +148,10 @@ export function validateConnectionInput(input: unknown, partial = false): { ok: 
   return { ok: true, data: out };
 }
 
-export function serializeConnection(row: typeof externalConnectionsTable.$inferSelect) {
+export function serializeConnection(
+  row: typeof externalConnectionsTable.$inferSelect,
+  extra?: { employeeName?: string | null },
+) {
   const grant = grantForConnection(row);
   return {
     id: row.id, name: row.name, description: row.description, mode: row.mode, provider: row.provider,
@@ -157,6 +160,8 @@ export function serializeConnection(row: typeof externalConnectionsTable.$inferS
     revokedAt: row.revokedAt?.toISOString() ?? null, lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(), tokenPrefix: row.tokenPrefix,
     webhookSecretConfigured: Boolean(row.webhookSecretEncrypted),
+    employeeId: row.employeeId ?? null,
+    employeeName: extra?.employeeName ?? null,
   };
 }
 

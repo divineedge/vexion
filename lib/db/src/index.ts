@@ -144,6 +144,15 @@ async function ensureAiEmployeeTables(): Promise<void> {
   } catch (error) {
     if (!ignorable(error)) throw error;
   }
+  await ensureAiEmployeeAccessSchema();
+}
+
+/** Additive credential tables. Safe to call again if a process started before these columns existed. */
+export async function ensureAiEmployeeAccessSchema(): Promise<void> {
+  const ignorable = (error: unknown) => {
+    const message = error instanceof Error ? error.message : String(error);
+    return /does not exist/i.test(message);
+  };
   try {
     await pool.query(`ALTER TABLE external_connections ADD COLUMN IF NOT EXISTS employee_id integer REFERENCES users(id) ON DELETE CASCADE`);
     await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS external_connections_employee_uidx ON external_connections (employee_id) WHERE employee_id IS NOT NULL`);

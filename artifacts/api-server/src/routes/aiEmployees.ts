@@ -13,7 +13,9 @@ import { AI_EMPLOYEE_ROLE, isAdminRole, isAiEmployeeJobRole, isOwnerRole } from 
 import { SoftwareCapacityError, withSoftwareCapacity } from "../lib/experienceCore";
 import {
   AI_AREAS,
+  aiEmployeeDraftOnly,
   aiEmployeeMay,
+  aiEmployeeMayAnyView,
   applyAreaLevels,
   areasSnapshot,
   readGrantMap,
@@ -170,7 +172,7 @@ router.get("/ai-employees", async (req, res): Promise<void> => {
   const jobByUser = new Map(grantRows.map((row) => [row.userId, row.jobRole && isAiEmployeeJobRole(row.jobRole) ? row.jobRole : null]));
   const connections = await listConnections(owner.tenantId);
   res.json({
-    areas: AI_AREAS.map((area) => ({ id: area.id, label: area.label, description: area.description, canEdit: area.edit.length > 0 })),
+    areas: AI_AREAS.map((area) => ({ id: area.id, label: area.label, description: area.description, group: area.group, canEdit: area.edit.length > 0 })),
     employees: users.map((user) => presentEmployee(user, byUser.get(user.id) ?? {}, jobByUser.get(user.id) ?? null)),
     providers: { available: AI_PROVIDER_CATALOG, connections },
     autoAdd: await companyAutoAdd(owner.tenantId),
@@ -245,8 +247,8 @@ router.post("/ai-employees/:id/chat", async (req, res): Promise<void> => {
   if (!question || question.length > 2000) { res.status(400).json({ error: "Question is required" }); return; }
   if (wallBlocks(question)) { res.status(403).json(wallRefusal()); return; }
   const grants = await grantsFor(staff.tenantId, user.id);
-  if (!aiEmployeeMay(grants, "jobs", "view") && !aiEmployeeMay(grants, "customers", "view")) {
-    res.status(403).json({ error: "This AI employee cannot view jobs or customers" });
+  if (!aiEmployeeMayAnyView(grants)) {
+    res.status(403).json({ error: "This AI employee cannot view any area yet" });
     return;
   }
   const providerId = typeof req.body?.provider === "string" ? req.body.provider : "openai";
@@ -388,6 +390,7 @@ router.post("/ai-employees/:id/act", async (req, res): Promise<void> => {
     mode,
     recordId,
     change,
+    draftOnly: mode === "edit" && aiEmployeeDraftOnly(grants, area),
   });
   if (!prepared.ok) { res.status(prepared.status).json({ error: prepared.error }); return; }
   if (!contextIsSafe(prepared.data, [connected])) { res.status(500).json({ error: "Work context was blocked" }); return; }

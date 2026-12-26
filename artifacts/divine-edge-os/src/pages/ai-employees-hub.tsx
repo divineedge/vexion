@@ -12,9 +12,9 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
-
-type AccessLevel = 'none' | 'view' | 'edit';
-type Area = { id: string; label: string; description: string; canEdit: boolean };
+import { AiPermissionHelp } from '@/components/settings/AiPermissionHelp';
+import { AiPermissionGrid, type AccessLevel } from '@/components/settings/AiPermissionGrid';
+type Area = { id: string; label: string; description: string; canEdit: boolean; group?: string };
 type Employee = {
   id: number; name: string; displayName?: string; email: string; isActive: boolean;
   role: string; jobRole: string | null; areas: Record<string, AccessLevel>; status: string;
@@ -32,7 +32,10 @@ const JOB_ROLES = [
 ] as const;
 
 const KIND_LABEL: Record<string, string> = {
-  customer: 'Customer', estimate: 'Quote', invoice: 'Invoice', job: 'Job', job_price: 'Job price',
+  customer: 'Customer', customer_update: 'Customer change', lead: 'Lead', estimate: 'Quote', invoice: 'Invoice',
+  job: 'Job', job_update: 'Job change', job_price: 'Job price', equipment_update: 'Equipment change',
+  service_update: 'Service change', pricing_update: 'Price change', campaign: 'Campaign', quote_link: 'Quote link', task: 'Task',
+  area_change: 'Area change',
   missing_rule: 'Missing rule', lost: "I'm lost", alert: 'Alert',
 };
 
@@ -122,10 +125,16 @@ function RosterTab({ areas, employees, onChanged }: { areas: Area[]; employees: 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Roster and status</CardTitle>
-        <CardDescription>
-          Each AI employee is a user in this business. The job role is a label. It does not give a staff login, office permissions, or code access.
-        </CardDescription>
+        <div className="flex items-start justify-between gap-3">
+          <div className="space-y-1.5">
+            <CardTitle>Roster and status</CardTitle>
+            <CardDescription>
+              Each AI employee is a user in this business. The job role is a label. It does not give a staff login, office permissions, or code access.
+              Read is view only. Write can create or change records. Draft write prepares a change that waits for an employee to approve.
+            </CardDescription>
+          </div>
+          <AiPermissionHelp testId="hub-permission-help" />
+        </div>
       </CardHeader>
       <CardContent className="space-y-6">
         <div className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end">
@@ -189,21 +198,14 @@ function EmployeeCard({ employee, areas, onChanged }: { employee: Employee; area
           <Switch checked={employee.isActive} onCheckedChange={(checked) => { void patch({ isActive: checked }); }} data-testid={`hub-employee-active-${employee.id}`} />
         </div>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        {areas.map((area) => (
-          <div key={area.id} className="space-y-1">
-            <Label>{area.label}</Label>
-            <Select value={employee.areas[area.id] ?? 'none'} onValueChange={(value) => { void patch({ areas: { [area.id]: value } }); }}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">Off</SelectItem>
-                <SelectItem value="view">Read</SelectItem>
-                {area.canEdit && <SelectItem value="edit">Write</SelectItem>}
-              </SelectContent>
-            </Select>
-          </div>
-        ))}
-      </div>
+      <AiPermissionGrid
+        employeeId={employee.id}
+        employeeName={employee.displayName ?? employee.name}
+        areas={areas}
+        values={employee.areas}
+        testPrefix="hub"
+        onChange={(areaId, level) => { void patch({ areas: { [areaId]: level } }); }}
+      />
     </div>
   );
 }

@@ -5,12 +5,34 @@ import {
   aiEmployeeSettingsTable,
   customersTable,
   db,
+  equipmentTable,
   estimatesTable,
+  internalTasksTable,
   invoicesTable,
   jobsTable,
+  marketingCampaignsTable,
+  quoteLinksTable,
+  servicesTable,
 } from "@workspace/db";
+import { applyCatalogChange, buildCatalogDraft, isCatalogArea } from "./aiEmployeeCatalog";
 
-export const DRAFT_KINDS = ["customer", "job", "job_price", "invoice", "estimate"] as const;
+export const DRAFT_KINDS = [
+  "customer",
+  "customer_update",
+  "lead",
+  "job",
+  "job_update",
+  "job_price",
+  "invoice",
+  "estimate",
+  "equipment_update",
+  "service_update",
+  "pricing_update",
+  "campaign",
+  "quote_link",
+  "task",
+  "area_change",
+] as const;
 export type DraftKind = (typeof DRAFT_KINDS)[number];
 
 export type DraftRecord = {
@@ -95,7 +117,7 @@ export async function buildDraftPayload(
   recordId?: number,
 ): Promise<{ ok: true; payload: Record<string, unknown>; targetId: number | null } | { ok: false; status: number; error: string }> {
   const input = change ?? {};
-  if (kind === "customer") {
+  if (kind === "customer" || kind === "lead") {
     const name = text(input.name, 120);
     const email = text(input.email, 200);
     const phone = text(input.phone, 40);
@@ -116,7 +138,7 @@ export async function buildDraftPayload(
         physicalState: text(input.physicalState, 40),
         physicalZip: text(input.physicalZip, 20),
         customerType: text(input.customerType, 80),
-        recordKind: "customer",
+        recordKind: kind === "lead" ? "lead" : "customer",
       },
     };
   }
@@ -168,11 +190,103 @@ export async function buildDraftPayload(
       payload: { customerId, notes, description, total, subtotal: total, tax: 0, status: "draft", lineItems },
     };
   }
+  if (kind === "customer_update") {
+    const customerId = recordId ?? id(input.customerId);
+    const company = text(input.company, 120);
+    if (!customerId) return { ok: false, status: 400, error: "recordId is required" };
+    if (!company) return { ok: false, status: 400, error: "company is required" };
+    const [customer] = await db.select({
+      id: customersTable.id, name: customersTable.name, company: customersTable.company,
+    }).from(customersTable).where(and(eq(customersTable.id, customerId), eq(customersTable.tenantId, tenantId))).limit(1);
+    if (!customer) return { ok: false, status: 404, error: "Record not found" };
+    return {
+      ok: true,
+      targetId: customer.id,
+      payload: { customerId: customer.id, name: customer.name, company, previousCompany: customer.company },
+    };
+  }
+  if (kind === "job_update") {
+    const jobId = recordId ?? id(input.jobId);
+    const title = text(input.title, 120);
+    if (!jobId) return { ok: false, status: 400, error: "recordId is required" };
+    if (!title) return { ok: false, status: 400, error: "title is required" };
+    const [job] = await db.select({ id: jobsTable.id, title: jobsTable.title }).from(jobsTable)
+      .where(and(eq(jobsTable.id, jobId), eq(jobsTable.tenantId, tenantId))).limit(1);
+    if (!job) return { ok: false, status: 404, error: "Record not found" };
+    return { ok: true, targetId: job.id, payload: { jobId: job.id, title, previousTitle: job.title } };
+  }
+  if (kind === "equipment_update") {
+    const equipmentId = recordId ?? id(input.equipmentId);
+    const name = text(input.name, 120);
+    if (!equipmentId) return { ok: false, status: 400, error: "recordId is required" };
+    if (!name) return { ok: false, status: 400, error: "name is required" };
+    const [equipment] = await db.select({ id: equipmentTable.id, name: equipmentTable.name }).from(equipmentTable)
+      .where(and(eq(equipmentTable.id, equipmentId), eq(equipmentTable.tenantId, tenantId))).limit(1);
+    if (!equipment) return { ok: false, status: 404, error: "Record not found" };
+    return { ok: true, targetId: equipment.id, payload: { equipmentId: equipment.id, name, previousName: equipment.name } };
+  }
+  if (kind === "service_update") {
+    const serviceId = recordId ?? id(input.serviceId);
+    const name = text(input.name, 120);
+    if (!serviceId) return { ok: false, status: 400, error: "recordId is required" };
+    if (!name) return { ok: false, status: 400, error: "name is required" };
+    const [service] = await db.select({ id: servicesTable.id, name: servicesTable.name }).from(servicesTable)
+      .where(and(eq(servicesTable.id, serviceId), eq(servicesTable.tenantId, tenantId))).limit(1);
+    if (!service) return { ok: false, status: 404, error: "Record not found" };
+    return { ok: true, targetId: service.id, payload: { serviceId: service.id, name, previousName: service.name } };
+  }
+  if (kind === "task") {
+    const title = text(input.title, 120);
+    if (!title) return { ok: false, status: 400, error: "title is required" };
+    return { ok: true, targetId: null, payload: { title, status: "open" } };
+  }
+  if (kind === "pricing_update") {
+    const serviceId = recordId ?? id(input.serviceId);
+    const basePrice = money(input.basePrice ?? input.price);
+    if (!serviceId) return { ok: false, status: 400, error: "recordId is required" };
+    if (basePrice === null) return { ok: false, status: 400, error: "basePrice must be a dollar amount" };
+    const [service] = await db.select({
+      id: servicesTable.id, name: servicesTable.name, basePrice: servicesTable.basePrice,
+    }).from(servicesTable).where(and(eq(servicesTable.id, serviceId), eq(servicesTable.tenantId, tenantId))).limit(1);
+    if (!service) return { ok: false, status: 404, error: "Record not found" };
+    return {
+      ok: true,
+      targetId: service.id,
+      payload: { serviceId: service.id, name: service.name, basePrice, previousPrice: service.basePrice },
+    };
+  }
+  if (kind === "campaign") {
+    const name = text(input.name, 120);
+    const channel = text(input.channel, 40);
+    if (!name || !channel) return { ok: false, status: 400, error: "name and channel are required" };
+    if (channel === "google_ads" || channel === "facebook") {
+      return { ok: false, status: 400, error: "Google and Facebook ads are tracked in Ads, not as campaigns." };
+    }
+    return { ok: true, targetId: null, payload: { name, channel, notes: text(input.notes, 2000) } };
+  }
+  if (kind === "quote_link") {
+    const name = text(input.name, 120);
+    const channel = text(input.channel, 40);
+    if (!name || !channel) return { ok: false, status: 400, error: "name and channel are required" };
+    const purpose = input.purpose === "info" ? "info" : "quote";
+    return { ok: true, targetId: null, payload: { name, channel, purpose } };
+  }
+  if (kind === "area_change") {
+    const area = typeof input.area === "string" ? input.area : "";
+    if (!isCatalogArea(area)) return { ok: false, status: 400, error: "Choose a Field Ops or Admin area" };
+    return buildCatalogDraft(tenantId, area, input, recordId);
+  }
   return { ok: false, status: 400, error: "Unknown draft" };
 }
 
-async function promote(tenantId: number, kind: DraftKind, payload: Record<string, unknown>, targetId: number | null): Promise<number> {
-  if (kind === "customer") {
+async function promote(
+  tenantId: number,
+  kind: DraftKind,
+  payload: Record<string, unknown>,
+  targetId: number | null,
+  employeeId: number,
+): Promise<number> {
+  if (kind === "customer" || kind === "lead") {
     const [created] = await db.insert(customersTable).values({
       tenantId,
       name: String(payload.name),
@@ -189,7 +303,7 @@ async function promote(tenantId: number, kind: DraftKind, payload: Record<string
       physicalState: typeof payload.physicalState === "string" ? payload.physicalState : null,
       physicalZip: typeof payload.physicalZip === "string" ? payload.physicalZip : null,
       customerType: typeof payload.customerType === "string" ? payload.customerType : null,
-      recordKind: "customer",
+      recordKind: kind === "lead" ? "lead" : "customer",
     }).returning({ id: customersTable.id });
     return created.id;
   }
@@ -233,20 +347,103 @@ async function promote(tenantId: number, kind: DraftKind, payload: Record<string
     }).returning({ id: invoicesTable.id });
     return created.id;
   }
-  const customerId = id(payload.customerId);
-  const total = money(payload.total) ?? 0;
-  if (!customerId) throw new Error("Estimate draft is incomplete");
-  const [created] = await db.insert(estimatesTable).values({
-    tenantId,
-    customerId,
-    status: "draft",
-    subtotal: total,
-    tax: 0,
-    total,
-    notes: typeof payload.notes === "string" ? payload.notes : null,
-    lineItems: Array.isArray(payload.lineItems) ? payload.lineItems : [],
-  }).returning({ id: estimatesTable.id });
-  return created.id;
+  if (kind === "estimate") {
+    const customerId = id(payload.customerId);
+    const total = money(payload.total) ?? 0;
+    if (!customerId) throw new Error("Estimate draft is incomplete");
+    const [created] = await db.insert(estimatesTable).values({
+      tenantId,
+      customerId,
+      status: "draft",
+      subtotal: total,
+      tax: 0,
+      total,
+      notes: typeof payload.notes === "string" ? payload.notes : null,
+      lineItems: Array.isArray(payload.lineItems) ? payload.lineItems : [],
+    }).returning({ id: estimatesTable.id });
+    return created.id;
+  }
+  if (kind === "customer_update") {
+    const customerId = targetId ?? id(payload.customerId);
+    const company = text(payload.company, 120);
+    if (!customerId || !company) throw new Error("Customer draft is incomplete");
+    const [updated] = await db.update(customersTable).set({ company }).where(and(
+      eq(customersTable.id, customerId), eq(customersTable.tenantId, tenantId),
+    )).returning({ id: customersTable.id });
+    if (!updated) throw new Error("Customer not found");
+    return updated.id;
+  }
+  if (kind === "job_update") {
+    const jobId = targetId ?? id(payload.jobId);
+    const title = text(payload.title, 120);
+    if (!jobId || !title) throw new Error("Job draft is incomplete");
+    const [updated] = await db.update(jobsTable).set({ title }).where(and(
+      eq(jobsTable.id, jobId), eq(jobsTable.tenantId, tenantId),
+    )).returning({ id: jobsTable.id });
+    if (!updated) throw new Error("Job not found");
+    return updated.id;
+  }
+  if (kind === "equipment_update") {
+    const equipmentId = targetId ?? id(payload.equipmentId);
+    const name = text(payload.name, 120);
+    if (!equipmentId || !name) throw new Error("Equipment draft is incomplete");
+    const [updated] = await db.update(equipmentTable).set({ name }).where(and(
+      eq(equipmentTable.id, equipmentId), eq(equipmentTable.tenantId, tenantId),
+    )).returning({ id: equipmentTable.id });
+    if (!updated) throw new Error("Equipment not found");
+    return updated.id;
+  }
+  if (kind === "service_update") {
+    const serviceId = targetId ?? id(payload.serviceId);
+    const name = text(payload.name, 120);
+    if (!serviceId || !name) throw new Error("Service draft is incomplete");
+    const [updated] = await db.update(servicesTable).set({ name }).where(and(
+      eq(servicesTable.id, serviceId), eq(servicesTable.tenantId, tenantId),
+    )).returning({ id: servicesTable.id });
+    if (!updated) throw new Error("Service not found");
+    return updated.id;
+  }
+  if (kind === "task") {
+    const title = text(payload.title, 120);
+    if (!title) throw new Error("Task draft is incomplete");
+    const [created] = await db.insert(internalTasksTable).values({
+      tenantId, title, createdById: employeeId, status: "open",
+    }).returning({ id: internalTasksTable.id });
+    return created.id;
+  }
+  if (kind === "pricing_update") {
+    const serviceId = targetId ?? id(payload.serviceId);
+    const basePrice = money(payload.basePrice);
+    if (!serviceId || basePrice === null) throw new Error("Pricing draft is incomplete");
+    const [updated] = await db.update(servicesTable).set({ basePrice }).where(and(
+      eq(servicesTable.id, serviceId), eq(servicesTable.tenantId, tenantId),
+    )).returning({ id: servicesTable.id });
+    if (!updated) throw new Error("Service not found");
+    return updated.id;
+  }
+  if (kind === "campaign") {
+    const name = text(payload.name, 120);
+    const channel = text(payload.channel, 40);
+    if (!name || !channel) throw new Error("Campaign draft is incomplete");
+    const [created] = await db.insert(marketingCampaignsTable).values({
+      tenantId, name, channel, notes: typeof payload.notes === "string" ? payload.notes : null,
+    }).returning({ id: marketingCampaignsTable.id });
+    return created.id;
+  }
+  if (kind === "quote_link") {
+    const name = text(payload.name, 120);
+    const channel = text(payload.channel, 40);
+    if (!name || !channel) throw new Error("Quote link draft is incomplete");
+    const code = randomBytes(6).toString("hex");
+    const [created] = await db.insert(quoteLinksTable).values({
+      tenantId, code, name, channel, purpose: payload.purpose === "info" ? "info" : "quote", createdBy: employeeId,
+    }).returning({ id: quoteLinksTable.id });
+    return created.id;
+  }
+  if (kind === "area_change") {
+    return applyCatalogChange(tenantId, employeeId, payload, targetId);
+  }
+  throw new Error("Unknown draft");
 }
 
 export async function saveDraft(input: {
@@ -256,8 +453,10 @@ export async function saveDraft(input: {
   payload: Record<string, unknown>;
   targetId: number | null;
   reviewerId?: number;
+  /** Draft write ignores automatic add and stays pending until an employee approves. */
+  forcePending?: boolean;
 }): Promise<DraftRecord> {
-  const autoAdd = await companyAutoAdd(input.tenantId);
+  const autoAdd = input.forcePending ? false : await companyAutoAdd(input.tenantId);
   const [created] = await db.insert(aiEmployeeDraftsTable).values({
     tenantId: input.tenantId,
     employeeId: input.employeeId,
@@ -276,7 +475,7 @@ export async function approveDraft(tenantId: number, draftId: number, reviewerId
   )).limit(1);
   if (!row) throw Object.assign(new Error("Draft not found"), { status: 404 });
   if (row.status !== "pending") throw Object.assign(new Error("Draft is already reviewed"), { status: 409 });
-  const liveId = await promote(tenantId, row.kind as DraftKind, (row.payload ?? {}) as Record<string, unknown>, row.targetId);
+  const liveId = await promote(tenantId, row.kind as DraftKind, (row.payload ?? {}) as Record<string, unknown>, row.targetId, row.employeeId);
   const [updated] = await db.update(aiEmployeeDraftsTable).set({
     status: "approved", liveId, reviewedAt: new Date(), reviewedByUserId: reviewerId,
   }).where(and(eq(aiEmployeeDraftsTable.id, draftId), eq(aiEmployeeDraftsTable.tenantId, tenantId))).returning();
@@ -321,9 +520,28 @@ export function createKindFor(area: string, change: Record<string, unknown> | un
   const action = typeof change?.action === "string" ? change.action : "";
   const kind = typeof change?.kind === "string" ? change.kind : "";
   if (area === "customers" && (action === "create" || (!recordId && change?.name))) return "customer";
+  if (area === "leads" && (action === "create" || (!recordId && change?.name))) return "lead";
   if (area === "jobs" && (kind === "job_price" || (recordId && change?.totalAmount !== undefined && action !== "create"))) return "job_price";
   if (area === "jobs" && (action === "create" || (!recordId && change?.title))) return "job";
-  if (area === "billing" && (kind === "estimate" || action === "create_estimate")) return "estimate";
+  if ((area === "billing" || area === "estimates") && (kind === "estimate" || action === "create_estimate")) return "estimate";
+  if (area === "estimates" && (action === "create" || (!recordId && change?.customerId))) return "estimate";
   if (area === "billing" && (action === "create" || kind === "invoice" || (!recordId && change?.customerId))) return "invoice";
+  if (area === "campaigns" && (action === "create" || (!recordId && change?.name))) return "campaign";
+  if (area === "quoteLinks" && (action === "create" || (!recordId && change?.name))) return "quote_link";
+  if (isCatalogArea(area) && (action === "create" || !recordId)) return "area_change";
+  return null;
+}
+
+/** Every Draft write change stays a draft, including updates that Write still applies live. */
+export function draftWriteKindFor(area: string, change: Record<string, unknown> | undefined, recordId?: number): DraftKind | null {
+  const created = createKindFor(area, change, recordId);
+  if (created) return created;
+  if (area === "customers" && recordId) return "customer_update";
+  if (area === "jobs" && recordId) return "job_update";
+  if (area === "equipment" && recordId) return "equipment_update";
+  if (area === "services" && recordId) return "service_update";
+  if (area === "pricing" && recordId) return "pricing_update";
+  if (area === "tasks") return "task";
+  if (isCatalogArea(area)) return "area_change";
   return null;
 }

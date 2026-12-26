@@ -6,4 +6,4 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type AiEmployeeAreas = {[key: string]: 'none' | 'view' | 'edit'};
+export type AiEmployeeAreas = {[key: string]: 'none' | 'view' | 'draft' | 'edit'};

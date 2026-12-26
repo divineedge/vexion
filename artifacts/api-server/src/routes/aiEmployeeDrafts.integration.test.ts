@@ -28,6 +28,7 @@ import {
   staffNotesTable,
   tenantsTable,
   usersTable,
+  visitsTable,
 } from "@workspace/db";
 import aiRouter from "./aiEmployees";
 import customersRouter from "./customers";
@@ -251,6 +252,71 @@ describe("AI employee drafts and chat", () => {
     expect(blocked.status).toBe(403);
     expect(calls).toHaveLength(0);
     expect(JSON.stringify(blocked.body)).not.toContain(SECRET);
+  });
+
+  it("keeps a draft-write change pending even when automatic add is on", async () => {
+    expect((await request(app).patch(`/ai-employees/${employee}`).send({
+      areas: { customers: "draft", jobs: "edit" },
+    })).status).toBe(200);
+    const saved = await request(app).get("/ai-employees");
+    const writer = saved.body.employees.find((row: { id: number }) => row.id === employee);
+    expect(writer.areas.customers).toBe("draft");
+    expect(writer.areas.jobs).toBe("edit");
+
+    expect((await request(app).patch("/ai-employee-settings").send({ autoAdd: true })).status).toBe(200);
+    const drafted = await act({
+      area: "customers", mode: "edit",
+      change: { action: "create", name: "Draft Write Quinn", email: `draft-write-${suffix}@example.invalid`, phone: "555-0177" },
+    });
+    expect(drafted.status).toBe(200);
+    expect(drafted.body.record.draft).toBe(true);
+    expect(drafted.body.record.status).toBe("pending");
+    expect(JSON.stringify((await request(app).get("/customers")).body)).not.toContain("Draft Write Quinn");
+    const pending = await request(app).get("/ai-employee-drafts");
+    expect(pending.body.drafts.some((row: { id: number; status: string }) => row.id === drafted.body.record.draftId && row.status === "pending")).toBe(true);
+
+    const liveWrite = await act({
+      area: "jobs", mode: "edit", recordId: liveJob, change: { title: "Write stays live" },
+    });
+    expect(liveWrite.status).toBe(200);
+    const [job] = await db.select({ title: jobsTable.title }).from(jobsTable).where(eq(jobsTable.id, liveJob));
+    expect(job.title).toBe("Write stays live");
+
+    expect((await request(app).post(`/ai-employee-drafts/${drafted.body.record.draftId}/approve`).set("x-qa-user", "office")).status).toBe(200);
+    expect(JSON.stringify((await request(app).get("/customers")).body)).toContain("Draft Write Quinn");
+    await request(app).patch("/ai-employee-settings").send({ autoAdd: false });
+    await db.update(jobsTable).set({ title: "Mowing" }).where(eq(jobsTable.id, liveJob));
+  });
+
+  it("keeps a Field Ops Draft write pending and does not open another Field Ops page", async () => {
+    expect((await request(app).patch(`/ai-employees/${employee}`).send({
+      areas: { visits: "draft", crews: "none", jobs: "none" },
+    })).status).toBe(200);
+    const saved = await request(app).get("/ai-employees");
+    const writer = saved.body.employees.find((row: { id: number }) => row.id === employee);
+    expect(writer.areas.visits).toBe("draft");
+    expect(writer.areas.crews).toBe("none");
+
+    const blocked = await act({ area: "crews", mode: "view" });
+    expect(blocked.status).toBe(403);
+
+    expect((await request(app).patch("/ai-employee-settings").send({ autoAdd: true })).status).toBe(200);
+    const drafted = await act({
+      area: "visits", mode: "edit",
+      change: { purpose: "Draft write walkthrough" },
+    });
+    expect(drafted.status).toBe(200);
+    expect(drafted.body.record.draft).toBe(true);
+    expect(drafted.body.record.status).toBe("pending");
+    expect(await db.select({ id: visitsTable.id }).from(visitsTable).where(and(
+      eq(visitsTable.tenantId, tenant), eq(visitsTable.purpose, "Draft write walkthrough"),
+    ))).toHaveLength(0);
+
+    expect((await request(app).post(`/ai-employee-drafts/${drafted.body.record.draftId}/approve`).set("x-qa-user", "office")).status).toBe(200);
+    expect(await db.select({ id: visitsTable.id }).from(visitsTable).where(and(
+      eq(visitsTable.tenantId, tenant), eq(visitsTable.purpose, "Draft write walkthrough"),
+    ))).toHaveLength(1);
+    await request(app).patch("/ai-employee-settings").send({ autoAdd: false });
   });
 
   it("keeps the security role as AI employee when a display name and job role are set", async () => {

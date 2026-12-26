@@ -1,15 +1,19 @@
-import { and, count, eq } from "drizzle-orm";
+import { and, count, eq, isNull } from "drizzle-orm";
 import {
   customersTable,
   db,
   equipmentTable,
+  estimatesTable,
   internalTasksTable,
   invoicesTable,
   jobsTable,
+  marketingCampaignsTable,
+  quoteLinksTable,
   servicesTable,
 } from "@workspace/db";
 import type { AiAreaId } from "./aiEmployeeAccess";
-import { buildDraftPayload, createKindFor, saveDraft, type DraftKind } from "./aiEmployeeDrafts";
+import { catalogWork, isCatalogArea } from "./aiEmployeeCatalog";
+import { buildDraftPayload, createKindFor, draftWriteKindFor, saveDraft, type DraftKind } from "./aiEmployeeDrafts";
 
 type WorkResult = { ok: true; data: Record<string, unknown>; commit?: () => Promise<Record<string, unknown>> } | { ok: false; status: number; error: string };
 
@@ -31,6 +35,7 @@ export async function prepareAiWork(input: {
   mode: "view" | "edit";
   recordId?: number;
   change?: Record<string, unknown>;
+  draftOnly?: boolean;
 }): Promise<WorkResult> {
   const recordId = input.recordId;
   if (input.area === "reports") {
@@ -38,18 +43,126 @@ export async function prepareAiWork(input: {
     const [row] = await db.select({ n: count() }).from(jobsTable).where(eq(jobsTable.tenantId, input.tenantId));
     return { ok: true, data: { jobCount: Number(row?.n ?? 0) } };
   }
-  const createKind = input.mode === "edit" ? createKindFor(input.area, input.change, recordId) : null;
-  if (createKind) return draftWork(input.tenantId, input.employeeId, createKind, recordId, input.change);
+  const change = isCatalogArea(input.area) ? { ...(input.change ?? {}), area: input.area } : input.change;
+  if (input.mode === "edit" && input.draftOnly) {
+    const draftKind = draftWriteKindFor(input.area, change, recordId);
+    if (!draftKind) return { ok: false, status: 400, error: "Choose a change this area can draft" };
+    return draftWork(input.tenantId, input.employeeId, draftKind, recordId, change, true);
+  }
+  const createKind = input.mode === "edit" ? createKindFor(input.area, change, recordId) : null;
+  if (createKind) return draftWork(input.tenantId, input.employeeId, createKind, recordId, change);
+  if (input.mode === "edit" && input.area === "pricing") {
+    return draftWork(input.tenantId, input.employeeId, "pricing_update", recordId, input.change);
+  }
+  const listAreas = new Set(["leads", "estimates", "campaigns", "quoteLinks", "pricing"]);
+  if (input.mode === "view" && listAreas.has(input.area) && (!Number.isInteger(recordId) || (recordId ?? 0) <= 0)) {
+    return listWork(input.tenantId, input.area);
+  }
+  if (isCatalogArea(input.area)) {
+    return catalogWork({
+      tenantId: input.tenantId,
+      employeeId: input.employeeId,
+      area: input.area,
+      mode: input.mode,
+      recordId,
+      change,
+    });
+  }
   if (input.area !== "tasks" && (!Number.isInteger(recordId) || (recordId ?? 0) <= 0)) {
     return { ok: false, status: 400, error: "recordId is required" };
   }
 
-  if (input.area === "customers") return customerWork(input.tenantId, recordId!, input.mode, input.change);
-  if (input.area === "jobs") return jobWork(input.tenantId, recordId!, input.mode, input.change);
-  if (input.area === "equipment") return equipmentWork(input.tenantId, recordId!, input.mode, input.change);
-  if (input.area === "services") return serviceWork(input.tenantId, recordId!, input.mode, input.change);
-  if (input.area === "tasks") return taskWork(input.tenantId, input.employeeId, recordId, input.mode, input.change);
+  if (input.area === "customers") return customerWork(input.tenantId, recordId!, input.mode, change);
+  if (input.area === "leads") return leadWork(input.tenantId, recordId!, input.mode);
+  if (input.area === "jobs") return jobWork(input.tenantId, recordId!, input.mode, change);
+  if (input.area === "equipment") return equipmentWork(input.tenantId, recordId!, input.mode, change);
+  if (input.area === "services") return serviceWork(input.tenantId, recordId!, input.mode, change);
+  if (input.area === "pricing") return pricingWork(input.tenantId, recordId!, input.mode);
+  if (input.area === "tasks") return taskWork(input.tenantId, input.employeeId, recordId, input.mode, change);
+  if (input.area === "estimates") return estimateWork(input.tenantId, recordId!, input.mode);
+  if (input.area === "campaigns") return campaignWork(input.tenantId, recordId!, input.mode);
+  if (input.area === "quoteLinks") return quoteLinkWork(input.tenantId, recordId!, input.mode);
   return billingWork(input.tenantId, recordId!, input.mode);
+}
+
+async function listWork(tenantId: number, area: AiAreaId): Promise<WorkResult> {
+  if (area === "leads") {
+    const rows = await db.select({
+      id: customersTable.id, name: customersTable.name, engagement: customersTable.engagement,
+    }).from(customersTable).where(and(
+      eq(customersTable.tenantId, tenantId), eq(customersTable.recordKind, "lead"), isNull(customersTable.archivedAt),
+    )).limit(40);
+    return { ok: true, data: { leads: rows } };
+  }
+  if (area === "estimates") {
+    const rows = await db.select({
+      id: estimatesTable.id, status: estimatesTable.status, customerId: estimatesTable.customerId,
+    }).from(estimatesTable).where(and(eq(estimatesTable.tenantId, tenantId), isNull(estimatesTable.archivedAt))).limit(40);
+    return { ok: true, data: { estimates: rows } };
+  }
+  if (area === "campaigns") {
+    const rows = await db.select({
+      id: marketingCampaignsTable.id, name: marketingCampaignsTable.name, channel: marketingCampaignsTable.channel,
+    }).from(marketingCampaignsTable).where(eq(marketingCampaignsTable.tenantId, tenantId)).limit(40);
+    return { ok: true, data: { campaigns: rows } };
+  }
+  if (area === "quoteLinks") {
+    const rows = await db.select({
+      id: quoteLinksTable.id, name: quoteLinksTable.name, channel: quoteLinksTable.channel, purpose: quoteLinksTable.purpose,
+    }).from(quoteLinksTable).where(eq(quoteLinksTable.tenantId, tenantId)).limit(40);
+    return { ok: true, data: { quoteLinks: rows } };
+  }
+  const rows = await db.select({
+    id: servicesTable.id, name: servicesTable.name, basePrice: servicesTable.basePrice,
+  }).from(servicesTable).where(eq(servicesTable.tenantId, tenantId)).limit(40);
+  return { ok: true, data: { prices: rows } };
+}
+
+async function leadWork(tenantId: number, recordId: number, mode: "view" | "edit"): Promise<WorkResult> {
+  if (mode === "edit") return { ok: false, status: 400, error: "Choose create to add a lead" };
+  const [row] = await db.select({
+    id: customersTable.id, name: customersTable.name, engagement: customersTable.engagement, recordKind: customersTable.recordKind,
+  }).from(customersTable).where(and(
+    eq(customersTable.id, recordId), eq(customersTable.tenantId, tenantId), eq(customersTable.recordKind, "lead"),
+  )).limit(1);
+  if (!row) return { ok: false, status: 404, error: "Record not found" };
+  return { ok: true, data: { id: row.id, name: row.name, engagement: row.engagement } };
+}
+
+async function pricingWork(tenantId: number, recordId: number, mode: "view" | "edit"): Promise<WorkResult> {
+  if (mode === "edit") return { ok: false, status: 400, error: "basePrice is required" };
+  const [row] = await db.select({
+    id: servicesTable.id, name: servicesTable.name, basePrice: servicesTable.basePrice,
+  }).from(servicesTable).where(and(eq(servicesTable.id, recordId), eq(servicesTable.tenantId, tenantId))).limit(1);
+  if (!row) return { ok: false, status: 404, error: "Record not found" };
+  return { ok: true, data: row };
+}
+
+async function estimateWork(tenantId: number, recordId: number, mode: "view" | "edit"): Promise<WorkResult> {
+  if (mode === "edit") return { ok: false, status: 403, error: "Choose estimate to create" };
+  const [row] = await db.select({
+    id: estimatesTable.id, status: estimatesTable.status, customerId: estimatesTable.customerId,
+  }).from(estimatesTable).where(and(eq(estimatesTable.id, recordId), eq(estimatesTable.tenantId, tenantId))).limit(1);
+  if (!row) return { ok: false, status: 404, error: "Record not found" };
+  return { ok: true, data: row };
+}
+
+async function campaignWork(tenantId: number, recordId: number, mode: "view" | "edit"): Promise<WorkResult> {
+  if (mode === "edit") return { ok: false, status: 400, error: "Choose create to add a campaign" };
+  const [row] = await db.select({
+    id: marketingCampaignsTable.id, name: marketingCampaignsTable.name, channel: marketingCampaignsTable.channel,
+  }).from(marketingCampaignsTable).where(and(eq(marketingCampaignsTable.id, recordId), eq(marketingCampaignsTable.tenantId, tenantId))).limit(1);
+  if (!row) return { ok: false, status: 404, error: "Record not found" };
+  return { ok: true, data: row };
+}
+
+async function quoteLinkWork(tenantId: number, recordId: number, mode: "view" | "edit"): Promise<WorkResult> {
+  if (mode === "edit") return { ok: false, status: 400, error: "Choose create to add a quote link" };
+  const [row] = await db.select({
+    id: quoteLinksTable.id, name: quoteLinksTable.name, channel: quoteLinksTable.channel, purpose: quoteLinksTable.purpose,
+  }).from(quoteLinksTable).where(and(eq(quoteLinksTable.id, recordId), eq(quoteLinksTable.tenantId, tenantId))).limit(1);
+  if (!row) return { ok: false, status: 404, error: "Record not found" };
+  return { ok: true, data: row };
 }
 
 async function customerWork(tenantId: number, recordId: number, mode: "view" | "edit", change?: Record<string, unknown>): Promise<WorkResult> {
@@ -169,6 +282,7 @@ async function draftWork(
   kind: DraftKind,
   recordId: number | undefined,
   change?: Record<string, unknown>,
+  forcePending = false,
 ): Promise<WorkResult> {
   const built = await buildDraftPayload(tenantId, kind, change, recordId);
   if (!built.ok) return built;
@@ -177,7 +291,7 @@ async function draftWork(
     data: { draft: true, kind, ...built.payload },
     commit: async () => {
       const saved = await saveDraft({
-        tenantId, employeeId, kind, payload: built.payload, targetId: built.targetId,
+        tenantId, employeeId, kind, payload: built.payload, targetId: built.targetId, forcePending,
       });
       return { draft: saved.status === "pending", kind, draftId: saved.id, status: saved.status, liveId: saved.liveId, ...saved.payload };
     },
@@ -185,7 +299,7 @@ async function draftWork(
 }
 
 async function billingWork(tenantId: number, recordId: number, mode: "view" | "edit"): Promise<WorkResult> {
-  if (mode === "edit") return { ok: false, status: 403, error: "Choose invoice or estimate to create" };
+  if (mode === "edit") return { ok: false, status: 403, error: "Choose invoice to create" };
   const [row] = await db.select({
     id: invoicesTable.id, invoiceNumber: invoicesTable.invoiceNumber, status: invoicesTable.status,
   }).from(invoicesTable).where(and(eq(invoicesTable.id, recordId), eq(invoicesTable.tenantId, tenantId))).limit(1);

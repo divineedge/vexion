@@ -2444,7 +2444,7 @@ export const AiEmployeeRole = {
   ai_employee: 'ai_employee',
 } as const;
 
-export type AiEmployeeAreas = {[key: string]: 'none' | 'view' | 'edit'};
+export type AiEmployeeAreas = {[key: string]: 'none' | 'view' | 'draft' | 'edit'};
 
 export interface AiEmployee {
   id: number;
@@ -2494,12 +2494,35 @@ export type AiEmployeeActInputArea = typeof AiEmployeeActInputArea[keyof typeof 
 
 export const AiEmployeeActInputArea = {
   customers: 'customers',
+  leads: 'leads',
   jobs: 'jobs',
+  visits: 'visits',
+  dailyTasks: 'dailyTasks',
   equipment: 'equipment',
+  forms: 'forms',
+  crews: 'crews',
+  routes: 'routes',
+  dispatch: 'dispatch',
+  blueprints: 'blueprints',
+  timeTracking: 'timeTracking',
+  efficiency: 'efficiency',
+  payroll: 'payroll',
+  waitlist: 'waitlist',
   services: 'services',
+  pricing: 'pricing',
   tasks: 'tasks',
   billing: 'billing',
+  estimates: 'estimates',
+  campaigns: 'campaigns',
+  quoteLinks: 'quoteLinks',
   reports: 'reports',
+  callbacks: 'callbacks',
+  whiteboard: 'whiteboard',
+  operatingSystem: 'operatingSystem',
+  calls: 'calls',
+  followUpQueue: 'followUpQueue',
+  portalInbox: 'portalInbox',
+  staffMessages: 'staffMessages',
 } as const;
 
 export type AiEmployeeActInputMode = typeof AiEmployeeActInputMode[keyof typeof AiEmployeeActInputMode];
@@ -11832,7 +11855,7 @@ export type CreateAiEmployeeBody = {
   email: string;
 };
 
-export type UpdateAiEmployeeBodyAreas = {[key: string]: 'none' | 'view' | 'edit'};
+export type UpdateAiEmployeeBodyAreas = {[key: string]: 'none' | 'view' | 'draft' | 'edit'};
 
 export type UpdateAiEmployeeBody = {
   isActive?: boolean;

@@ -9,9 +9,9 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-
-type AccessLevel = 'none' | 'view' | 'edit';
-type Area = { id: string; label: string; description: string; canEdit: boolean };
+import { AiPermissionHelp } from '@/components/settings/AiPermissionHelp';
+import { AiPermissionGrid, type AccessLevel } from '@/components/settings/AiPermissionGrid';
+type Area = { id: string; label: string; description: string; canEdit: boolean; group?: string };
 type Employee = { id: number; name: string; displayName?: string; email: string; isActive: boolean; role: string; jobRole: string | null; areas: Record<string, AccessLevel> };
 const JOB_ROLES = [
   { id: 'office_manager', label: 'Office manager' },
@@ -117,12 +117,17 @@ function AiEmployeeList({ areas, employees, onChanged }: { areas: Area[]; employ
   return (
     <Card>
       <CardHeader>
-        <CardTitle>AI employees</CardTitle>
-        <CardDescription>
-          An AI employee is a user in this business. A new one can read or write nothing until you turn an area on.
-          Read is view only. Write can create a customer, job, invoice, estimate, or similar. One area does not open another.
-          They do not get a password or a staff login. The AI cannot see the program, keys, or admin tools.
-        </CardDescription>
+        <div className="flex items-start justify-between gap-3">
+          <div className="space-y-1.5">
+            <CardTitle>AI employees</CardTitle>
+            <CardDescription>
+              An AI employee is a user in this business. A new one can read or write nothing until you turn an area on.
+              Read is view only. Write can create or change records. Draft write prepares a change that waits for an employee to approve.
+              One area does not open another. They do not get a password or a staff login. The AI cannot see the program, keys, or admin tools.
+            </CardDescription>
+          </div>
+          <AiPermissionHelp />
+        </div>
       </CardHeader>
       <CardContent className="space-y-6">
         <div className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end">
@@ -170,24 +175,14 @@ function AiEmployeeList({ areas, employees, onChanged }: { areas: Area[]; employ
                 <Switch id={`ai-active-${employee.id}`} checked={employee.isActive} onCheckedChange={(checked) => { void setActive(employee, checked); }} />
               </div>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {areas.map((area) => (
-                <div key={area.id} className="space-y-1">
-                  <Label>{area.label}</Label>
-                  <Select value={employee.areas[area.id] ?? 'none'} onValueChange={(value) => { void setArea(employee, area.id, value as AccessLevel); }}>
-                    <SelectTrigger aria-label={`${area.label} access for ${employee.name}`} data-testid={`ai-area-${employee.id}-${area.id}`}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="none">Off</SelectItem>
-                      <SelectItem value="view">Read</SelectItem>
-                      {area.canEdit && <SelectItem value="edit">Write</SelectItem>}
-                    </SelectContent>
-                  </Select>
-                  <p className="text-xs text-muted-foreground">{area.description}</p>
-                </div>
-              ))}
-            </div>
+            <AiPermissionGrid
+              employeeId={employee.id}
+              employeeName={employee.name}
+              areas={areas}
+              values={employee.areas}
+              testPrefix="ai"
+              onChange={(areaId, level) => { void setArea(employee, areaId, level); }}
+            />
           </div>
         ))}
       </CardContent>

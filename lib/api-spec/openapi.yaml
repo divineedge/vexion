@@ -10295,7 +10295,7 @@ paths:
                   type: object
                   additionalProperties:
                     type: string
-                    enum: [none, view, edit]
+                    enum: [none, view, draft, edit]
       responses:
         "200":
           description: Updated
@@ -12481,7 +12481,7 @@ components:
         role: { type: string, enum: [ai_employee] }
         areas:
           type: object
-          additionalProperties: { type: string, enum: [none, view, edit] }
+          additionalProperties: { type: string, enum: [none, view, draft, edit] }
     AiEmployeeWorkspace:
       type: object
       required: [areas, employees, providers]
@@ -12504,7 +12504,7 @@ components:
       type: object
       required: [area, mode, provider, instruction]
       properties:
-        area: { type: string, enum: [customers, jobs, equipment, services, tasks, billing, reports] }
+        area: { type: string, enum: [customers, leads, jobs, visits, dailyTasks, equipment, forms, crews, routes, dispatch, blueprints, timeTracking, efficiency, payroll, waitlist, services, pricing, tasks, billing, estimates, campaigns, quoteLinks, reports, callbacks, whiteboard, operatingSystem, calls, followUpQueue, portalInbox, staffMessages] }
         mode: { type: string, enum: [view, edit] }
         provider: { type: string, enum: [openai, anthropic, google, grok, custom] }
         instruction: { type: string }

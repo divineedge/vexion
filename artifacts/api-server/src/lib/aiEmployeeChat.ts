@@ -1,8 +1,18 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
-import { customersTable, db, jobsTable, staffNotesTable } from "@workspace/db";
+import {
+  customersTable,
+  db,
+  estimatesTable,
+  jobsTable,
+  marketingCampaignsTable,
+  quoteLinksTable,
+  servicesTable,
+  staffNotesTable,
+} from "@workspace/db";
 import { aiEmployeeMay } from "./aiEmployeeAccess";
+import { CATALOG_AREAS, listCatalog } from "./aiEmployeeCatalog";
 
-/** Read-only answers about jobs, notes, and the schedule. No keys, no source, no writes. */
+/** Read-only answers about the areas this employee can view. No keys, no source, no writes. */
 export async function chatContext(input: {
   tenantId: number;
   grants: Record<string, boolean>;
@@ -39,12 +49,52 @@ export async function chatContext(input: {
       id: customersTable.id, name: customersTable.name, company: customersTable.company,
     }).from(customersTable).where(and(
       eq(customersTable.tenantId, input.tenantId),
+      eq(customersTable.recordKind, "customer"),
       isNull(customersTable.archivedAt),
     )).orderBy(customersTable.name).limit(40);
     context.customers = customers;
   }
-  if (!context.schedule && !context.customers) {
-    context.note = "This AI employee cannot view jobs or customers yet.";
+  if (aiEmployeeMay(input.grants, "leads", "view")) {
+    context.leads = await db.select({
+      id: customersTable.id, name: customersTable.name, engagement: customersTable.engagement,
+    }).from(customersTable).where(and(
+      eq(customersTable.tenantId, input.tenantId),
+      eq(customersTable.recordKind, "lead"),
+      isNull(customersTable.archivedAt),
+    )).orderBy(customersTable.name).limit(40);
+  }
+  if (aiEmployeeMay(input.grants, "estimates", "view")) {
+    context.estimates = await db.select({
+      id: estimatesTable.id, status: estimatesTable.status, customerId: estimatesTable.customerId,
+    }).from(estimatesTable).where(and(
+      eq(estimatesTable.tenantId, input.tenantId),
+      isNull(estimatesTable.archivedAt),
+    )).limit(40);
+  }
+  if (aiEmployeeMay(input.grants, "services", "view") || aiEmployeeMay(input.grants, "pricing", "view")) {
+    const prices = aiEmployeeMay(input.grants, "pricing", "view");
+    context.services = await db.select(prices
+      ? { id: servicesTable.id, name: servicesTable.name, basePrice: servicesTable.basePrice }
+      : { id: servicesTable.id, name: servicesTable.name }).from(servicesTable)
+      .where(eq(servicesTable.tenantId, input.tenantId)).limit(40);
+  }
+  if (aiEmployeeMay(input.grants, "campaigns", "view")) {
+    context.campaigns = await db.select({
+      id: marketingCampaignsTable.id, name: marketingCampaignsTable.name, channel: marketingCampaignsTable.channel,
+    }).from(marketingCampaignsTable).where(eq(marketingCampaignsTable.tenantId, input.tenantId)).limit(40);
+  }
+  if (aiEmployeeMay(input.grants, "quoteLinks", "view")) {
+    context.quoteLinks = await db.select({
+      id: quoteLinksTable.id, name: quoteLinksTable.name, channel: quoteLinksTable.channel, purpose: quoteLinksTable.purpose,
+    }).from(quoteLinksTable).where(eq(quoteLinksTable.tenantId, input.tenantId)).limit(40);
+  }
+  for (const area of CATALOG_AREAS) {
+    if (aiEmployeeMay(input.grants, area, "view")) {
+      context[area] = await listCatalog(input.tenantId, area);
+    }
+  }
+  if (Object.keys(context).length === 0) {
+    context.note = "This AI employee cannot view any granted area yet.";
   }
   return context;
 }

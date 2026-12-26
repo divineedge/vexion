@@ -128,7 +128,7 @@ router.get("/ai-hub", async (req, res): Promise<void> => {
   if (!admin) return;
   const drafts = await listDrafts(admin.tenantId);
   res.json({
-    areas: AI_AREAS.map((area) => ({ id: area.id, label: area.label, description: area.description, canEdit: area.edit.length > 0 })),
+    areas: AI_AREAS.map((area) => ({ id: area.id, label: area.label, description: area.description, group: area.group, canEdit: area.edit.length > 0 })),
     employees: await loadEmployees(admin.tenantId),
     questions: await listQuestions(admin.tenantId),
     drafts: drafts.filter((draft) => draft.kind === "customer" || draft.kind === "estimate" || draft.kind === "invoice"),

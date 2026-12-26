@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AI_EMPLOYEE_ROLE } from "./roles";
 import { checkPermission, resolvePermission } from "./rolePermissions";
-import { applyAreaLevels, aiEmployeeMay, employeeGrantOn } from "./aiEmployeeAccess";
+import { applyAreaLevels, aiAreaLevel, aiEmployeeDraftOnly, aiEmployeeMay, employeeGrantOn } from "./aiEmployeeAccess";
 
 const equipmentView = { "pages.equipment": true, "equipment:read": true };
 
@@ -43,5 +43,74 @@ describe("AI employee grants", () => {
     const billing = applyAreaLevels({}, { billing: "edit" });
     expect(billing.ok).toBe(true);
     if (billing.ok) expect(aiEmployeeMay(billing.grants, "billing", "edit")).toBe(true);
+  });
+
+  it("keeps an existing Write grant as Write and stores Draft write beside Read", () => {
+    const existingWrite = applyAreaLevels({}, { customers: "edit" });
+    expect(existingWrite.ok).toBe(true);
+    if (!existingWrite.ok) return;
+    expect(aiAreaLevel(existingWrite.grants, "customers")).toBe("edit");
+    expect(existingWrite.grants["actions.editCustomers"]).toBe(true);
+    expect(existingWrite.grants["ai.draftWrite.customers"]).toBeUndefined();
+
+    const drafted = applyAreaLevels(existingWrite.grants, { customers: "draft", jobs: "view" });
+    expect(drafted.ok).toBe(true);
+    if (!drafted.ok) return;
+    expect(aiAreaLevel(drafted.grants, "customers")).toBe("draft");
+    expect(aiEmployeeMay(drafted.grants, "customers", "view")).toBe(true);
+    expect(aiEmployeeMay(drafted.grants, "customers", "edit")).toBe(true);
+    expect(aiEmployeeDraftOnly(drafted.grants, "customers")).toBe(true);
+    expect(drafted.grants["actions.editCustomers"]).toBeUndefined();
+    expect(drafted.grants["ai.draftWrite.customers"]).toBe(true);
+    expect(aiAreaLevel(drafted.grants, "jobs")).toBe("view");
+    expect(aiEmployeeMay(drafted.grants, "jobs", "edit")).toBe(false);
+    expect(applyAreaLevels({}, { reports: "draft" }).ok).toBe(false);
+  });
+
+  it("keeps leads, estimates, pricing, campaigns, and quote links separate from the older bundles", () => {
+    const quoting = applyAreaLevels({}, { estimates: "draft", pricing: "view", services: "view", leads: "edit" });
+    expect(quoting.ok).toBe(true);
+    if (!quoting.ok) return;
+    expect(aiAreaLevel(quoting.grants, "estimates")).toBe("draft");
+    expect(aiAreaLevel(quoting.grants, "pricing")).toBe("view");
+    expect(aiAreaLevel(quoting.grants, "billing")).toBe("none");
+    expect(aiAreaLevel(quoting.grants, "customers")).toBe("none");
+    expect(aiEmployeeMay(quoting.grants, "leads", "edit")).toBe(true);
+    expect(aiEmployeeMay(quoting.grants, "campaigns", "view")).toBe(false);
+
+    const legacyBilling = applyAreaLevels({}, { billing: "edit" });
+    expect(legacyBilling.ok).toBe(true);
+    if (!legacyBilling.ok) return;
+    expect(aiAreaLevel(legacyBilling.grants, "estimates")).toBe("edit");
+    const split = applyAreaLevels(legacyBilling.grants, { estimates: "none" });
+    expect(split.ok).toBe(true);
+    if (!split.ok) return;
+    expect(aiAreaLevel(split.grants, "billing")).toBe("edit");
+    expect(aiAreaLevel(split.grants, "estimates")).toBe("none");
+  });
+
+  it("splits Field Ops and Admin into separate page grants", () => {
+    const field = applyAreaLevels({}, { visits: "draft", crews: "view", jobs: "edit" });
+    expect(field.ok).toBe(true);
+    if (!field.ok) return;
+    expect(aiAreaLevel(field.grants, "visits")).toBe("draft");
+    expect(aiAreaLevel(field.grants, "crews")).toBe("view");
+    expect(aiAreaLevel(field.grants, "jobs")).toBe("edit");
+    expect(aiAreaLevel(field.grants, "routes")).toBe("none");
+    expect(aiAreaLevel(field.grants, "dispatch")).toBe("none");
+    expect(aiEmployeeMay(field.grants, "visits", "edit")).toBe(true);
+    expect(aiEmployeeDraftOnly(field.grants, "visits")).toBe(true);
+    expect(aiEmployeeMay(field.grants, "crews", "edit")).toBe(false);
+
+    const admin = applyAreaLevels(field.grants, { callbacks: "edit", whiteboard: "draft", tasks: "view" });
+    expect(admin.ok).toBe(true);
+    if (!admin.ok) return;
+    expect(aiAreaLevel(admin.grants, "callbacks")).toBe("edit");
+    expect(aiAreaLevel(admin.grants, "whiteboard")).toBe("draft");
+    expect(aiAreaLevel(admin.grants, "tasks")).toBe("view");
+    expect(aiAreaLevel(admin.grants, "staffMessages")).toBe("none");
+    expect(aiAreaLevel(admin.grants, "visits")).toBe("draft");
+    expect(applyAreaLevels({}, { payroll: "draft" }).ok).toBe(false);
+    expect(applyAreaLevels({}, { timeTracking: "edit" }).ok).toBe(false);
   });
 });

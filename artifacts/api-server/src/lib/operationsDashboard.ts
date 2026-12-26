@@ -383,10 +383,23 @@ function draftAlertTitle(kind: string, payload: Record<string, unknown>): string
   const description = typeof payload.description === "string" ? payload.description.trim() : "";
   const title = typeof payload.title === "string" ? payload.title.trim() : "";
   if (kind === "customer") return name ? `Add customer ${name}` : "Add a customer from an AI draft";
+  if (kind === "customer_update") return name ? `Review customer change for ${name}` : "Review a customer change from an AI draft";
   if (kind === "estimate") return description ? `Add quote ${description}` : "Add a quote from an AI draft";
   if (kind === "job") return title ? `Add job ${title}` : "Add a job from an AI draft";
+  if (kind === "job_update") return title ? `Review job change ${title}` : "Review a job change from an AI draft";
   if (kind === "invoice") return "Add an invoice from an AI draft";
   if (kind === "job_price") return "Add a job price from an AI draft";
+  if (kind === "equipment_update") return name ? `Review equipment change ${name}` : "Review an equipment change from an AI draft";
+  if (kind === "service_update") return name ? `Review service change ${name}` : "Review a service change from an AI draft";
+  if (kind === "task") return title ? `Add task ${title}` : "Add a task from an AI draft";
+  if (kind === "lead") return name ? `Add lead ${name}` : "Add a lead from an AI draft";
+  if (kind === "campaign") return name ? `Add campaign ${name}` : "Add a campaign from an AI draft";
+  if (kind === "quote_link") return name ? `Add quote link ${name}` : "Add a quote link from an AI draft";
+  if (kind === "pricing_update") return name ? `Review price change for ${name}` : "Review a price change from an AI draft";
+  if (kind === "area_change") {
+    const label = name || title || (typeof payload.purpose === "string" ? payload.purpose.trim() : "") || (typeof payload.reason === "string" ? payload.reason.trim() : "");
+    return label ? `Review ${label}` : "Review a Field Ops or Admin change from an AI draft";
+  }
   return "Add a record from an AI draft";
 }
 

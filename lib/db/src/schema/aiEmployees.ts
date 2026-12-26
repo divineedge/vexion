@@ -2,7 +2,11 @@ import { boolean, index, integer, jsonb, pgTable, serial, text, timestamp, uniqu
 import { tenantsTable } from "./tenants";
 import { usersTable } from "./users";
 
-/** Per-employee allow list. Missing keys are off. This is not a staff session. */
+/**
+ * Per-employee allow list. Missing keys are off. This is not a staff session.
+ * View and edit keys keep their current meaning. Draft write stores
+ * ai.draftWrite.<area> beside the view keys. Existing edit grants stay Write.
+ */
 export const aiEmployeeGrantsTable = pgTable("ai_employee_grants", {
   userId: integer("user_id").primaryKey().references(() => usersTable.id, { onDelete: "cascade" }),
   tenantId: integer("tenant_id").notNull().references(() => tenantsTable.id, { onDelete: "cascade" }),
@@ -48,9 +52,10 @@ export const aiEmployeeSettingsTable = pgTable("ai_employee_settings", {
 });
 
 /**
- * A proposed customer, job, job price, invoice, or estimate.
+ * A proposed customer, job, job price, invoice, estimate, or other AI change.
  * The payload uses the same fields as the live record. It is not a live row
  * until an admin approves it, unless the company turned automatic add on.
+ * Draft write always stays pending until an employee approves it.
  */
 export const aiEmployeeDraftsTable = pgTable("ai_employee_drafts", {
   id: serial("id").primaryKey(),

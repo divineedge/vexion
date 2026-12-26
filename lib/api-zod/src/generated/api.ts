@@ -20158,7 +20158,7 @@ export const ListAiEmployeesResponse = zod.object({
   "email": zod.string(),
   "isActive": zod.boolean(),
   "role": zod.enum(['ai_employee']),
-  "areas": zod.record(zod.string(), zod.enum(['none', 'view', 'edit']))
+  "areas": zod.record(zod.string(), zod.enum(['none', 'view', 'draft', 'edit']))
 })),
   "providers": zod.object({
   "available": zod.array(zod.object({
@@ -20192,7 +20192,7 @@ export const CreateAiEmployeeResponse = zod.object({
   "email": zod.string(),
   "isActive": zod.boolean(),
   "role": zod.enum(['ai_employee']),
-  "areas": zod.record(zod.string(), zod.enum(['none', 'view', 'edit']))
+  "areas": zod.record(zod.string(), zod.enum(['none', 'view', 'draft', 'edit']))
 })
 
 
@@ -20205,7 +20205,7 @@ export const UpdateAiEmployeeParams = zod.object({
 
 export const UpdateAiEmployeeBody = zod.object({
   "isActive": zod.boolean().optional(),
-  "areas": zod.record(zod.string(), zod.enum(['none', 'view', 'edit'])).optional()
+  "areas": zod.record(zod.string(), zod.enum(['none', 'view', 'draft', 'edit'])).optional()
 })
 
 export const UpdateAiEmployeeResponse = zod.object({
@@ -20214,7 +20214,7 @@ export const UpdateAiEmployeeResponse = zod.object({
   "email": zod.string(),
   "isActive": zod.boolean(),
   "role": zod.enum(['ai_employee']),
-  "areas": zod.record(zod.string(), zod.enum(['none', 'view', 'edit']))
+  "areas": zod.record(zod.string(), zod.enum(['none', 'view', 'draft', 'edit']))
 })
 
 
@@ -20226,7 +20226,7 @@ export const ActAsAiEmployeeParams = zod.object({
 })
 
 export const ActAsAiEmployeeBody = zod.object({
-  "area": zod.enum(['customers', 'jobs', 'equipment', 'services', 'tasks', 'billing', 'reports']),
+  "area": zod.enum(['customers', 'leads', 'jobs', 'visits', 'dailyTasks', 'equipment', 'forms', 'crews', 'routes', 'dispatch', 'blueprints', 'timeTracking', 'efficiency', 'payroll', 'waitlist', 'services', 'pricing', 'tasks', 'billing', 'estimates', 'campaigns', 'quoteLinks', 'reports', 'callbacks', 'whiteboard', 'operatingSystem', 'calls', 'followUpQueue', 'portalInbox', 'staffMessages']),
   "mode": zod.enum(['view', 'edit']),
   "provider": zod.enum(['openai', 'anthropic', 'google', 'grok', 'custom']),
   "instruction": zod.string(),

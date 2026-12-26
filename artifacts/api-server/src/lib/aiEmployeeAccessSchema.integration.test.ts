@@ -31,4 +31,28 @@ describe.skipIf(!RUN)("AI employee access schema ensure", () => {
     const table = await pool.query(`SELECT to_regclass('public.ai_employee_access_codes') AS oid`);
     expect(table.rows[0]?.oid).toBeTruthy();
   });
+
+  it("adds area_access when employee_id is already present", async () => {
+    await ensureAiEmployeeAccessSchema();
+    await pool.query(`ALTER TABLE external_connections DROP COLUMN IF EXISTS area_access`);
+
+    const missing = await pool.query(
+      `SELECT 1 FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'external_connections' AND column_name = 'area_access'`,
+    );
+    expect(missing.rowCount).toBe(0);
+    const employeeId = await pool.query(
+      `SELECT 1 FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'external_connections' AND column_name = 'employee_id'`,
+    );
+    expect(employeeId.rowCount).toBe(1);
+
+    await ensureAiEmployeeAccessSchema();
+
+    const restored = await pool.query(
+      `SELECT 1 FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'external_connections' AND column_name = 'area_access'`,
+    );
+    expect(restored.rowCount).toBe(1);
+  });
 });

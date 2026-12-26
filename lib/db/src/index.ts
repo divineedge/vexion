@@ -154,6 +154,15 @@ async function publicRelationExists(name: string): Promise<boolean> {
   return Boolean(result.rows[0]?.oid);
 }
 
+async function publicColumnExists(table: string, column: string): Promise<boolean> {
+  const result = await pool.query(
+    `SELECT 1 FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = $1 AND column_name = $2`,
+    [table, column],
+  );
+  return (result.rowCount ?? 0) > 0;
+}
+
 /** Additive credential tables. Safe to call again if a process started before these columns existed. */
 export async function ensureAiEmployeeAccessSchema(): Promise<void> {
   if (!aiEmployeeAccessSchemaEnsure) {
@@ -168,11 +177,8 @@ async function credentialSchemaReady(): Promise<boolean> {
   if (!await publicRelationExists("external_connections") || !await publicRelationExists("ai_employee_access_codes")) {
     return false;
   }
-  const column = await pool.query(
-    `SELECT 1 FROM information_schema.columns
-     WHERE table_schema = 'public' AND table_name = 'external_connections' AND column_name = 'employee_id'`,
-  );
-  return (column.rowCount ?? 0) > 0;
+  return await publicColumnExists("external_connections", "employee_id")
+    && await publicColumnExists("external_connections", "area_access");
 }
 
 async function installAiEmployeeAccessSchema(): Promise<void> {
@@ -185,6 +191,38 @@ async function installAiEmployeeAccessSchema(): Promise<void> {
   if (await credentialSchemaReady()) return;
   await pool.query(`ALTER TABLE external_connections ADD COLUMN IF NOT EXISTS employee_id integer REFERENCES users(id) ON DELETE CASCADE`);
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS external_connections_employee_uidx ON external_connections (employee_id) WHERE employee_id IS NOT NULL`);
+  const hadAreaAccess = await publicColumnExists("external_connections", "area_access");
+  await pool.query(`ALTER TABLE external_connections ADD COLUMN IF NOT EXISTS area_access jsonb NOT NULL DEFAULT '{}'::jsonb`);
+  // A newly added column defaults to {}. Existing scoped connections kept their
+  // grants in scopes, so copy those grants once. Later empty grants stay empty.
+  if (!hadAreaAccess) {
+    await pool.query(`
+      UPDATE external_connections
+      SET area_access = jsonb_strip_nulls(jsonb_build_object(
+        'customers', CASE WHEN 'customers:read' = ANY(scopes) OR 'customers:contact' = ANY(scopes) THEN 'view' END,
+        'customerPhone', CASE WHEN 'customers:contact' = ANY(scopes) THEN 'view' END,
+        'customerEmail', CASE WHEN 'customers:contact' = ANY(scopes) THEN 'view' END,
+        'jobs', CASE WHEN 'jobs:read' = ANY(scopes) THEN 'view' END,
+        'equipment', CASE WHEN 'equipment:read' = ANY(scopes) THEN 'view' END,
+        'billing', CASE WHEN 'invoices:read' = ANY(scopes) THEN 'view' END,
+        'invoiceAmounts', CASE WHEN 'invoices:read' = ANY(scopes) THEN 'view' END,
+        'tasks', CASE
+          WHEN 'tasks:create' = ANY(scopes) AND allow_writes THEN 'edit'
+          WHEN 'tasks:read' = ANY(scopes) OR 'tasks:create' = ANY(scopes) THEN 'view'
+        END,
+        'communications', CASE
+          WHEN 'communications:ingest' = ANY(scopes) AND allow_writes THEN 'edit'
+          WHEN 'communications:read' = ANY(scopes) OR 'communications:content' = ANY(scopes) OR 'communications:ingest' = ANY(scopes) THEN 'view'
+        END,
+        'messageContent', CASE
+          WHEN 'communications:content' = ANY(scopes)
+            AND ('communications:read' = ANY(scopes) OR 'communications:ingest' = ANY(scopes) OR 'communications:content' = ANY(scopes))
+          THEN 'view'
+        END
+      ))
+      WHERE area_access = '{}'::jsonb AND cardinality(scopes) > 0
+    `);
+  }
   await pool.query(`CREATE TABLE IF NOT EXISTS ai_employee_access_codes (
     employee_id integer PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     tenant_id integer NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
@@ -198,12 +236,11 @@ async function installAiEmployeeAccessSchema(): Promise<void> {
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS ai_employee_access_codes_hash_uidx ON ai_employee_access_codes (access_code_hash)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS ai_employee_access_codes_tenant_idx ON ai_employee_access_codes (tenant_id)`);
 
-  const column = await pool.query(
-    `SELECT 1 FROM information_schema.columns
-     WHERE table_schema = 'public' AND table_name = 'external_connections' AND column_name = 'employee_id'`,
-  );
-  if ((column.rowCount ?? 0) === 0) {
+  if (!await publicColumnExists("external_connections", "employee_id")) {
     throw new Error("external_connections.employee_id is still missing after additive schema ensure");
+  }
+  if (!await publicColumnExists("external_connections", "area_access")) {
+    throw new Error("external_connections.area_access is still missing after additive schema ensure");
   }
   if (!await publicRelationExists("ai_employee_access_codes")) {
     throw new Error("ai_employee_access_codes is still missing after additive schema ensure");

@@ -1,4 +1,6 @@
 import { randomUUID } from 'crypto';
+import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'fs';
+import { dirname, join } from 'path';
 import { Readable } from 'stream';
 import { File, Storage } from '@google-cloud/storage';
 
@@ -36,6 +38,47 @@ export class ObjectNotFoundError extends Error {
     this.name = 'ObjectNotFoundError';
     Object.setPrototypeOf(this, ObjectNotFoundError.prototype);
   }
+}
+
+function localObjectRoot(): string {
+  return process.env.LOCAL_OBJECT_DIR?.trim() || '';
+}
+
+function localObjectFile(objectPath: string): string {
+  const root = localObjectRoot();
+  const entityId = objectPath.replace(/^\/objects\//, '');
+  if (!root || !objectPath.startsWith('/objects/') || entityId.includes('..')) {
+    throw new ObjectNotFoundError();
+  }
+  return join(root, entityId);
+}
+
+class LocalObjectFile {
+  constructor(readonly objectPath: string, readonly diskPath: string) {}
+  get name() { return this.objectPath; }
+  async getMetadata(): Promise<[{ contentType?: string; size?: string; metadata?: Record<string, string> }]> {
+    const metaPath = `${this.diskPath}.meta.json`;
+    const stat = statSync(this.diskPath);
+    const stored = existsSync(metaPath) ? JSON.parse(readFileSync(metaPath, 'utf8')) as { contentType?: string } : {};
+    return [{ contentType: stored.contentType || 'application/octet-stream', size: String(stat.size) }];
+  }
+  createReadStream() {
+    return createReadStream(this.diskPath);
+  }
+  async exists(): Promise<[boolean]> {
+    return [existsSync(this.diskPath)];
+  }
+  async delete(_opts?: { ignoreNotFound?: boolean }): Promise<void> {
+    try { unlinkSync(this.diskPath); } catch { /* already gone */ }
+    try { unlinkSync(`${this.diskPath}.meta.json`); } catch { /* already gone */ }
+  }
+}
+
+export function writeLocalObject(objectPath: string, bytes: Buffer, contentType: string): void {
+  const diskPath = localObjectFile(objectPath);
+  mkdirSync(dirname(diskPath), { recursive: true });
+  writeFileSync(diskPath, bytes);
+  writeFileSync(`${diskPath}.meta.json`, JSON.stringify({ contentType }));
 }
 
 export class ObjectStorageService {
@@ -94,7 +137,7 @@ export class ObjectStorageService {
   ): Promise<Response> {
     const [metadata] = await file.getMetadata();
     if(file.name.split("/").includes("hr-documents")||metadata.metadata?.hrPrivate==="true")throw new Error("HR files require the private personnel download endpoint");
-    const aclPolicy = await getObjectAclPolicy(file);
+    const aclPolicy = localObjectRoot() ? null : await getObjectAclPolicy(file);
     const isPublic = aclPolicy?.visibility === 'public';
 
     const nodeStream = file.createReadStream();
@@ -113,6 +156,11 @@ export class ObjectStorageService {
   }
 
   async getObjectEntityUploadURL(): Promise<string> {
+    if (localObjectRoot()) {
+      const objectId = randomUUID();
+      const origin = (process.env.PUBLIC_API_ORIGIN || `http://127.0.0.1:${process.env.PORT || 4000}`).replace(/\/$/, '');
+      return `${origin}/api/storage/local-objects/uploads/${objectId}`;
+    }
     const privateObjectDir = this.getPrivateObjectDir();
     if (!privateObjectDir) {
       throw new Error(
@@ -154,6 +202,11 @@ export class ObjectStorageService {
   }
 
   async getObjectEntityFile(objectPath: string): Promise<File> {
+    if (localObjectRoot()) {
+      const diskPath = localObjectFile(objectPath);
+      if (!existsSync(diskPath)) throw new ObjectNotFoundError();
+      return new LocalObjectFile(objectPath, diskPath) as unknown as File;
+    }
     if (!objectPath.startsWith('/objects/')) {
       throw new ObjectNotFoundError();
     }
@@ -234,6 +287,11 @@ export class ObjectStorageService {
   }
 
   normalizeObjectEntityPath(rawPath: string): string {
+    const localMarker = '/api/storage/local-objects/';
+    const localAt = rawPath.indexOf(localMarker);
+    if (localAt >= 0) {
+      return `/objects/${rawPath.slice(localAt + localMarker.length)}`;
+    }
     if (!rawPath.startsWith('https://storage.googleapis.com/')) {
       return rawPath;
     }
@@ -298,6 +356,10 @@ export class ObjectStorageService {
    */
   async generateSignedReadUrl(objectPath: string, ttlSec = 3600): Promise<string> {
     if(objectPath.startsWith("/objects/hr-documents/"))throw new Error("HR files cannot use generic signed URLs");
+    if (localObjectRoot()) {
+      const origin = (process.env.PUBLIC_API_ORIGIN || `http://127.0.0.1:${process.env.PORT || 4000}`).replace(/\/$/, '');
+      return `${origin}/api/storage/local-objects/${objectPath.replace(/^\/objects\//, '')}`;
+    }
     const { bucketName, objectName } = parseObjectPath(
       `${this.getPrivateObjectDir()}/${objectPath.replace(/^\/objects\//, '')}`,
     );

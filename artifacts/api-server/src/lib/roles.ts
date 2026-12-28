@@ -4,6 +4,14 @@ import { eq, and, inArray } from "drizzle-orm";
 /** Roles that can manage office/company-wide settings — mirrors `canManageOffice` in the frontend AuthContext. */
 export const ADMIN_ROLES = new Set(["company_owner", "office_manager", "department_manager"]);
 
+/** Managers and the owner can attach actual property photos. Crews and technicians cannot. */
+export const PROPERTY_PHOTO_UPLOAD_ROLES = new Set([
+  "company_owner",
+  "office_manager",
+  "department_manager",
+  "crew_manager",
+]);
+
 /** A user in the business. Not an office admin, and not a staff login. */
 export const AI_EMPLOYEE_ROLE = "ai_employee";
 
@@ -23,6 +31,11 @@ export async function getCallerRole(tenantId: number, userId: number): Promise<s
 export async function isAdminRole(tenantId: number, userId: number): Promise<boolean> {
   const role = await getCallerRole(tenantId, userId);
   return ADMIN_ROLES.has(role);
+}
+
+export async function canUploadPropertyPhotos(tenantId: number, userId: number): Promise<boolean> {
+  const role = await getCallerRole(tenantId, userId);
+  return PROPERTY_PHOTO_UPLOAD_ROLES.has(role);
 }
 
 /** Strictly the company owner — used to gate destructive/simulation-only tooling (Dev/Test Panel). */

@@ -4,7 +4,7 @@ import { mediaAttachmentsTable, propertiesTable, jobsTable, customersTable, equi
 import { eq, and, or } from "drizzle-orm";
 import { getTenantId, getUserId } from "../lib/tenantHelper";
 import { ObjectStorageService } from "../lib/objectStorage";
-import { getCallerRole } from "../lib/roles";
+import { canUploadPropertyPhotos, getCallerRole } from "../lib/roles";
 import { requireVerifiedStaff, verifiedStaffIdentity } from "../lib/verifiedStaff";
 import { canAccessEquipment } from "../lib/equipmentAccess";
 import { findEquipmentInspection } from "../lib/equipmentInspections";
@@ -171,7 +171,14 @@ router.get("/properties/:id/media", async (req: Request, res: Response): Promise
   res.json(await withSignedUrls(media));
 });
 
+async function requirePropertyPhotoUpload(req: Request, res: Response): Promise<boolean> {
+  if (await canUploadPropertyPhotos(getTenantId(req), getUserId(req))) return true;
+  res.status(403).json({ error: "A manager or the owner can upload property photos" });
+  return false;
+}
+
 router.post("/properties/:id/media", async (req: Request, res: Response): Promise<void> => {
+  if (!(await requirePropertyPhotoUpload(req, res))) return;
   const tenantId = getTenantId(req);
   const userId = getUserId(req);
   const propertyId = Number(req.params.id);
@@ -236,6 +243,7 @@ router.post("/properties/:id/media", async (req: Request, res: Response): Promis
 });
 
 router.delete("/properties/:id/media/:mediaId", async (req: Request, res: Response): Promise<void> => {
+  if (!(await requirePropertyPhotoUpload(req, res))) return;
   const tenantId = getTenantId(req);
   const propertyId = Number(req.params.id);
   const mediaId = Number(req.params.mediaId);
@@ -254,6 +262,7 @@ router.delete("/properties/:id/media/:mediaId", async (req: Request, res: Respon
 });
 
 router.patch("/properties/:id/profile-photo", async (req: Request, res: Response): Promise<void> => {
+  if (!(await requirePropertyPhotoUpload(req, res))) return;
   const tenantId = getTenantId(req);
   const propertyId = Number(req.params.id);
   const { fileUrl } = req.body as { fileUrl?: string };
@@ -554,6 +563,7 @@ router.delete("/equipment/pre-trip/:id/media/:mediaId", requireVerifiedStaff, as
 
 // PATCH /properties/:id/media/:mediaId — update cover state without inserting a new row
 router.patch("/properties/:id/media/:mediaId", async (req: Request, res: Response): Promise<void> => {
+  if (!(await requirePropertyPhotoUpload(req, res))) return;
   const tenantId = getTenantId(req);
   const propertyId = Number(req.params.id);
   const mediaId = Number(req.params.mediaId);

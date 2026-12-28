@@ -155,6 +155,7 @@ router.use((req, res, next) => {
     req.path.startsWith("/public/") ||
     req.path.startsWith("/storage/public-objects/") ||
     req.path.startsWith("/storage/objects/") ||
+    req.path.startsWith("/storage/local-objects/") ||
     req.path === "/storage/read-url" ||
     (req.path === "/communications/webhook" && req.method === "POST");
   if (publicCustomerPath) {

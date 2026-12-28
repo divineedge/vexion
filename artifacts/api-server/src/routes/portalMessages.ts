@@ -165,6 +165,9 @@ router.post("/portal-inbox/:customerId/reply", async (req, res): Promise<void> =
     .values({ tenantId, customerId, direction: "outbound", body: body.trim() })
     .returning();
 
+  const { markPortalThreadHandled } = await import("../lib/staffAlerts");
+  await markPortalThreadHandled(tenantId, getUserId(req), customerId);
+
   res.status(201).json({
     id: msg.id,
     direction: msg.direction,

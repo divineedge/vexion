@@ -159,6 +159,8 @@ router.get("/whiteboard/notes/:id", async (req, res): Promise<void> => {
     return;
   }
   const [enriched] = await enrichNotes(tenantId, [note]);
+  const { markWhiteboardNoteSeen } = await import("../lib/staffAlerts");
+  await markWhiteboardNoteSeen(tenantId, userId, id);
   res.json(enriched);
 });
 

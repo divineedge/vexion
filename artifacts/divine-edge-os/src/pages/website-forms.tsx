@@ -74,7 +74,7 @@ function Workspace({ kind }: { kind: Kind }) {
   const [draft, setDraft] = useState<FlowDefinition | null>(null);
   const [revision, setRevision] = useState(0);
   const [saving, setSaving] = useState<null | 'draft' | 'publish' | 'restore'>(null);
-  const [tab, setTab] = useState('build');
+  const [tab, setTab] = useState(() => new URLSearchParams(window.location.search).get('tab') === 'inbox' ? 'inbox' : 'build');
   const [err, setErr] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const init = useRef(false);

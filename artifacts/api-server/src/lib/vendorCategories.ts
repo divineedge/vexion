@@ -21,6 +21,10 @@ export async function installVendorCategoriesSchema(){
  await db.execute(sql`CREATE TABLE IF NOT EXISTS customer_push_keys(tenant_id integer PRIMARY KEY REFERENCES tenants(id),public_key text NOT NULL,encrypted_private text NOT NULL)`);
  await db.execute(sql`CREATE TABLE IF NOT EXISTS customer_push_subscriptions(id serial PRIMARY KEY,tenant_id integer NOT NULL REFERENCES tenants(id),
    customer_id integer NOT NULL REFERENCES customers(id),endpoint text NOT NULL UNIQUE,keys jsonb NOT NULL,created_at timestamptz NOT NULL DEFAULT now())`);
+ await db.execute(sql`CREATE TABLE IF NOT EXISTS staff_web_push_keys(tenant_id integer PRIMARY KEY REFERENCES tenants(id),public_key text NOT NULL,encrypted_private text NOT NULL)`);
+ await db.execute(sql`CREATE TABLE IF NOT EXISTS staff_web_push_subscriptions(id serial PRIMARY KEY,tenant_id integer NOT NULL REFERENCES tenants(id),
+   user_id integer NOT NULL REFERENCES users(id),endpoint text NOT NULL UNIQUE,keys jsonb NOT NULL,created_at timestamptz NOT NULL DEFAULT now())`);
+ await db.execute(sql`CREATE INDEX IF NOT EXISTS staff_web_push_subscriptions_tenant_user_idx ON staff_web_push_subscriptions(tenant_id, user_id)`);
  await installVendorExpenseDefaultsSchema();
  await db.execute(sql`ALTER TABLE vendors ADD COLUMN IF NOT EXISTS contact_phone text`);
  await db.execute(sql`ALTER TABLE expense_entries ADD COLUMN IF NOT EXISTS shipping_amount real NOT NULL DEFAULT 0,ADD COLUMN IF NOT EXISTS capitalize_shipping boolean NOT NULL DEFAULT false`);

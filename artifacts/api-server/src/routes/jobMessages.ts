@@ -218,6 +218,12 @@ router.post("/jobs/:jobId/messages", async (req, res): Promise<void> => {
       eventKey: `job-message:${msg.id}`, title: sender?.name ?? "New job message", body: msg.body,
       data: { type: "job_message", route: "messages", jobId, title: job?.title },
     });
+    void import("../lib/staffWebPush").then(({ notifyStaffAlertPhones }) => notifyStaffAlertPhones({
+      tenantId, recipientUserIds: active.map(user => user.id).filter(id => id !== userId),
+      eventKey: `job-message:${msg.id}`, title: sender?.name ?? "New job message", body: msg.body,
+      url: `/schedule?jobId=${jobId}`, expo: false,
+      data: { type: "job_message", route: "messages", jobId, title: job?.title },
+    }));
   }
 
   res.status(201).json({

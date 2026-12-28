@@ -68,6 +68,9 @@ export default function WhiteboardPage() {
     queryFn: () => customFetch<Note>(`/api/whiteboard/notes/${selectedId}`),
     enabled: selectedId != null,
   });
+  useEffect(() => {
+    if (selectedQuery.isSuccess) void qc.invalidateQueries({ queryKey: ['staff-alerts'] });
+  }, [qc, selectedQuery.isSuccess, selectedId]);
 
   useEffect(() => {
     if (params.get('action') === 'create' || params.get('noteId')) {

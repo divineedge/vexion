@@ -217,9 +217,9 @@ router.use(chemicalDocumentsRouter);
 router.use(communicationsRouter);
 router.use(estimatesRouter);
 router.use(documentSharingRouter);
-// Daily routes and broadcasts stay ahead of the reviews router, whose middleware
-// requires an office role for every request that reaches it. Managers send mass
-// email, mass text, and schedule notices from broadcasts; technicians are refused there.
+// Daily routes and broadcasts stay ahead of the reviews router. Review routes
+// still require an office role. The reviews middleware does not apply to later
+// routers such as whiteboard.
 router.use(dailyRoutesRouter);
 router.use(broadcastsRouter);
 router.use(outreachPreferencesRouter);

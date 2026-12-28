@@ -16,6 +16,8 @@ export const whiteboardNotesTable = pgTable("whiteboard_notes", {
   pinned: boolean("pinned").notNull().default(false),
   reminderAt: timestamp("reminder_at", { withTimezone: true }),
   reminderSentAt: timestamp("reminder_sent_at", { withTimezone: true }),
+  /** When false, the note is kept for later and nobody is notified. Existing rows stay true. */
+  remindGroup: boolean("remind_group").notNull().default(true),
   createdById: integer("created_by_id").notNull().references(() => usersTable.id),
   archivedAt: timestamp("archived_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

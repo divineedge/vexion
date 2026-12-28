@@ -25,6 +25,7 @@ type Note = {
   color: string | null;
   pinned: boolean;
   reminderAt: string | null;
+  remindGroup: boolean;
   createdById: number;
   createdByName: string | null;
   createdAt: string;
@@ -134,7 +135,10 @@ export default function WhiteboardPage() {
             </div>
             <p className="text-sm mt-2 whitespace-pre-wrap line-clamp-5">{note.body}</p>
             <p className="text-xs text-muted-foreground mt-3">{note.createdByName} · {formatDistanceToNow(new Date(note.createdAt), { addSuffix: true })}</p>
-            {note.recipients.length > 0 && <Badge variant="secondary" className="mt-2">Sent to {note.recipients.length}</Badge>}
+            <div className="flex flex-wrap gap-2 mt-2">
+              {note.recipients.length > 0 && <Badge variant="secondary">Sent to {note.recipients.length}</Badge>}
+              {(note.replies?.length ?? 0) > 0 && <Badge variant="outline">{note.replies.length} {note.replies.length === 1 ? 'comment' : 'comments'}</Badge>}
+            </div>
           </button>
         ))}
       </div>
@@ -161,6 +165,7 @@ export default function WhiteboardPage() {
               <p className="whitespace-pre-wrap text-sm">{selected.body}</p>
               <p className="text-xs text-muted-foreground">{selected.createdByName} · {formatDistanceToNow(new Date(selected.createdAt), { addSuffix: true })}</p>
               {selected.reminderAt && <p className="text-xs">Reminder: {new Date(selected.reminderAt).toLocaleString()}</p>}
+              {selected.remindGroup === false && <p className="text-xs text-muted-foreground">Saved for later. Nobody was reminded.</p>}
               {selected.recipients.length > 0 && (
                 <p className="text-xs">Sent to {selected.recipients.map(r => r.name).filter(Boolean).join(', ')}</p>
               )}
@@ -180,20 +185,27 @@ export default function WhiteboardPage() {
                 )}
               </div>
               <div className="space-y-2">
-                <p className="text-sm font-medium">Replies</p>
-                {selected.replies.map(item => (
-                  <div key={item.id} className="rounded-md border p-2 text-sm">
+                <p className="text-sm font-medium">Comments</p>
+                {(selected.replies ?? []).length === 0 && (
+                  <p className="text-xs text-muted-foreground">No comments yet.</p>
+                )}
+                {(selected.replies ?? []).map(item => (
+                  <div key={item.id} className="rounded-md border p-2 text-sm" data-testid={`whiteboard-comment-${item.id}`}>
                     <p className="text-xs text-muted-foreground">{item.authorName}</p>
                     <p>{item.body}</p>
                   </div>
                 ))}
-                <Textarea value={reply} onChange={e => setReply(e.target.value)} placeholder="Reply on this note" />
-                <Button size="sm" onClick={async () => {
+                <Textarea value={reply} onChange={e => setReply(e.target.value)} placeholder="Add a comment" data-testid="input-note-comment" />
+                <Button size="sm" data-testid="button-save-comment" onClick={async () => {
                   if (!reply.trim()) return;
-                  await customFetch(`/api/whiteboard/notes/${selected.id}/replies`, json('POST', { body: reply.trim() }));
-                  setReply('');
-                  await refresh();
-                }}>Reply</Button>
+                  try {
+                    await customFetch(`/api/whiteboard/notes/${selected.id}/replies`, json('POST', { body: reply.trim() }));
+                    setReply('');
+                    await refresh();
+                  } catch {
+                    toast.error('Could not save the comment');
+                  }
+                }}>Comment</Button>
               </div>
             </div>
           )}
@@ -220,6 +232,7 @@ export function NoteComposer({
   const [divisionId, setDivisionId] = useState(defaultDivisionId);
   const [reminderAt, setReminderAt] = useState('');
   const [recipientIds, setRecipientIds] = useState<number[]>([]);
+  const [remindGroup, setRemindGroup] = useState(false);
   const [color, setColor] = useState(COLORS[0]);
   const [saving, setSaving] = useState(false);
 
@@ -243,10 +256,11 @@ export function NoteComposer({
         divisionId: scope === 'division' ? Number(divisionId) : undefined,
         reminderAt: reminderAt ? new Date(reminderAt).toISOString() : undefined,
         recipientIds,
+        remindGroup,
         color,
       }));
-      toast.success(recipientIds.length ? 'Note saved and sent' : 'Note added');
-      setTitle(''); setBody(''); setReminderAt(''); setRecipientIds([]);
+      toast.success(remindGroup && recipientIds.length ? 'Note saved and the group was reminded' : 'Note added');
+      setTitle(''); setBody(''); setReminderAt(''); setRecipientIds([]); setRemindGroup(false);
       await onSaved();
     } catch {
       toast.error('Could not save the note');
@@ -308,6 +322,19 @@ export function NoteComposer({
               ))}
             </div>
           </div>
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={remindGroup}
+              onChange={e => setRemindGroup(e.target.checked)}
+              data-testid="checkbox-remind-group"
+            />
+            <span>
+              <span className="font-medium">Remind the group</span>
+              <span className="block text-xs text-muted-foreground">Leave this off to save a note for later without notifying anyone.</span>
+            </span>
+          </label>
           <div className="flex gap-2">
             {COLORS.map(value => (
               <button key={value} type="button" className="h-6 w-6 rounded-full border" style={{ background: value, outline: color === value ? '2px solid currentColor' : undefined }} onClick={() => setColor(value)} />

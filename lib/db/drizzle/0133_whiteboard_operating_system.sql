@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS whiteboard_notes (
   pinned boolean NOT NULL DEFAULT false,
   reminder_at timestamptz,
   reminder_sent_at timestamptz,
+  remind_group boolean NOT NULL DEFAULT true,
   created_by_id integer NOT NULL REFERENCES users(id),
   archived_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -23,6 +24,7 @@ CREATE TABLE IF NOT EXISTS whiteboard_notes (
 );
 CREATE INDEX IF NOT EXISTS whiteboard_notes_tenant_scope_idx ON whiteboard_notes (tenant_id, scope, archived_at);
 CREATE INDEX IF NOT EXISTS whiteboard_notes_reminder_idx ON whiteboard_notes (reminder_at) WHERE reminder_at IS NOT NULL AND reminder_sent_at IS NULL AND archived_at IS NULL;
+ALTER TABLE whiteboard_notes ADD COLUMN IF NOT EXISTS remind_group boolean NOT NULL DEFAULT true;
 
 CREATE TABLE IF NOT EXISTS whiteboard_note_recipients (
   id serial PRIMARY KEY,

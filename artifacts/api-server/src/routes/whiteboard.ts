@@ -178,6 +178,7 @@ router.post("/whiteboard/notes", async (req, res): Promise<void> => {
   }
   const reminderAt = typeof req.body?.reminderAt === "string" && req.body.reminderAt ? new Date(req.body.reminderAt) : null;
   if (reminderAt && Number.isNaN(reminderAt.getTime())) { res.status(400).json({ error: "Reminder time is invalid" }); return; }
+  const remindGroup = req.body?.remindGroup !== false;
 
   const [note] = await db.insert(whiteboardNotesTable).values({
     tenantId,
@@ -189,6 +190,7 @@ router.post("/whiteboard/notes", async (req, res): Promise<void> => {
     color: typeof req.body?.color === "string" ? req.body.color.slice(0, 20) : null,
     pinned: req.body?.pinned === true,
     reminderAt,
+    remindGroup,
     createdById: userId,
   }).returning();
 
@@ -199,8 +201,10 @@ router.post("/whiteboard/notes", async (req, res): Promise<void> => {
     const valid = people.map((person) => person.id);
     if (valid.length) {
       await db.insert(whiteboardNoteRecipientsTable).values(valid.map((recipientId) => ({ tenantId, noteId: note.id, userId: recipientId })));
-      const [author] = await db.select({ name: usersTable.name }).from(usersTable).where(eq(usersTable.id, userId));
-      await notifyUsers(tenantId, valid, "note_sent", `${author?.name ?? "Someone"} sent you a note: ${title || body.slice(0, 80)}`, note.id);
+      if (remindGroup) {
+        const [author] = await db.select({ name: usersTable.name }).from(usersTable).where(eq(usersTable.id, userId));
+        await notifyUsers(tenantId, valid, "note_sent", `${author?.name ?? "Someone"} sent you a note: ${title || body.slice(0, 80)}`, note.id);
+      }
     }
   }
 
@@ -237,6 +241,7 @@ router.patch("/whiteboard/notes/:id", async (req, res): Promise<void> => {
     updates.reminderAt = reminderAt;
     updates.reminderSentAt = null;
   }
+  if (typeof req.body?.remindGroup === "boolean") updates.remindGroup = req.body.remindGroup;
   if (req.body?.archived === true) updates.archivedAt = new Date();
   if (req.body?.archived === false) updates.archivedAt = null;
 
@@ -255,8 +260,10 @@ router.patch("/whiteboard/notes/:id", async (req, res): Promise<void> => {
     const added = valid.filter((recipientId) => !existingIds.has(recipientId));
     if (added.length) {
       await db.insert(whiteboardNoteRecipientsTable).values(added.map((recipientId) => ({ tenantId, noteId: id, userId: recipientId })));
-      const [author] = await db.select({ name: usersTable.name }).from(usersTable).where(eq(usersTable.id, userId));
-      await notifyUsers(tenantId, added, "note_sent", `${author?.name ?? "Someone"} sent you a note: ${updated.title || updated.body.slice(0, 80)}`, id);
+      if (updated.remindGroup) {
+        const [author] = await db.select({ name: usersTable.name }).from(usersTable).where(eq(usersTable.id, userId));
+        await notifyUsers(tenantId, added, "note_sent", `${author?.name ?? "Someone"} sent you a note: ${updated.title || updated.body.slice(0, 80)}`, id);
+      }
     }
   }
 

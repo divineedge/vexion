@@ -11,7 +11,7 @@ import { SidebarSection } from './SidebarSection';
 import { usePermissions } from '@/hooks/usePermissions';
 import { Breadcrumb } from './Breadcrumb';
 import { NotificationBell } from '@/components/tasks/NotificationBell';
-import { StaffAlertPopup, useStaffAlerts } from './StaffAlertPopup';
+import { StaffAlertBanner, StaffAlertPopup, StaffAlertUiProvider, useStaffAlerts } from './StaffAlertPopup';
 import { StaffPhoneAlerts } from './StaffPhoneAlerts';
 import { QuickAddBar } from './QuickAddBar';
 import { useListTasks, getListTasksQueryKey, useListFollowupQueueItems, getListFollowupQueueItemsQueryKey, useListStopServiceFlags, getListStopServiceFlagsQueryKey, useListEstimates, useGetStaffMessagesUnreadSummary, getGetStaffMessagesUnreadSummaryQueryKey } from '@workspace/api-client-react';
@@ -366,7 +366,10 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="flex h-screen w-full bg-background overflow-hidden">
+    <StaffAlertUiProvider>
+    <div className="flex h-screen w-full flex-col bg-background overflow-hidden">
+      <StaffAlertBanner />
+      <div className="flex min-h-0 flex-1 overflow-hidden">
       {/* ── Desktop sidebar ─────────────────────────────────────────── */}
       <aside className="hidden md:flex w-64 bg-sidebar text-sidebar-foreground flex-col h-full shrink-0 border-r border-sidebar-border">
         <SidebarContent />
@@ -411,7 +414,9 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </main>
+      </div>
       <StaffAlertPopup />
     </div>
+    </StaffAlertUiProvider>
   );
 }

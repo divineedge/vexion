@@ -45,6 +45,7 @@ import {
   MailWarning, CreditCard, Pencil, Archive, ArchiveRestore, Trash2, EyeOff,
 } from 'lucide-react';
 import { Link } from 'wouter';
+import { absolutePortalLink } from '@/lib/portalLink';
 import CustomerAvatar from '@/components/media/CustomerAvatar';
 import PropertyThumbnail from '@/components/media/PropertyThumbnail';
 import CustomerPlansTab from '@/components/customer/CustomerPlansTab';
@@ -1129,7 +1130,7 @@ export default function CustomerDetailPage() {
                 className="gap-2"
                 title="Copy the customer portal link to clipboard"
                 onClick={() => {
-                  navigator.clipboard.writeText(portalLink.url);
+                  navigator.clipboard.writeText(absolutePortalLink(portalLink.url));
                   toast.success('Portal link copied to clipboard');
                 }}
               >
@@ -1140,7 +1141,7 @@ export default function CustomerDetailPage() {
                 className="gap-2"
                 onClick={() => {
                   const subject = encodeURIComponent('Your Customer Portal Access');
-                  const body = encodeURIComponent(`Hi ${customer.name},\n\nHere is your link to access your customer portal:\n\n${portalLink.url}\n\nPlease let us know if you have any questions.`);
+                  const body = encodeURIComponent(`Hi ${customer.name},\n\nHere is your link to access your customer portal:\n\n${absolutePortalLink(portalLink.url)}\n\nPlease let us know if you have any questions.`);
                   window.open(`mailto:${customer.email}?subject=${subject}&body=${body}`, '_blank');
                 }}
                 title="Open email client with portal link"

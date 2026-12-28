@@ -24,6 +24,8 @@ describe("complete software feature catalog", () => {
     expect(core.every(f => f.appPaths.length === 0)).toBe(true);
     expect(() => validateFeatureKeys(core.map(f => f.key))).toThrow();
     expect(featureForApiPath("/customers")).toBeUndefined();
+    expect(catalog.some(f => f.key === "portal_address")).toBe(true);
+    expect(validateFeatureKeys(["portal_address"])).toEqual(["portal_address"]);
   });
   it("preserves previously unrestricted modules for old subscriptions", () => {
     expect(resolvePolicyFeatureKeys({ version: 1, featureKeys: ["invoices"] })).toEqual(

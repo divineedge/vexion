@@ -101,6 +101,7 @@ describe("software-owner billing and proceeds",()=>{
     expect((await request(app).get("/platform-billing/access")).body.isSoftwareOwner).toBe(false);
     expect((await request(app).get("/platform-billing/admin")).status).toBe(403);
     expect((await request(app).patch("/platform-billing/settings").send({isSoftwareOwner:true,enabled:true})).status).toBe(403);
+    expect((await request(app).patch(`/platform-billing/plans/${planId}`).send({name:"Stolen",tier:"fixture",price:1,billingInterval:"month",active:true,features:["portal_address"],maxUsers:null,maxProperties:null,cardFeeBps:null,cardFeeFixedCents:null,achFeeBps:null,achFeeFixedCents:null})).status).toBe(403);
   });
   it("binds deployment owner access to the exact active user and company",async()=>{
     try{

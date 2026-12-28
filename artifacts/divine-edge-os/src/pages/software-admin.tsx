@@ -31,7 +31,7 @@ import { ShieldCheck, Plus, Pencil, Rocket, AlertTriangle, PauseCircle, RefreshC
 import { format } from 'date-fns';
 import { toast } from 'sonner';
 
-const TABS = ['overview', 'plans', 'fees', 'payouts', 'audit'] as const;
+const TABS = ['overview', 'sale', 'plans', 'fees', 'payouts', 'audit'] as const;
 type Tab = typeof TABS[number];
 
 export default function SoftwareAdminPage() {
@@ -82,9 +82,10 @@ export default function SoftwareAdminPage() {
       ) : (
         <Tabs value={tab} onValueChange={v => setLocation(`/software-admin?tab=${v}`)}>
           <TabsList className="flex-wrap h-auto">
-            {TABS.map(t => <TabsTrigger key={t} value={t} className="capitalize" data-testid={`tab-${t}`}>{t}</TabsTrigger>)}
+            {TABS.map(t => <TabsTrigger key={t} value={t} className="capitalize" data-testid={`tab-${t}`}>{t === 'sale' ? 'For sale' : t}</TabsTrigger>)}
           </TabsList>
           <TabsContent value="overview" className="mt-6"><Overview data={admin.data} /></TabsContent>
+          <TabsContent value="sale" className="mt-6"><ForSaleTab plans={admin.data.plans} catalog={catalogOf(admin.data)} onChanged={refresh} /></TabsContent>
           <TabsContent value="plans" className="mt-6"><PlansTab plans={admin.data.plans} enabled={admin.data.settings.enabled} catalog={catalogOf(admin.data)} settings={admin.data.settings as GlobalFees} onChanged={refresh} /></TabsContent>
           <TabsContent value="fees" forceMount className="mt-6 data-[state=inactive]:hidden"><FeesTab settings={admin.data.settings} onChanged={refresh} /></TabsContent>
           <TabsContent value="payouts" className="mt-6"><PayoutsTab data={admin.data} onChanged={refresh} /></TabsContent>
@@ -147,6 +148,84 @@ function Overview({ data }: { data: Admin }) {
           )}
         </CardContent>
       </Card>
+    </div>
+  );
+}
+
+function planSaleInput(p: Plan, patch: Partial<SoftwarePlanInput> = {}): SoftwarePlanInput {
+  return {
+    name: p.name, tier: p.tier, price: p.price, billingInterval: p.billingInterval, active: p.active,
+    features: [...p.features], maxUsers: p.maxUsers, extraUserPriceCents: p.extraUserPriceCents ?? null,
+    maxProperties: p.maxProperties,
+    cardFeeBps: p.cardFeeBps, cardFeeFixedCents: p.cardFeeFixedCents, achFeeBps: p.achFeeBps, achFeeFixedCents: p.achFeeFixedCents,
+    cardFeeMinCents: p.cardFeeMinCents ?? null, cardFeeMaxCents: p.cardFeeMaxCents ?? null,
+    achFeeMinCents: p.achFeeMinCents ?? null, achFeeMaxCents: p.achFeeMaxCents ?? null,
+    ...patch,
+  };
+}
+
+function ForSalePlanCard({ plan, catalog, onChanged }: { plan: Plan; catalog: FeatureDef[]; onChanged: () => void }) {
+  const update = useUpdatePlatformSoftwarePlan();
+  const [active, setActive] = useState(plan.active);
+  const [features, setFeatures] = useState(plan.features);
+  useEffect(() => { setActive(plan.active); setFeatures(plan.features); }, [plan.active, plan.features, plan.revision]);
+  const save = () => {
+    update.mutate({ id: plan.id, data: planSaleInput(plan, { active, features }) }, {
+      onSuccess: () => { toast.success('Sale options saved as a draft'); onChanged(); },
+      onError: e => toast.error(errorMessage(e, 'Could not save sale options')),
+    });
+  };
+  return (
+    <Card data-testid={`sale-plan-${plan.id}`}>
+      <CardHeader className="pb-3">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+          <div>
+            <CardTitle className="text-lg">{plan.name}</CardTitle>
+            <CardDescription>{cents(Math.round(plan.price * 100))}/{plan.billingInterval} · existing price kept</CardDescription>
+          </div>
+          <div className="flex items-center gap-2">
+            <Label htmlFor={`sale-plan-active-${plan.id}`} className="text-sm">Offered for sale</Label>
+            <Switch id={`sale-plan-active-${plan.id}`} checked={active} onCheckedChange={setActive} data-testid={`switch-sale-plan-${plan.id}`} />
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <FeatureChecklist catalog={catalog} value={features} onChange={setFeatures} />
+        <Button onClick={save} disabled={update.isPending} data-testid={`button-save-sale-plan-${plan.id}`}>{update.isPending ? 'Saving…' : 'Save sale options'}</Button>
+      </CardContent>
+    </Card>
+  );
+}
+
+function ForSaleTab({ plans: rawPlans, catalog, onChanged }: { plans: SoftwarePlan[]; catalog: FeatureDef[]; onChanged: () => void }) {
+  const plans = rawPlans as Plan[];
+  const optional = catalog.filter(f => !f.alwaysIncluded);
+  return (
+    <div className="space-y-6" data-testid="for-sale-tab">
+      <p className="text-sm text-muted-foreground max-w-3xl">Choose which catalog features and existing plans are offered for sale. Saving keeps each plan's current price. Publishing still happens on the Plans tab.</p>
+      <Card>
+        <CardHeader>
+          <CardTitle>Feature catalog</CardTitle>
+          <CardDescription>These modules can be included on plans offered to businesses. Always-included essentials stay on every plan.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {optional.length === 0 ? (
+            <p className="text-sm text-muted-foreground" data-testid="empty-sale-catalog">The server did not return a feature catalog.</p>
+          ) : (
+            <ul className="grid gap-2 sm:grid-cols-2" data-testid="sale-feature-catalog">
+              {optional.map(f => (
+                <li key={f.key} className="rounded-md border p-3" data-testid={`sale-catalog-${f.key}`}>
+                  <p className="text-sm font-medium">{f.label}</p>
+                  <p className="text-xs text-muted-foreground">{f.description}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+      {plans.length === 0 ? (
+        <div className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground" data-testid="empty-sale-plans">No software plans yet. Create a draft on the Plans tab with the price you want to charge.</div>
+      ) : plans.map(plan => <ForSalePlanCard key={plan.id} plan={plan} catalog={catalog} onChanged={onChanged} />)}
     </div>
   );
 }

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --config vite.config.ts --host 0.0.0.0",
-    "build": "vite build --config vite.config.ts",
+    "build": "vite build --config vite.config.ts && PORT=23434 BASE_PATH=/portal/ pnpm --filter @workspace/customer-portal run build",
     "serve": "vite preview --config vite.config.ts --host 0.0.0.0",
     "test": "pnpm --filter @workspace/api-server exec vitest run --dir ../divine-edge-os tests",
     "typecheck": "tsc -p tsconfig.json --noEmit"

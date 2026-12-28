@@ -70,6 +70,7 @@ export default defineConfig({
     strictPort: true,
     host: '0.0.0.0',
     allowedHosts: true,
+    hmr: process.env.CUSTOMER_PORTAL_EMBEDDED ? false : undefined,
     fs: {
       strict: true,
     },

@@ -39,6 +39,7 @@ import { sendSms, type SmsProviderConfig } from "../lib/smsProvider";
 import { sendEmail, type EmailProviderConfig } from "../lib/emailProvider";
 import { CustomerDeleteBlocked, CustomerDeleteSchemaError, permanentlyDeleteCustomer } from "../lib/customerPermanentDelete";
 import { logger } from "../lib/logger";
+import { customerPortalLoginUrl, publicPortalOrigin } from "../lib/publicPortalUrl";
 import { invalidateTenantReportCache } from "../lib/reportsCache";
 import { geocodeAddress } from "./properties";
 import { MAILING_PROPERTY_ERROR, resolveMailingChoice } from "../lib/mailingAddress";
@@ -1977,11 +1978,7 @@ router.get("/customers/:id/portal-link", async (req, res): Promise<void> => {
 
   // The portal link opens the portal login page pre-filled with the customer's email.
   // The tenant is encoded as a query param so the portal knows which OTP to request.
-  const baseUrl = process.env.REPLIT_DEV_DOMAIN
-    ? `https://${process.env.REPLIT_DEV_DOMAIN}/portal`
-    : "/portal";
-
-  const url = `${baseUrl}?email=${encodeURIComponent(customer.email)}&tenant=${tenantId}`;
+  const url = customerPortalLoginUrl(publicPortalOrigin(req), customer.email, tenantId);
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
 
   res.json({ url, expiresAt });

@@ -217,9 +217,8 @@ router.use(chemicalDocumentsRouter);
 router.use(communicationsRouter);
 router.use(estimatesRouter);
 router.use(documentSharingRouter);
-// Daily routes and broadcasts stay ahead of the reviews router. Review routes
-// still require an office role. The reviews middleware does not apply to later
-// routers such as whiteboard.
+// Daily routes and broadcasts stay ahead of the reviews router. Review access is
+// limited to /reviews so later staff routes, including staff messages, stay reachable.
 router.use(dailyRoutesRouter);
 router.use(broadcastsRouter);
 router.use(outreachPreferencesRouter);

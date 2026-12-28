@@ -9,6 +9,7 @@ import {
   divisionsTable,
   jobMessageReadsTable,
   jobMessagesTable,
+  jobReportBaselinesTable,
   jobsTable,
   staffMessageReadsTable,
   staffMessageConversationsTable,
@@ -104,6 +105,7 @@ describe.skipIf(!RUN)("general and job staff messages — DB-backed authorizatio
     await db.delete(jobMessageReadsTable).where(inArray(jobMessageReadsTable.userId, [techA, techA2, managerA, managerB].filter(Boolean)));
     await db.delete(jobMessagesTable).where(inArray(jobMessagesTable.tenantId, tenantIds));
     await db.delete(crewMembersTable).where(inArray(crewMembersTable.tenantId, tenantIds));
+    await db.delete(jobReportBaselinesTable).where(inArray(jobReportBaselinesTable.tenantId, tenantIds));
     await db.delete(jobsTable).where(inArray(jobsTable.tenantId, tenantIds));
     if (divisionId) await db.delete(divisionsTable).where(eq(divisionsTable.id, divisionId));
     if (crewId) await db.delete(crewsTable).where(eq(crewsTable.id, crewId));
@@ -147,6 +149,81 @@ describe.skipIf(!RUN)("general and job staff messages — DB-backed authorizatio
     expect(mobilePoll.body.at(-1)).toMatchObject({ senderId: managerA, senderName: "Manager A", body: "Dispatch is on it" });
     expect(mobilePoll.body.find((message: { id: number }) => message.id === sent.body.id)).toMatchObject({ isReadByCaller: true, readByOthers: true, readCount: 1 });
     expect((await request(app).get("/api/staff-messages/unread-summary").set(auth(techA))).body.general).toBe(0);
+  });
+
+  it("delivers a direct staff message to the other staff member", async () => {
+    const body = "Can you cover the afternoon route?";
+    const sent = await request(app).post("/api/staff-messages/audience").set(auth(techA)).send({
+      audienceType: "staff", audienceId: techA2, body, clientMessageId: "direct-tech-a-to-a2-0001",
+    });
+    expect(sent.status).toBe(201);
+    expect(sent.body).toMatchObject({ senderId: techA, body });
+
+    const senderThreads = await request(app).get("/api/staff-messages").set(auth(techA));
+    const senderMatch = senderThreads.body.find((thread: { audienceType?: string; audienceId?: number | null }) =>
+      thread.audienceType === "staff" && thread.audienceId === techA2,
+    );
+    expect(senderMatch?.conversationId).toBe(sent.body.conversationId);
+    const senderView = await request(app).get(`/api/staff-messages/conversations/${sent.body.conversationId}`).set(auth(techA));
+    expect(senderView.status).toBe(200);
+    expect(senderView.body.some((message: { body: string }) => message.body === body)).toBe(true);
+
+    const recipientThreads = await request(app).get("/api/staff-messages").set(auth(techA2));
+    expect(recipientThreads.status).toBe(200);
+    const recipientMatch = recipientThreads.body.find((thread: { audienceType?: string; audienceId?: number | null; threadUserName?: string }) =>
+      thread.audienceType === "staff" && thread.audienceId === techA,
+    );
+    expect(recipientMatch).toMatchObject({ threadUserName: "Tech A", unreadCount: 1 });
+    expect(recipientMatch.conversationId).toBeTruthy();
+    const recipientView = await request(app).get(`/api/staff-messages/conversations/${recipientMatch.conversationId}`).set(auth(techA2));
+    expect(recipientView.status).toBe(200);
+    expect(recipientView.body.some((message: { body: string; senderId: number }) => message.body === body && message.senderId === techA)).toBe(true);
+
+    const reply = await request(app).post(`/api/staff-messages/conversations/${recipientMatch.conversationId}`).set(auth(techA2)).send({
+      body: "Yes, I can cover it", clientMessageId: "direct-tech-a2-reply-0001",
+    });
+    expect(reply.status).toBe(201);
+    const senderAfterReply = await request(app).get(`/api/staff-messages/conversations/${senderMatch.conversationId}`).set(auth(techA));
+    expect(senderAfterReply.body.some((message: { body: string }) => message.body === "Yes, I can cover it")).toBe(true);
+  });
+
+  it("keeps an existing direct staff conversation visible to the recipient", async () => {
+    const [legacy] = await db.insert(staffMessageConversationsTable).values({
+      tenantId: tenantA,
+      audienceType: "staff",
+      audienceId: techA,
+      audienceKey: `staff:${techA}`,
+      title: "Tech A",
+      createdBy: managerA,
+    }).returning();
+    await db.insert(staffMessagesTable).values({
+      tenantId: tenantA,
+      threadUserId: managerA,
+      conversationId: legacy.id,
+      senderId: managerA,
+      body: "Legacy direct note",
+      clientMessageId: "legacy-direct-manager-0001",
+    });
+
+    const recipientThreads = await request(app).get("/api/staff-messages").set(auth(techA));
+    const recipientMatch = recipientThreads.body.find((thread: { audienceType?: string; audienceId?: number | null; threadUserName?: string }) =>
+      thread.audienceType === "staff" && thread.audienceId === managerA,
+    );
+    expect(recipientMatch).toMatchObject({ conversationId: legacy.id, threadUserName: "Manager A" });
+    const recipientView = await request(app).get(`/api/staff-messages/conversations/${legacy.id}`).set(auth(techA));
+    expect(recipientView.status).toBe(200);
+    expect(recipientView.body.some((message: { body: string }) => message.body === "Legacy direct note")).toBe(true);
+
+    const followUp = await request(app).post("/api/staff-messages/audience").set(auth(managerA)).send({
+      audienceType: "staff", audienceId: techA, body: "Follow-up on the legacy note", clientMessageId: "legacy-direct-follow-up-0001",
+    });
+    expect(followUp.status).toBe(201);
+    expect(followUp.body.conversationId).toBe(legacy.id);
+    const preserved = await request(app).get(`/api/staff-messages/conversations/${legacy.id}`).set(auth(techA));
+    expect(preserved.body.map((message: { body: string }) => message.body)).toEqual([
+      "Legacy direct note",
+      "Follow-up on the legacy note",
+    ]);
   });
 
   it("delivers group audiences only to their resolved tenant members", async () => {

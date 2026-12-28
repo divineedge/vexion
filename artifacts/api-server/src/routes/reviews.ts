@@ -20,11 +20,7 @@ const publicReviewTenant={
   reviewCustomLink2Label:tenantsTable.reviewCustomLink2Label,reviewCustomLink2Url:tenantsTable.reviewCustomLink2Url,
 };
 router.use(async(req,res,next)=>{
-  // This router is mounted without a path prefix. Only review routes need the
-  // office-role check; later routers such as whiteboard must still run.
-  const isReviewPath = req.path === "/reviews" || req.path.startsWith("/reviews/") || req.path.startsWith("/public/reviews/");
-  if (!isReviewPath) { next(); return; }
-  if(req.path.startsWith("/public/")){next();return;}
+  if(!req.path.startsWith("/reviews")){next();return;}
   if(!await isAdminRole(getTenantId(req),getUserId(req))){res.status(403).json({error:"Company office/management access required"});return;}
   next();
 });

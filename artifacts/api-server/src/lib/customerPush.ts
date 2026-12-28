@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 import { createHash,randomBytes,createCipheriv,createDecipheriv } from "node:crypto";
 import webpush from "web-push";
 import { publicAppUrl } from "./publicSite";
+import { tenantPortalHref } from "./tenantPortalUrl";
 
 function masterKey(){
   const secret=process.env.SESSION_SECRET;
@@ -63,7 +64,7 @@ export async function sendCustomerVisitPush(tenantId:number,customerId:number,ti
   const keys=await pushKeys(tenantId);let sent=0,failed=0;
   for(const sub of subscriptions.rows){
     try{
-      await webpush.sendNotification({endpoint:String(sub.endpoint),keys:sub.keys as {p256dh:string;auth:string}},JSON.stringify({title,body,url:`${publicAppUrl}/portal/`}),
+      await webpush.sendNotification({endpoint:String(sub.endpoint),keys:sub.keys as {p256dh:string;auth:string}},JSON.stringify({title,body,url:await tenantPortalHref(tenantId,"/portal/")}),
         {TTL:3600,vapidDetails:{subject:publicAppUrl,publicKey:keys.publicKey,privateKey:keys.privateKey}});
       sent++;
     }catch(error){

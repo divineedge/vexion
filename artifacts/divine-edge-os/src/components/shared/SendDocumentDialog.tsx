@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { toast } from 'sonner';
 import { Mail, MessageSquare, Link2, CheckCircle2, Loader2, ExternalLink } from 'lucide-react';
+import { absolutePortalLink } from '@/lib/portalLink';
 
 export interface DocumentLinkDetails {
   publicLink: string | null;
@@ -238,7 +239,7 @@ export function SendDocumentDialog({
                   </p>
                 </div>
               </div>
-              <a href={portalUrl} target="_blank" rel="noopener noreferrer">
+              <a href={absolutePortalLink(portalUrl)} target="_blank" rel="noopener noreferrer">
                 <Button size="sm" variant="outline" className="shrink-0">
                   Open <ExternalLink className="w-3 h-3 ml-1" />
                 </Button>

@@ -1,5 +1,6 @@
 import { acquisitionSettings, processAcquisitionRewards } from "../lib/acquisitionRewards";
 import { publicAppUrl } from "../lib/publicSite";
+import { displayedPortalAddress, tenantPortalHref } from "../lib/tenantPortalUrl";
 import { createCustomerPushRouter } from "../lib/customerPush";
 import { readEstimateDepositSettings, schedulePaymentConfigured } from "../lib/companyDepositRules";
 import { estimatePaymentTerms } from "../lib/paymentPolicy";
@@ -189,11 +190,11 @@ router.get("/portal/tenant-info", async (req, res): Promise<void> => {
 });
 
 router.get("/portal/business/:slug",async(req,res):Promise<void>=>{
- const [tenant]=await db.select({id:tenantsTable.id,name:tenantsTable.name,slug:tenantsTable.slug,logoUrl:tenantsTable.logoUrl})
+ const [tenant]=await db.select({id:tenantsTable.id,name:tenantsTable.name,slug:tenantsTable.slug,logoUrl:tenantsTable.logoUrl,portalUrl:tenantsTable.portalUrl})
   .from(tenantsTable).where(eq(tenantsTable.slug,String(req.params.slug))).limit(1);
  if(!tenant){res.status(404).json({error:"Business not found"});return;}
  res.json({tenantId:tenant.id,companyName:tenant.name,logoUrl:tenant.logoUrl,
-  portalUrl:`${publicAppUrl}/portal/business/${encodeURIComponent(tenant.slug!)}`});
+  portalUrl:displayedPortalAddress(tenant, req)});
 });
 // POST /portal/auth/login  (email + last 4 digits of phone on file)
 // ---------------------------------------------------------------------------
@@ -2168,7 +2169,7 @@ router.post("/portal/invoices/:id/pay-session", requirePortalAuth, async (req: a
     if (!payer) {res.status(404).json({error:"Customer not found"});return;}
     const {ensureStripeCustomer} = await import("../lib/stripe");
     const stripeCustomerId = await ensureStripeCustomer(payer.id,payer.name,payer.email,payer.stripeCustomerId);
-    const session = await invoiceCheckout(portalTenantId,portalCustomerId,invoiceId,saveCard,`${publicAppUrl}/portal/invoices/${invoiceId}`, method);
+    const session = await invoiceCheckout(portalTenantId,portalCustomerId,invoiceId,saveCard,await tenantPortalHref(portalTenantId, `/portal/invoices/${invoiceId}`, req), method);
     res.json(session);
   } catch (err) {
     logger.error({ err, invoiceId }, "Stripe Checkout session creation failed");

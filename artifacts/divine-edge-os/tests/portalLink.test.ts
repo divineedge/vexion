@@ -13,4 +13,11 @@ describe("absolute portal link", () => {
     expect(absolutePortalLink("/portal?email=pat%40example.com&tenant=12", "http://localhost:3000"))
       .toBe("http://localhost:3000/portal?email=pat%40example.com&tenant=12");
   });
+
+  it("rewrites a stale Replit portal host to the current office origin", () => {
+    expect(absolutePortalLink(
+      "https://divine-edge--divineedgepm.replit.app/portal/business/divine-edge",
+      "https://workspacedivine-edge-os-production.up.railway.app",
+    )).toBe("https://workspacedivine-edge-os-production.up.railway.app/portal/business/divine-edge");
+  });
 });

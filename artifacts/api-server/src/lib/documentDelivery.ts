@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { sendEmail, type EmailProviderConfig, type SendEmailResult } from "./emailProvider";
 import { publicAppUrl } from "./publicSite";
 import { companyDocumentLink } from "./documentLinks";
+import { tenantPortalHref } from "./tenantPortalUrl";
 import { chargeInvoiceCard } from "./invoiceCardPayments";
 import { and, eq } from "drizzle-orm";
 export type DeliveryContext={tenantId:number;documentType:"invoice"|"estimate";documentId:number};
@@ -25,9 +26,10 @@ export async function sendDocumentEmail(config:EmailProviderConfig,to:string,sub
   if (document?.token) {
     const link = await companyDocumentLink(context.tenantId, context.documentType, document.token);
     const direct = `${publicAppUrl}/${context.documentType}/${document.token}`;
-    const portal = `${publicAppUrl}/portal/share/${context.documentType}/${document.token}`;
-    body = body.split(direct).join(link).split(portal).join(link);
-    if (html) html = html.split(direct).join(link).split(portal).join(link);
+    const stalePortal = `${publicAppUrl}/portal/share/${context.documentType}/${document.token}`;
+    const portal = await tenantPortalHref(context.tenantId, `/portal/share/${context.documentType}/${document.token}`);
+    body = body.split(direct).join(link).split(stalePortal).join(link).split(portal).join(link);
+    if (html) html = html.split(direct).join(link).split(stalePortal).join(link).split(portal).join(link);
     if (!body.includes(link)) body += `\n\nView your ${context.documentType}: ${link}`;
     if (html && !html.includes(link)) html += `<p><a href="${link}">View your ${context.documentType}</a></p>`;
   }

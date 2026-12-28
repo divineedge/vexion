@@ -251,6 +251,8 @@ export const tenantsTable = pgTable("tenants", {
   /** When true, a cancellation fee is charged when a customer cancels a job via the portal */
   cancellationFeeEnabled: boolean("cancellation_fee_enabled").notNull().default(false),
   portalShowMeasurements: boolean("portal_show_measurements").notNull().default(true),
+  /** Optional owner-set full customer portal URL. Null keeps the live office /portal address. */
+  portalUrl: text("portal_url"),
   documentLinkDestination: text("document_link_destination").notNull().default("document"),
   automaticInvoicePaymentMode: text("automatic_invoice_payment_mode").notNull().default("manual"),
   /** Dollar amount charged as a cancellation fee (only applied when cancellationFeeEnabled = true) */

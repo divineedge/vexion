@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { portalApiUrl } from "./portalApi";
 
 export interface PortalTenantInfo {
   tenantId: number; slug: string | null; name: string; logoUrl: string | null;
@@ -16,7 +17,7 @@ export function usePortalTenantInfo() {
     queryKey: ["portalBusiness", token],
     enabled: !!token,
     queryFn: async () => {
-      const response = await fetch("/api/portal/tenant-info", { headers: { "x-portal-token": token! } });
+      const response = await fetch(portalApiUrl("/api/portal/tenant-info"), { headers: { "x-portal-token": token! } });
       if (!response.ok) throw new Error("Cannot verify portal business");
       return response.json();
     },

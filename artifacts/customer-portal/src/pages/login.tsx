@@ -12,6 +12,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { toast } from "sonner";
 import { Mail, Phone, ArrowRight, Loader2 } from "lucide-react";
 import { safePortalNext } from "@/lib/portalNext";
+import { portalApiUrl } from "@/lib/portalApi";
 
 const loginSchema = z.object({
   email: z.string().email("Please enter a valid email address"),
@@ -56,7 +57,7 @@ export default function Login() {
     setResolvedSlug(null);
     const lookup = async (selector?: string, headers?: Record<string, string>) => {
       const query = selector ? `?${/^\d+$/.test(selector) ? "tenantId" : "slug"}=${encodeURIComponent(selector)}` : "";
-      const response = await fetch(`/api/portal/tenant-info${query}`, { headers, signal: controller.signal });
+      const response = await fetch(portalApiUrl(`/api/portal/tenant-info${query}`), { headers, signal: controller.signal });
       return response.ok ? response.json() : null;
     };
     void (async () => {
@@ -109,7 +110,7 @@ export default function Login() {
         toast.error("This business link couldn't be verified.");
         return;
       }
-      const loginUrl = `/api/portal/auth/login?tenant=${tenantId}`;
+      const loginUrl = portalApiUrl(`/api/portal/auth/login?tenant=${tenantId}`);
       const res = await fetch(loginUrl, {
         method: "POST",
         headers: {

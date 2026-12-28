@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AI_EMPLOYEE_ROLE } from "./roles";
 import { checkPermission, resolvePermission } from "./rolePermissions";
-import { applyAreaLevels, aiAreaLevel, aiEmployeeDraftOnly, aiEmployeeMay, employeeGrantOn } from "./aiEmployeeAccess";
+import { applyAreaLevels, applyReportAmounts, aiAreaLevel, aiEmployeeDraftOnly, aiEmployeeMay, employeeGrantOn, publicAiAreas, reportAmountsOn } from "./aiEmployeeAccess";
 
 const equipmentView = { "pages.equipment": true, "equipment:read": true };
 
@@ -130,9 +130,29 @@ describe("AI employee grants", () => {
     expect(aiAreaLevel(admin.grants, "tasks")).toBe("view");
     expect(aiAreaLevel(admin.grants, "staffMessages")).toBe("none");
     expect(aiAreaLevel(admin.grants, "visits")).toBe("draft");
-    expect(applyAreaLevels({}, { payroll: "draft" }).ok).toBe(false);
-    expect(applyAreaLevels({}, { timeTracking: "edit" }).ok).toBe(false);
-    expect(applyAreaLevels({}, { kpis: "edit" }).ok).toBe(false);
-    expect(applyAreaLevels({}, { invoiceIntake: "draft" }).ok).toBe(false);
+    expect(applyAreaLevels({}, { payroll: "draft" }).ok).toBe(true);
+    expect(applyAreaLevels({}, { timeTracking: "edit" }).ok).toBe(true);
+    expect(applyAreaLevels({}, { kpis: "edit" }).ok).toBe(true);
+    expect(applyAreaLevels({}, { invoiceIntake: "draft" }).ok).toBe(true);
+    expect(publicAiAreas().every((area) => area.canEdit)).toBe(true);
+  });
+
+  it("keeps one dollar-amount choice for every area and starts a new employee hidden", () => {
+    expect(reportAmountsOn({})).toBe(false);
+    const hidden = applyReportAmounts({ "pages.reports": true }, false);
+    expect(hidden.ok).toBe(true);
+    if (hidden.ok) expect(reportAmountsOn(hidden.grants)).toBe(false);
+
+    const shown = applyReportAmounts({ "customers:read": true }, true);
+    expect(shown.ok).toBe(true);
+    if (!shown.ok) return;
+    expect(reportAmountsOn(shown.grants)).toBe(true);
+    expect(shown.grants["customers:read"]).toBe(true);
+
+    const kept = applyAreaLevels(shown.grants, { reports: "none", customers: "view" });
+    expect(kept.ok).toBe(true);
+    if (!kept.ok) return;
+    expect(reportAmountsOn(kept.grants)).toBe(true);
+    expect(aiAreaLevel(kept.grants, "customers")).toBe("view");
   });
 });

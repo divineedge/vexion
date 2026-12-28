@@ -44,16 +44,6 @@ export const CRM_AREAS = [
 
 export type CrmAreaId = (typeof CRM_AREAS)[number];
 
-const READ_ONLY = new Set<CrmAreaId>([
-  "dashboard",
-  "kpis",
-  "pricingReview",
-  "invoiceIntake",
-  "employees",
-  "interested",
-  "hiring",
-]);
-
 type CatalogResult =
   | { ok: true; data: Record<string, unknown>; commit?: () => Promise<Record<string, unknown>> }
   | { ok: false; status: number; error: string };
@@ -74,8 +64,8 @@ export function isCrmArea(area: string): area is CrmAreaId {
   return (CRM_AREAS as readonly string[]).includes(area);
 }
 
-export function crmCanEdit(area: CrmAreaId): boolean {
-  return !READ_ONLY.has(area);
+export function crmCanEdit(_area: CrmAreaId): boolean {
+  return true;
 }
 
 export async function listCrm(
@@ -89,7 +79,10 @@ export async function listCrm(
     const [customers] = await db.select({ n: count() }).from(customersTable).where(and(
       eq(customersTable.tenantId, tenantId), eq(customersTable.recordKind, "customer"), isNull(customersTable.archivedAt),
     ));
-    return { jobCount: Number(jobs?.n ?? 0), customerCount: Number(customers?.n ?? 0) };
+    const counts = { jobCount: Number(jobs?.n ?? 0), customerCount: Number(customers?.n ?? 0) };
+    if (!dollars) return counts;
+    const priced = await db.select({ totalAmount: jobsTable.totalAmount }).from(jobsTable).where(and(eq(jobsTable.tenantId, tenantId), isNull(jobsTable.archivedAt)));
+    return { ...counts, jobRevenue: priced.reduce((sum, row) => sum + Number(row.totalAmount ?? 0), 0) };
   }
   if (area === "properties") {
     const records = await db.select({
@@ -102,8 +95,13 @@ export async function listCrm(
     const records = await db.select({
       id: inventoryItemsTable.id, name: inventoryItemsTable.name, sku: inventoryItemsTable.sku,
       quantity: inventoryItemsTable.quantity, unit: inventoryItemsTable.unit, category: inventoryItemsTable.category,
+      unitPrice: inventoryItemsTable.unitPrice, markedUpPrice: inventoryItemsTable.markedUpPrice,
     }).from(inventoryItemsTable).where(eq(inventoryItemsTable.tenantId, tenantId)).limit(40);
-    return { records };
+    return {
+      records: records.map((row) => dollars
+        ? row
+        : { id: row.id, name: row.name, sku: row.sku, quantity: row.quantity, unit: row.unit, category: row.category }),
+    };
   }
   if (area === "kpis") {
     const [settings] = await db.select({ settings: tenantKpiSettingsTable.settings }).from(tenantKpiSettingsTable)
@@ -112,7 +110,10 @@ export async function listCrm(
     const [done] = await db.select({ n: count() }).from(jobsTable).where(and(
       eq(jobsTable.tenantId, tenantId), eq(jobsTable.status, "completed"), isNull(jobsTable.archivedAt),
     ));
-    return { jobCount: Number(jobs?.n ?? 0), completedCount: Number(done?.n ?? 0), settings: settings?.settings ?? {} };
+    const counts = { jobCount: Number(jobs?.n ?? 0), completedCount: Number(done?.n ?? 0), settings: settings?.settings ?? {} };
+    if (!dollars) return counts;
+    const priced = await db.select({ totalAmount: jobsTable.totalAmount }).from(jobsTable).where(and(eq(jobsTable.tenantId, tenantId), isNull(jobsTable.archivedAt)));
+    return { ...counts, jobRevenue: priced.reduce((sum, row) => sum + Number(row.totalAmount ?? 0), 0) };
   }
   if (area === "budget") {
     const result = await db.execute(sql`SELECT budget_data FROM tenants WHERE id = ${tenantId}`);
@@ -126,7 +127,11 @@ export async function listCrm(
       divisions: Array.isArray(year.divisions)
         ? year.divisions.slice(0, 20).map((division) => {
           const row = division && typeof division === "object" ? division as Record<string, unknown> : {};
-          return { id: typeof row.id === "string" ? row.id : null, name: typeof row.name === "string" ? row.name : null };
+          return {
+            id: typeof row.id === "string" ? row.id : null,
+            name: typeof row.name === "string" ? row.name : null,
+            ...(dollars && typeof row.revenue === "number" ? { revenue: row.revenue } : {}),
+          };
         })
         : [],
     }));
@@ -134,9 +139,9 @@ export async function listCrm(
   }
   if (area === "pricingReview") {
     const records = await db.select({
-      id: jobsTable.id, title: jobsTable.title, status: jobsTable.status,
+      id: jobsTable.id, title: jobsTable.title, status: jobsTable.status, totalAmount: jobsTable.totalAmount,
     }).from(jobsTable).where(and(eq(jobsTable.tenantId, tenantId), eq(jobsTable.status, "completed"), isNull(jobsTable.archivedAt))).limit(40);
-    return { records };
+    return { records: records.map((row) => dollars ? row : { id: row.id, title: row.title, status: row.status }) };
   }
   if (area === "vendors") {
     const records = await db.select({
@@ -154,13 +159,16 @@ export async function listCrm(
   }
   if (area === "plans") {
     const templates = await db.select({
-      id: planTemplatesTable.id, name: planTemplatesTable.name, billingCycle: planTemplatesTable.billingCycle,
+      id: planTemplatesTable.id, name: planTemplatesTable.name, billingCycle: planTemplatesTable.billingCycle, price: planTemplatesTable.price,
     }).from(planTemplatesTable).where(eq(planTemplatesTable.tenantId, tenantId)).limit(40);
     const sold = await db.select({
       id: customerPlansTable.id, templateName: customerPlansTable.templateName, status: customerPlansTable.status,
-      customerId: customerPlansTable.customerId,
+      customerId: customerPlansTable.customerId, billingPrice: customerPlansTable.billingPrice,
     }).from(customerPlansTable).where(eq(customerPlansTable.tenantId, tenantId)).limit(40);
-    return { records: templates, customerPlans: sold };
+    return {
+      records: templates.map((row) => dollars ? row : { id: row.id, name: row.name, billingCycle: row.billingCycle }),
+      customerPlans: sold.map((row) => dollars ? row : { id: row.id, templateName: row.templateName, status: row.status, customerId: row.customerId }),
+    };
   }
   if (area === "chemicals") {
     const records = await db.select({
@@ -212,9 +220,13 @@ export async function listCrm(
   }
   if (area === "employees") {
     const records = await db.select({
-      id: usersTable.id, name: usersTable.name, role: usersTable.role, isActive: usersTable.isActive,
+      id: usersTable.id, name: usersTable.name, role: usersTable.role, isActive: usersTable.isActive, hourlyRate: usersTable.hourlyRate,
     }).from(usersTable).where(eq(usersTable.tenantId, tenantId)).limit(40);
-    return { records: records.filter((row) => row.role !== "ai_employee") };
+    return {
+      records: records.filter((row) => row.role !== "ai_employee").map((row) => dollars
+        ? row
+        : { id: row.id, name: row.name, role: row.role, isActive: row.isActive }),
+    };
   }
   if (area === "interested") {
     const records = await db.select({
@@ -243,8 +255,10 @@ export async function buildCrmDraft(
   recordId?: number,
 ): Promise<{ ok: true; payload: Record<string, unknown>; targetId: number | null } | { ok: false; status: number; error: string }> {
   if (!crmCanEdit(area)) return { ok: false, status: 403, error: "This area can only be viewed" };
-  if (area === "budget" || area === "websiteForms" || area === "rewards") {
-    return { ok: false, status: 400, error: "This area can be drafted only as a named office change" };
+  if (area === "budget" || area === "websiteForms" || area === "rewards" || area === "dashboard" || area === "kpis") {
+    const name = text((change ?? {}).name ?? (change ?? {}).title ?? (change ?? {}).note, 120);
+    if (!name) return { ok: false, status: 400, error: "name is required" };
+    return { ok: true, targetId: recordId && recordId > 0 ? recordId : null, payload: { area, name } };
   }
   const input = change ?? {};
   if (recordId && recordId > 0) {
@@ -372,8 +386,28 @@ async function updateRecord(tenantId: number, area: CrmAreaId, recordId: number,
     if (!row) throw new Error("Record not found");
     return;
   }
-  if (area === "budget" || area === "websiteForms" || area === "rewards") {
+  if (area === "budget" || area === "websiteForms" || area === "rewards" || area === "dashboard" || area === "kpis" || area === "invoiceIntake") {
     throw new Error("This change stays a draft until an employee applies it in the office app");
+  }
+  if (area === "pricingReview") {
+    const [row] = await db.update(jobsTable).set({ title: field }).where(and(eq(jobsTable.id, recordId), eq(jobsTable.tenantId, tenantId))).returning({ id: jobsTable.id });
+    if (!row) throw new Error("Record not found");
+    return;
+  }
+  if (area === "employees") {
+    const [row] = await db.update(usersTable).set({ name: field }).where(and(eq(usersTable.id, recordId), eq(usersTable.tenantId, tenantId))).returning({ id: usersTable.id });
+    if (!row) throw new Error("Record not found");
+    return;
+  }
+  if (area === "interested") {
+    const [row] = await db.update(prospectivePeopleTable).set({ name: field }).where(and(eq(prospectivePeopleTable.id, recordId), eq(prospectivePeopleTable.tenantId, tenantId))).returning({ id: prospectivePeopleTable.id });
+    if (!row) throw new Error("Record not found");
+    return;
+  }
+  if (area === "hiring") {
+    const [row] = await db.update(hrPostingsTable).set({ title: field }).where(and(eq(hrPostingsTable.id, recordId), eq(hrPostingsTable.tenantId, tenantId))).returning({ id: hrPostingsTable.id });
+    if (!row) throw new Error("Record not found");
+    return;
   }
   throw new Error("Record not found");
 }
@@ -412,6 +446,26 @@ async function createRecord(tenantId: number, area: CrmAreaId, payload: Record<s
   }
   if (area === "reviews") {
     throw new Error("Review requests stay a draft until an employee sends them");
+  }
+  if (area === "dashboard" || area === "kpis" || area === "invoiceIntake") {
+    throw new Error("This change stays a draft until an employee applies it in the office app");
+  }
+  if (area === "pricingReview") {
+    const [created] = await db.insert(jobsTable).values({
+      tenantId, title: name, scheduledAt: new Date(), status: "completed", source: "staff",
+    }).returning({ id: jobsTable.id });
+    return created.id;
+  }
+  if (area === "employees") {
+    throw new Error("This change stays a draft until an employee applies it in the office app");
+  }
+  if (area === "interested") {
+    const [created] = await db.insert(prospectivePeopleTable).values({ tenantId, name }).returning({ id: prospectivePeopleTable.id });
+    return created.id;
+  }
+  if (area === "hiring") {
+    const [created] = await db.insert(hrPostingsTable).values({ tenantId, title: name }).returning({ id: hrPostingsTable.id });
+    return created.id;
   }
   throw new Error("Catalog draft is incomplete");
 }

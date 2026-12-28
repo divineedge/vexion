@@ -12,7 +12,7 @@ import { AiPermissionHelp } from '@/components/settings/AiPermissionHelp';
 import { type AccessLevel } from '@/components/settings/AiPermissionGrid';
 import { AiEmployeeCodesDialog, type AiEmployeeCredentialPublic, type RevealedCodes } from '@/components/settings/AiEmployeeCredentials';
 import { AiEmployeeRosterCard } from '@/components/settings/AiEmployeeRosterCard';
-type Area = { id: string; label: string; description: string; canEdit: boolean; group?: string };
+type Area = { id: string; label: string; description: string; canEdit: boolean; group?: string; dollarNote?: string | null };
 type Employee = { id: number; name: string; displayName?: string; email: string; isActive: boolean; role: string; jobRole: string | null; areas: Record<string, AccessLevel>; reportAmounts?: boolean; credentials?: AiEmployeeCredentialPublic | null };
 type ProviderChoice = { id: string; label: string; needsBaseUrl: boolean };
 type Connection = { provider: string; label: string; enabled: boolean; hint: string; baseUrl: string | null; connected: true };

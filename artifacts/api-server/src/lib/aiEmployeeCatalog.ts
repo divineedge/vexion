@@ -18,6 +18,7 @@ import {
   staffMessagesTable,
   taskBundlesTable,
   timeEntriesTable,
+  usersTable,
   visitsTable,
   whiteboardNotesTable,
 } from "@workspace/db";
@@ -47,11 +48,6 @@ export const CATALOG_AREAS = [
 
 export type CatalogAreaId = (typeof CATALOG_AREAS)[number];
 
-const READ_ONLY = new Set<string>([
-  "timeTracking", "efficiency", "payroll",
-  "dashboard", "kpis", "pricingReview", "invoiceIntake", "employees", "interested", "hiring",
-]);
-
 type CatalogResult =
   | { ok: true; data: Record<string, unknown>; commit?: () => Promise<Record<string, unknown>> }
   | { ok: false; status: number; error: string };
@@ -72,9 +68,8 @@ export function isCatalogArea(area: string): area is CatalogAreaId {
   return (CATALOG_AREAS as readonly string[]).includes(area);
 }
 
-export function catalogCanEdit(area: CatalogAreaId): boolean {
-  if (isCrmArea(area)) return crmCanEdit(area);
-  return !READ_ONLY.has(area);
+export function catalogCanEdit(_area: CatalogAreaId): boolean {
+  return true;
 }
 
 export async function listCatalog(tenantId: number, area: CatalogAreaId, options: { reportAmounts?: boolean } = {}): Promise<Record<string, unknown>> {
@@ -112,8 +107,9 @@ export async function listCatalog(tenantId: number, area: CatalogAreaId, options
   if (area === "dispatch") {
     const records = await db.select({
       id: jobsTable.id, title: jobsTable.title, status: jobsTable.status, assigneeId: jobsTable.assigneeId, crewId: jobsTable.crewId,
+      totalAmount: jobsTable.totalAmount,
     }).from(jobsTable).where(and(eq(jobsTable.tenantId, tenantId), eq(jobsTable.status, "scheduled"), isNull(jobsTable.archivedAt))).limit(40);
-    return { records };
+    return { records: records.map((row) => options.reportAmounts === true ? row : { id: row.id, title: row.title, status: row.status, assigneeId: row.assigneeId, crewId: row.crewId }) };
   }
   if (area === "blueprints") {
     const records = await db.select({
@@ -141,25 +137,30 @@ export async function listCatalog(tenantId: number, area: CatalogAreaId, options
     const [done] = await db.select({ n: count() }).from(jobsTable).where(and(
       eq(jobsTable.tenantId, tenantId), eq(jobsTable.status, "completed"), isNull(jobsTable.archivedAt),
     ));
-    return { jobCount: Number(jobs?.n ?? 0), completedCount: Number(done?.n ?? 0) };
+    const counts = { jobCount: Number(jobs?.n ?? 0), completedCount: Number(done?.n ?? 0) };
+    if (options.reportAmounts !== true) return counts;
+    const priced = await db.select({ totalAmount: jobsTable.totalAmount }).from(jobsTable).where(and(eq(jobsTable.tenantId, tenantId), isNull(jobsTable.archivedAt)));
+    return { ...counts, jobRevenue: priced.reduce((sum, row) => sum + Number(row.totalAmount ?? 0), 0) };
   }
   if (area === "payroll") {
     const records = await db.select({
       id: payrollPeriodsTable.id, rangeStart: payrollPeriodsTable.rangeStart, rangeEnd: payrollPeriodsTable.rangeEnd,
+      snapshot: payrollPeriodsTable.snapshot,
     }).from(payrollPeriodsTable).where(eq(payrollPeriodsTable.tenantId, tenantId)).limit(40);
     return {
       records: records.map((row) => ({
         id: row.id,
         rangeStart: row.rangeStart.toISOString(),
         rangeEnd: row.rangeEnd.toISOString(),
+        ...(options.reportAmounts === true ? { snapshot: row.snapshot } : {}),
       })),
     };
   }
   if (area === "waitlist") {
     const records = await db.select({
-      id: jobsTable.id, title: jobsTable.title, waitlistDeadline: jobsTable.waitlistDeadline,
+      id: jobsTable.id, title: jobsTable.title, waitlistDeadline: jobsTable.waitlistDeadline, totalAmount: jobsTable.totalAmount,
     }).from(jobsTable).where(and(eq(jobsTable.tenantId, tenantId), eq(jobsTable.status, "waitlist"), isNull(jobsTable.archivedAt))).limit(40);
-    return { records };
+    return { records: records.map((row) => options.reportAmounts === true ? row : { id: row.id, title: row.title, waitlistDeadline: row.waitlistDeadline }) };
   }
   if (area === "callbacks") {
     const records = await db.select({
@@ -205,8 +206,8 @@ export async function listCatalog(tenantId: number, area: CatalogAreaId, options
   return { records };
 }
 
-export async function viewCatalog(tenantId: number, area: CatalogAreaId, recordId: number): Promise<CatalogResult> {
-  const listed = await listCatalog(tenantId, area);
+export async function viewCatalog(tenantId: number, area: CatalogAreaId, recordId: number, options: { reportAmounts?: boolean } = {}): Promise<CatalogResult> {
+  const listed = await listCatalog(tenantId, area, options);
   const records = Array.isArray(listed.records) ? listed.records as Array<Record<string, unknown>> : [];
   const row = records.find((item) => item.id === recordId);
   if (!row) return { ok: false, status: 404, error: "Record not found" };
@@ -277,9 +278,9 @@ export async function catalogWork(input: {
   }
   if (input.mode === "view") {
     if (Number.isInteger(input.recordId) && (input.recordId ?? 0) > 0) {
-      return viewCatalog(input.tenantId, input.area, input.recordId!);
+      return viewCatalog(input.tenantId, input.area, input.recordId!, { reportAmounts: input.reportAmounts });
     }
-    return { ok: true, data: await listCatalog(input.tenantId, input.area) };
+    return { ok: true, data: await listCatalog(input.tenantId, input.area, { reportAmounts: input.reportAmounts }) };
   }
   if (!catalogCanEdit(input.area)) return { ok: false, status: 403, error: "This area can only be viewed" };
   const built = await buildCatalogDraft(input.tenantId, input.area, input.change, input.recordId);
@@ -295,6 +296,7 @@ export async function catalogWork(input: {
 }
 
 function updateKey(area: CatalogAreaId): string {
+  if (area === "timeTracking") return "totalMinutes";
   if (area === "visits") return "purpose";
   if (area === "callbacks" || area === "followUpQueue") return "reason";
   if (area === "calls" || area === "portalInbox" || area === "staffMessages" || area === "whiteboard") return "body";
@@ -303,6 +305,10 @@ function updateKey(area: CatalogAreaId): string {
 }
 
 function updateField(area: CatalogAreaId, input: Record<string, unknown>): string | null {
+  if (area === "timeTracking") {
+    const minutes = typeof input.totalMinutes === "number" ? input.totalMinutes : Number(input.totalMinutes);
+    return Number.isInteger(minutes) && minutes >= 0 ? String(minutes) : null;
+  }
   return text(input[updateKey(area)] ?? input.name ?? input.title ?? input.purpose ?? input.reason ?? input.body, 200);
 }
 
@@ -368,6 +374,18 @@ async function createPayload(
     if (!title) return { ok: false, status: 400, error: "title is required" };
     return { ok: true, targetId: null, payload: { area, title, status: area === "waitlist" ? "waitlist" : "scheduled" } };
   }
+  if (area === "timeTracking") {
+    const userId = id(input.userId);
+    if (!userId) return { ok: false, status: 400, error: "userId is required" };
+    const [user] = await db.select({ id: usersTable.id }).from(usersTable).where(and(eq(usersTable.id, userId), eq(usersTable.tenantId, tenantId))).limit(1);
+    if (!user) return { ok: false, status: 404, error: "Record not found" };
+    return { ok: true, targetId: null, payload: { area, userId, name: `Clock ${userId}` } };
+  }
+  if (area === "efficiency" || area === "payroll") {
+    const name = text(input.name ?? input.title ?? input.note, 120);
+    if (!name) return { ok: false, status: 400, error: "name is required" };
+    return { ok: true, targetId: null, payload: { area, name } };
+  }
   if (area === "routes") {
     const name = text(input.name ?? input.title, 120);
     if (!name) return { ok: false, status: 400, error: "name is required" };
@@ -419,6 +437,16 @@ async function updateRecord(tenantId: number, area: CatalogAreaId, recordId: num
     const [row] = await db.update(blueprintsTable).set({ name: field }).where(and(eq(blueprintsTable.id, recordId), eq(blueprintsTable.tenantId, tenantId))).returning({ id: blueprintsTable.id });
     if (!row) throw new Error("Record not found");
     return;
+  }
+  if (area === "timeTracking") {
+    const minutes = Number(field);
+    if (!Number.isInteger(minutes) || minutes < 0) throw new Error("totalMinutes is required");
+    const [row] = await db.update(timeEntriesTable).set({ totalMinutes: minutes }).where(and(eq(timeEntriesTable.id, recordId), eq(timeEntriesTable.tenantId, tenantId))).returning({ id: timeEntriesTable.id });
+    if (!row) throw new Error("Record not found");
+    return;
+  }
+  if (area === "efficiency" || area === "payroll") {
+    throw new Error("This change stays a draft until an employee applies it in the office app");
   }
   if (area === "callbacks") {
     const [row] = await db.update(callbacksTable).set({ reason: field }).where(and(eq(callbacksTable.id, recordId), eq(callbacksTable.tenantId, tenantId))).returning({ id: callbacksTable.id });
@@ -499,6 +527,17 @@ async function createRecord(tenantId: number, employeeId: number, area: CatalogA
     if (!name) throw new Error("Blueprint draft is incomplete");
     const [created] = await db.insert(blueprintsTable).values({ tenantId, name }).returning({ id: blueprintsTable.id });
     return created.id;
+  }
+  if (area === "timeTracking") {
+    const userId = id(payload.userId);
+    if (!userId) throw new Error("Time tracking draft is incomplete");
+    const [created] = await db.insert(timeEntriesTable).values({
+      tenantId, userId, clockedInAt: new Date(), totalMinutes: 0,
+    }).returning({ id: timeEntriesTable.id });
+    return created.id;
+  }
+  if (area === "efficiency" || area === "payroll") {
+    throw new Error("This change stays a draft until an employee applies it in the office app");
   }
   if (area === "callbacks") {
     const reason = text(payload.reason, 200);

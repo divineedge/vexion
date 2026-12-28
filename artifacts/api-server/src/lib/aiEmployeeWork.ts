@@ -65,7 +65,7 @@ export async function prepareAiWork(input: {
   }
   const listAreas = new Set(["leads", "estimates", "campaigns", "broadcast", "templates", "quoteLinks", "pricing"]);
   if (input.mode === "view" && listAreas.has(input.area) && (!Number.isInteger(recordId) || (recordId ?? 0) <= 0)) {
-    return listWork(input.tenantId, input.area);
+    return listWork(input.tenantId, input.area, dollars);
   }
   if (isCatalogArea(input.area)) {
     return catalogWork({
@@ -84,17 +84,17 @@ export async function prepareAiWork(input: {
 
   if (input.area === "customers") return customerWork(input.tenantId, recordId!, input.mode, change);
   if (input.area === "leads") return leadWork(input.tenantId, recordId!, input.mode);
-  if (input.area === "jobs") return jobWork(input.tenantId, recordId!, input.mode, change);
-  if (input.area === "equipment") return equipmentWork(input.tenantId, recordId!, input.mode, change);
+  if (input.area === "jobs") return jobWork(input.tenantId, recordId!, input.mode, change, dollars);
+  if (input.area === "equipment") return equipmentWork(input.tenantId, recordId!, input.mode, change, dollars);
   if (input.area === "services") return serviceWork(input.tenantId, recordId!, input.mode, change);
-  if (input.area === "pricing") return pricingWork(input.tenantId, recordId!, input.mode);
+  if (input.area === "pricing") return pricingWork(input.tenantId, recordId!, input.mode, dollars);
   if (input.area === "tasks") return taskWork(input.tenantId, input.employeeId, recordId, input.mode, change);
-  if (input.area === "estimates") return estimateWork(input.tenantId, recordId!, input.mode);
+  if (input.area === "estimates") return estimateWork(input.tenantId, recordId!, input.mode, dollars);
   if (input.area === "campaigns") return campaignWork(input.tenantId, recordId!, input.mode);
   if (input.area === "broadcast") return broadcastWork(input.tenantId, recordId!, input.mode);
   if (input.area === "templates") return templateWork(input.tenantId, recordId!, input.mode);
   if (input.area === "quoteLinks") return quoteLinkWork(input.tenantId, recordId!, input.mode);
-  return billingWork(input.tenantId, recordId!, input.mode);
+  return billingWork(input.tenantId, recordId!, input.mode, dollars);
 }
 
 async function reportWork(
@@ -129,7 +129,7 @@ async function reportWork(
   return { ok: true, data: { generated: true, title, ...data } };
 }
 
-async function listWork(tenantId: number, area: AiAreaId): Promise<WorkResult> {
+async function listWork(tenantId: number, area: AiAreaId, dollars: boolean): Promise<WorkResult> {
   if (area === "leads") {
     const rows = await db.select({
       id: customersTable.id, name: customersTable.name, engagement: customersTable.engagement,
@@ -140,9 +140,9 @@ async function listWork(tenantId: number, area: AiAreaId): Promise<WorkResult> {
   }
   if (area === "estimates") {
     const rows = await db.select({
-      id: estimatesTable.id, status: estimatesTable.status, customerId: estimatesTable.customerId,
+      id: estimatesTable.id, status: estimatesTable.status, customerId: estimatesTable.customerId, total: estimatesTable.total,
     }).from(estimatesTable).where(and(eq(estimatesTable.tenantId, tenantId), isNull(estimatesTable.archivedAt))).limit(40);
-    return { ok: true, data: { estimates: rows } };
+    return { ok: true, data: { estimates: rows.map((row) => dollars ? row : { id: row.id, status: row.status, customerId: row.customerId }) } };
   }
   if (area === "campaigns") {
     const campaigns = await db.select({
@@ -177,7 +177,7 @@ async function listWork(tenantId: number, area: AiAreaId): Promise<WorkResult> {
   const rows = await db.select({
     id: servicesTable.id, name: servicesTable.name, basePrice: servicesTable.basePrice,
   }).from(servicesTable).where(eq(servicesTable.tenantId, tenantId)).limit(40);
-  return { ok: true, data: { prices: rows } };
+  return { ok: true, data: { prices: rows.map((row) => dollars ? row : { id: row.id, name: row.name }) } };
 }
 
 async function leadWork(tenantId: number, recordId: number, mode: "view" | "edit"): Promise<WorkResult> {
@@ -191,22 +191,22 @@ async function leadWork(tenantId: number, recordId: number, mode: "view" | "edit
   return { ok: true, data: { id: row.id, name: row.name, engagement: row.engagement } };
 }
 
-async function pricingWork(tenantId: number, recordId: number, mode: "view" | "edit"): Promise<WorkResult> {
+async function pricingWork(tenantId: number, recordId: number, mode: "view" | "edit", dollars: boolean): Promise<WorkResult> {
   if (mode === "edit") return { ok: false, status: 400, error: "basePrice is required" };
   const [row] = await db.select({
     id: servicesTable.id, name: servicesTable.name, basePrice: servicesTable.basePrice,
   }).from(servicesTable).where(and(eq(servicesTable.id, recordId), eq(servicesTable.tenantId, tenantId))).limit(1);
   if (!row) return { ok: false, status: 404, error: "Record not found" };
-  return { ok: true, data: row };
+  return { ok: true, data: dollars ? row : { id: row.id, name: row.name } };
 }
 
-async function estimateWork(tenantId: number, recordId: number, mode: "view" | "edit"): Promise<WorkResult> {
+async function estimateWork(tenantId: number, recordId: number, mode: "view" | "edit", dollars: boolean): Promise<WorkResult> {
   if (mode === "edit") return { ok: false, status: 403, error: "Choose estimate to create" };
   const [row] = await db.select({
-    id: estimatesTable.id, status: estimatesTable.status, customerId: estimatesTable.customerId,
+    id: estimatesTable.id, status: estimatesTable.status, customerId: estimatesTable.customerId, total: estimatesTable.total,
   }).from(estimatesTable).where(and(eq(estimatesTable.id, recordId), eq(estimatesTable.tenantId, tenantId))).limit(1);
   if (!row) return { ok: false, status: 404, error: "Record not found" };
-  return { ok: true, data: row };
+  return { ok: true, data: dollars ? row : { id: row.id, status: row.status, customerId: row.customerId } };
 }
 
 async function campaignWork(tenantId: number, recordId: number, mode: "view" | "edit"): Promise<WorkResult> {
@@ -276,12 +276,15 @@ async function customerWork(tenantId: number, recordId: number, mode: "view" | "
   };
 }
 
-async function jobWork(tenantId: number, recordId: number, mode: "view" | "edit", change?: Record<string, unknown>): Promise<WorkResult> {
+async function jobWork(tenantId: number, recordId: number, mode: "view" | "edit", change?: Record<string, unknown>, dollars = false): Promise<WorkResult> {
   const [row] = await db.select({
-    id: jobsTable.id, title: jobsTable.title, status: jobsTable.status, scheduledAt: jobsTable.scheduledAt,
+    id: jobsTable.id, title: jobsTable.title, status: jobsTable.status, scheduledAt: jobsTable.scheduledAt, totalAmount: jobsTable.totalAmount,
   }).from(jobsTable).where(and(eq(jobsTable.id, recordId), eq(jobsTable.tenantId, tenantId))).limit(1);
   if (!row) return { ok: false, status: 404, error: "Record not found" };
-  const data = { id: row.id, title: row.title, status: row.status, scheduledAt: row.scheduledAt.toISOString() };
+  const data = {
+    id: row.id, title: row.title, status: row.status, scheduledAt: row.scheduledAt.toISOString(),
+    ...(dollars ? { totalAmount: row.totalAmount } : {}),
+  };
   if (mode === "view") return { ok: true, data };
   const title = label(change?.title);
   if (!title) return { ok: false, status: 400, error: "title is required" };
@@ -297,12 +300,16 @@ async function jobWork(tenantId: number, recordId: number, mode: "view" | "edit"
   };
 }
 
-async function equipmentWork(tenantId: number, recordId: number, mode: "view" | "edit", change?: Record<string, unknown>): Promise<WorkResult> {
+async function equipmentWork(tenantId: number, recordId: number, mode: "view" | "edit", change?: Record<string, unknown>, dollars = false): Promise<WorkResult> {
   const [row] = await db.select({
     id: equipmentTable.id, name: equipmentTable.name, type: equipmentTable.type,
+    purchasePrice: equipmentTable.purchasePrice, totalRepairCost: equipmentTable.totalRepairCost, totalFuelCost: equipmentTable.totalFuelCost,
   }).from(equipmentTable).where(and(eq(equipmentTable.id, recordId), eq(equipmentTable.tenantId, tenantId))).limit(1);
   if (!row) return { ok: false, status: 404, error: "Record not found" };
-  const data = { id: row.id, name: row.name, type: row.type };
+  const data = {
+    id: row.id, name: row.name, type: row.type,
+    ...(dollars ? { purchasePrice: row.purchasePrice, totalRepairCost: row.totalRepairCost, totalFuelCost: row.totalFuelCost } : {}),
+  };
   if (mode === "view") return { ok: true, data };
   const name = label(change?.name);
   if (!name) return { ok: false, status: 400, error: "name is required" };
@@ -385,11 +392,11 @@ async function draftWork(
   };
 }
 
-async function billingWork(tenantId: number, recordId: number, mode: "view" | "edit"): Promise<WorkResult> {
+async function billingWork(tenantId: number, recordId: number, mode: "view" | "edit", dollars: boolean): Promise<WorkResult> {
   if (mode === "edit") return { ok: false, status: 403, error: "Choose invoice to create" };
   const [row] = await db.select({
-    id: invoicesTable.id, invoiceNumber: invoicesTable.invoiceNumber, status: invoicesTable.status,
+    id: invoicesTable.id, invoiceNumber: invoicesTable.invoiceNumber, status: invoicesTable.status, total: invoicesTable.total,
   }).from(invoicesTable).where(and(eq(invoicesTable.id, recordId), eq(invoicesTable.tenantId, tenantId))).limit(1);
   if (!row) return { ok: false, status: 404, error: "Record not found" };
-  return { ok: true, data: row };
+  return { ok: true, data: dollars ? row : { id: row.id, invoiceNumber: row.invoiceNumber, status: row.status } };
 }

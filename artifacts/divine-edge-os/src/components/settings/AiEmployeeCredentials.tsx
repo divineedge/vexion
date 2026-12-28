@@ -105,6 +105,7 @@ export function AiEmployeeCredentialPanel({
   basePath,
   onChanged,
   onRevealed,
+  hideTitle = false,
 }: {
   employeeId: number;
   employeeName: string;
@@ -112,6 +113,7 @@ export function AiEmployeeCredentialPanel({
   basePath: string;
   onChanged: () => void;
   onRevealed: (codes: RevealedCodes) => void;
+  hideTitle?: boolean;
 }) {
   const [pending, setPending] = useState(false);
 
@@ -134,9 +136,9 @@ export function AiEmployeeCredentialPanel({
   };
 
   return (
-    <div className="rounded-lg border p-3 space-y-3" data-testid={`ai-employee-credentials-${employeeId}`}>
+    <div className={hideTitle ? 'space-y-3' : 'rounded-lg border p-3 space-y-3'} data-testid={`ai-employee-credentials-${employeeId}`}>
       <div>
-        <p className="font-medium">API code and access code</p>
+        {!hideTitle && <p className="font-medium">API code and access code</p>}
         <p className="text-sm text-muted-foreground">
           An outside bot uses both codes to act as this employee only. Read, Draft write, and Write still follow this employee's page grants.
           Draft write waits for an employee to approve. These codes are not the company AI provider key, and this employee still cannot sign in.

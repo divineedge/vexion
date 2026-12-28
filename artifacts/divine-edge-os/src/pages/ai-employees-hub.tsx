@@ -8,13 +8,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
-import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
 import { AiPermissionHelp } from '@/components/settings/AiPermissionHelp';
-import { AiPermissionGrid, type AccessLevel } from '@/components/settings/AiPermissionGrid';
-import { AiEmployeeCodesDialog, AiEmployeeCredentialPanel, type AiEmployeeCredentialPublic, type RevealedCodes } from '@/components/settings/AiEmployeeCredentials';
+import { type AccessLevel } from '@/components/settings/AiPermissionGrid';
+import { AiEmployeeCodesDialog, type AiEmployeeCredentialPublic, type RevealedCodes } from '@/components/settings/AiEmployeeCredentials';
+import { AiEmployeeRosterCard } from '@/components/settings/AiEmployeeRosterCard';
 type Area = { id: string; label: string; description: string; canEdit: boolean; group?: string };
 type Employee = {
   id: number; name: string; displayName?: string; email: string; isActive: boolean;
@@ -25,13 +25,6 @@ type Draft = { id: number; kind: string; status: string; employeeId: number; pay
 type Question = { id: number; employeeId: number | null; kind: string; question: string; answer: string | null; status: string; sopId: number | null };
 type Sop = { id: number; employeeId: number | null; title: string; body: string; category: string; source: string };
 type Hub = { areas: Area[]; employees: Employee[]; questions: Question[]; drafts: Draft[]; allDrafts?: Draft[]; sops: Sop[] };
-
-const JOB_ROLES = [
-  { id: 'office_manager', label: 'Office manager' },
-  { id: 'department_manager', label: 'Department manager' },
-  { id: 'crew_manager', label: 'Crew manager' },
-  { id: 'technician', label: 'Technician' },
-] as const;
 
 const KIND_LABEL: Record<string, string> = {
   customer: 'Customer', customer_update: 'Customer change', lead: 'Lead', estimate: 'Quote', invoice: 'Invoice',
@@ -106,14 +99,13 @@ export default function AiEmployeesHubPage() {
 
 function RosterTab({ areas, employees, onChanged }: { areas: Area[]; employees: Employee[]; onChanged: () => void }) {
   const [name, setName] = useState('');
-  const [jobRole, setJobRole] = useState('technician');
   const [pending, setPending] = useState(false);
   const [revealed, setRevealed] = useState<RevealedCodes | null>(null);
 
   const add = async () => {
     setPending(true);
     try {
-      const created = await customFetch<{ name: string; displayName?: string; apiCode?: string; accessCode?: string }>('/api/ai-hub/employees', { method: 'POST', body: JSON.stringify({ name, displayName: name, jobRole }) });
+      const created = await customFetch<{ name: string; displayName?: string; apiCode?: string; accessCode?: string }>('/api/ai-hub/employees', { method: 'POST', body: JSON.stringify({ name, displayName: name }) });
       setName('');
       toast.success('AI employee added with no area access');
       if (created.apiCode && created.accessCode) {
@@ -134,7 +126,7 @@ function RosterTab({ areas, employees, onChanged }: { areas: Area[]; employees: 
           <div className="space-y-1.5">
             <CardTitle>Roster and status</CardTitle>
             <CardDescription>
-              Each AI employee is a user in this business. The job role is a label. It does not give a staff login, office permissions, or the company AI provider key.
+              Each AI employee is a user in this business. They do not get a staff login, office permissions, or the company AI provider key.
               Read is view only. Write can create or change records. Draft write prepares a change that waits for an employee to approve.
               Each employee gets its own API code and access code. Those codes are shown once. An owner or office admin can change them later.
             </CardDescription>
@@ -143,19 +135,10 @@ function RosterTab({ areas, employees, onChanged }: { areas: Area[]; employees: 
         </div>
       </CardHeader>
       <CardContent className="space-y-6">
-        <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+        <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
           <div className="space-y-1">
             <Label htmlFor="hub-employee-name">Display name</Label>
             <Input id="hub-employee-name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Scheduling assistant" />
-          </div>
-          <div className="space-y-1">
-            <Label>Role</Label>
-            <Select value={jobRole} onValueChange={setJobRole}>
-              <SelectTrigger data-testid="hub-job-role"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {JOB_ROLES.map((role) => <SelectItem key={role.id} value={role.id}>{role.label}</SelectItem>)}
-              </SelectContent>
-            </Select>
           </div>
           <Button type="button" onClick={() => { void add(); }} disabled={pending} data-testid="hub-add-employee">Add AI employee</Button>
         </div>
@@ -179,46 +162,23 @@ function EmployeeCard({ employee, areas, onChanged, onRevealed }: { employee: Em
     }
   };
   return (
-    <div className="rounded-lg border p-4 space-y-3" data-testid={`hub-employee-${employee.id}`}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="space-y-2 min-w-[16rem]">
-          <Label htmlFor={`hub-display-${employee.id}`}>Display name</Label>
-          <Input id={`hub-display-${employee.id}`} defaultValue={employee.displayName ?? employee.name} onBlur={(event) => {
-            const next = event.target.value.trim();
-            if (next && next !== employee.name) void patch({ displayName: next });
-          }} />
-          <Select value={employee.jobRole ?? undefined} onValueChange={(value) => { void patch({ jobRole: value }); }}>
-            <SelectTrigger><SelectValue placeholder="Choose a role" /></SelectTrigger>
-            <SelectContent>
-              {JOB_ROLES.map((role) => <SelectItem key={role.id} value={role.id}>{role.label}</SelectItem>)}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="flex items-center gap-2">
-          <Badge variant="secondary">{employee.isActive ? 'Active' : 'Inactive'}</Badge>
-          <Badge variant="outline">AI employee</Badge>
-          <Switch checked={employee.isActive} onCheckedChange={(checked) => { void patch({ isActive: checked }); }} data-testid={`hub-employee-active-${employee.id}`} />
-        </div>
-      </div>
-      <AiEmployeeCredentialPanel
-        employeeId={employee.id}
-        employeeName={employee.displayName ?? employee.name}
-        credentials={employee.credentials}
-        basePath="/api/ai-hub/employees"
-        onChanged={onChanged}
-        onRevealed={onRevealed}
-      />
-      <AiPermissionGrid
-        employeeId={employee.id}
-        employeeName={employee.displayName ?? employee.name}
-        areas={areas}
-        values={employee.areas}
-        testPrefix="hub"
-        onChange={(areaId, level) => { void patch({ areas: { [areaId]: level } }); }}
-        reportAmounts={employee.reportAmounts === true}
-        onReportAmounts={(enabled) => { void patch({ reportAmounts: enabled }); }}
-      />
-    </div>
+    <AiEmployeeRosterCard
+      employee={employee}
+      areas={areas}
+      testPrefix="hub"
+      employeeTestId={`hub-employee-${employee.id}`}
+      activeSwitchTestId={`hub-employee-active-${employee.id}`}
+      credentialsBasePath="/api/ai-hub/employees"
+      onRename={(displayName) => {
+        const next = displayName.trim();
+        if (next && next !== employee.name) void patch({ displayName: next });
+      }}
+      onActive={(isActive) => { void patch({ isActive }); }}
+      onArea={(areaId, level) => { void patch({ areas: { [areaId]: level } }); }}
+      onReportAmounts={(enabled) => { void patch({ reportAmounts: enabled }); }}
+      onChanged={onChanged}
+      onRevealed={onRevealed}
+    />
   );
 }
 

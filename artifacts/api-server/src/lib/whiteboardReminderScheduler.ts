@@ -7,6 +7,7 @@ export async function processWhiteboardReminders(now = new Date()): Promise<numb
     isNotNull(whiteboardNotesTable.reminderAt),
     isNull(whiteboardNotesTable.reminderSentAt),
     isNull(whiteboardNotesTable.archivedAt),
+    eq(whiteboardNotesTable.remindGroup, true),
     lte(whiteboardNotesTable.reminderAt, now),
   ));
   let sent = 0;

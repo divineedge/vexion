@@ -8,7 +8,13 @@ import { requireVerifiedStaff } from "../lib/verifiedStaff";
 import { FormError } from "../lib/jobForms";
 
 const router: IRouter = Router();
+function isEmployeeHistoryPath(path: string): boolean {
+  return path === "/employee-form-templates" || /^\/users\/\d+\/history$/.test(path);
+}
 router.use(requireVerifiedStaff,async(req,res,next)=>{
+ // This router is mounted without a path prefix. Leave unrelated routes,
+ // including whiteboard notes, for the routers that own them.
+ if (!isEmployeeHistoryPath(req.path)) { next(); return; }
  const tenantId=getTenantId(req),actorId=getUserId(req);
  const match=req.path.match(/^\/users\/(\d+)\/history$/);
  const employeeHistoryPath=Boolean(match)||req.path==="/employee-form-templates";

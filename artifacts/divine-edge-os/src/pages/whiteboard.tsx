@@ -135,7 +135,10 @@ export default function WhiteboardPage() {
             </div>
             <p className="text-sm mt-2 whitespace-pre-wrap line-clamp-5">{note.body}</p>
             <p className="text-xs text-muted-foreground mt-3">{note.createdByName} · {formatDistanceToNow(new Date(note.createdAt), { addSuffix: true })}</p>
-            {note.recipients.length > 0 && <Badge variant="secondary" className="mt-2">Sent to {note.recipients.length}</Badge>}
+            <div className="flex flex-wrap gap-2 mt-2">
+              {note.recipients.length > 0 && <Badge variant="secondary">Sent to {note.recipients.length}</Badge>}
+              {(note.replies?.length ?? 0) > 0 && <Badge variant="outline">{note.replies.length} {note.replies.length === 1 ? 'comment' : 'comments'}</Badge>}
+            </div>
           </button>
         ))}
       </div>
@@ -182,20 +185,27 @@ export default function WhiteboardPage() {
                 )}
               </div>
               <div className="space-y-2">
-                <p className="text-sm font-medium">Replies</p>
-                {selected.replies.map(item => (
-                  <div key={item.id} className="rounded-md border p-2 text-sm">
+                <p className="text-sm font-medium">Comments</p>
+                {(selected.replies ?? []).length === 0 && (
+                  <p className="text-xs text-muted-foreground">No comments yet.</p>
+                )}
+                {(selected.replies ?? []).map(item => (
+                  <div key={item.id} className="rounded-md border p-2 text-sm" data-testid={`whiteboard-comment-${item.id}`}>
                     <p className="text-xs text-muted-foreground">{item.authorName}</p>
                     <p>{item.body}</p>
                   </div>
                 ))}
-                <Textarea value={reply} onChange={e => setReply(e.target.value)} placeholder="Reply on this note" />
-                <Button size="sm" onClick={async () => {
+                <Textarea value={reply} onChange={e => setReply(e.target.value)} placeholder="Add a comment" data-testid="input-note-comment" />
+                <Button size="sm" data-testid="button-save-comment" onClick={async () => {
                   if (!reply.trim()) return;
-                  await customFetch(`/api/whiteboard/notes/${selected.id}/replies`, json('POST', { body: reply.trim() }));
-                  setReply('');
-                  await refresh();
-                }}>Reply</Button>
+                  try {
+                    await customFetch(`/api/whiteboard/notes/${selected.id}/replies`, json('POST', { body: reply.trim() }));
+                    setReply('');
+                    await refresh();
+                  } catch {
+                    toast.error('Could not save the comment');
+                  }
+                }}>Comment</Button>
               </div>
             </div>
           )}

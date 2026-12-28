@@ -9,6 +9,7 @@ import {
   tenantsTable,
   usersTable,
   whiteboardNoteRecipientsTable,
+  whiteboardNoteRepliesTable,
   whiteboardNotesTable,
 } from "@workspace/db";
 import { and, eq } from "drizzle-orm";
@@ -60,6 +61,7 @@ describe.skipIf(!RUN)("whiteboard notes save and remind choice", () => {
     if (!tenantId) return;
     await db.delete(taskNotificationsTable).where(eq(taskNotificationsTable.tenantId, tenantId));
     await db.delete(whiteboardNoteRecipientsTable).where(eq(whiteboardNoteRecipientsTable.tenantId, tenantId));
+    await db.delete(whiteboardNoteRepliesTable).where(eq(whiteboardNoteRepliesTable.tenantId, tenantId));
     await db.delete(whiteboardNotesTable).where(eq(whiteboardNotesTable.tenantId, tenantId));
     // Tenant, staff, and payroll rows stay. Payroll rates are append-only, so
     // removing the tenant would fail after the signup trigger writes a rate.
@@ -122,5 +124,26 @@ describe.skipIf(!RUN)("whiteboard notes save and remind choice", () => {
       eq(taskNotificationsTable.recipientUserId, managerId),
     ));
     expect(notices.some((row) => row.linkPath === `/whiteboard?noteId=${created.body.id}` && row.type === "note_sent")).toBe(true);
+  });
+
+  it("lets staff who can see a note add a comment and read it back", async () => {
+    const created = await request(app)
+      .post("/whiteboard/notes")
+      .set("x-staff-session", tokens.get(ownerId)!)
+      .send({ title: "Comment note", body: "Please add a comment", scope: "company", remindGroup: false });
+    expect(created.status).toBe(201);
+
+    const commented = await request(app)
+      .post(`/whiteboard/notes/${created.body.id}/replies`)
+      .set("x-staff-session", tokens.get(techId)!)
+      .send({ body: "Technician comment" });
+    expect(commented.status).toBe(201);
+    expect(commented.body.replies.some((row: { body: string }) => row.body === "Technician comment")).toBe(true);
+
+    const reloaded = await request(app)
+      .get(`/whiteboard/notes/${created.body.id}`)
+      .set("x-staff-session", tokens.get(managerId)!);
+    expect(reloaded.status).toBe(200);
+    expect(reloaded.body.replies.some((row: { body: string; authorName: string }) => row.body === "Technician comment" && row.authorName === "Tech")).toBe(true);
   });
 });

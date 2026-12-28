@@ -22,6 +22,7 @@ import { installDailyRouteSchema } from "./lib/dailyRouteSchema";
 import { installAdditiveSettingsSchema, runStartupSchemaStep } from "./lib/schemaSafety";
 import { ensureAiEmployeeAccessSchema } from "@workspace/db";
 import { installWhiteboardOperatingSchema } from "./lib/whiteboardOperatingSchema";
+import { ensureCrmPlatformOwner } from "./lib/crmPlatformOwner";
 
 // drizzle push handles tables but not rate-capture/immutability triggers.
 // Install the idempotent migration before this build begins serving requests.
@@ -69,6 +70,7 @@ async function testDb() {
   }
 }
 await testDb();
+await ensureCrmPlatformOwner();
 
 app.listen(port, (err) => {
   if (err) {

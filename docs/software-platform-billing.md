@@ -20,10 +20,17 @@ For a published instance, a trusted deployer can explicitly configure
 account's exact identifiers. These are non-secret deployment settings; do not
 guess them, and do not copy development identifiers into a different database.
 
+On API startup, the existing `investbula@gmail.com` account is granted software-owner
+access when that active real-password login is already present. A missing account
+is left missing: no password is invented and no login is created.
+
 ## Screens
 
 - Software Admin: `/software-admin` — draft plans, card/ACH platform fees,
   business subscription statuses, payout reconciliation, and audit history.
+- Software Admin → For sale: `/software-admin?tab=sale` — the software owner
+  chooses which catalog features, including `portal_address`, and which existing
+  plans are offered for sale. Prices stay as already saved on each plan.
 - Business owner: Settings → Payments → Software billing & payouts.
 
 Live platform billing starts **disabled**. Saving configuration or plan drafts

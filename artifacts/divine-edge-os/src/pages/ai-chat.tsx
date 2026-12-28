@@ -8,7 +8,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
 
-type ChatWorkspace = { employees: Array<{ id: number; name: string; displayName?: string; jobRole?: string | null }> };
+type ChatWorkspace = { employees: Array<{ id: number; name: string; displayName?: string }> };
 
 export default function AiChatPage() {
   const workspace = useQuery({
@@ -60,9 +60,9 @@ export default function AiChatPage() {
               <Select value={selected} onValueChange={setEmployeeId}>
                 <SelectTrigger data-testid="ai-chat-employee"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {employees.map((employee: { id: number; name: string; displayName?: string; jobRole?: string | null }) => (
+                  {employees.map((employee: { id: number; name: string; displayName?: string }) => (
                     <SelectItem key={employee.id} value={String(employee.id)}>
-                      {employee.displayName ?? employee.name}{employee.jobRole ? ` · ${employee.jobRole.replace(/_/g, ' ')}` : ''}
+                      {employee.displayName ?? employee.name}
                     </SelectItem>
                   ))}
                 </SelectContent>

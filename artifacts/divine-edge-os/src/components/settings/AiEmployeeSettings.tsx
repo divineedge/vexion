@@ -6,20 +6,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { AiPermissionHelp } from '@/components/settings/AiPermissionHelp';
-import { AiPermissionGrid, type AccessLevel } from '@/components/settings/AiPermissionGrid';
-import { AiEmployeeCodesDialog, AiEmployeeCredentialPanel, type AiEmployeeCredentialPublic, type RevealedCodes } from '@/components/settings/AiEmployeeCredentials';
+import { type AccessLevel } from '@/components/settings/AiPermissionGrid';
+import { AiEmployeeCodesDialog, type AiEmployeeCredentialPublic, type RevealedCodes } from '@/components/settings/AiEmployeeCredentials';
+import { AiEmployeeRosterCard } from '@/components/settings/AiEmployeeRosterCard';
 type Area = { id: string; label: string; description: string; canEdit: boolean; group?: string };
 type Employee = { id: number; name: string; displayName?: string; email: string; isActive: boolean; role: string; jobRole: string | null; areas: Record<string, AccessLevel>; reportAmounts?: boolean; credentials?: AiEmployeeCredentialPublic | null };
-const JOB_ROLES = [
-  { id: 'office_manager', label: 'Office manager' },
-  { id: 'department_manager', label: 'Department manager' },
-  { id: 'crew_manager', label: 'Crew manager' },
-  { id: 'technician', label: 'Technician' },
-] as const;
 type ProviderChoice = { id: string; label: string; needsBaseUrl: boolean };
 type Connection = { provider: string; label: string; enabled: boolean; hint: string; baseUrl: string | null; connected: true };
 type Workspace = {
@@ -55,14 +49,13 @@ export default function AiEmployeeSettings() {
 
 function AiEmployeeList({ areas, employees, onChanged }: { areas: Area[]; employees: Employee[]; onChanged: () => void }) {
   const [name, setName] = useState('');
-  const [jobRole, setJobRole] = useState('technician');
   const [pending, setPending] = useState(false);
   const [revealed, setRevealed] = useState<RevealedCodes | null>(null);
 
   const add = async () => {
     setPending(true);
     try {
-      const created = await customFetch<{ name: string; displayName?: string; apiCode?: string; accessCode?: string }>('/api/ai-employees', { method: 'POST', body: JSON.stringify({ name, displayName: name, jobRole }) });
+      const created = await customFetch<{ name: string; displayName?: string; apiCode?: string; accessCode?: string }>('/api/ai-employees', { method: 'POST', body: JSON.stringify({ name, displayName: name }) });
       setName('');
       toast.success('AI employee added with no area access');
       if (created.apiCode && created.accessCode) {
@@ -109,15 +102,6 @@ function AiEmployeeList({ areas, employees, onChanged }: { areas: Area[]; employ
     }
   };
 
-  const setJob = async (employee: Employee, nextRole: string) => {
-    try {
-      await customFetch(`/api/ai-employees/${employee.id}`, { method: 'PATCH', body: JSON.stringify({ jobRole: nextRole }) });
-      onChanged();
-    } catch (error) {
-      toast.error(errorText(error));
-    }
-  };
-
   const rename = async (employee: Employee, displayName: string) => {
     const next = displayName.trim();
     if (!next || next === employee.name) return;
@@ -146,65 +130,30 @@ function AiEmployeeList({ areas, employees, onChanged }: { areas: Area[]; employ
         </div>
       </CardHeader>
       <CardContent className="space-y-6">
-        <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+        <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
           <div className="space-y-1">
             <Label htmlFor="ai-employee-name">Display name</Label>
             <Input id="ai-employee-name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Scheduling assistant" />
-          </div>
-          <div className="space-y-1">
-            <Label>Role</Label>
-            <Select value={jobRole} onValueChange={setJobRole}>
-              <SelectTrigger data-testid="ai-employee-job-role"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {JOB_ROLES.map((role) => <SelectItem key={role.id} value={role.id}>{role.label}</SelectItem>)}
-              </SelectContent>
-            </Select>
           </div>
           <Button type="button" onClick={() => { void add(); }} disabled={pending} data-testid="button-add-ai-employee">Add AI employee</Button>
         </div>
         {employees.length === 0 && <p className="text-sm text-muted-foreground">No AI employees yet.</p>}
         {employees.map((employee) => (
-          <div key={employee.id} className="rounded-lg border p-4 space-y-3" data-testid={`ai-employee-${employee.id}`}>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="space-y-2 min-w-[16rem]">
-                <Label htmlFor={`ai-display-${employee.id}`}>Display name</Label>
-                <Input id={`ai-display-${employee.id}`} defaultValue={employee.displayName ?? employee.name} onBlur={(event) => { void rename(employee, event.target.value); }} data-testid={`ai-display-name-${employee.id}`} />
-                <div className="space-y-1">
-                  <Label>Role</Label>
-                  <Select value={employee.jobRole ?? undefined} onValueChange={(value) => { void setJob(employee, value); }}>
-                    <SelectTrigger data-testid={`ai-job-role-${employee.id}`}><SelectValue placeholder="Choose a role" /></SelectTrigger>
-                    <SelectContent>
-                      {JOB_ROLES.map((role) => <SelectItem key={role.id} value={role.id}>{role.label}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                  <p className="text-xs text-muted-foreground">This role is a label. It does not give a staff login or code access.</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <Badge variant="secondary">AI employee</Badge>
-                <Label htmlFor={`ai-active-${employee.id}`} className="text-sm">Active</Label>
-                <Switch id={`ai-active-${employee.id}`} checked={employee.isActive} onCheckedChange={(checked) => { void setActive(employee, checked); }} />
-              </div>
-            </div>
-            <AiEmployeeCredentialPanel
-              employeeId={employee.id}
-              employeeName={employee.displayName ?? employee.name}
-              credentials={employee.credentials}
-              basePath="/api/ai-employees"
-              onChanged={onChanged}
-              onRevealed={setRevealed}
-            />
-            <AiPermissionGrid
-              employeeId={employee.id}
-              employeeName={employee.name}
-              areas={areas}
-              values={employee.areas}
-              testPrefix="ai"
-              onChange={(areaId, level) => { void setArea(employee, areaId, level); }}
-              reportAmounts={employee.reportAmounts === true}
-              onReportAmounts={(enabled) => { void setReportAmounts(employee, enabled); }}
-            />
-          </div>
+          <AiEmployeeRosterCard
+            key={employee.id}
+            employee={employee}
+            areas={areas}
+            testPrefix="ai"
+            employeeTestId={`ai-employee-${employee.id}`}
+            displayNameTestId={`ai-display-name-${employee.id}`}
+            credentialsBasePath="/api/ai-employees"
+            onRename={(displayName) => { void rename(employee, displayName); }}
+            onActive={(isActive) => { void setActive(employee, isActive); }}
+            onArea={(areaId, level) => { void setArea(employee, areaId, level); }}
+            onReportAmounts={(enabled) => { void setReportAmounts(employee, enabled); }}
+            onChanged={onChanged}
+            onRevealed={setRevealed}
+          />
         ))}
       </CardContent>
       <AiEmployeeCodesDialog revealed={revealed} onClose={() => setRevealed(null)} />

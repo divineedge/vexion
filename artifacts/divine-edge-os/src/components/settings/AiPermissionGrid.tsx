@@ -23,6 +23,8 @@ export function AiPermissionGrid({
   values,
   onChange,
   testPrefix,
+  reportAmounts,
+  onReportAmounts,
 }: {
   employeeId: number;
   employeeName: string;
@@ -30,6 +32,8 @@ export function AiPermissionGrid({
   values: Record<string, AccessLevel>;
   onChange: (areaId: string, level: AccessLevel) => void;
   testPrefix: string;
+  reportAmounts?: boolean;
+  onReportAmounts?: (enabled: boolean) => void;
 }) {
   const groups = useMemo(() => {
     const order: string[] = [];
@@ -81,6 +85,8 @@ export function AiPermissionGrid({
                 testPrefix={testPrefix}
                 onToggle={() => toggle(group.name)}
                 onChange={onChange}
+                reportAmounts={reportAmounts}
+                onReportAmounts={onReportAmounts}
               />
             );
           })}
@@ -100,6 +106,8 @@ function GroupRows({
   testPrefix,
   onToggle,
   onChange,
+  reportAmounts,
+  onReportAmounts,
 }: {
   group: string;
   areas: PermissionArea[];
@@ -110,6 +118,8 @@ function GroupRows({
   testPrefix: string;
   onToggle: () => void;
   onChange: (areaId: string, level: AccessLevel) => void;
+  reportAmounts?: boolean;
+  onReportAmounts?: (enabled: boolean) => void;
 }) {
   return (
     <>
@@ -135,6 +145,19 @@ function GroupRows({
             <td className="p-2 align-middle">
               <Label className="font-medium">{area.label}</Label>
               <p className="text-xs text-muted-foreground">{area.description}</p>
+              {area.id === 'reports' && onReportAmounts && (
+                <label className="mt-2 flex items-center gap-2 text-xs">
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 accent-primary"
+                    checked={reportAmounts === true}
+                    disabled={(values[area.id] ?? 'none') === 'none'}
+                    data-testid={`${testPrefix}-report-amounts-${employeeId}`}
+                    onChange={(event) => onReportAmounts(event.target.checked)}
+                  />
+                  Include dollar amounts
+                </label>
+              )}
             </td>
             {COLUMNS.map((column) => {
               const disabled = (column.level === 'draft' || column.level === 'edit') && !area.canEdit;

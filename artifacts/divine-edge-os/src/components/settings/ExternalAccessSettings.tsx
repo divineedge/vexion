@@ -18,6 +18,7 @@ import { format, addYears } from 'date-fns';
 import { Copy, Plus, MoreHorizontal, RefreshCw, XCircle, AlertTriangle, Play, Pause, Zap, Shield, Key, Eye, EyeOff, BookOpen } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { useAuth } from '@/contexts/AuthContext';
+import { externalMcpUrl, externalRestUrl, publicApiOrigin } from '@/lib/publicApiOrigin';
 
 import {
   useGetExternalAccessCatalog, getGetExternalAccessCatalogQueryKey,
@@ -333,7 +334,7 @@ export default function ExternalAccessSettings() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="p-3 bg-muted rounded-md font-mono text-xs overflow-x-auto whitespace-pre">
               {`curl -H "Authorization: Bearer dev_..." \\
-  ${import.meta.env.VITE_PUBLIC_APP_URL || window.location.origin}/api/external/v1/customers`}
+  ${externalRestUrl()}`}
             </div>
             <div className="p-3 bg-muted rounded-md font-mono text-xs overflow-x-auto whitespace-pre">
               {`// MCP Client Config (URL/Header capable clients)
@@ -341,7 +342,7 @@ export default function ExternalAccessSettings() {
   "mcpServers": {
     "divine-edge": {
       "type": "http",
-      "url": "${import.meta.env.VITE_PUBLIC_APP_URL || window.location.origin}/api/external/mcp",
+      "url": "${externalMcpUrl()}",
       "headers": {
         "Authorization": "Bearer dev_..."
       }
@@ -351,15 +352,15 @@ export default function ExternalAccessSettings() {
 // Note: Format varies by client.`}
             </div>
           </div>
-          {!import.meta.env.VITE_PUBLIC_APP_URL && (
+          {!import.meta.env.VITE_API_URL && !import.meta.env.VITE_PUBLIC_APP_URL && (
             <div className="p-3 border border-yellow-200 bg-yellow-50 text-yellow-800 rounded-md text-xs flex items-start gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-              <p>You are using a development origin ({window.location.origin}). For production Webhooks or MCP, configure your published VITE_PUBLIC_APP_URL.</p>
+              <p>You are using this page origin ({window.location.origin}). MCP and REST use the API host {publicApiOrigin()}.</p>
             </div>
           )}
           <div className="pt-2">
             <span className="text-muted-foreground">Read the exact REST payloads: </span>
-            <a href="/api/external/v1/openapi.json" target="_blank" className="text-primary hover:underline inline-flex items-center gap-1 font-medium">
+            <a href={externalRestUrl('/api/external/v1/openapi.json')} target="_blank" className="text-primary hover:underline inline-flex items-center gap-1 font-medium">
               View OpenAPI Specification JSON
             </a>
           </div>
@@ -456,7 +457,7 @@ export default function ExternalAccessSettings() {
               <div className="p-3 bg-blue-50 text-blue-800 rounded-md text-xs border border-blue-200">
                 <p className="font-medium mb-1">Webhook URL Configuration</p>
                 <p>Use this URL for your provider:</p>
-                <code className="block mt-1 bg-white/50 p-1.5 rounded">{import.meta.env.VITE_PUBLIC_APP_URL || window.location.origin}/api/external/webhooks/{tokenDialogData.id}/{tokenDialogData.provider}</code>
+                <code className="block mt-1 bg-white/50 p-1.5 rounded">{publicApiOrigin()}/api/external/webhooks/{tokenDialogData.id}/{tokenDialogData.provider}</code>
                 {tokenDialogData.provider === 'ringcentral' && (
                   <p className="mt-2 text-xs">
                     <strong>RingCentral Setup:</strong> Configure your subscription using your connection token as the <code>deliveryMode.validationToken</code>. The system supports telephony sessions and instant SMS notifications (message-store notifications requiring API fetch are not supported).

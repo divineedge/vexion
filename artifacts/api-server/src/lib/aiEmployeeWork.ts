@@ -16,6 +16,7 @@ import {
 } from "@workspace/db";
 import type { AiAreaId } from "./aiEmployeeAccess";
 import { catalogWork, isCatalogArea } from "./aiEmployeeCatalog";
+import { reportAmountsOn } from "./aiEmployeeAccess";
 import { buildDraftPayload, createKindFor, draftWriteKindFor, saveDraft, type DraftKind } from "./aiEmployeeDrafts";
 
 type WorkResult = { ok: true; data: Record<string, unknown>; commit?: () => Promise<Record<string, unknown>> } | { ok: false; status: number; error: string };
@@ -39,12 +40,12 @@ export async function prepareAiWork(input: {
   recordId?: number;
   change?: Record<string, unknown>;
   draftOnly?: boolean;
+  grants?: Record<string, boolean>;
 }): Promise<WorkResult> {
   const recordId = input.recordId;
+  const dollars = reportAmountsOn(input.grants);
   if (input.area === "reports") {
-    if (input.mode === "edit") return { ok: false, status: 403, error: "Reports can only be viewed" };
-    const [row] = await db.select({ n: count() }).from(jobsTable).where(eq(jobsTable.tenantId, input.tenantId));
-    return { ok: true, data: { jobCount: Number(row?.n ?? 0) } };
+    return reportWork(input.tenantId, input.mode, dollars, input.change);
   }
   const change = isCatalogArea(input.area) ? { ...(input.change ?? {}), area: input.area } : input.change;
   if (input.mode === "edit" && input.draftOnly) {
@@ -69,6 +70,7 @@ export async function prepareAiWork(input: {
       mode: input.mode,
       recordId,
       change,
+      reportAmounts: dollars,
     });
   }
   if (input.area !== "tasks" && (!Number.isInteger(recordId) || (recordId ?? 0) <= 0)) {
@@ -87,6 +89,38 @@ export async function prepareAiWork(input: {
   if (input.area === "templates") return templateWork(input.tenantId, recordId!, input.mode);
   if (input.area === "quoteLinks") return quoteLinkWork(input.tenantId, recordId!, input.mode);
   return billingWork(input.tenantId, recordId!, input.mode);
+}
+
+async function reportWork(
+  tenantId: number,
+  mode: "view" | "edit",
+  dollars: boolean,
+  change?: Record<string, unknown>,
+): Promise<WorkResult> {
+  const [jobs] = await db.select({ n: count() }).from(jobsTable).where(eq(jobsTable.tenantId, tenantId));
+  const [done] = await db.select({ n: count() }).from(jobsTable).where(and(eq(jobsTable.tenantId, tenantId), eq(jobsTable.status, "completed")));
+  const [invoices] = await db.select({ n: count() }).from(invoicesTable).where(eq(invoicesTable.tenantId, tenantId));
+  const invoiceCount = Number(invoices?.n ?? 0);
+  const data: Record<string, unknown> = {
+    jobCount: Number(jobs?.n ?? 0),
+    completedCount: Number(done?.n ?? 0),
+    invoiceCount,
+  };
+  if (dollars) {
+    const priced = await db.select({
+      jobRevenue: jobsTable.totalAmount,
+    }).from(jobsTable).where(eq(jobsTable.tenantId, tenantId));
+    const billed = await db.select({
+      total: invoicesTable.total,
+      status: invoicesTable.status,
+    }).from(invoicesTable).where(eq(invoicesTable.tenantId, tenantId));
+    data.jobRevenue = priced.reduce((sum, row) => sum + Number(row.jobRevenue ?? 0), 0);
+    data.invoiceTotal = billed.reduce((sum, row) => sum + Number(row.total ?? 0), 0);
+    data.paidTotal = billed.filter((row) => row.status === "paid").reduce((sum, row) => sum + Number(row.total ?? 0), 0);
+  }
+  if (mode === "view") return { ok: true, data };
+  const title = typeof change?.title === "string" && change.title.trim() ? change.title.trim().slice(0, 120) : "Generated report";
+  return { ok: true, data: { generated: true, title, ...data } };
 }
 
 async function listWork(tenantId: number, area: AiAreaId): Promise<WorkResult> {

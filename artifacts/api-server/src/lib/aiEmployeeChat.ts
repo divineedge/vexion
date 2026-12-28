@@ -1,8 +1,9 @@
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, count, desc, eq, isNull } from "drizzle-orm";
 import {
   customersTable,
   db,
   estimatesTable,
+  invoicesTable,
   jobsTable,
   marketingCampaignsTable,
   quoteLinksTable,
@@ -12,7 +13,7 @@ import {
   broadcastTemplatesTable,
   communicationTemplatesTable,
 } from "@workspace/db";
-import { aiEmployeeMay } from "./aiEmployeeAccess";
+import { aiEmployeeMay, reportAmountsOn } from "./aiEmployeeAccess";
 import { CATALOG_AREAS, listCatalog } from "./aiEmployeeCatalog";
 
 /** Read-only answers about the areas this employee can view. No keys, no source, no writes. */
@@ -105,9 +106,18 @@ export async function chatContext(input: {
       id: quoteLinksTable.id, name: quoteLinksTable.name, channel: quoteLinksTable.channel, purpose: quoteLinksTable.purpose,
     }).from(quoteLinksTable).where(eq(quoteLinksTable.tenantId, input.tenantId)).limit(40);
   }
+  const dollars = reportAmountsOn(input.grants);
+  if (aiEmployeeMay(input.grants, "reports", "view")) {
+    const [jobs] = await db.select({ n: count() }).from(jobsTable).where(eq(jobsTable.tenantId, input.tenantId));
+    context.reports = { jobCount: Number(jobs?.n ?? 0) };
+    if (dollars) {
+      const billed = await db.select({ total: invoicesTable.total }).from(invoicesTable).where(eq(invoicesTable.tenantId, input.tenantId));
+      (context.reports as Record<string, unknown>).invoiceTotal = billed.reduce((sum, row) => sum + Number(row.total ?? 0), 0);
+    }
+  }
   for (const area of CATALOG_AREAS) {
     if (aiEmployeeMay(input.grants, area, "view")) {
-      context[area] = await listCatalog(input.tenantId, area);
+      context[area] = await listCatalog(input.tenantId, area, { reportAmounts: dollars });
     }
   }
   if (Object.keys(context).length === 0) {

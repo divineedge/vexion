@@ -64,7 +64,10 @@ describe("AI employee grants", () => {
     expect(drafted.grants["ai.draftWrite.customers"]).toBe(true);
     expect(aiAreaLevel(drafted.grants, "jobs")).toBe("view");
     expect(aiEmployeeMay(drafted.grants, "jobs", "edit")).toBe(false);
-    expect(applyAreaLevels({}, { reports: "draft" }).ok).toBe(false);
+    expect(applyAreaLevels({}, { reports: "draft" }).ok).toBe(true);
+    expect(applyAreaLevels({}, { reports: "edit" }).ok).toBe(true);
+    expect(applyAreaLevels({}, { inventory: "view" }).ok).toBe(true);
+    expect(applyAreaLevels({}, { properties: "draft" }).ok).toBe(true);
   });
 
   it("keeps leads, estimates, pricing, campaigns, and quote links separate from the older bundles", () => {
@@ -121,5 +124,7 @@ describe("AI employee grants", () => {
     expect(aiAreaLevel(admin.grants, "visits")).toBe("draft");
     expect(applyAreaLevels({}, { payroll: "draft" }).ok).toBe(false);
     expect(applyAreaLevels({}, { timeTracking: "edit" }).ok).toBe(false);
+    expect(applyAreaLevels({}, { kpis: "edit" }).ok).toBe(false);
+    expect(applyAreaLevels({}, { invoiceIntake: "draft" }).ok).toBe(false);
   });
 });

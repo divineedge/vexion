@@ -86,14 +86,71 @@ async function audienceMembers(tenantId: number, audienceType: AudienceType, aud
   return active.map(row => row.id);
 }
 
+function staffPairKey(userA: number, userB: number): string {
+  return userA < userB ? `staff:${userA}:${userB}` : `staff:${userB}:${userA}`;
+}
+
+function staffConversationPair(
+  conversation: typeof staffMessageConversationsTable.$inferSelect,
+): [number, number] | null {
+  if (conversation.audienceType !== "staff") return null;
+  const scoped = /^staff:(\d+):sender:(\d+)$/.exec(conversation.audienceKey);
+  if (scoped) return [Number(scoped[2]), Number(scoped[1])];
+  const canonical = /^staff:(\d+):(\d+)$/.exec(conversation.audienceKey);
+  if (canonical) return [Number(canonical[1]), Number(canonical[2])];
+  if (Number.isInteger(conversation.audienceId) && Number.isInteger(conversation.createdBy)) {
+    return [conversation.createdBy, conversation.audienceId as number];
+  }
+  return null;
+}
+
+function sameStaffPair(pair: [number, number] | null, userA: number, userB: number): boolean {
+  if (!pair) return false;
+  const left = pair[0] < pair[1] ? pair : [pair[1], pair[0]];
+  const right = userA < userB ? [userA, userB] : [userB, userA];
+  return left[0] === right[0] && left[1] === right[1];
+}
+
+async function staffPairConversations(tenantId: number, userA: number, userB: number) {
+  const conversations = await db.select().from(staffMessageConversationsTable).where(and(
+    eq(staffMessageConversationsTable.tenantId, tenantId),
+    eq(staffMessageConversationsTable.audienceType, "staff"),
+  ));
+  return conversations
+    .filter(conversation => sameStaffPair(staffConversationPair(conversation), userA, userB))
+    .sort((left, right) => {
+      const leftCanonical = left.audienceKey === staffPairKey(userA, userB) ? 1 : 0;
+      const rightCanonical = right.audienceKey === staffPairKey(userA, userB) ? 1 : 0;
+      return rightCanonical - leftCanonical || right.updatedAt.getTime() - left.updatedAt.getTime() || right.id - left.id;
+    });
+}
+
+async function conversationMembers(
+  tenantId: number,
+  conversation: typeof staffMessageConversationsTable.$inferSelect,
+): Promise<number[]> {
+  if (conversation.audienceType === "staff") {
+    const pair = staffConversationPair(conversation);
+    if (!pair) return [];
+    const ids = [...new Set(pair)];
+    const active = await db.select({ id: usersTable.id }).from(usersTable)
+      .where(and(eq(usersTable.tenantId, tenantId), eq(usersTable.isActive, true), inArray(usersTable.id, ids)));
+    return active.map(row => row.id);
+  }
+  return audienceMembers(tenantId, conversation.audienceType as AudienceType, conversation.audienceId);
+}
+
 async function resolveAudience(tenantId: number, callerId: number, input: Partial<AudienceRequest>, requireSend = true): Promise<AudienceResolution | null> {
   const audienceType = input.audienceType;
   const audienceId = input.audienceId == null ? null : Number(input.audienceId);
   if (!AUDIENCE_TYPES.includes(audienceType as AudienceType)) return null;
   const type = audienceType as AudienceType;
   if (type === "company" && requireSend && !(await canManageAllThreads(tenantId, callerId))) return null;
-  const memberIds = await audienceMembers(tenantId, type, audienceId);
-  if (!memberIds.length && type !== "company") return null;
+  let memberIds = await audienceMembers(tenantId, type, audienceId);
+  if (type === "staff") {
+    if (!Number.isInteger(audienceId) || !memberIds.length) return null;
+    memberIds = [...new Set([callerId, audienceId as number])];
+  } else if (!memberIds.length && type !== "company") return null;
   let title = type === "company" ? "Company-wide" : type === "technicians" ? "All technicians" : type === "admins" ? "All admins" : "";
   if (type === "staff" || type === "crew" || type === "division") {
     const table = type === "staff" ? usersTable : type === "crew" ? crewsTable : divisionsTable;
@@ -110,12 +167,19 @@ async function resolveAudience(tenantId: number, callerId: number, input: Partia
     }
   }
   if (!title) return null;
+  if (type === "staff") {
+    return { audienceType: type, audienceId, audienceKey: staffPairKey(callerId, audienceId as number), title, memberIds };
+  }
   const sharedAudience = memberIds.includes(callerId) || await canManageAllThreads(tenantId, callerId);
   const senderScope = sharedAudience ? "" : `:sender:${callerId}`;
   return { audienceType: type, audienceId, audienceKey: `${type}:${audienceId ?? "all"}${senderScope}`, title, memberIds };
 }
 
 async function getOrCreateConversation(tenantId: number, callerId: number, audience: AudienceResolution) {
+  if (audience.audienceType === "staff" && Number.isInteger(audience.audienceId)) {
+    const existingPair = await staffPairConversations(tenantId, callerId, audience.audienceId as number);
+    if (existingPair[0]) return existingPair[0];
+  }
   const [existing] = await db.select().from(staffMessageConversationsTable).where(and(
     eq(staffMessageConversationsTable.tenantId, tenantId),
     eq(staffMessageConversationsTable.audienceKey, audience.audienceKey),
@@ -138,7 +202,7 @@ async function canViewGroupConversation(
   manageAll: boolean,
 ): Promise<boolean> {
   if (manageAll || isScopedConversationCreator(conversation, userId)) return true;
-  const members = await audienceMembers(tenantId, conversation.audienceType as AudienceType, conversation.audienceId);
+  const members = await conversationMembers(tenantId, conversation);
   return members.includes(userId);
 }
 
@@ -154,35 +218,68 @@ async function visibleGroupConversationIds(tenantId: number, userId: number): Pr
     .where(eq(staffMessageConversationsTable.tenantId, tenantId));
   const visible: number[] = [];
   for (const conversation of conversations) {
-    const members = await audienceMembers(tenantId, conversation.audienceType as AudienceType, conversation.audienceId);
+    const members = await conversationMembers(tenantId, conversation);
     if (members.includes(userId) || isScopedConversationCreator(conversation, userId)) visible.push(conversation.id);
   }
   return visible;
+}
+
+async function staffConversationMessageIds(
+  tenantId: number,
+  conversation: typeof staffMessageConversationsTable.$inferSelect,
+): Promise<number[]> {
+  const pair = staffConversationPair(conversation);
+  if (!pair) return [conversation.id];
+  return (await staffPairConversations(tenantId, pair[0], pair[1])).map(row => row.id);
 }
 
 async function groupSummaries(tenantId: number, userId: number, manageAll: boolean) {
   const conversations = await db.select().from(staffMessageConversationsTable)
     .where(eq(staffMessageConversationsTable.tenantId, tenantId));
   const rows: Array<Record<string, unknown>> = [];
+  const seenStaffPairs = new Set<string>();
   for (const conversation of conversations) {
-    const members = await audienceMembers(tenantId, conversation.audienceType as AudienceType, conversation.audienceId);
+    const members = await conversationMembers(tenantId, conversation);
     if (!(await canViewGroupConversation(tenantId, userId, conversation, manageAll))) continue;
-    const receivesUnread = members.includes(userId) || isScopedConversationCreator(conversation, userId);
+    const pair = staffConversationPair(conversation);
+    const pairConversations = pair ? await staffPairConversations(tenantId, pair[0], pair[1]) : [conversation];
+    const pairKey = pair ? staffPairKey(pair[0], pair[1]) : null;
+    if (pairKey) {
+      if (seenStaffPairs.has(pairKey)) continue;
+      seenStaffPairs.add(pairKey);
+    }
+    const primary = pairConversations[0] ?? conversation;
+    const conversationIds = pairConversations.map(row => row.id);
+    const receivesUnread = members.includes(userId) || isScopedConversationCreator(conversation, userId)
+      || pairConversations.some(row => isScopedConversationCreator(row, userId));
     const messages = await db.select({ body: staffMessagesTable.body, createdAt: staffMessagesTable.createdAt })
-      .from(staffMessagesTable).where(eq(staffMessagesTable.conversationId, conversation.id))
+      .from(staffMessagesTable).where(inArray(staffMessagesTable.conversationId, conversationIds))
       .orderBy(desc(staffMessagesTable.id)).limit(1);
     const unread = receivesUnread
       ? await db.select({ count: sql<number>`cast(count(*) as int)` }).from(staffMessagesTable)
-        .where(and(eq(staffMessagesTable.conversationId, conversation.id), ne(staffMessagesTable.senderId, userId),
+        .where(and(inArray(staffMessagesTable.conversationId, conversationIds), ne(staffMessagesTable.senderId, userId),
           notExists(db.select({ id: staffMessageReadsTable.messageId }).from(staffMessageReadsTable).where(and(
             eq(staffMessageReadsTable.messageId, staffMessagesTable.id), eq(staffMessageReadsTable.userId, userId),
           )))))
       : [{ count: 0 }];
+    let threadUserName = primary.title;
+    let audienceId = primary.audienceId;
+    let threadUserId = primary.createdBy;
+    if (pair && pair.includes(userId)) {
+      const otherId = pair[0] === userId ? pair[1] : pair[0];
+      const [other] = await db.select({ id: usersTable.id, name: usersTable.name }).from(usersTable)
+        .where(and(eq(usersTable.id, otherId), eq(usersTable.tenantId, tenantId))).limit(1);
+      if (other) {
+        threadUserName = other.name;
+        audienceId = other.id;
+        threadUserId = other.id;
+      }
+    }
     rows.push({
-      conversationId: conversation.id, threadUserId: conversation.createdBy,
-      threadUserName: conversation.title, threadUserRole: "group",
-      audienceType: conversation.audienceType, audienceId: conversation.audienceId,
-      isSharedAudience: !conversation.audienceKey.includes(":sender:"),
+      conversationId: primary.id, threadUserId,
+      threadUserName, threadUserRole: "group",
+      audienceType: primary.audienceType, audienceId,
+      isSharedAudience: pair ? true : !primary.audienceKey.includes(":sender:"),
       lastMessage: messages[0]?.body ?? null,
       lastMessageAt: messages[0]?.createdAt?.toISOString() ?? null,
       unreadCount: Number(unread[0]?.count ?? 0),
@@ -401,9 +498,10 @@ router.get("/staff-messages/conversations/:conversationId", async (req, res): Pr
   }
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 100));
   const beforeId = Number(req.query.beforeId);
+  const conversationIds = await staffConversationMessageIds(tenantId, conversation);
   const result = await db.transaction(async (tx) => {
     const rows = await tx.select().from(staffMessagesTable).where(and(
-      eq(staffMessagesTable.tenantId, tenantId), eq(staffMessagesTable.conversationId, conversationId),
+      eq(staffMessagesTable.tenantId, tenantId), inArray(staffMessagesTable.conversationId, conversationIds),
       ...(Number.isInteger(beforeId) && beforeId > 0 ? [lt(staffMessagesTable.id, beforeId)] : []),
     )).orderBy(desc(staffMessagesTable.id)).limit(limit);
     const incomingIds = rows.filter(row => row.senderId !== userId).map(row => row.id);
@@ -424,14 +522,22 @@ router.post("/staff-messages/conversations/:conversationId", async (req, res): P
   if (!(await canViewGroupConversation(tenantId, userId, conversation, manageAll))) {
     res.status(404).json({ error: "Staff conversation not found" }); return;
   }
-  const audience = await resolveAudience(tenantId, userId, { audienceType: conversation.audienceType as AudienceType, audienceId: conversation.audienceId });
-  if (!audience) { res.status(404).json({ error: "Staff conversation not found or not allowed" }); return; }
+  if (conversation.audienceType !== "staff") {
+    const audience = await resolveAudience(tenantId, userId, { audienceType: conversation.audienceType as AudienceType, audienceId: conversation.audienceId });
+    if (!audience) { res.status(404).json({ error: "Staff conversation not found or not allowed" }); return; }
+  }
   const body = typeof req.body?.body === "string" ? req.body.body.trim() : "";
   const clientMessageId = typeof req.body?.clientMessageId === "string" ? req.body.clientMessageId : "";
   if (!body) { res.status(400).json({ error: "body is required" }); return; }
   if (body.length > 4000) { res.status(400).json({ error: "Message must be 4000 characters or fewer" }); return; }
   if (clientMessageId.length < 8 || clientMessageId.length > 100) { res.status(400).json({ error: "clientMessageId is required" }); return; }
-  const created = await createGroupMessage(tenantId, userId, audience, body, clientMessageId, conversation);
+  const created = await createGroupMessage(tenantId, userId, {
+    audienceType: conversation.audienceType as AudienceType,
+    audienceId: conversation.audienceId,
+    audienceKey: conversation.audienceKey,
+    title: conversation.title,
+    memberIds: [],
+  }, body, clientMessageId, conversation);
   if (created.conflict) { res.status(409).json({ error: "clientMessageId is already used in another staff conversation" }); return; }
   res.status(201).json(await groupMessageResponse(created.message, userId));
 });

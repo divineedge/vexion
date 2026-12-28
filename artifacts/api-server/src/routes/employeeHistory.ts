@@ -11,6 +11,8 @@ const router: IRouter = Router();
 router.use(requireVerifiedStaff,async(req,res,next)=>{
  const tenantId=getTenantId(req),actorId=getUserId(req);
  const match=req.path.match(/^\/users\/(\d+)\/history$/);
+ const employeeHistoryPath=Boolean(match)||req.path==="/employee-form-templates";
+ if(!employeeHistoryPath){next();return;}
  if(req.method==="GET"&&match){
   const access=await hrAccess(tenantId,actorId);
   if(!access.hasHrAccess&&Number(match[1])!==actorId)throw new HrError("Private employee history requires HR access",403);

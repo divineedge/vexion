@@ -25,6 +25,7 @@ export type AiAreaId =
   | "billing"
   | "estimates"
   | "campaigns"
+  | "broadcast"
   | "templates"
   | "quoteLinks"
   | "reports"
@@ -208,11 +209,21 @@ export const AI_AREAS: ReadonlyArray<{
   {
     id: "campaigns",
     label: "Campaigns",
-    description: "Marketing campaigns, plus text or email campaign copy. Sends still follow receive-texts, receive-emails, and unsubscribe.",
+    description: "Marketing campaign names and channels.",
     group: "Marketing",
     view: ["ai.view.campaigns"],
     edit: ["ai.edit.campaigns"],
     draft: "ai.draftWrite.campaigns",
+  },
+  {
+    id: "broadcast",
+    label: "Broadcast",
+    description: "Text and email broadcasts. Sends still follow receive-texts, receive-emails, and unsubscribe. An older Campaigns grant still includes Broadcast until this row is set.",
+    group: "Marketing",
+    view: ["ai.view.broadcast"],
+    edit: ["ai.edit.broadcast"],
+    draft: "ai.draftWrite.broadcast",
+    configured: "ai.area.broadcast",
   },
   {
     id: "templates",
@@ -300,16 +311,25 @@ function rawAreaLevel(grants: Record<string, boolean> | null | undefined, areaId
   return "none";
 }
 
-/** Older Billing Write still covers estimates until that row is set on its own. */
+/** Older Billing Write still covers estimates, and an older Campaigns grant still covers Broadcast, until those rows are set on their own. */
 export function effectiveGrants(grants: Record<string, boolean> | null | undefined): Record<string, boolean> {
   const next: Record<string, boolean> = { ...(grants ?? {}) };
-  if (next["ai.area.estimates"] === true) return next;
-  if (rawAreaLevel(next, "estimates") !== "none") return next;
-  const billing = rawAreaLevel(next, "billing");
-  if (billing === "none") return next;
-  next["ai.view.estimates"] = true;
-  if (billing === "edit") next["ai.edit.estimates"] = true;
-  if (billing === "draft") next["ai.draftWrite.estimates"] = true;
+  if (next["ai.area.estimates"] !== true && rawAreaLevel(next, "estimates") === "none") {
+    const billing = rawAreaLevel(next, "billing");
+    if (billing !== "none") {
+      next["ai.view.estimates"] = true;
+      if (billing === "edit") next["ai.edit.estimates"] = true;
+      if (billing === "draft") next["ai.draftWrite.estimates"] = true;
+    }
+  }
+  if (next["ai.area.broadcast"] !== true && rawAreaLevel(next, "broadcast") === "none") {
+    const campaigns = rawAreaLevel(next, "campaigns");
+    if (campaigns !== "none") {
+      next["ai.view.broadcast"] = true;
+      if (campaigns === "edit") next["ai.edit.broadcast"] = true;
+      if (campaigns === "draft") next["ai.draftWrite.broadcast"] = true;
+    }
+  }
   return next;
 }
 
@@ -351,6 +371,9 @@ export function applyAreaLevels(
   }
   if (rawAreaLevel(current, "billing") !== "none" && current?.["ai.area.estimates"] !== true) {
     next["ai.area.estimates"] = true;
+  }
+  if (rawAreaLevel(current, "campaigns") !== "none" && current?.["ai.area.broadcast"] !== true) {
+    next["ai.area.broadcast"] = true;
   }
   for (const [areaId, level] of Object.entries(levels)) {
     const area = AI_AREAS.find((item) => item.id === areaId);

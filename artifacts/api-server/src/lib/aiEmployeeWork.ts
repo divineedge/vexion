@@ -14,9 +14,8 @@ import {
   broadcastTemplatesTable,
   communicationTemplatesTable,
 } from "@workspace/db";
-import type { AiAreaId } from "./aiEmployeeAccess";
+import { aiEmployeeMay, reportAmountsOn, type AiAreaId } from "./aiEmployeeAccess";
 import { catalogWork, isCatalogArea } from "./aiEmployeeCatalog";
-import { reportAmountsOn } from "./aiEmployeeAccess";
 import { buildDraftPayload, createKindFor, draftWriteKindFor, saveDraft, type DraftKind } from "./aiEmployeeDrafts";
 
 type WorkResult = { ok: true; data: Record<string, unknown>; commit?: () => Promise<Record<string, unknown>> } | { ok: false; status: number; error: string };
@@ -51,14 +50,20 @@ export async function prepareAiWork(input: {
   if (input.mode === "edit" && input.draftOnly) {
     const draftKind = draftWriteKindFor(input.area, change, recordId);
     if (!draftKind) return { ok: false, status: 400, error: "Choose a change this area can draft" };
+    if (draftKind === "broadcast" && input.area === "campaigns" && !aiEmployeeMay(input.grants, "broadcast", "edit")) {
+      return { ok: false, status: 403, error: "This AI employee cannot use Broadcast" };
+    }
     return draftWork(input.tenantId, input.employeeId, draftKind, recordId, change, true);
   }
   const createKind = input.mode === "edit" ? createKindFor(input.area, change, recordId) : null;
+  if (createKind === "broadcast" && input.area === "campaigns" && !aiEmployeeMay(input.grants, "broadcast", "edit")) {
+    return { ok: false, status: 403, error: "This AI employee cannot use Broadcast" };
+  }
   if (createKind) return draftWork(input.tenantId, input.employeeId, createKind, recordId, change);
   if (input.mode === "edit" && input.area === "pricing") {
     return draftWork(input.tenantId, input.employeeId, "pricing_update", recordId, input.change);
   }
-  const listAreas = new Set(["leads", "estimates", "campaigns", "templates", "quoteLinks", "pricing"]);
+  const listAreas = new Set(["leads", "estimates", "campaigns", "broadcast", "templates", "quoteLinks", "pricing"]);
   if (input.mode === "view" && listAreas.has(input.area) && (!Number.isInteger(recordId) || (recordId ?? 0) <= 0)) {
     return listWork(input.tenantId, input.area);
   }
@@ -86,6 +91,7 @@ export async function prepareAiWork(input: {
   if (input.area === "tasks") return taskWork(input.tenantId, input.employeeId, recordId, input.mode, change);
   if (input.area === "estimates") return estimateWork(input.tenantId, recordId!, input.mode);
   if (input.area === "campaigns") return campaignWork(input.tenantId, recordId!, input.mode);
+  if (input.area === "broadcast") return broadcastWork(input.tenantId, recordId!, input.mode);
   if (input.area === "templates") return templateWork(input.tenantId, recordId!, input.mode);
   if (input.area === "quoteLinks") return quoteLinkWork(input.tenantId, recordId!, input.mode);
   return billingWork(input.tenantId, recordId!, input.mode);
@@ -142,11 +148,14 @@ async function listWork(tenantId: number, area: AiAreaId): Promise<WorkResult> {
     const campaigns = await db.select({
       id: marketingCampaignsTable.id, name: marketingCampaignsTable.name, channel: marketingCampaignsTable.channel,
     }).from(marketingCampaignsTable).where(eq(marketingCampaignsTable.tenantId, tenantId)).limit(40);
+    return { ok: true, data: { campaigns } };
+  }
+  if (area === "broadcast") {
     const broadcasts = await db.select({
       id: broadcastsTable.id, channel: broadcastsTable.channel, subject: broadcastsTable.subject,
       status: broadcastsTable.status, purpose: broadcastsTable.purpose,
     }).from(broadcastsTable).where(eq(broadcastsTable.tenantId, tenantId)).limit(40);
-    return { ok: true, data: { campaigns, broadcasts } };
+    return { ok: true, data: { broadcasts } };
   }
   if (area === "templates") {
     const broadcastTemplates = await db.select({
@@ -205,7 +214,12 @@ async function campaignWork(tenantId: number, recordId: number, mode: "view" | "
   const [row] = await db.select({
     id: marketingCampaignsTable.id, name: marketingCampaignsTable.name, channel: marketingCampaignsTable.channel,
   }).from(marketingCampaignsTable).where(and(eq(marketingCampaignsTable.id, recordId), eq(marketingCampaignsTable.tenantId, tenantId))).limit(1);
-  if (row) return { ok: true, data: row };
+  if (!row) return { ok: false, status: 404, error: "Record not found" };
+  return { ok: true, data: row };
+}
+
+async function broadcastWork(tenantId: number, recordId: number, mode: "view" | "edit"): Promise<WorkResult> {
+  if (mode === "edit") return { ok: false, status: 400, error: "Choose create to add a broadcast" };
   const [broadcast] = await db.select({
     id: broadcastsTable.id, channel: broadcastsTable.channel, subject: broadcastsTable.subject,
     body: broadcastsTable.body, status: broadcastsTable.status, purpose: broadcastsTable.purpose,

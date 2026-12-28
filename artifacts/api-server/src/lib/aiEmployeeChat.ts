@@ -86,6 +86,8 @@ export async function chatContext(input: {
     context.campaigns = await db.select({
       id: marketingCampaignsTable.id, name: marketingCampaignsTable.name, channel: marketingCampaignsTable.channel,
     }).from(marketingCampaignsTable).where(eq(marketingCampaignsTable.tenantId, input.tenantId)).limit(40);
+  }
+  if (aiEmployeeMay(input.grants, "broadcast", "view")) {
     context.broadcasts = await db.select({
       id: broadcastsTable.id, channel: broadcastsTable.channel, subject: broadcastsTable.subject,
       status: broadcastsTable.status, purpose: broadcastsTable.purpose,

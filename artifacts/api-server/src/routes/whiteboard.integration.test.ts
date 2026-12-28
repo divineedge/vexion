@@ -4,6 +4,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   db,
+  divisionsTable,
   staffSessionsTable,
   taskNotificationsTable,
   tenantsTable,
@@ -145,5 +146,103 @@ describe.skipIf(!RUN)("whiteboard notes save and remind choice", () => {
       .set("x-staff-session", tokens.get(managerId)!);
     expect(reloaded.status).toBe(200);
     expect(reloaded.body.replies.some((row: { body: string; authorName: string }) => row.body === "Technician comment" && row.authorName === "Tech")).toBe(true);
+  });
+
+  it("lists every accessible note newest first on the all scope and keeps the other filters", async () => {
+    const [division] = await db.insert(divisionsTable).values({
+      tenantId,
+      name: "North crew",
+      technicianIds: [techId],
+    }).returning({ id: divisionsTable.id });
+
+    const olderCompany = await request(app)
+      .post("/whiteboard/notes")
+      .set("x-staff-session", tokens.get(ownerId)!)
+      .send({ title: "Older company", body: "Company first", scope: "company", remindGroup: false });
+    expect(olderCompany.status).toBe(201);
+
+    const personal = await request(app)
+      .post("/whiteboard/notes")
+      .set("x-staff-session", tokens.get(techId)!)
+      .send({ title: "Tech personal", body: "Mine only", scope: "personal", remindGroup: false });
+    expect(personal.status).toBe(201);
+
+    const divisionNote = await request(app)
+      .post("/whiteboard/notes")
+      .set("x-staff-session", tokens.get(ownerId)!)
+      .send({ title: "Division note", body: "North only", scope: "division", divisionId: division.id, remindGroup: false });
+    expect(divisionNote.status).toBe(201);
+
+    const sent = await request(app)
+      .post("/whiteboard/notes")
+      .set("x-staff-session", tokens.get(ownerId)!)
+      .send({
+        title: "Sent personal",
+        body: "For the technician",
+        scope: "personal",
+        recipientIds: [techId],
+        remindGroup: false,
+      });
+    expect(sent.status).toBe(201);
+
+    const newerCompany = await request(app)
+      .post("/whiteboard/notes")
+      .set("x-staff-session", tokens.get(managerId)!)
+      .send({ title: "Newer company", body: "Company later", scope: "company", remindGroup: false });
+    expect(newerCompany.status).toBe(201);
+
+    const hidden = await request(app)
+      .post("/whiteboard/notes")
+      .set("x-staff-session", tokens.get(managerId)!)
+      .send({ title: "Manager personal", body: "Not for tech", scope: "personal", remindGroup: false });
+    expect(hidden.status).toBe(201);
+
+    const createdIds = [
+      olderCompany.body.id,
+      personal.body.id,
+      divisionNote.body.id,
+      sent.body.id,
+      newerCompany.body.id,
+      hidden.body.id,
+    ];
+
+    const all = await request(app)
+      .get("/whiteboard/notes?scope=all")
+      .set("x-staff-session", tokens.get(techId)!);
+    expect(all.status).toBe(200);
+    const allIds = all.body.notes.map((note: { id: number }) => note.id);
+    expect(allIds.filter((id: number) => createdIds.includes(id))).toEqual([
+      newerCompany.body.id,
+      sent.body.id,
+      divisionNote.body.id,
+      personal.body.id,
+      olderCompany.body.id,
+    ]);
+    expect(allIds).not.toContain(hidden.body.id);
+    const createdAts = all.body.notes.map((note: { createdAt: string }) => new Date(note.createdAt).getTime());
+    expect(createdAts).toEqual([...createdAts].sort((a: number, b: number) => b - a));
+
+    const company = await request(app)
+      .get("/whiteboard/notes?scope=company")
+      .set("x-staff-session", tokens.get(techId)!);
+    expect(company.body.notes.every((note: { scope: string }) => note.scope === "company")).toBe(true);
+    expect(company.body.notes.some((note: { id: number }) => note.id === newerCompany.body.id)).toBe(true);
+    expect(company.body.notes.some((note: { id: number }) => note.id === personal.body.id)).toBe(false);
+    expect(company.body.notes.some((note: { id: number }) => note.id === sent.body.id)).toBe(false);
+
+    const mine = await request(app)
+      .get("/whiteboard/notes?scope=personal")
+      .set("x-staff-session", tokens.get(techId)!);
+    expect(mine.body.notes.filter((note: { id: number }) => createdIds.includes(note.id)).map((note: { id: number }) => note.id)).toEqual([personal.body.id]);
+
+    const divisions = await request(app)
+      .get(`/whiteboard/notes?scope=division&divisionId=${division.id}`)
+      .set("x-staff-session", tokens.get(techId)!);
+    expect(divisions.body.notes.map((note: { id: number }) => note.id)).toEqual([divisionNote.body.id]);
+
+    const inbox = await request(app)
+      .get("/whiteboard/notes?inbox=1")
+      .set("x-staff-session", tokens.get(techId)!);
+    expect(inbox.body.notes.filter((note: { id: number }) => createdIds.includes(note.id)).map((note: { id: number }) => note.id)).toEqual([sent.body.id]);
   });
 });

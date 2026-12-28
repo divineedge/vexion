@@ -14,7 +14,7 @@ import { Pin, Archive, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatDistanceToNow } from 'date-fns';
 
-type BoardScope = 'company' | 'division' | 'personal' | 'inbox';
+type BoardScope = 'all' | 'company' | 'division' | 'personal' | 'inbox';
 
 type Note = {
   id: number;
@@ -92,15 +92,15 @@ export default function WhiteboardPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Whiteboard</h1>
-          <p className="text-sm text-muted-foreground mt-1">Company, division, and personal notes. Send a note like a message, or set a reminder.</p>
+          <p className="text-sm text-muted-foreground mt-1">All notes you can access, plus company, division, and personal boards. Send a note like a message, or set a reminder.</p>
         </div>
         <Button onClick={() => setComposerOpen(true)} data-testid="button-new-note">New note</Button>
       </div>
 
       <div className="flex flex-wrap gap-2">
-        {(['company', 'division', 'personal', 'inbox'] as BoardScope[]).map(item => (
-          <Button key={item} variant={scope === item ? 'default' : 'outline'} size="sm" onClick={() => setScope(item)}>
-            {item === 'company' ? 'Company' : item === 'division' ? 'My divisions' : item === 'personal' ? 'Mine' : 'Sent to me'}
+        {(['all', 'company', 'division', 'personal', 'inbox'] as BoardScope[]).map(item => (
+          <Button key={item} variant={scope === item ? 'default' : 'outline'} size="sm" onClick={() => setScope(item)} data-testid={`whiteboard-tab-${item}`}>
+            {item === 'all' ? 'All notes' : item === 'company' ? 'Company' : item === 'division' ? 'My divisions' : item === 'personal' ? 'Mine' : 'Sent to me'}
           </Button>
         ))}
         {scope === 'division' && (
@@ -149,7 +149,7 @@ export default function WhiteboardPage() {
       <NoteComposer
         open={composerOpen}
         onClose={() => setComposerOpen(false)}
-        defaultScope={scope === 'inbox' ? 'company' : scope}
+        defaultScope={scope === 'inbox' || scope === 'all' ? 'company' : scope}
         defaultDivisionId={divisionId}
         divisions={boards.data?.divisions ?? []}
         onSaved={async () => { setComposerOpen(false); await refresh(); }}

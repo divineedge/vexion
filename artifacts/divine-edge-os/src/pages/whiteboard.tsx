@@ -25,6 +25,7 @@ type Note = {
   color: string | null;
   pinned: boolean;
   reminderAt: string | null;
+  remindGroup: boolean;
   createdById: number;
   createdByName: string | null;
   createdAt: string;
@@ -161,6 +162,7 @@ export default function WhiteboardPage() {
               <p className="whitespace-pre-wrap text-sm">{selected.body}</p>
               <p className="text-xs text-muted-foreground">{selected.createdByName} · {formatDistanceToNow(new Date(selected.createdAt), { addSuffix: true })}</p>
               {selected.reminderAt && <p className="text-xs">Reminder: {new Date(selected.reminderAt).toLocaleString()}</p>}
+              {selected.remindGroup === false && <p className="text-xs text-muted-foreground">Saved for later. Nobody was reminded.</p>}
               {selected.recipients.length > 0 && (
                 <p className="text-xs">Sent to {selected.recipients.map(r => r.name).filter(Boolean).join(', ')}</p>
               )}
@@ -220,6 +222,7 @@ export function NoteComposer({
   const [divisionId, setDivisionId] = useState(defaultDivisionId);
   const [reminderAt, setReminderAt] = useState('');
   const [recipientIds, setRecipientIds] = useState<number[]>([]);
+  const [remindGroup, setRemindGroup] = useState(false);
   const [color, setColor] = useState(COLORS[0]);
   const [saving, setSaving] = useState(false);
 
@@ -243,10 +246,11 @@ export function NoteComposer({
         divisionId: scope === 'division' ? Number(divisionId) : undefined,
         reminderAt: reminderAt ? new Date(reminderAt).toISOString() : undefined,
         recipientIds,
+        remindGroup,
         color,
       }));
-      toast.success(recipientIds.length ? 'Note saved and sent' : 'Note added');
-      setTitle(''); setBody(''); setReminderAt(''); setRecipientIds([]);
+      toast.success(remindGroup && recipientIds.length ? 'Note saved and the group was reminded' : 'Note added');
+      setTitle(''); setBody(''); setReminderAt(''); setRecipientIds([]); setRemindGroup(false);
       await onSaved();
     } catch {
       toast.error('Could not save the note');
@@ -308,6 +312,19 @@ export function NoteComposer({
               ))}
             </div>
           </div>
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={remindGroup}
+              onChange={e => setRemindGroup(e.target.checked)}
+              data-testid="checkbox-remind-group"
+            />
+            <span>
+              <span className="font-medium">Remind the group</span>
+              <span className="block text-xs text-muted-foreground">Leave this off to save a note for later without notifying anyone.</span>
+            </span>
+          </label>
           <div className="flex gap-2">
             {COLORS.map(value => (
               <button key={value} type="button" className="h-6 w-6 rounded-full border" style={{ background: value, outline: color === value ? '2px solid currentColor' : undefined }} onClick={() => setColor(value)} />

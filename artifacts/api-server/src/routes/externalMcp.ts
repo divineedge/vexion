@@ -7,6 +7,7 @@ import {
   parseListQuery, requireExternalScope, validateTaskInput, validateVoipEvent, type ExternalScope,
 } from "../lib/externalAccess";
 import { oauthEndpoints } from "../lib/externalOAuth";
+import { connectedAiRefusal } from "../lib/connectedAiIsolation";
 
 const router: IRouter = Router();
 const listInput = z.object({ q: z.string().max(100).optional(), limit: z.number().int().min(1).max(100).optional(), cursor: z.string().regex(/^[1-9]\d*$/).optional() });
@@ -43,6 +44,11 @@ router.post("/external/mcp", async (req, res): Promise<void> => {
       }
     }
     res.status(initial.status).json({ error: initial.error }); return;
+  }
+  const isolated = connectedAiRefusal({ tenantId: initial.context.tenantId, body: req.body, query: req.query, inspectInstructions: false });
+  if (!isolated.ok) {
+    res.status(isolated.status).json({ error: isolated.error });
+    return;
   }
 
   const server = new McpServer(

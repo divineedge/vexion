@@ -27,7 +27,7 @@ rotated. Store them in the connecting service's secure credential settings.
 
 ## REST API
 
-Use your **published** website origin, not a Replit development-preview address.
+Use the **API host** the server answers on (`VITE_API_URL`), not the office page origin.
 The base path is `/api/external/v1`. Provide:
 
 ```http
@@ -55,7 +55,7 @@ in this external-access release.
 
 ## MCP assistants
 
-Use `/api/external/mcp` on your published origin with **Streamable HTTP** and the
+Use `/api/external/mcp` on the API host with **Streamable HTTP** and the
 same bearer Authorization header. Enable MCP or API + MCP on the connection.
 
 The server advertises only allowed tools and checks authorization again when

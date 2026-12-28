@@ -1,7 +1,9 @@
 import { Router, type IRouter } from "express";
 import { AI_AREAS, aiEmployeeDraftOnly, aiEmployeeMay, type AiAreaId } from "../lib/aiEmployeeAccess";
 import { authorizeAiEmployeeApi, publicEmployeeApiIdentity } from "../lib/aiEmployeeCredentials";
+import { connectedAiRefusal } from "../lib/connectedAiIsolation";
 import { prepareAiWork } from "../lib/aiEmployeeWork";
+import { contextIsSafe } from "../lib/aiEmployeeWall";
 import { logger } from "../lib/logger";
 
 const router: IRouter = Router();
@@ -9,12 +11,16 @@ const router: IRouter = Router();
 router.get("/ai-employee-api/v1/me", async (req, res): Promise<void> => {
   const auth = await authorizeAiEmployeeApi(req);
   if (!auth.ok) { res.status(auth.status).json({ error: auth.error }); return; }
+  const isolated = connectedAiRefusal({ tenantId: auth.context.tenantId, body: req.body, query: req.query });
+  if (!isolated.ok) { res.status(isolated.status).json({ error: isolated.error }); return; }
   res.json(publicEmployeeApiIdentity(auth.context));
 });
 
 router.post("/ai-employee-api/v1/work", async (req, res): Promise<void> => {
   const auth = await authorizeAiEmployeeApi(req);
   if (!auth.ok) { res.status(auth.status).json({ error: auth.error }); return; }
+  const isolated = connectedAiRefusal({ tenantId: auth.context.tenantId, body: req.body, query: req.query });
+  if (!isolated.ok) { res.status(isolated.status).json({ error: isolated.error }); return; }
   if (req.body?.employeeId !== undefined && Number(req.body.employeeId) !== auth.context.employeeId) {
     res.status(403).json({ error: "This credential cannot act as another AI employee" });
     return;
@@ -42,9 +48,12 @@ router.post("/ai-employee-api/v1/work", async (req, res): Promise<void> => {
     recordId,
     change,
     draftOnly: mode === "edit" && aiEmployeeDraftOnly(auth.context.grants, area),
+    grants: auth.context.grants,
   });
   if (!prepared.ok) { res.status(prepared.status).json({ error: prepared.error }); return; }
+  if (!contextIsSafe(prepared.data)) { res.status(500).json({ error: "Work context was blocked" }); return; }
   const record = prepared.commit ? await prepared.commit() : prepared.data;
+  if (!contextIsSafe(record)) { res.status(500).json({ error: "Work context was blocked" }); return; }
   logger.info({ tenantId: auth.context.tenantId, employeeId: auth.context.employeeId, area, mode, status: "allowed" }, "ai employee api work");
   res.json({ employeeId: auth.context.employeeId, area, mode, record });
 });

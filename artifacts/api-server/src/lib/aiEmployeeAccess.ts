@@ -25,6 +25,7 @@ export type AiAreaId =
   | "billing"
   | "estimates"
   | "campaigns"
+  | "broadcast"
   | "templates"
   | "quoteLinks"
   | "reports"
@@ -34,7 +35,27 @@ export type AiAreaId =
   | "calls"
   | "followUpQueue"
   | "portalInbox"
-  | "staffMessages";
+  | "staffMessages"
+  | "dashboard"
+  | "properties"
+  | "inventory"
+  | "kpis"
+  | "budget"
+  | "pricingReview"
+  | "vendors"
+  | "invoiceIntake"
+  | "plans"
+  | "chemicals"
+  | "ads"
+  | "doorHangers"
+  | "rewards"
+  | "reviews"
+  | "websiteForms"
+  | "employees"
+  | "interested"
+  | "hiring";
+
+export const REPORT_AMOUNTS_KEY = "ai.view.reportAmounts";
 type AiGrantKey = `ai.${string}`;
 type GrantKey = PermissionKey | ExternalScope | AiGrantKey;
 
@@ -92,6 +113,7 @@ export const AI_AREAS: ReadonlyArray<{
     edit: ["actions.editCustomers"],
     draft: "ai.draftWrite.customers",
   },
+  catalogArea("properties", "Properties", "Property address and nickname. Access notes stay off.", "Customers"),
   {
     id: "leads",
     label: "Leads",
@@ -126,10 +148,11 @@ export const AI_AREAS: ReadonlyArray<{
   catalogArea("routes", "Routes", "Route template names.", "Field Ops"),
   catalogArea("dispatch", "Dispatch", "Scheduled jobs waiting to be assigned.", "Field Ops"),
   catalogArea("blueprints", "Blueprints", "Blueprint names. Layout and payout data stay off.", "Field Ops"),
-  catalogArea("timeTracking", "Time Tracking", "Clock times and minutes. GPS stays off.", "Field Ops", false),
-  catalogArea("efficiency", "Efficiency", "Job counts. Dollar amounts stay off.", "Field Ops", false),
-  catalogArea("payroll", "P4P Payroll", "Payroll period dates. Rates and pay amounts stay off.", "Field Ops", false),
+  catalogArea("timeTracking", "Time Tracking", "Clock times and minutes. GPS stays off. Write stays off because changing clock records would rewrite payroll hours.", "Field Ops", false),
+  catalogArea("efficiency", "Efficiency", "Job counts. Dollar amounts stay off. Write stays off because these figures are computed.", "Field Ops", false),
+  catalogArea("payroll", "P4P Payroll", "Payroll period dates. Rates and pay amounts stay off. Write stays off because changing pay records would change wages.", "Field Ops", false),
   catalogArea("waitlist", "Waitlist", "Waitlist jobs and deadlines.", "Field Ops"),
+  catalogArea("inventory", "Inventory", "Part name, SKU, and quantity. Cost and sell prices stay off.", "Inventory & Equipment"),
   {
     id: "services",
     label: "Services",
@@ -139,6 +162,8 @@ export const AI_AREAS: ReadonlyArray<{
     edit: ["actions.manageServices"],
     draft: "ai.draftWrite.services",
   },
+  catalogArea("plans", "Plans", "Plan template names and sold plan status. Prices stay off.", "Service Breakdown"),
+  catalogArea("chemicals", "Chemicals", "Chemical product name and quantity on hand.", "Service Breakdown"),
   {
     id: "pricing",
     label: "Pricing",
@@ -167,22 +192,38 @@ export const AI_AREAS: ReadonlyArray<{
     edit: ["financials.invoiceAmounts"],
     draft: "ai.draftWrite.billing",
   },
+  catalogArea("kpis", "KPI Dashboard", "Job counts and dashboard choices. Dollar amounts stay off. Write stays off because these figures are computed.", "Finance", false),
+  catalogArea("budget", "Budget", "Budget years and division names. Dollar amounts stay off.", "Finance"),
+  catalogArea("pricingReview", "Pricing Review", "Completed jobs waiting for a price review. Prices stay off. Write stays off because rewriting prices belongs to Pricing.", "Finance", false),
   {
     id: "reports",
     label: "Reports",
-    description: "A count of jobs. Dollar amounts stay off.",
+    description: "Job and invoice counts, and a generated report. Dollar amounts stay off until Include dollar amounts is on.",
     group: "Finance",
     view: ["pages.reports"],
-    edit: [],
+    edit: ["ai.edit.reports"],
+    draft: "ai.draftWrite.reports",
   },
+  catalogArea("vendors", "Vendors", "Vendor name and category. Phone numbers stay off.", "Vendors"),
+  catalogArea("invoiceIntake", "Invoice intake", "Vendor invoice number and status. Write stays off because approving an intake receives stock and posts expenses.", "Vendors", false),
   {
     id: "campaigns",
     label: "Campaigns",
-    description: "Marketing campaigns, plus text or email campaign copy. Sends still follow receive-texts, receive-emails, and unsubscribe.",
+    description: "Marketing campaign names and channels.",
     group: "Marketing",
     view: ["ai.view.campaigns"],
     edit: ["ai.edit.campaigns"],
     draft: "ai.draftWrite.campaigns",
+  },
+  {
+    id: "broadcast",
+    label: "Broadcast",
+    description: "Text and email broadcasts. Sends still follow receive-texts, receive-emails, and unsubscribe. An older Campaigns grant still includes Broadcast until this row is set.",
+    group: "Marketing",
+    view: ["ai.view.broadcast"],
+    edit: ["ai.edit.broadcast"],
+    draft: "ai.draftWrite.broadcast",
+    configured: "ai.area.broadcast",
   },
   {
     id: "templates",
@@ -202,6 +243,15 @@ export const AI_AREAS: ReadonlyArray<{
     edit: ["ai.edit.quoteLinks"],
     draft: "ai.draftWrite.quoteLinks",
   },
+  catalogArea("ads", "Ads", "Ad name, platform, and status. Spend stays off until Reports dollar amounts are on.", "Marketing"),
+  catalogArea("doorHangers", "Door Hangers", "Door hanger visit address. Share tokens stay off.", "Marketing"),
+  catalogArea("rewards", "Rewards", "Reward kind and customer. Amounts stay off until Reports dollar amounts are on.", "Marketing"),
+  catalogArea("reviews", "Reviews", "Review rating and status. Public tokens stay off.", "Marketing"),
+  catalogArea("websiteForms", "Website Forms", "Website form kind and submission status. Form answers stay off.", "Marketing"),
+  catalogArea("dashboard", "Dashboard", "Job and customer counts for this business.", "Admin", false),
+  catalogArea("employees", "Employees", "Staff names and roles. Pay, contact details, and HR notes stay off. Write stays off because changing employment records is unsafe.", "People", false),
+  catalogArea("interested", "Interested", "Interested people names. Phone and email stay off. Write stays off because these records hold recruiting contact details.", "People", false),
+  catalogArea("hiring", "Hiring", "Job posting titles and status. Applications stay off. Write stays off because hiring files hold applicant records.", "People", false),
   catalogArea("callbacks", "Callbacks", "Callback reason and status.", "Admin"),
   {
     id: "tasks",
@@ -225,6 +275,7 @@ const AI_KEYS = new Set<string>(AI_AREAS.flatMap((area) => [
   ...area.edit.filter((key) => String(key).startsWith("ai.")),
   ...(area.draft ? [area.draft] : []),
   ...(area.configured ? [area.configured] : []),
+  REPORT_AMOUNTS_KEY,
 ]));
 
 const KNOWN_KEYS = new Set<string>([
@@ -260,16 +311,25 @@ function rawAreaLevel(grants: Record<string, boolean> | null | undefined, areaId
   return "none";
 }
 
-/** Older Billing Write still covers estimates until that row is set on its own. */
+/** Older Billing Write still covers estimates, and an older Campaigns grant still covers Broadcast, until those rows are set on their own. */
 export function effectiveGrants(grants: Record<string, boolean> | null | undefined): Record<string, boolean> {
   const next: Record<string, boolean> = { ...(grants ?? {}) };
-  if (next["ai.area.estimates"] === true) return next;
-  if (rawAreaLevel(next, "estimates") !== "none") return next;
-  const billing = rawAreaLevel(next, "billing");
-  if (billing === "none") return next;
-  next["ai.view.estimates"] = true;
-  if (billing === "edit") next["ai.edit.estimates"] = true;
-  if (billing === "draft") next["ai.draftWrite.estimates"] = true;
+  if (next["ai.area.estimates"] !== true && rawAreaLevel(next, "estimates") === "none") {
+    const billing = rawAreaLevel(next, "billing");
+    if (billing !== "none") {
+      next["ai.view.estimates"] = true;
+      if (billing === "edit") next["ai.edit.estimates"] = true;
+      if (billing === "draft") next["ai.draftWrite.estimates"] = true;
+    }
+  }
+  if (next["ai.area.broadcast"] !== true && rawAreaLevel(next, "broadcast") === "none") {
+    const campaigns = rawAreaLevel(next, "campaigns");
+    if (campaigns !== "none") {
+      next["ai.view.broadcast"] = true;
+      if (campaigns === "edit") next["ai.edit.broadcast"] = true;
+      if (campaigns === "draft") next["ai.draftWrite.broadcast"] = true;
+    }
+  }
   return next;
 }
 
@@ -312,6 +372,9 @@ export function applyAreaLevels(
   if (rawAreaLevel(current, "billing") !== "none" && current?.["ai.area.estimates"] !== true) {
     next["ai.area.estimates"] = true;
   }
+  if (rawAreaLevel(current, "campaigns") !== "none" && current?.["ai.area.broadcast"] !== true) {
+    next["ai.area.broadcast"] = true;
+  }
   for (const [areaId, level] of Object.entries(levels)) {
     const area = AI_AREAS.find((item) => item.id === areaId);
     if (!area) return { ok: false, error: "Unknown area" };
@@ -328,6 +391,26 @@ export function applyAreaLevels(
     }
     if (level === "draft" && area.draft) next[area.draft] = true;
     if (area.configured) next[area.configured] = true;
+    if (area.id === "reports" && level === "none") delete next[REPORT_AMOUNTS_KEY];
+  }
+  return { ok: true, grants: next };
+}
+
+export function reportAmountsOn(grants: Record<string, boolean> | null | undefined): boolean {
+  return employeeGrantOn(grants, REPORT_AMOUNTS_KEY) && aiEmployeeMay(grants, "reports", "view");
+}
+
+export function applyReportAmounts(
+  current: Record<string, boolean> | null | undefined,
+  enabled: unknown,
+): { ok: true; grants: Record<string, boolean> } | { ok: false; error: string } {
+  if (typeof enabled !== "boolean") return { ok: false, error: "reportAmounts must be true or false" };
+  const next = { ...(current ?? {}) };
+  if (enabled) {
+    if (!aiEmployeeMay(next, "reports", "view")) return { ok: false, error: "Turn Reports on before including dollar amounts" };
+    next[REPORT_AMOUNTS_KEY] = true;
+  } else {
+    delete next[REPORT_AMOUNTS_KEY];
   }
   return { ok: true, grants: next };
 }

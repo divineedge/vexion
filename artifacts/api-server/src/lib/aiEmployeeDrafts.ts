@@ -608,6 +608,7 @@ export function createKindFor(area: string, change: Record<string, unknown> | un
   if ((area === "billing" || area === "estimates") && (kind === "estimate" || action === "create_estimate")) return "estimate";
   if (area === "estimates" && (action === "create" || (!recordId && change?.customerId))) return "estimate";
   if (area === "billing" && (action === "create" || kind === "invoice" || (!recordId && change?.customerId))) return "invoice";
+  if (area === "broadcast" && (action === "create" || action === "create_broadcast" || !recordId)) return "broadcast";
   if (area === "campaigns") {
     const channel = typeof change?.channel === "string" ? change.channel : "";
     const wantsBroadcast = kind === "broadcast" || action === "create_broadcast" || channel === "sms" || channel === "email" || Boolean(change?.body);

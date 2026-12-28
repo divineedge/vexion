@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { aiEmployeeApiBase } from '@/lib/publicApiOrigin';
 
 export type AiEmployeeCredentialPublic = {
   apiCodePrefix: string;
@@ -48,6 +49,7 @@ export function AiEmployeeCodesDialog({
             The API code and access code work only as this employee, within this employee's page grants.
           </DialogDescription>
         </DialogHeader>
+        <BotAddress />
         {revealed?.apiCode && (
           <div className="space-y-1">
             <Label htmlFor="ai-employee-api-code">API code</Label>
@@ -71,6 +73,28 @@ export function AiEmployeeCodesDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function BotAddress() {
+  const address = aiEmployeeApiBase();
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(address);
+      toast.success('Bot address copied');
+    } catch {
+      toast.error('Could not copy');
+    }
+  };
+  return (
+    <div className="space-y-1">
+      <Label htmlFor="ai-employee-bot-address">Bot address</Label>
+      <div className="flex gap-2">
+        <Input id="ai-employee-bot-address" readOnly value={address} className="font-mono text-xs" data-testid="ai-employee-bot-address" />
+        <Button type="button" variant="outline" onClick={() => { void copy(); }}>Copy</Button>
+      </div>
+      <p className="text-xs text-muted-foreground">Give this address to the bot with the API code and access code. Use {address}/me and {address}/work.</p>
+    </div>
   );
 }
 
@@ -118,6 +142,7 @@ export function AiEmployeeCredentialPanel({
           Draft write waits for an employee to approve. These codes are not the company AI provider key, and this employee still cannot sign in.
         </p>
       </div>
+      <BotAddress />
       {credentials ? (
         <p className="text-sm text-muted-foreground" data-testid={`ai-employee-code-prefixes-${employeeId}`}>
           {credentials.active ? 'Active' : 'Revoked'} · API {credentials.apiCodePrefix} · Access {credentials.accessCodePrefix}

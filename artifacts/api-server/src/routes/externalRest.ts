@@ -4,6 +4,13 @@ import {
   parseListQuery, requireExternalScope, validateTaskInput, validateVoipEvent,
 } from "../lib/externalAccess";
 import { externalOpenApiDocument } from "../lib/externalOpenApi";
+import { connectedAiRefusal } from "../lib/connectedAiIsolation";
+
+function isolate(req: { body?: unknown; query?: unknown }, tenantId: number, res: { status: (code: number) => { json: (body: unknown) => void } }): boolean {
+  const isolated = connectedAiRefusal({ tenantId, body: req.body, query: req.query, inspectInstructions: false });
+  if (!isolated.ok) { res.status(isolated.status).json({ error: isolated.error }); return false; }
+  return true;
+}
 
 const router: IRouter = Router();
 const resourceScopes = {
@@ -14,12 +21,14 @@ const resourceScopes = {
 router.get("/external/v1/openapi.json", async (req, res): Promise<void> => {
   const auth = await authorizeExternalRequest(req, "rest", "openapi");
   if (!auth.ok) { res.status(auth.status).json({ error: auth.error }); return; }
+  if (!isolate(req, auth.context.tenantId, res)) return;
   await appendExternalAudit(auth.context, "openapi", "rest", "allowed", typeof req.id === "string" ? req.id : undefined);
   res.json(externalOpenApiDocument);
 });
 router.get("/external/v1/me", async (req, res): Promise<void> => {
   const auth = await authorizeExternalRequest(req, "rest", "me");
   if (!auth.ok) { res.status(auth.status).json({ error: auth.error }); return; }
+  if (!isolate(req, auth.context.tenantId, res)) return;
   await appendExternalAudit(auth.context, "me", "rest", "allowed", typeof req.id === "string" ? req.id : undefined);
   res.json({ id: auth.context.id, name: auth.context.name, mode: auth.context.mode, provider: auth.context.provider, scopes: auth.context.scopes, allowWrites: auth.context.allowWrites, areaAccess: auth.context.areaAccess });
 });
@@ -27,6 +36,7 @@ router.get("/external/v1/:resource", async (req, res): Promise<void> => {
   const resource = Array.isArray(req.params.resource) ? req.params.resource[0] : req.params.resource;
   const auth = await authorizeExternalRequest(req, "rest", `list:${resource}`);
   if (!auth.ok) { res.status(auth.status).json({ error: auth.error }); return; }
+  if (!isolate(req, auth.context.tenantId, res)) return;
   const scope = resourceScopes[resource as keyof typeof resourceScopes];
   if (!scope || !await requireExternalScope(req, auth.context, scope, `list:${resource}`, "rest")) { res.status(403).json({ error: "Permission denied" }); return; }
   const query = parseListQuery(req.query);
@@ -39,6 +49,7 @@ router.get("/external/v1/:resource", async (req, res): Promise<void> => {
 router.post("/external/v1/tasks", async (req, res): Promise<void> => {
   const auth = await authorizeExternalRequest(req, "rest", "tasks:create");
   if (!auth.ok) { res.status(auth.status).json({ error: auth.error }); return; }
+  if (!isolate(req, auth.context.tenantId, res)) return;
   if (!await requireExternalScope(req, auth.context, "tasks:create", "tasks:create", "rest", true)) { res.status(403).json({ error: "Permission denied" }); return; }
   const key = req.header("idempotency-key");
   const input = validateTaskInput(req.body);
@@ -55,6 +66,7 @@ router.post("/external/v1/tasks", async (req, res): Promise<void> => {
 router.post("/external/v1/communications", async (req, res): Promise<void> => {
   const auth = await authorizeExternalRequest(req, "rest", "communications:ingest");
   if (!auth.ok) { res.status(auth.status).json({ error: auth.error }); return; }
+  if (!isolate(req, auth.context.tenantId, res)) return;
   if (!await requireExternalScope(req, auth.context, "communications:ingest", "communications:ingest", "rest", true)) { res.status(403).json({ error: "Permission denied" }); return; }
   const key = req.header("idempotency-key");
   const event = validateVoipEvent(req.body);

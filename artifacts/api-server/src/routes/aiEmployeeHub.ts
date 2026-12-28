@@ -10,7 +10,7 @@ import {
 import { getTenantId, getUserId } from "../lib/tenantHelper";
 import { AI_EMPLOYEE_ROLE, isAdminRole, isAiEmployeeJobRole } from "../lib/roles";
 import { SoftwareCapacityError, withSoftwareCapacity } from "../lib/experienceCore";
-import { AI_AREAS, applyAreaLevels, areasSnapshot, readGrantMap } from "../lib/aiEmployeeAccess";
+import { AI_AREAS, applyAreaLevels, applyReportAmounts, areasSnapshot, readGrantMap, reportAmountsOn } from "../lib/aiEmployeeAccess";
 import {
   credentialsForEmployees,
   issueAiEmployeeCredentials,
@@ -103,6 +103,7 @@ function presentEmployee(
     role: AI_EMPLOYEE_ROLE,
     jobRole,
     areas: areasSnapshot(grants),
+    reportAmounts: reportAmountsOn(grants),
     status: user.isActive ? "active" : "inactive",
     credentials,
   };
@@ -251,6 +252,12 @@ router.patch("/ai-hub/employees/:id", async (req, res): Promise<void> => {
   let grants = await grantsFor(admin.tenantId, user.id);
   if ("areas" in (req.body ?? {})) {
     const applied = applyAreaLevels(grants, req.body.areas);
+    if (!applied.ok) { res.status(400).json({ error: applied.error }); return; }
+    grants = applied.grants;
+    await writeGrants(admin.tenantId, user.id, grants);
+  }
+  if ("reportAmounts" in (req.body ?? {})) {
+    const applied = applyReportAmounts(grants, req.body.reportAmounts);
     if (!applied.ok) { res.status(400).json({ error: applied.error }); return; }
     grants = applied.grants;
     await writeGrants(admin.tenantId, user.id, grants);

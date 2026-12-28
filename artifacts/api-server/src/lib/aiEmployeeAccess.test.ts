@@ -64,7 +64,10 @@ describe("AI employee grants", () => {
     expect(drafted.grants["ai.draftWrite.customers"]).toBe(true);
     expect(aiAreaLevel(drafted.grants, "jobs")).toBe("view");
     expect(aiEmployeeMay(drafted.grants, "jobs", "edit")).toBe(false);
-    expect(applyAreaLevels({}, { reports: "draft" }).ok).toBe(false);
+    expect(applyAreaLevels({}, { reports: "draft" }).ok).toBe(true);
+    expect(applyAreaLevels({}, { reports: "edit" }).ok).toBe(true);
+    expect(applyAreaLevels({}, { inventory: "view" }).ok).toBe(true);
+    expect(applyAreaLevels({}, { properties: "draft" }).ok).toBe(true);
   });
 
   it("keeps leads, estimates, pricing, campaigns, and quote links separate from the older bundles", () => {
@@ -83,9 +86,17 @@ describe("AI employee grants", () => {
     expect(marketing.ok).toBe(true);
     if (!marketing.ok) return;
     expect(aiAreaLevel(marketing.grants, "campaigns")).toBe("draft");
+    expect(aiAreaLevel(marketing.grants, "broadcast")).toBe("draft");
     expect(aiAreaLevel(marketing.grants, "templates")).toBe("view");
     expect(aiEmployeeMay(marketing.grants, "templates", "edit")).toBe(false);
     expect(aiEmployeeDraftOnly(marketing.grants, "campaigns")).toBe(true);
+
+    const splitBroadcast = applyAreaLevels(marketing.grants, { broadcast: "none" });
+    expect(splitBroadcast.ok).toBe(true);
+    if (!splitBroadcast.ok) return;
+    expect(aiAreaLevel(splitBroadcast.grants, "campaigns")).toBe("draft");
+    expect(aiAreaLevel(splitBroadcast.grants, "broadcast")).toBe("none");
+    expect(aiEmployeeMay(splitBroadcast.grants, "broadcast", "view")).toBe(false);
 
     const legacyBilling = applyAreaLevels({}, { billing: "edit" });
     expect(legacyBilling.ok).toBe(true);
@@ -121,5 +132,7 @@ describe("AI employee grants", () => {
     expect(aiAreaLevel(admin.grants, "visits")).toBe("draft");
     expect(applyAreaLevels({}, { payroll: "draft" }).ok).toBe(false);
     expect(applyAreaLevels({}, { timeTracking: "edit" }).ok).toBe(false);
+    expect(applyAreaLevels({}, { kpis: "edit" }).ok).toBe(false);
+    expect(applyAreaLevels({}, { invoiceIntake: "draft" }).ok).toBe(false);
   });
 });

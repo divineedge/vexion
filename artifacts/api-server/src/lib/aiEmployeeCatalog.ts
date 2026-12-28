@@ -21,6 +21,7 @@ import {
   visitsTable,
   whiteboardNotesTable,
 } from "@workspace/db";
+import { crmCanEdit, crmWork, isCrmArea, listCrm, CRM_AREAS } from "./aiEmployeeCrmAreas";
 
 export const CATALOG_AREAS = [
   "visits",
@@ -41,11 +42,15 @@ export const CATALOG_AREAS = [
   "followUpQueue",
   "portalInbox",
   "staffMessages",
+  ...CRM_AREAS,
 ] as const;
 
 export type CatalogAreaId = (typeof CATALOG_AREAS)[number];
 
-const READ_ONLY = new Set<CatalogAreaId>(["timeTracking", "efficiency", "payroll"]);
+const READ_ONLY = new Set<string>([
+  "timeTracking", "efficiency", "payroll",
+  "dashboard", "kpis", "pricingReview", "invoiceIntake", "employees", "interested", "hiring",
+]);
 
 type CatalogResult =
   | { ok: true; data: Record<string, unknown>; commit?: () => Promise<Record<string, unknown>> }
@@ -68,10 +73,12 @@ export function isCatalogArea(area: string): area is CatalogAreaId {
 }
 
 export function catalogCanEdit(area: CatalogAreaId): boolean {
+  if (isCrmArea(area)) return crmCanEdit(area);
   return !READ_ONLY.has(area);
 }
 
-export async function listCatalog(tenantId: number, area: CatalogAreaId): Promise<Record<string, unknown>> {
+export async function listCatalog(tenantId: number, area: CatalogAreaId, options: { reportAmounts?: boolean } = {}): Promise<Record<string, unknown>> {
+  if (isCrmArea(area)) return listCrm(tenantId, area, options);
   if (area === "visits") {
     const records = await db.select({
       id: visitsTable.id, purpose: visitsTable.purpose, visitMode: visitsTable.visitMode, customerId: visitsTable.customerId,
@@ -213,6 +220,10 @@ export async function buildCatalogDraft(
   recordId?: number,
 ): Promise<{ ok: true; payload: Record<string, unknown>; targetId: number | null } | { ok: false; status: number; error: string }> {
   if (!catalogCanEdit(area)) return { ok: false, status: 403, error: "This area can only be viewed" };
+  if (isCrmArea(area)) {
+    const { buildCrmDraft } = await import("./aiEmployeeCrmAreas");
+    return buildCrmDraft(tenantId, area, change, recordId);
+  }
   const input = change ?? {};
   if (recordId && recordId > 0) {
     const viewed = await viewCatalog(tenantId, area, recordId);
@@ -232,13 +243,17 @@ export async function applyCatalogChange(
 ): Promise<number> {
   const area = typeof payload.area === "string" && isCatalogArea(payload.area) ? payload.area : null;
   if (!area || !catalogCanEdit(area)) throw new Error("Catalog draft is incomplete");
+  if (isCrmArea(area)) {
+    const { applyCrmChange } = await import("./aiEmployeeCrmAreas");
+    return applyCrmChange(tenantId, payload, targetId);
+  }
   if (targetId) {
-    const field = text(payload[updateKey(area)], 200);
+    const field = text(payload[updateKey(area as CatalogAreaId)], 200);
     if (!field) throw new Error("Catalog draft is incomplete");
-    await updateRecord(tenantId, area, targetId, field);
+    await updateRecord(tenantId, area as CatalogAreaId, targetId, field);
     return targetId;
   }
-  return createRecord(tenantId, employeeId, area, payload);
+  return createRecord(tenantId, employeeId, area as CatalogAreaId, payload);
 }
 
 export async function catalogWork(input: {
@@ -248,7 +263,18 @@ export async function catalogWork(input: {
   mode: "view" | "edit";
   recordId?: number;
   change?: Record<string, unknown>;
+  reportAmounts?: boolean;
 }): Promise<CatalogResult> {
+  if (isCrmArea(input.area)) {
+    return crmWork({
+      tenantId: input.tenantId,
+      area: input.area,
+      mode: input.mode,
+      recordId: input.recordId,
+      change: input.change,
+      reportAmounts: input.reportAmounts,
+    });
+  }
   if (input.mode === "view") {
     if (Number.isInteger(input.recordId) && (input.recordId ?? 0) > 0) {
       return viewCatalog(input.tenantId, input.area, input.recordId!);

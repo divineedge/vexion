@@ -13,7 +13,7 @@ import { AiPermissionHelp } from '@/components/settings/AiPermissionHelp';
 import { AiPermissionGrid, type AccessLevel } from '@/components/settings/AiPermissionGrid';
 import { AiEmployeeCodesDialog, AiEmployeeCredentialPanel, type AiEmployeeCredentialPublic, type RevealedCodes } from '@/components/settings/AiEmployeeCredentials';
 type Area = { id: string; label: string; description: string; canEdit: boolean; group?: string };
-type Employee = { id: number; name: string; displayName?: string; email: string; isActive: boolean; role: string; jobRole: string | null; areas: Record<string, AccessLevel>; credentials?: AiEmployeeCredentialPublic | null };
+type Employee = { id: number; name: string; displayName?: string; email: string; isActive: boolean; role: string; jobRole: string | null; areas: Record<string, AccessLevel>; reportAmounts?: boolean; credentials?: AiEmployeeCredentialPublic | null };
 const JOB_ROLES = [
   { id: 'office_manager', label: 'Office manager' },
   { id: 'department_manager', label: 'Department manager' },
@@ -81,6 +81,18 @@ function AiEmployeeList({ areas, employees, onChanged }: { areas: Area[]; employ
       await customFetch(`/api/ai-employees/${employee.id}`, {
         method: 'PATCH',
         body: JSON.stringify({ areas: { [areaId]: level } }),
+      });
+      onChanged();
+    } catch (error) {
+      toast.error(errorText(error));
+    }
+  };
+
+  const setReportAmounts = async (employee: Employee, enabled: boolean) => {
+    try {
+      await customFetch(`/api/ai-employees/${employee.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ reportAmounts: enabled }),
       });
       onChanged();
     } catch (error) {
@@ -189,6 +201,8 @@ function AiEmployeeList({ areas, employees, onChanged }: { areas: Area[]; employ
               values={employee.areas}
               testPrefix="ai"
               onChange={(areaId, level) => { void setArea(employee, areaId, level); }}
+              reportAmounts={employee.reportAmounts === true}
+              onReportAmounts={(enabled) => { void setReportAmounts(employee, enabled); }}
             />
           </div>
         ))}

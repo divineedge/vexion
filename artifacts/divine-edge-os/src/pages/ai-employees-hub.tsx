@@ -18,7 +18,7 @@ import { AiEmployeeCodesDialog, AiEmployeeCredentialPanel, type AiEmployeeCreden
 type Area = { id: string; label: string; description: string; canEdit: boolean; group?: string };
 type Employee = {
   id: number; name: string; displayName?: string; email: string; isActive: boolean;
-  role: string; jobRole: string | null; areas: Record<string, AccessLevel>; status: string;
+  role: string; jobRole: string | null; areas: Record<string, AccessLevel>; reportAmounts?: boolean; status: string;
   credentials?: AiEmployeeCredentialPublic | null;
 };
 type Draft = { id: number; kind: string; status: string; employeeId: number; payload: Record<string, unknown>; liveId: number | null };
@@ -215,6 +215,8 @@ function EmployeeCard({ employee, areas, onChanged, onRevealed }: { employee: Em
         values={employee.areas}
         testPrefix="hub"
         onChange={(areaId, level) => { void patch({ areas: { [areaId]: level } }); }}
+        reportAmounts={employee.reportAmounts === true}
+        onReportAmounts={(enabled) => { void patch({ reportAmounts: enabled }); }}
       />
     </div>
   );

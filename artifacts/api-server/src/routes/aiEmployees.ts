@@ -17,10 +17,13 @@ import {
   aiEmployeeMay,
   aiEmployeeMayAnyView,
   applyAreaLevels,
+  applyReportAmounts,
   areasSnapshot,
   readGrantMap,
+  reportAmountsOn,
   type AiAreaId,
 } from "../lib/aiEmployeeAccess";
+import { connectedAiRefusal } from "../lib/connectedAiIsolation";
 import { prepareAiWork } from "../lib/aiEmployeeWork";
 import { chatContext } from "../lib/aiEmployeeChat";
 import {
@@ -158,6 +161,7 @@ function presentEmployee(
     role: AI_EMPLOYEE_ROLE,
     jobRole,
     areas: areasSnapshot(grants),
+    reportAmounts: reportAmountsOn(grants),
     credentials,
   };
 }
@@ -257,6 +261,8 @@ router.post("/ai-employees/:id/chat", async (req, res): Promise<void> => {
   const question = typeof req.body?.question === "string" ? req.body.question.trim() : "";
   if (!question || question.length > 2000) { res.status(400).json({ error: "Question is required" }); return; }
   if (wallBlocks(question)) { res.status(403).json(wallRefusal()); return; }
+  const isolated = connectedAiRefusal({ tenantId: staff.tenantId, body: req.body, query: req.query });
+  if (!isolated.ok) { res.status(isolated.status).json({ error: isolated.error }); return; }
   const grants = await grantsFor(staff.tenantId, user.id);
   if (!aiEmployeeMayAnyView(grants)) {
     res.status(403).json({ error: "This AI employee cannot view any area yet" });
@@ -397,6 +403,12 @@ router.patch("/ai-employees/:id", async (req, res): Promise<void> => {
     grants = applied.grants;
     await writeGrants(owner.tenantId, user.id, grants);
   }
+  if ("reportAmounts" in (req.body ?? {})) {
+    const applied = applyReportAmounts(grants, req.body.reportAmounts);
+    if (!applied.ok) { res.status(400).json({ error: applied.error }); return; }
+    grants = applied.grants;
+    await writeGrants(owner.tenantId, user.id, grants);
+  }
   let jobRole = await jobRoleFor(owner.tenantId, user.id);
   if ("jobRole" in (req.body ?? {})) {
     const job = readJobRole(req.body.jobRole);
@@ -444,6 +456,8 @@ router.post("/ai-employees/:id/act", async (req, res): Promise<void> => {
   const instruction = typeof req.body?.instruction === "string" ? req.body.instruction.trim() : "";
   if (!instruction || instruction.length > 2000) { res.status(400).json({ error: "Instruction is required" }); return; }
   if (wallBlocks(instruction)) { res.status(wallRefusal().status).json({ error: wallRefusal().error }); return; }
+  const isolated = connectedAiRefusal({ tenantId: owner.tenantId, body: req.body, query: req.query });
+  if (!isolated.ok) { res.status(isolated.status).json({ error: isolated.error }); return; }
   const connected = await providerKey(owner.tenantId, providerId);
   if (!connected) {
     res.status(403).json({ error: "Connect an AI provider before this employee can call out" });
@@ -461,6 +475,7 @@ router.post("/ai-employees/:id/act", async (req, res): Promise<void> => {
     recordId,
     change,
     draftOnly: mode === "edit" && aiEmployeeDraftOnly(grants, area),
+    grants,
   });
   if (!prepared.ok) { res.status(prepared.status).json({ error: prepared.error }); return; }
   if (!contextIsSafe(prepared.data, [connected])) { res.status(500).json({ error: "Work context was blocked" }); return; }

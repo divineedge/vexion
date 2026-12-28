@@ -269,11 +269,13 @@ router.post("/ai-employees/:id/chat", async (req, res): Promise<void> => {
     res.status(403).json({ error: "This AI employee cannot view any area yet" });
     return;
   }
-  const providerId = typeof req.body?.provider === "string" ? req.body.provider : "openai";
-  if (!isAiProviderId(providerId)) { res.status(400).json({ error: "Choose a connected AI provider" }); return; }
-  const connected = await providerKey(staff.tenantId, providerId);
-  if (!connected) { res.status(403).json({ error: "Connect an AI provider before this employee can call out" }); return; }
-  const context = await chatContext({ tenantId: staff.tenantId, grants });
+  const requested = typeof req.body?.provider === "string" ? req.body.provider : "";
+  if (requested && !isAiProviderId(requested)) { res.status(400).json({ error: "Choose a connected AI provider" }); return; }
+  const picked = await connectedChatProvider(staff.tenantId, requested && isAiProviderId(requested) ? requested : null);
+  if (!picked) { res.status(403).json({ error: "Connect an AI provider before this employee can call out" }); return; }
+  const providerId = picked.provider;
+  const connected = picked.apiKey;
+  const context = await chatContext({ tenantId: staff.tenantId, grants, employeeId: user.id });
   if (!contextIsSafe(context, [connected])) { res.status(500).json({ error: "Chat context was blocked" }); return; }
   const called = await callAiProvider({
     provider: providerId,
@@ -488,10 +490,33 @@ router.post("/ai-employees/:id/act", async (req, res): Promise<void> => {
     context: prepared.data,
   });
   if (!called.ok) { res.status(502).json({ error: called.error }); return; }
-  const record = prepared.commit ? await prepared.commit() : prepared.data;
+  let record: Record<string, unknown>;
+  try {
+    record = prepared.commit ? await prepared.commit() : prepared.data;
+  } catch (error) {
+    const status = (error as { status?: number }).status ?? 500;
+    if (status >= 500) throw error;
+    res.status(status).json({ error: (error as Error).message });
+    return;
+  }
   logger.info({ tenantId: owner.tenantId, employeeId: user.id, area, mode, provider: providerId, status: "allowed" }, "ai employee act");
   res.json({ employeeId: user.id, area, mode, provider: providerId, reply: scrubAiText(called.reply, [connected]), record });
 });
+
+async function connectedChatProvider(
+  tenantId: number,
+  requested: AiProviderId | null,
+): Promise<{ provider: AiProviderId; apiKey: string } | null> {
+  if (requested) {
+    const apiKey = await providerKey(tenantId, requested);
+    return apiKey ? { provider: requested, apiKey } : null;
+  }
+  for (const provider of AI_PROVIDER_CATALOG.map((item) => item.id)) {
+    const apiKey = await providerKey(tenantId, provider);
+    if (apiKey) return { provider, apiKey };
+  }
+  return null;
+}
 
 async function providerKey(tenantId: number, provider: AiProviderId): Promise<string | null> {
   const [row] = await db.select({

@@ -47,6 +47,16 @@ export interface CustomerUpdate {
   /** When true, this customer's jobs require prepayment even under the company job amount. Office only. */
   requirePrepayment?: boolean;
   noCardAlertSilenced?: boolean;
+  googleReviewLeft?: boolean;
+  /** @nullable */
+  googleReviewLeftAt?: string | null;
+  facebookReviewLeft?: boolean;
+  /** @nullable */
+  facebookReviewLeftAt?: string | null;
+  /** @nullable */
+  lastReviewRequestSentAt?: string | null;
+  /** @nullable */
+  lastReviewRequestChannel?: string | null;
   /**
      * Admin-only archive timestamp; set null to restore
      * @nullable

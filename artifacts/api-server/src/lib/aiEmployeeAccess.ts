@@ -255,7 +255,7 @@ export const AI_AREAS: ReadonlyArray<{
   catalogArea("ads", "Ads", "Ad name, platform, and status.", "Marketing", "Ad spend is included."),
   catalogArea("doorHangers", "Door Hangers", "Door hanger visit address. Share tokens stay off.", "Marketing"),
   catalogArea("rewards", "Rewards", "Reward kind and customer.", "Marketing", "Reward amounts are included."),
-  catalogArea("reviews", "Reviews", "Review rating and status. Public tokens stay off.", "Marketing"),
+  catalogArea("reviews", "Reviews", "Review rating, status, and whether a Google or Facebook review was left. Public tokens stay off.", "Marketing"),
   catalogArea("websiteForms", "Website Forms", "Website form kind and submission status. Form answers stay off.", "Marketing"),
   catalogArea("dashboard", "Dashboard", "Job and customer counts for this business.", "Admin", "Dollar amounts are included."),
   catalogArea("employees", "Employees", "Staff names and roles. Contact details and HR notes stay off.", "People", "Pay rates are included."),

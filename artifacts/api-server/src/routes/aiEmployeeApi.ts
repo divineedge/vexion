@@ -1,10 +1,15 @@
-import { Router, type IRouter } from "express";
+import { Readable } from "node:stream";
+import { Router, type IRouter, type Response } from "express";
 import { AI_AREAS, aiEmployeeDraftOnly, aiEmployeeMay, type AiAreaId } from "../lib/aiEmployeeAccess";
 import { authorizeAiEmployeeApi, publicEmployeeApiIdentity } from "../lib/aiEmployeeCredentials";
 import { connectedAiRefusal } from "../lib/connectedAiIsolation";
 import { prepareAiWork } from "../lib/aiEmployeeWork";
 import { contextIsSafe } from "../lib/aiEmployeeWall";
 import { logger } from "../lib/logger";
+import { jobFormPhotoFile, jobMediaFile, visitMediaFile } from "../lib/completionPhotos";
+import { ObjectStorageService } from "../lib/objectStorage";
+
+const objectStorageService = new ObjectStorageService();
 
 const router: IRouter = Router();
 
@@ -56,6 +61,66 @@ router.post("/ai-employee-api/v1/work", async (req, res): Promise<void> => {
   if (!contextIsSafe(record)) { res.status(500).json({ error: "Work context was blocked" }); return; }
   logger.info({ tenantId: auth.context.tenantId, employeeId: auth.context.employeeId, area, mode, status: "allowed" }, "ai employee api work");
   res.json({ employeeId: auth.context.employeeId, area, mode, record });
+});
+
+async function streamEmployeePhoto(res: Response, fileKey: string): Promise<void> {
+  try {
+    const objectFile = await objectStorageService.getObjectEntityFile(fileKey);
+    const response = await objectStorageService.downloadObject(objectFile, 0);
+    res.status(response.status);
+    response.headers.forEach((value, key) => res.setHeader(key, value));
+    if (response.body) {
+      Readable.fromWeb(response.body as ReadableStream<Uint8Array>).pipe(res);
+      return;
+    }
+    res.end();
+  } catch {
+    res.status(503).json({ error: "Unable to read that photo" });
+  }
+}
+
+router.get("/ai-employee-api/v1/jobs/:jobId/photos/:photoId", async (req, res): Promise<void> => {
+  const auth = await authorizeAiEmployeeApi(req);
+  if (!auth.ok) { res.status(auth.status).json({ error: auth.error }); return; }
+  const isolated = connectedAiRefusal({ tenantId: auth.context.tenantId, body: req.body, query: req.query });
+  if (!isolated.ok) { res.status(isolated.status).json({ error: isolated.error }); return; }
+  if (!aiEmployeeMay(auth.context.grants, "jobs", "view")) {
+    res.status(403).json({ error: "This AI employee cannot use that area" });
+    return;
+  }
+  const jobId = Number(req.params.jobId);
+  const photoId = Number(req.params.photoId);
+  const source = req.query.source === "form" ? "form" : "media";
+  if (!Number.isInteger(jobId) || jobId <= 0 || !Number.isInteger(photoId) || photoId <= 0) {
+    res.status(400).json({ error: "Choose a job photo" });
+    return;
+  }
+  const file = source === "form"
+    ? await jobFormPhotoFile(auth.context.tenantId, jobId, photoId)
+    : await jobMediaFile(auth.context.tenantId, jobId, photoId);
+  if (!file) { res.status(404).json({ error: "Photo not found" }); return; }
+  const fileKey = "fileKey" in file ? file.fileKey : file.objectPath;
+  await streamEmployeePhoto(res, fileKey);
+});
+
+router.get("/ai-employee-api/v1/visits/:visitId/photos/:photoId", async (req, res): Promise<void> => {
+  const auth = await authorizeAiEmployeeApi(req);
+  if (!auth.ok) { res.status(auth.status).json({ error: auth.error }); return; }
+  const isolated = connectedAiRefusal({ tenantId: auth.context.tenantId, body: req.body, query: req.query });
+  if (!isolated.ok) { res.status(isolated.status).json({ error: isolated.error }); return; }
+  if (!aiEmployeeMay(auth.context.grants, "visits", "view")) {
+    res.status(403).json({ error: "This AI employee cannot use that area" });
+    return;
+  }
+  const visitId = Number(req.params.visitId);
+  const photoId = Number(req.params.photoId);
+  if (!Number.isInteger(visitId) || visitId <= 0 || !Number.isInteger(photoId) || photoId <= 0) {
+    res.status(400).json({ error: "Choose a visit photo" });
+    return;
+  }
+  const file = await visitMediaFile(auth.context.tenantId, visitId, photoId);
+  if (!file) { res.status(404).json({ error: "Photo not found" }); return; }
+  await streamEmployeePhoto(res, file.fileKey);
 });
 
 export default router;

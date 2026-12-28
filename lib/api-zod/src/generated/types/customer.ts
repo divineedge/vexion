@@ -122,6 +122,21 @@ export interface Customer {
   hasPaymentMethod?: boolean;
   /** When true, the no-card-on-file alert is suppressed for this customer */
   noCardAlertSilenced?: boolean;
+  /** Staff marked that this customer left a Google review */
+  googleReviewLeft?: boolean;
+  /** @nullable */
+  googleReviewLeftAt?: string | null;
+  /** Staff marked that this customer left a Facebook review */
+  facebookReviewLeft?: boolean;
+  /** @nullable */
+  facebookReviewLeftAt?: string | null;
+  /** @nullable */
+  lastReviewRequestSentAt?: string | null;
+  /**
+     * email, sms, or both
+     * @nullable
+     */
+  lastReviewRequestChannel?: string | null;
   /**
      * Timestamp when the customer was archived; null when active
      * @nullable

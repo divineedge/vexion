@@ -2460,6 +2460,12 @@ export const ListCustomersResponse = zod.object({
 })]).optional(),
   "hasPaymentMethod": zod.boolean().optional().describe('True when a Stripe payment method is saved for this customer'),
   "noCardAlertSilenced": zod.boolean().optional().describe('When true, the no-card-on-file alert is suppressed for this customer'),
+  "googleReviewLeft": zod.boolean().optional().describe('Staff marked that this customer left a Google review'),
+  "googleReviewLeftAt": zod.string().nullish(),
+  "facebookReviewLeft": zod.boolean().optional().describe('Staff marked that this customer left a Facebook review'),
+  "facebookReviewLeftAt": zod.string().nullish(),
+  "lastReviewRequestSentAt": zod.string().nullish(),
+  "lastReviewRequestChannel": zod.string().nullish().describe('email, sms, or both'),
   "archivedAt": zod.coerce.date().nullish().describe('Timestamp when the customer was archived; null when active'),
   "hiddenAt": zod.coerce.date().nullish().describe('Timestamp when the customer was hidden from the default list; null when visible. Hiding does not change jobs, invoices, or blueprints.')
 })),
@@ -2579,6 +2585,12 @@ export const CreateCustomerResponse = zod.object({
 })]).optional(),
   "hasPaymentMethod": zod.boolean().optional().describe('True when a Stripe payment method is saved for this customer'),
   "noCardAlertSilenced": zod.boolean().optional().describe('When true, the no-card-on-file alert is suppressed for this customer'),
+  "googleReviewLeft": zod.boolean().optional().describe('Staff marked that this customer left a Google review'),
+  "googleReviewLeftAt": zod.string().nullish(),
+  "facebookReviewLeft": zod.boolean().optional().describe('Staff marked that this customer left a Facebook review'),
+  "facebookReviewLeftAt": zod.string().nullish(),
+  "lastReviewRequestSentAt": zod.string().nullish(),
+  "lastReviewRequestChannel": zod.string().nullish().describe('email, sms, or both'),
   "archivedAt": zod.coerce.date().nullish().describe('Timestamp when the customer was archived; null when active'),
   "hiddenAt": zod.coerce.date().nullish().describe('Timestamp when the customer was hidden from the default list; null when visible. Hiding does not change jobs, invoices, or blueprints.')
 })
@@ -2662,6 +2674,12 @@ export const GetCustomerResponse = zod.object({
 })]).optional(),
   "hasPaymentMethod": zod.boolean().optional().describe('True when a Stripe payment method is saved for this customer'),
   "noCardAlertSilenced": zod.boolean().optional().describe('When true, the no-card-on-file alert is suppressed for this customer'),
+  "googleReviewLeft": zod.boolean().optional().describe('Staff marked that this customer left a Google review'),
+  "googleReviewLeftAt": zod.string().nullish(),
+  "facebookReviewLeft": zod.boolean().optional().describe('Staff marked that this customer left a Facebook review'),
+  "facebookReviewLeftAt": zod.string().nullish(),
+  "lastReviewRequestSentAt": zod.string().nullish(),
+  "lastReviewRequestChannel": zod.string().nullish().describe('email, sms, or both'),
   "archivedAt": zod.coerce.date().nullish().describe('Timestamp when the customer was archived; null when active'),
   "hiddenAt": zod.coerce.date().nullish().describe('Timestamp when the customer was hidden from the default list; null when visible. Hiding does not change jobs, invoices, or blueprints.')
 })
@@ -2709,6 +2727,12 @@ export const UpdateCustomerBody = zod.object({
   "autoInvoiceOnCompletion": zod.boolean().optional(),
   "requirePrepayment": zod.boolean().optional().describe('When true, this customer\'s jobs require prepayment even under the company job amount. Office only.'),
   "noCardAlertSilenced": zod.boolean().optional(),
+  "googleReviewLeft": zod.boolean().optional(),
+  "googleReviewLeftAt": zod.string().nullish(),
+  "facebookReviewLeft": zod.boolean().optional(),
+  "facebookReviewLeftAt": zod.string().nullish(),
+  "lastReviewRequestSentAt": zod.string().nullish(),
+  "lastReviewRequestChannel": zod.string().nullish().describe('email, sms, or both'),
   "archivedAt": zod.coerce.date().nullish().describe('Admin-only archive timestamp; set null to restore')
 })
 
@@ -2783,6 +2807,12 @@ export const UpdateCustomerResponse = zod.object({
 })]).optional(),
   "hasPaymentMethod": zod.boolean().optional().describe('True when a Stripe payment method is saved for this customer'),
   "noCardAlertSilenced": zod.boolean().optional().describe('When true, the no-card-on-file alert is suppressed for this customer'),
+  "googleReviewLeft": zod.boolean().optional().describe('Staff marked that this customer left a Google review'),
+  "googleReviewLeftAt": zod.string().nullish(),
+  "facebookReviewLeft": zod.boolean().optional().describe('Staff marked that this customer left a Facebook review'),
+  "facebookReviewLeftAt": zod.string().nullish(),
+  "lastReviewRequestSentAt": zod.string().nullish(),
+  "lastReviewRequestChannel": zod.string().nullish().describe('email, sms, or both'),
   "archivedAt": zod.coerce.date().nullish().describe('Timestamp when the customer was archived; null when active'),
   "hiddenAt": zod.coerce.date().nullish().describe('Timestamp when the customer was hidden from the default list; null when visible. Hiding does not change jobs, invoices, or blueprints.')
 })
@@ -2928,6 +2958,12 @@ export const AttachCustomerPaymentMethodResponse = zod.object({
 })]).optional(),
   "hasPaymentMethod": zod.boolean().optional().describe('True when a Stripe payment method is saved for this customer'),
   "noCardAlertSilenced": zod.boolean().optional().describe('When true, the no-card-on-file alert is suppressed for this customer'),
+  "googleReviewLeft": zod.boolean().optional().describe('Staff marked that this customer left a Google review'),
+  "googleReviewLeftAt": zod.string().nullish(),
+  "facebookReviewLeft": zod.boolean().optional().describe('Staff marked that this customer left a Facebook review'),
+  "facebookReviewLeftAt": zod.string().nullish(),
+  "lastReviewRequestSentAt": zod.string().nullish(),
+  "lastReviewRequestChannel": zod.string().nullish().describe('email, sms, or both'),
   "archivedAt": zod.coerce.date().nullish().describe('Timestamp when the customer was archived; null when active'),
   "hiddenAt": zod.coerce.date().nullish().describe('Timestamp when the customer was hidden from the default list; null when visible. Hiding does not change jobs, invoices, or blueprints.')
 })
@@ -12402,6 +12438,12 @@ export const ResumeCustomerServiceResponse = zod.object({
 })]).optional(),
   "hasPaymentMethod": zod.boolean().optional().describe('True when a Stripe payment method is saved for this customer'),
   "noCardAlertSilenced": zod.boolean().optional().describe('When true, the no-card-on-file alert is suppressed for this customer'),
+  "googleReviewLeft": zod.boolean().optional().describe('Staff marked that this customer left a Google review'),
+  "googleReviewLeftAt": zod.string().nullish(),
+  "facebookReviewLeft": zod.boolean().optional().describe('Staff marked that this customer left a Facebook review'),
+  "facebookReviewLeftAt": zod.string().nullish(),
+  "lastReviewRequestSentAt": zod.string().nullish(),
+  "lastReviewRequestChannel": zod.string().nullish().describe('email, sms, or both'),
   "archivedAt": zod.coerce.date().nullish().describe('Timestamp when the customer was archived; null when active'),
   "hiddenAt": zod.coerce.date().nullish().describe('Timestamp when the customer was hidden from the default list; null when visible. Hiding does not change jobs, invoices, or blueprints.')
 })

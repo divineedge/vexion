@@ -215,6 +215,12 @@ const ADDITIVE_SETTINGS_SQL = [
   ...LINE_CATALOG_SQL,
   ...CUSTOMER_TAG_SCHEMA_SQL,
   `ALTER TABLE customers ADD COLUMN IF NOT EXISTS billing_property_id integer REFERENCES properties(id) ON DELETE SET NULL`,
+  `ALTER TABLE customers ADD COLUMN IF NOT EXISTS google_review_left boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE customers ADD COLUMN IF NOT EXISTS google_review_left_at timestamptz`,
+  `ALTER TABLE customers ADD COLUMN IF NOT EXISTS facebook_review_left boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE customers ADD COLUMN IF NOT EXISTS facebook_review_left_at timestamptz`,
+  `ALTER TABLE customers ADD COLUMN IF NOT EXISTS last_review_request_sent_at timestamptz`,
+  `ALTER TABLE customers ADD COLUMN IF NOT EXISTS last_review_request_channel text`,
 ];
 
 export async function installAdditiveSettingsSchema(): Promise<void> {

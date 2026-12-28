@@ -49,6 +49,7 @@ import { absolutePortalLink } from '@/lib/portalLink';
 import CustomerAvatar from '@/components/media/CustomerAvatar';
 import PropertyThumbnail from '@/components/media/PropertyThumbnail';
 import CustomerPlansTab from '@/components/customer/CustomerPlansTab';
+import { CustomerReviewsCard, reviewSavePayload } from '@/components/customer/CustomerReviewsCard';
 import { CustomerCreditsCard } from '@/components/customer/CustomerCreditsCard';
 import { PaymentPolicyCard } from '@/components/billing/PaymentPolicyCard';
 import { CustomerDepositsCard } from '@/components/billing/CustomerDepositsCard';
@@ -1379,6 +1380,19 @@ export default function CustomerDetailPage() {
               </CardContent>
             </Card>
           </div>
+
+          <CustomerReviewsCard
+            customer={customer}
+            canEdit={canManageOffice}
+            saving={updateCustomer.isPending}
+            onSave={async (draft) => {
+              await updateCustomer.mutateAsync({
+                id,
+                data: reviewSavePayload(draft),
+              });
+              await qc.invalidateQueries({ queryKey: getGetCustomerQueryKey(id) });
+            }}
+          />
 
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-start">
           <Card className="md:col-span-2 xl:col-span-1">

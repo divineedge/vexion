@@ -33,6 +33,7 @@ import { syncCustomerToMailchimp } from "../lib/mailchimpSync";
 import { isAdminRole } from "../lib/roles";
 import { customerAdSourceError } from "./ads";
 import { customerPreferenceUpdates } from "../lib/deliveryFee";
+import { applyReviewUpdates, presentCustomerReviews } from "../lib/customerReviews";
 import { getStripeClient } from "../lib/stripe";
 import { authorizeSavedCard } from "../lib/cardAuthorization";
 import { sendSms, type SmsProviderConfig } from "../lib/smsProvider";
@@ -769,6 +770,12 @@ function formatCustomer(
     hasPaymentMethod: !!c.stripeDefaultPaymentMethodId,
     noCardAlertSilenced: c.noCardAlertSilenced ?? false,
     cardExpiresAt: c.cardExpiresAt ?? null,
+    googleReviewLeft: c.googleReviewLeft === true,
+    googleReviewLeftAt: c.googleReviewLeftAt?.toISOString() ?? null,
+    facebookReviewLeft: c.facebookReviewLeft === true,
+    facebookReviewLeftAt: c.facebookReviewLeftAt?.toISOString() ?? null,
+    lastReviewRequestSentAt: c.lastReviewRequestSentAt?.toISOString() ?? null,
+    lastReviewRequestChannel: c.lastReviewRequestChannel ?? null,
     archivedAt: c.archivedAt?.toISOString() ?? null,
     hiddenAt: c.hiddenAt?.toISOString() ?? null,
     mergedIntoCustomerId:c.mergedIntoCustomerId??null,
@@ -785,7 +792,8 @@ async function presentCustomer(
 ) {
   const tagLibrary = extras?.tagLibrary ?? await loadTagLibrary(tenantId);
   const contacts = extras?.contacts ?? (await contactsForCustomers(tenantId, [customer.id])).get(customer.id) ?? [];
-  return formatCustomer(customer, { ...extras, tagLibrary, contacts });
+  const reviews = await presentCustomerReviews(tenantId, customer);
+  return { ...formatCustomer(customer, { ...extras, tagLibrary, contacts }), ...reviews };
 }
 
 /**
@@ -1463,6 +1471,12 @@ router.patch("/customers/:id", async (req, res): Promise<void> => {
     updates.requirePrepayment = req.body.requirePrepayment;
   }
   if (noCardAlertSilenced !== undefined) updates.noCardAlertSilenced = noCardAlertSilenced;
+  const reviewUpdates = applyReviewUpdates(req.body ?? {}, existing);
+  if (!reviewUpdates.ok) {
+    res.status(400).json({ error: reviewUpdates.error });
+    return;
+  }
+  Object.assign(updates, reviewUpdates.updates);
   if (archivedAt !== undefined) {
     if (!await requireAdmin(req, res)) return;
     if (archivedAt !== null && (

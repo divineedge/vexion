@@ -13,6 +13,7 @@ import { AI_EMPLOYEE_ROLE, isAdminRole, isAiEmployeeJobRole, isOwnerRole } from 
 import { SoftwareCapacityError, withSoftwareCapacity } from "../lib/experienceCore";
 import {
   AI_AREAS,
+  publicAiAreas,
   aiEmployeeDraftOnly,
   aiEmployeeMay,
   aiEmployeeMayAnyView,
@@ -187,7 +188,7 @@ router.get("/ai-employees", async (req, res): Promise<void> => {
   const connections = await listConnections(owner.tenantId);
   const credentials = await credentialsForEmployees(owner.tenantId);
   res.json({
-    areas: AI_AREAS.map((area) => ({ id: area.id, label: area.label, description: area.description, group: area.group, canEdit: area.edit.length > 0 })),
+    areas: publicAiAreas(),
     employees: users.map((user) => presentEmployee(user, byUser.get(user.id) ?? {}, jobByUser.get(user.id) ?? null, credentials.get(user.id) ?? null)),
     providers: { available: AI_PROVIDER_CATALOG, connections },
     autoAdd: await companyAutoAdd(owner.tenantId),

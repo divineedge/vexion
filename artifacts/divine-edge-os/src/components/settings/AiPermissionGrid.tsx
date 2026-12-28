@@ -1,9 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Label } from '@/components/ui/label';
 
 export type AccessLevel = 'none' | 'view' | 'draft' | 'edit';
-export type PermissionArea = { id: string; label: string; description: string; canEdit: boolean; group?: string };
+export type PermissionArea = { id: string; label: string; description: string; canEdit: boolean; group?: string; dollarNote?: string | null };
 
 const COLUMNS: Array<{ level: AccessLevel; label: string }> = [
   { level: 'none', label: 'Off' },
@@ -14,6 +14,11 @@ const COLUMNS: Array<{ level: AccessLevel; label: string }> = [
 
 function groupKey(area: PermissionArea): string {
   return area.group?.trim() || 'Other';
+}
+
+function areaDescription(area: PermissionArea, dollarAmounts: boolean): string {
+  if (dollarAmounts && area.dollarNote) return `${area.description} ${area.dollarNote}`;
+  return area.description;
 }
 
 export function AiPermissionGrid({
@@ -49,49 +54,77 @@ export function AiPermissionGrid({
     return order.map((name) => ({ name, areas: byGroup.get(name) ?? [] }));
   }, [areas]);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const [dollarsOn, setDollarsOn] = useState(reportAmounts === true);
+  useEffect(() => {
+    setDollarsOn(reportAmounts === true);
+  }, [reportAmounts]);
 
   const toggle = (name: string) => {
     setCollapsed((current) => ({ ...current, [name]: !current[name] }));
   };
 
   return (
-    <div
-      className="max-h-[28rem] overflow-auto rounded-md border"
-      data-testid={`${testPrefix}-grid-${employeeId}`}
-    >
-      <table className="w-full caption-bottom text-sm">
-        <thead className="sticky top-0 z-10 bg-background shadow-[0_1px_0_0_hsl(var(--border))]">
-          <tr className="border-b">
-            <th className="bg-background px-2 py-2 text-left align-middle font-medium text-muted-foreground">Area</th>
-            {COLUMNS.map((column) => (
-              <th key={column.level} className="whitespace-nowrap bg-background px-2 py-2 text-center align-middle font-medium text-muted-foreground">
-                {column.label}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {groups.map((group) => {
-            const minimized = collapsed[group.name] === true;
-            return (
-              <GroupRows
-                key={group.name}
-                group={group.name}
-                areas={group.areas}
-                minimized={minimized}
-                employeeId={employeeId}
-                employeeName={employeeName}
-                values={values}
-                testPrefix={testPrefix}
-                onToggle={() => toggle(group.name)}
-                onChange={onChange}
-                reportAmounts={reportAmounts}
-                onReportAmounts={onReportAmounts}
-              />
-            );
-          })}
-        </tbody>
-      </table>
+    <div className="space-y-3">
+      {onReportAmounts && (
+        <label className="flex items-start gap-2 rounded-md border p-3 text-sm">
+          <input
+            type="checkbox"
+            className="mt-0.5 h-4 w-4 accent-primary"
+            checked={dollarsOn}
+            data-testid={`${testPrefix}-dollar-amounts-${employeeId}`}
+            onChange={(event) => {
+              const enabled = event.target.checked;
+              setDollarsOn(enabled);
+              onReportAmounts(enabled);
+            }}
+          />
+          <span>
+            <span className="font-medium">Include dollar amounts</span>
+            <span className="mt-1 block text-xs text-muted-foreground">
+              {dollarsOn
+                ? 'Dollar amounts are included in every area that has them.'
+                : 'Dollar amounts stay hidden in every area that has them.'}
+            </span>
+          </span>
+        </label>
+      )}
+      <div
+        className="max-h-[28rem] overflow-auto rounded-md border"
+        data-testid={`${testPrefix}-grid-${employeeId}`}
+      >
+        <table className="w-full caption-bottom text-sm">
+          <thead className="sticky top-0 z-10 bg-background shadow-[0_1px_0_0_hsl(var(--border))]">
+            <tr className="border-b">
+              <th className="bg-background px-2 py-2 text-left align-middle font-medium text-muted-foreground">Area</th>
+              {COLUMNS.map((column) => (
+                <th key={column.level} className="whitespace-nowrap bg-background px-2 py-2 text-center align-middle font-medium text-muted-foreground">
+                  {column.label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {groups.map((group) => {
+              const minimized = collapsed[group.name] === true;
+              return (
+                <GroupRows
+                  key={group.name}
+                  group={group.name}
+                  areas={group.areas}
+                  minimized={minimized}
+                  employeeId={employeeId}
+                  employeeName={employeeName}
+                  values={values}
+                  testPrefix={testPrefix}
+                  dollarAmounts={dollarsOn}
+                  onToggle={() => toggle(group.name)}
+                  onChange={onChange}
+                />
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -104,10 +137,9 @@ function GroupRows({
   employeeName,
   values,
   testPrefix,
+  dollarAmounts,
   onToggle,
   onChange,
-  reportAmounts,
-  onReportAmounts,
 }: {
   group: string;
   areas: PermissionArea[];
@@ -116,10 +148,9 @@ function GroupRows({
   employeeName: string;
   values: Record<string, AccessLevel>;
   testPrefix: string;
+  dollarAmounts: boolean;
   onToggle: () => void;
   onChange: (areaId: string, level: AccessLevel) => void;
-  reportAmounts?: boolean;
-  onReportAmounts?: (enabled: boolean) => void;
 }) {
   return (
     <>
@@ -144,20 +175,7 @@ function GroupRows({
           <tr key={area.id} className="border-b">
             <td className="p-2 align-middle">
               <Label className="font-medium">{area.label}</Label>
-              <p className="text-xs text-muted-foreground">{area.description}</p>
-              {area.id === 'reports' && onReportAmounts && (
-                <label className="mt-2 flex items-center gap-2 text-xs">
-                  <input
-                    type="checkbox"
-                    className="h-4 w-4 accent-primary"
-                    checked={reportAmounts === true}
-                    disabled={(values[area.id] ?? 'none') === 'none'}
-                    data-testid={`${testPrefix}-report-amounts-${employeeId}`}
-                    onChange={(event) => onReportAmounts(event.target.checked)}
-                  />
-                  Include dollar amounts
-                </label>
-              )}
+              <p className="text-xs text-muted-foreground">{areaDescription(area, dollarAmounts)}</p>
             </td>
             {COLUMNS.map((column) => {
               const disabled = (column.level === 'draft' || column.level === 'edit') && !area.canEdit;

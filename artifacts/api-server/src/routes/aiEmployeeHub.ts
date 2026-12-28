@@ -10,7 +10,7 @@ import {
 import { getTenantId, getUserId } from "../lib/tenantHelper";
 import { AI_EMPLOYEE_ROLE, isAdminRole, isAiEmployeeJobRole } from "../lib/roles";
 import { SoftwareCapacityError, withSoftwareCapacity } from "../lib/experienceCore";
-import { AI_AREAS, applyAreaLevels, applyReportAmounts, areasSnapshot, readGrantMap, reportAmountsOn } from "../lib/aiEmployeeAccess";
+import { applyAreaLevels, applyReportAmounts, areasSnapshot, publicAiAreas, readGrantMap, reportAmountsOn } from "../lib/aiEmployeeAccess";
 import {
   credentialsForEmployees,
   issueAiEmployeeCredentials,
@@ -140,7 +140,7 @@ router.get("/ai-hub", async (req, res): Promise<void> => {
   if (!admin) return;
   const drafts = await listDrafts(admin.tenantId);
   res.json({
-    areas: AI_AREAS.map((area) => ({ id: area.id, label: area.label, description: area.description, group: area.group, canEdit: area.edit.length > 0 })),
+    areas: publicAiAreas(),
     employees: await loadEmployees(admin.tenantId),
     questions: await listQuestions(admin.tenantId),
     drafts: drafts.filter((draft) => draft.kind === "customer" || draft.kind === "estimate" || draft.kind === "invoice"),

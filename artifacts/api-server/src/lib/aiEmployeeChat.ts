@@ -22,12 +22,14 @@ export async function chatContext(input: {
   grants: Record<string, boolean>;
 }): Promise<Record<string, unknown>> {
   const context: Record<string, unknown> = {};
+  const dollars = reportAmountsOn(input.grants);
   if (aiEmployeeMay(input.grants, "jobs", "view")) {
     const jobs = await db.select({
       id: jobsTable.id,
       title: jobsTable.title,
       status: jobsTable.status,
       scheduledAt: jobsTable.scheduledAt,
+      totalAmount: jobsTable.totalAmount,
     }).from(jobsTable).where(and(
       eq(jobsTable.tenantId, input.tenantId),
       isNull(jobsTable.archivedAt),
@@ -37,6 +39,7 @@ export async function chatContext(input: {
       title: job.title,
       status: job.status,
       scheduledAt: job.scheduledAt.toISOString(),
+      ...(dollars ? { totalAmount: job.totalAmount } : {}),
     }));
     const notes = await db.select({
       entityType: staffNotesTable.entityType,
@@ -68,15 +71,16 @@ export async function chatContext(input: {
     )).orderBy(customersTable.name).limit(40);
   }
   if (aiEmployeeMay(input.grants, "estimates", "view")) {
-    context.estimates = await db.select({
-      id: estimatesTable.id, status: estimatesTable.status, customerId: estimatesTable.customerId,
+    const estimates = await db.select({
+      id: estimatesTable.id, status: estimatesTable.status, customerId: estimatesTable.customerId, total: estimatesTable.total,
     }).from(estimatesTable).where(and(
       eq(estimatesTable.tenantId, input.tenantId),
       isNull(estimatesTable.archivedAt),
     )).limit(40);
+    context.estimates = estimates.map((row) => dollars ? row : { id: row.id, status: row.status, customerId: row.customerId });
   }
   if (aiEmployeeMay(input.grants, "services", "view") || aiEmployeeMay(input.grants, "pricing", "view")) {
-    const prices = aiEmployeeMay(input.grants, "pricing", "view");
+    const prices = aiEmployeeMay(input.grants, "pricing", "view") && dollars;
     context.services = await db.select(prices
       ? { id: servicesTable.id, name: servicesTable.name, basePrice: servicesTable.basePrice }
       : { id: servicesTable.id, name: servicesTable.name }).from(servicesTable)
@@ -108,7 +112,6 @@ export async function chatContext(input: {
       id: quoteLinksTable.id, name: quoteLinksTable.name, channel: quoteLinksTable.channel, purpose: quoteLinksTable.purpose,
     }).from(quoteLinksTable).where(eq(quoteLinksTable.tenantId, input.tenantId)).limit(40);
   }
-  const dollars = reportAmountsOn(input.grants);
   if (aiEmployeeMay(input.grants, "reports", "view")) {
     const [jobs] = await db.select({ n: count() }).from(jobsTable).where(eq(jobsTable.tenantId, input.tenantId));
     context.reports = { jobCount: Number(jobs?.n ?? 0) };

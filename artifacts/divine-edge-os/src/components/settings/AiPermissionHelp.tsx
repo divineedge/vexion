@@ -25,6 +25,7 @@ export function AiPermissionHelp({ testId = 'ai-permission-help' }: { testId?: s
       >
         <p className="font-semibold text-foreground">AI employee permissions</p>
         <p>Each row is one page from the office tabs. Pages are grouped by department, such as Customers, Field Ops, Finance, and Marketing. Minimize a department to hide its rows. Off, Read, Draft write, and Write stay visible while you scroll. Turning on one page does not turn on the others.</p>
+        <p>Include dollar amounts is one choice at the top of the permissions. It applies to every area that has dollar amounts. A new employee starts with dollar amounts hidden.</p>
         <p><span className="font-medium">Read</span> lets the AI employee look at this area. They cannot add or change anything.</p>
         <p><span className="font-medium">Write</span> lets the AI employee create or change records. Customer, job, invoice, and estimate creates still follow Automatic add: they wait for an admin unless that setting is on. Other Write changes land right away.</p>
         <p><span className="font-medium">Draft write</span> lets the AI employee prepare a change, but it stays a draft until an employee approves it. The change does not show on customer, schedule, billing, or portal pages before that. People who review drafts get an alert on the dashboard and on Tasks so they can complete it.</p>

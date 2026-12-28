@@ -95,73 +95,80 @@ export function CustomerReviewsCard({
   };
 
   return (
-    <Card data-testid="customer-reviews-card">
-      <CardHeader>
-        <CardTitle className="text-base flex items-center gap-2">
-          <Star className="w-4 h-4" /> Reviews
+    <Card data-testid="customer-reviews-card" className="max-w-3xl">
+      <CardHeader className="p-4 pb-2">
+        <CardTitle className="text-sm flex items-center gap-2">
+          <Star className="w-3.5 h-3.5" /> Reviews
         </CardTitle>
       </CardHeader>
-      <CardContent className="space-y-4 text-sm">
-        <div className="flex items-start gap-3">
-          <Checkbox
-            id="google-review-left"
-            data-testid="google-review-left"
-            checked={draft.googleReviewLeft}
-            disabled={!canEdit}
-            onCheckedChange={(checked) => {
-              const on = checked === true;
-              setDraft((current) => ({
-                ...current,
-                googleReviewLeft: on,
-                googleReviewLeftAt: on ? (current.googleReviewLeftAt || todayInput()) : '',
-              }));
-            }}
-          />
-          <div className="space-y-1 flex-1">
-            <Label htmlFor="google-review-left">Google review left</Label>
-            <Input
-              type="date"
-              data-testid="google-review-left-at"
-              value={draft.googleReviewLeftAt}
-              disabled={!canEdit || !draft.googleReviewLeft}
-              onChange={(event) => setDraft((current) => ({ ...current, googleReviewLeftAt: event.target.value }))}
+      <CardContent className="space-y-3 p-4 pt-0 text-sm">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="flex items-start gap-2">
+            <Checkbox
+              id="google-review-left"
+              data-testid="google-review-left"
+              className="mt-0.5"
+              checked={draft.googleReviewLeft}
+              disabled={!canEdit}
+              onCheckedChange={(checked) => {
+                const on = checked === true;
+                setDraft((current) => ({
+                  ...current,
+                  googleReviewLeft: on,
+                  googleReviewLeftAt: on ? (current.googleReviewLeftAt || todayInput()) : '',
+                }));
+              }}
             />
+            <div className="space-y-1 flex-1 min-w-0">
+              <Label htmlFor="google-review-left" className="text-xs">Google review left</Label>
+              <Input
+                type="date"
+                className="h-8 text-xs"
+                data-testid="google-review-left-at"
+                value={draft.googleReviewLeftAt}
+                disabled={!canEdit || !draft.googleReviewLeft}
+                onChange={(event) => setDraft((current) => ({ ...current, googleReviewLeftAt: event.target.value }))}
+              />
+            </div>
           </div>
-        </div>
 
-        <div className="flex items-start gap-3">
-          <Checkbox
-            id="facebook-review-left"
-            data-testid="facebook-review-left"
-            checked={draft.facebookReviewLeft}
-            disabled={!canEdit}
-            onCheckedChange={(checked) => {
-              const on = checked === true;
-              setDraft((current) => ({
-                ...current,
-                facebookReviewLeft: on,
-                facebookReviewLeftAt: on ? (current.facebookReviewLeftAt || todayInput()) : '',
-              }));
-            }}
-          />
-          <div className="space-y-1 flex-1">
-            <Label htmlFor="facebook-review-left">Facebook review left</Label>
-            <Input
-              type="date"
-              data-testid="facebook-review-left-at"
-              value={draft.facebookReviewLeftAt}
-              disabled={!canEdit || !draft.facebookReviewLeft}
-              onChange={(event) => setDraft((current) => ({ ...current, facebookReviewLeftAt: event.target.value }))}
+          <div className="flex items-start gap-2">
+            <Checkbox
+              id="facebook-review-left"
+              data-testid="facebook-review-left"
+              className="mt-0.5"
+              checked={draft.facebookReviewLeft}
+              disabled={!canEdit}
+              onCheckedChange={(checked) => {
+                const on = checked === true;
+                setDraft((current) => ({
+                  ...current,
+                  facebookReviewLeft: on,
+                  facebookReviewLeftAt: on ? (current.facebookReviewLeftAt || todayInput()) : '',
+                }));
+              }}
             />
+            <div className="space-y-1 flex-1 min-w-0">
+              <Label htmlFor="facebook-review-left" className="text-xs">Facebook review left</Label>
+              <Input
+                type="date"
+                className="h-8 text-xs"
+                data-testid="facebook-review-left-at"
+                value={draft.facebookReviewLeftAt}
+                disabled={!canEdit || !draft.facebookReviewLeft}
+                onChange={(event) => setDraft((current) => ({ ...current, facebookReviewLeftAt: event.target.value }))}
+              />
+            </div>
           </div>
         </div>
 
         <div className="space-y-1">
-          <Label htmlFor="last-review-request-sent">Last review request sent</Label>
+          <Label htmlFor="last-review-request-sent" className="text-xs">Last review request sent</Label>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <Input
               id="last-review-request-sent"
               type="date"
+              className="h-8 text-xs"
               data-testid="last-review-request-sent-at"
               value={draft.lastReviewRequestSentAt}
               disabled={!canEdit}
@@ -175,7 +182,7 @@ export function CustomerReviewsCard({
                 lastReviewRequestChannel: value === 'none' ? '' : value,
               }))}
             >
-              <SelectTrigger data-testid="last-review-request-channel" title="Channel used for the last review request">
+              <SelectTrigger className="h-8 text-xs" data-testid="last-review-request-channel" title="Channel used for the last review request">
                 <SelectValue placeholder="Channel" />
               </SelectTrigger>
               <SelectContent>
@@ -198,6 +205,7 @@ export function CustomerReviewsCard({
         {canEdit && (
           <Button
             type="button"
+            size="sm"
             data-testid="customer-reviews-save"
             disabled={saving}
             onClick={() => void save()}

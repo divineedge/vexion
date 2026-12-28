@@ -39,7 +39,8 @@ import { sendSms, type SmsProviderConfig } from "../lib/smsProvider";
 import { sendEmail, type EmailProviderConfig } from "../lib/emailProvider";
 import { CustomerDeleteBlocked, CustomerDeleteSchemaError, permanentlyDeleteCustomer } from "../lib/customerPermanentDelete";
 import { logger } from "../lib/logger";
-import { customerPortalLoginUrl, publicPortalOrigin } from "../lib/publicPortalUrl";
+import { customerPortalLoginUrlFromBase } from "../lib/publicPortalUrl";
+import { tenantPortalBase, tenantPortalHref } from "../lib/tenantPortalUrl";
 import { invalidateTenantReportCache } from "../lib/reportsCache";
 import { geocodeAddress } from "./properties";
 import { MAILING_PROPERTY_ERROR, resolveMailingChoice } from "../lib/mailingAddress";
@@ -1631,10 +1632,7 @@ router.post("/customers/:id/send-card-link", async (req, res): Promise<void> => 
   if (!customer) { res.status(404).json({ error: "Not found" }); return; }
   if (!customer.phone) { res.status(400).json({ error: "Customer has no phone number on file" }); return; }
 
-  // Build the portal URL from request host so it works in both dev and production
-  const proto = (req.headers["x-forwarded-proto"] as string | undefined) ?? "https";
-  const host = (req.headers["x-forwarded-host"] as string | undefined) ?? (req.headers.host as string | undefined) ?? "";
-  const portalUrl = `${proto}://${host}/portal/profile`;
+  const portalUrl = await tenantPortalHref(tenantId, "/portal/profile", req);
 
   const firstName = customer.name?.split(" ")[0] ?? "there";
   const businessName = tenant?.name ?? "your service provider";
@@ -1854,9 +1852,7 @@ router.post("/customers/:id/send-expiry-reminder", async (req, res): Promise<voi
     res.status(400).json({ error: "Customer has no saved card" }); return;
   }
 
-  const proto = (req.headers["x-forwarded-proto"] as string | undefined) ?? "https";
-  const host = (req.headers["x-forwarded-host"] as string | undefined) ?? (req.headers.host as string | undefined) ?? "";
-  const portalUrl = `${proto}://${host}/portal/profile`;
+  const portalUrl = await tenantPortalHref(tenantId, "/portal/profile", req);
   const businessName = tenant?.name ?? "your service provider";
   const expLabel = customer.cardExpiresAt
     ? ` (expiring ${new Date(customer.cardExpiresAt).toLocaleString("en-US", { month: "long", year: "numeric" })})`
@@ -1978,7 +1974,7 @@ router.get("/customers/:id/portal-link", async (req, res): Promise<void> => {
 
   // The portal link opens the portal login page pre-filled with the customer's email.
   // The tenant is encoded as a query param so the portal knows which OTP to request.
-  const url = customerPortalLoginUrl(publicPortalOrigin(req), customer.email, tenantId);
+  const url = customerPortalLoginUrlFromBase(await tenantPortalBase(tenantId, req), customer.email, tenantId);
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
 
   res.json({ url, expiresAt });

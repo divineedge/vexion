@@ -35,6 +35,8 @@ import { WeatherLocationsSettings } from '@/components/settings/WeatherLocations
 import { AutosaveIndicator } from '@/components/settings/AutosaveIndicator';
 import { useSettingsAutosave, useAutosaveFields } from '@/hooks/use-settings-autosave';
 import { CustomerMethodSettings } from '@/components/settings/CustomerMethodSettings';
+import { CustomerPortalAddressCard } from '@/components/settings/CustomerPortalAddressCard';
+import { absolutePortalLink } from '@/lib/portalLink';
 import { methodsFromSettings, type CustomerMethodOptions } from '@/lib/customerMethods';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
@@ -590,8 +592,10 @@ export default function SettingsPage() {
     .every(value => value === undefined || (Number.isInteger(value) && value > 0));
   useAutosaveFields({ followupConfig }, hydrated, followupAutosave.queue, followupValid);
 
-  const portalUrl: string = (settings as { portalUrl?: string | null } | undefined)?.portalUrl
-    || (settings?.slug ? `${window.location.origin}/portal/business/${settings.slug}` : '');
+  const portalUrl: string = absolutePortalLink(
+    (settings as { portalUrl?: string | null } | undefined)?.portalUrl
+      || (settings?.slug ? `/portal/business/${settings.slug}` : ''),
+  );
 
   const initialSettingsTab = (() => {
     const t = new URLSearchParams(window.location.search).get('tab') ?? 'general';
@@ -741,51 +745,13 @@ export default function SettingsPage() {
           </Card>
 
           <WeatherLocationsSettings />
+          <CustomerPortalAddressCard
+            portalUrl={portalUrl}
+            portalAddressIncluded={(settings as { portalAddressIncluded?: boolean } | undefined)?.portalAddressIncluded !== false}
+          />
           <Card>
-            <CardHeader>
-              <CardTitle>Customer Portal</CardTitle>
-              <CardDescription>
-                Share this link with your customers so they can view invoices, jobs, and account details. It uses your business name, not an internal ID.
-              </CardDescription>
-            </CardHeader>
             <CardContent>
-              <div className="flex items-center gap-2">
-                <div className="flex-1 relative">
-                  <Input
-                    readOnly
-                    value={portalUrl}
-                    placeholder="Portal link will appear once your business link is set up"
-                    className="pr-10 font-mono text-sm bg-muted"
-                  />
-                </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="shrink-0"
-                  disabled={!portalUrl}
-                  onClick={() => {
-                    navigator.clipboard.writeText(portalUrl);
-                    toast.success('Portal link copied to clipboard');
-                  }}
-                >
-                  <Copy className="w-4 h-4 mr-1.5" />
-                  Copy
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="shrink-0"
-                  disabled={!portalUrl}
-                  onClick={() => window.open(portalUrl, '_blank')}
-                >
-                  <ExternalLink className="w-4 h-4 mr-1.5" />
-                  Open
-                </Button>
-              </div>
-              <p className="text-xs text-muted-foreground mt-2">
-                Customers log in with the email and phone number you have on file for them.
-              </p>
-              <div className="flex items-start justify-between gap-4 pt-4 mt-4 border-t">
+              <div className="flex items-start justify-between gap-4">
                 <div>
                   <p className="text-sm font-medium">Let customers view property measurements</p>
                   <p className="text-xs text-muted-foreground mt-0.5">When on, customers can tick Show measurements on a property to see measured outlines, lengths and areas. When off, sizes and outlines are hidden; the address and map stay visible.</p>

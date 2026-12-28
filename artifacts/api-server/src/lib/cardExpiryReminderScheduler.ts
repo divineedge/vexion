@@ -11,6 +11,7 @@ import { eq, and, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { logger } from "./logger";
 import { sendSms, type SmsProviderConfig } from "./smsProvider";
 import { sendEmail, type EmailProviderConfig } from "./emailProvider";
+import { tenantPortalHref } from "./tenantPortalUrl";
 
 async function processAllExpiring() {
   const now = new Date();
@@ -52,11 +53,7 @@ async function sendExpiryReminderForCustomer(
   customer: typeof customersTable.$inferSelect,
   tenant: typeof tenantsTable.$inferSelect,
 ) {
-  // Build portal URL — prefer REPLIT_DEV_DOMAIN in dev; fall back to businessEmail domain
-  const devDomain = process.env.REPLIT_DEV_DOMAIN;
-  const portalUrl = devDomain
-    ? `https://${devDomain}/portal/profile`
-    : `https://${tenant.businessEmail?.split("@")[1] ?? "app"}/portal/profile`;
+  const portalUrl = await tenantPortalHref(tenant.id, "/portal/profile");
 
   const businessName = tenant.name ?? "your service provider";
   const firstName = customer.name?.split(" ")[0] ?? "there";

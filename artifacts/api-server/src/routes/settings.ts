@@ -1,6 +1,8 @@
 import { withSoftwareCapacity,assertSoftwareCapacity } from "../lib/experienceCore";
 import { ensureTenantSlug } from "../lib/tenantSlug";
-import { publicAppUrl } from "../lib/publicSite";
+import { displayedPortalAddress } from "../lib/tenantPortalUrl";
+import { portalAddressChangeDenial, PORTAL_ADDRESS_FEATURE } from "../lib/portalAddressChange";
+import { hasSoftwareFeature } from "../lib/softwareFeatures";
 import { Router, type IRouter } from "express";
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
@@ -10,7 +12,7 @@ import { eq, and, sql, inArray } from "drizzle-orm";
 import { budgetServiceLinks } from "../lib/budgetServiceLinks";
 import { appendBudgetDivision, BudgetDocumentError } from "../lib/budgetDocument";
 import { getTenantId, getUserId } from "../lib/tenantHelper";
-import { AI_EMPLOYEE_ROLE, isAdminRole } from "../lib/roles";
+import { AI_EMPLOYEE_ROLE, isAdminRole, isOwnerRole } from "../lib/roles";
 import { ObjectStorageService } from "../lib/objectStorage";
 import { logoContentType, logoUpload, publicLogoUrl, requestOrigin, uploadLogoToSupabase } from "../lib/companyLogo";
 import { buildGoogleAuthorizeUrl, exchangeGoogleCode } from "../lib/gmailProvider";
@@ -35,7 +37,7 @@ function isValidMonthDay(value: unknown): value is string {
   return month >= 1 && month <= 12 && day >= 1 && day <= new Date(2000, month, 0).getDate();
 }
 
-function formatTenant(tenant: typeof tenantsTable.$inferSelect) {
+function formatTenant(tenant: typeof tenantsTable.$inferSelect, req?: { get(name: string): string | undefined }) {
   const cfJson = tenant.customFields as Record<string, unknown> | null;
   const rolePerms = tenant.rolePermissions as Record<string, Record<string, boolean>> | null;
   const defaultZoneLabels = (tenant.measurementZoneLabels as string[] | null) ?? ["Front Lawn", "Back Yard", "Bed Areas", "Side Yard", "Common Area"];
@@ -59,7 +61,8 @@ function formatTenant(tenant: typeof tenantsTable.$inferSelect) {
     id: tenant.id,
     tenantId: tenant.id,
     companyName: tenant.name,
-    portalUrl:tenant.slug?`${publicAppUrl}/portal/business/${encodeURIComponent(tenant.slug)}`:null,
+    portalUrl:displayedPortalAddress(tenant, req),
+    customPortalUrl: tenant.portalUrl ?? null,
     logoUrl: tenant.logoUrl ?? null,
     timezone: tenant.timezone,
     workdayCutoffTime: tenant.workdayCutoffTime,
@@ -232,6 +235,24 @@ function formatTenant(tenant: typeof tenantsTable.$inferSelect) {
   };
 }
 
+router.patch("/settings/portal-address", async (req, res): Promise<void> => {
+  const tenantId = getTenantId(req);
+  const decision = await portalAddressChangeDenial({
+    tenantId,
+    userId: getUserId(req),
+    unlocked: req.body?.unlocked,
+    confirmed: req.body?.confirmed,
+    portalUrl: req.body?.portalUrl,
+  });
+  if ("error" in decision) {
+    res.status(decision.status).json({ error: decision.error, code: decision.code });
+    return;
+  }
+  const [updated] = await db.update(tenantsTable).set({ portalUrl: decision.url }).where(eq(tenantsTable.id, tenantId)).returning();
+  if (!updated) { res.status(404).json({ error: "Tenant not found" }); return; }
+  res.json(formatTenant(updated, req));
+});
+
 router.get("/settings", async (req, res): Promise<void> => {
   const tenantId = getTenantId(req);
   try {
@@ -242,7 +263,12 @@ router.get("/settings", async (req, res): Promise<void> => {
   const tenant = await selectTenantById(tenantId);
   if (!tenant) { res.status(404).json({ error: "Tenant not found" }); return; }
   try {
-    res.json(formatTenant(tenant));
+    const payload = formatTenant(tenant, req);
+    res.json({
+      ...payload,
+      portalAddressIncluded: await hasSoftwareFeature(tenantId, PORTAL_ADDRESS_FEATURE),
+      canChangePortalAddress: await isOwnerRole(tenantId, getUserId(req)),
+    });
   } catch (error) {
     logger.error({ err: error, tenantId }, "Settings formatting failed. Returning deposit and reminder defaults with the stored company identity.");
     const deposits = { ...defaultEstimateDepositSettings };
@@ -649,6 +675,10 @@ router.patch("/settings", async (req, res): Promise<void> => {
   if (callbackDueHoursLow !== undefined) updates.callbackDueHoursLow = parseInt(callbackDueHoursLow, 10);
   if (renewalWarningDays !== undefined) updates.renewalWarningDays = parseInt(renewalWarningDays, 10);
   if (cancellationFeeEnabled !== undefined) updates.cancellationFeeEnabled = cancellationFeeEnabled;
+  if (req.body.portalUrl !== undefined) {
+    res.status(400).json({ error: "Change the portal address from the locked Customer Portal field." });
+    return;
+  }
   if (req.body.documentLinkDestination !== undefined) {
     if (!["document", "portal"].includes(req.body.documentLinkDestination)) {
       res.status(400).json({ error: "Choose direct document or guest customer portal" }); return;
@@ -743,7 +773,7 @@ router.patch("/settings", async (req, res): Promise<void> => {
   if (Object.keys(updates).length === 0) {
     const [current] = await db.select().from(tenantsTable).where(eq(tenantsTable.id, tenantId));
     if (!current) { res.status(404).json({ error: "Tenant not found" }); return; }
-    res.json(formatTenant(current));
+    res.json(formatTenant(current, req));
     return;
   }
 
@@ -752,7 +782,7 @@ router.patch("/settings", async (req, res): Promise<void> => {
   }
   const [updated] = await db.update(tenantsTable).set(updates).where(eq(tenantsTable.id, tenantId)).returning();
   if (!updated) { res.status(404).json({ error: "Tenant not found" }); return; }
-  res.json(formatTenant(updated));
+  res.json(formatTenant(updated, req));
 });
 
 // ── Gmail OAuth (send-only) ─────────────────────────────────────────────────

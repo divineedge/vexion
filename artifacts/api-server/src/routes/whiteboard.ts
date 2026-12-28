@@ -119,6 +119,7 @@ router.get("/whiteboard/notes", async (req, res): Promise<void> => {
   const divisionId = asId(req.query.divisionId);
   const includeArchived = req.query.archived === "1";
   const inbox = req.query.inbox === "1";
+  const all = scope === "all";
 
   const recipientRows = await db.select({ noteId: whiteboardNoteRecipientsTable.noteId })
     .from(whiteboardNoteRecipientsTable)
@@ -127,11 +128,19 @@ router.get("/whiteboard/notes", async (req, res): Promise<void> => {
 
   const rows = await db.select().from(whiteboardNotesTable)
     .where(and(eq(whiteboardNotesTable.tenantId, tenantId), includeArchived ? undefined : isNull(whiteboardNotesTable.archivedAt)))
-    .orderBy(desc(whiteboardNotesTable.pinned), desc(whiteboardNotesTable.createdAt));
+    .orderBy(
+      ...(all
+        ? [desc(whiteboardNotesTable.createdAt), desc(whiteboardNotesTable.id)]
+        : [desc(whiteboardNotesTable.pinned), desc(whiteboardNotesTable.createdAt)]),
+    );
 
   const visible: Note[] = [];
   for (const note of rows) {
     if (!(await canSeeNote(note, tenantId, userId, role, recipientNoteIds))) continue;
+    if (all) {
+      visible.push(note);
+      continue;
+    }
     if (inbox) {
       if (recipientNoteIds.has(note.id)) visible.push(note);
       continue;

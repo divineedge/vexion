@@ -80,6 +80,12 @@ export async function receiveWebsiteSubmission(raw:unknown,resume?:Express.Multe
    await tx.execute(sql`INSERT INTO task_notifications(tenant_id,recipient_user_id,type,message,link_path)
     SELECT ${input.tenantId},id,'website_quote','A website estimate inquiry is awaiting review.','/website-forms?kind=quote' FROM users
     WHERE tenant_id=${input.tenantId} AND is_active IS DISTINCT FROM false AND role IN ('company_owner','office_manager','department_manager')`);
+   const { notifyStaffAlertPhones, officeAlertRecipientIds } = await import("./staffWebPush");
+   void officeAlertRecipientIds(input.tenantId).then((recipientUserIds) => notifyStaffAlertPhones({
+    tenantId: input.tenantId, recipientUserIds, eventKey: `website-quote:${row.id}`,
+    title: "A visitor requested information", body: "A website estimate inquiry is awaiting review.",
+    url: "/website-forms?kind=quote", data: { type: "website_quote", submissionId: row.id },
+   })).catch((err) => logger.error({ err }, "Failed to send website quote phone alerts"));
   }
   return receipt(row);
  });}catch(error){

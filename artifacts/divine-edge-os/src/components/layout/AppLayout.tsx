@@ -11,6 +11,8 @@ import { SidebarSection } from './SidebarSection';
 import { usePermissions } from '@/hooks/usePermissions';
 import { Breadcrumb } from './Breadcrumb';
 import { NotificationBell } from '@/components/tasks/NotificationBell';
+import { StaffAlertBanner, StaffAlertPopup, StaffAlertUiProvider, useStaffAlerts } from './StaffAlertPopup';
+import { StaffPhoneAlerts } from './StaffPhoneAlerts';
 import { QuickAddBar } from './QuickAddBar';
 import { useListTasks, getListTasksQueryKey, useListFollowupQueueItems, getListFollowupQueueItemsQueryKey, useListStopServiceFlags, getListStopServiceFlagsQueryKey, useListEstimates, useGetStaffMessagesUnreadSummary, getGetStaffMessagesUnreadSummaryQueryKey } from '@workspace/api-client-react';
 import { useQuery } from '@tanstack/react-query';
@@ -56,7 +58,7 @@ function StandaloneLink({
         <item.icon className={cn('w-5 h-5', isActive ? 'text-sidebar-primary' : 'text-sidebar-foreground/50 group-hover:text-sidebar-foreground/80')} />
         <span className="flex-1">{item.name}</span>
         {!!badgeCount && (
-          <span className="min-w-[1.1rem] h-[1.1rem] px-1 rounded-full bg-sidebar-primary text-white text-[10px] font-semibold flex items-center justify-center shrink-0">
+          <span className={`min-w-[1.1rem] h-[1.1rem] px-1 rounded-full text-white text-[10px] font-semibold flex items-center justify-center shrink-0 ${item.href === '/whiteboard' ? 'bg-blue-600' : 'bg-sidebar-primary'}`}>
             {badgeCount}
           </span>
         )}
@@ -117,6 +119,9 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   });
   const openCallbackCount = Array.isArray(openCallbacksData) ? openCallbacksData.length : 0;
 
+  const staffAlerts = useStaffAlerts();
+  const whiteboardUnread = staffAlerts.data?.whiteboardUnread ?? 0;
+
   const { data: staffMessageUnread } = useGetStaffMessagesUnreadSummary({
     query: {
       enabled: isAuthenticated,
@@ -143,6 +148,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     ...(openCallbackCount > 0 ? { '/callbacks': openCallbackCount } : {}),
     ...((inventorySummary?.lowStockCount ?? 0) > 0 ? { '/inventory': inventorySummary!.lowStockCount } : {}),
     ...((staffMessageUnread?.total ?? 0) > 0 ? { '/staff-messages': staffMessageUnread!.total } : {}),
+    ...(whiteboardUnread > 0 ? { '/whiteboard': whiteboardUnread } : {}),
   };
 
   useEffect(() => {
@@ -241,7 +247,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                       <item.icon className={cn('w-5 h-5', isActive ? 'text-sidebar-primary' : 'text-sidebar-foreground/50 group-hover:text-sidebar-foreground/80')} />
                       <span className="flex-1">{item.name}</span>
                       {!!badgeCounts[item.href] && (
-                        <span className="min-w-[1.1rem] h-[1.1rem] px-1 rounded-full bg-sidebar-primary text-white text-[10px] font-semibold flex items-center justify-center shrink-0">
+                        <span className={`min-w-[1.1rem] h-[1.1rem] px-1 rounded-full text-white text-[10px] font-semibold flex items-center justify-center shrink-0 ${item.href === '/whiteboard' ? 'bg-blue-600' : 'bg-sidebar-primary'}`}>
                           {badgeCounts[item.href]}
                         </span>
                       )}
@@ -360,7 +366,10 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="flex h-screen w-full bg-background overflow-hidden">
+    <StaffAlertUiProvider>
+    <div className="flex h-screen w-full flex-col bg-background overflow-hidden">
+      <StaffAlertBanner />
+      <div className="flex min-h-0 flex-1 overflow-hidden">
       {/* ── Desktop sidebar ─────────────────────────────────────────── */}
       <aside className="hidden md:flex w-64 bg-sidebar text-sidebar-foreground flex-col h-full shrink-0 border-r border-sidebar-border">
         <SidebarContent />
@@ -388,12 +397,14 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           </button>
           <span className="font-semibold text-sm">Divine Edge OS</span>
           <div className="ml-auto flex items-center gap-2">
+            <StaffPhoneAlerts />
             <NotificationBell />
           </div>
         </div>
         <div className="hidden md:flex flex-wrap items-center justify-end gap-2 px-6 md:px-8 pt-3">
           <QuickAddBar canCustomize={canManageOffice} />
           <div className="h-4 w-px bg-border" aria-hidden />
+          <StaffPhoneAlerts />
           <NotificationBell />
         </div>
         <Breadcrumb isTechnician={isTechnician} />
@@ -403,6 +414,9 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </main>
+      </div>
+      <StaffAlertPopup />
     </div>
+    </StaffAlertUiProvider>
   );
 }

@@ -465,10 +465,27 @@ async function createGroupMessage(
     await tx.insert(staffMessageReadsTable).values({ messageId: created.id, userId }).onConflictDoNothing();
     return created;
   });
-  if (message.conversationId !== conversation.id) return { conflict: true as const, message };
+  if (message.conversationId !== conversation.id) return { conflict: true as const, message, conversation };
   await db.update(staffMessageConversationsTable).set({ updatedAt: new Date() })
     .where(eq(staffMessageConversationsTable.id, conversation.id));
-  return { conflict: false as const, message };
+  return { conflict: false as const, message, conversation };
+}
+
+async function notifyGroupStaffMessage(
+  tenantId: number,
+  userId: number,
+  conversation: typeof staffMessageConversationsTable.$inferSelect,
+  message: typeof staffMessagesTable.$inferSelect,
+) {
+  const members = await conversationMembers(tenantId, conversation);
+  const [sender] = await db.select({ name: usersTable.name }).from(usersTable)
+    .where(and(eq(usersTable.id, userId), eq(usersTable.tenantId, tenantId))).limit(1);
+  void import("../lib/staffWebPush").then(({ notifyStaffAlertPhones }) => notifyStaffAlertPhones({
+    tenantId, recipientUserIds: members.filter((id) => id !== userId),
+    eventKey: `staff-message:${message.id}`, title: sender?.name ?? "New staff message",
+    body: message.body, url: "/staff-messages",
+    data: { type: "staff_message", route: "messages", conversationId: conversation.id },
+  }));
 }
 
 router.post("/staff-messages/audience", async (req, res): Promise<void> => {
@@ -482,6 +499,7 @@ router.post("/staff-messages/audience", async (req, res): Promise<void> => {
   if (!audience) { res.status(404).json({ error: "Staff audience not found or not allowed" }); return; }
   const created = await createGroupMessage(tenantId, userId, audience, body, clientMessageId);
   if (created.conflict) { res.status(409).json({ error: "clientMessageId is already used in another staff conversation" }); return; }
+  await notifyGroupStaffMessage(tenantId, userId, created.conversation, created.message);
   res.status(201).json(await groupMessageResponse(created.message, userId));
 });
 
@@ -539,6 +557,7 @@ router.post("/staff-messages/conversations/:conversationId", async (req, res): P
     memberIds: [],
   }, body, clientMessageId, conversation);
   if (created.conflict) { res.status(409).json({ error: "clientMessageId is already used in another staff conversation" }); return; }
+  await notifyGroupStaffMessage(tenantId, userId, created.conversation, created.message);
   res.status(201).json(await groupMessageResponse(created.message, userId));
 });
 
@@ -633,6 +652,12 @@ router.post("/staff-messages/:threadUserId", async (req, res): Promise<void> => 
       eventKey: `staff-message:${message.id}`, title: sender?.name ?? "New message",
       body: message.body, data: { type: "staff_message", route: "messages", threadUserId },
     });
+    void import("../lib/staffWebPush").then(({ notifyStaffAlertPhones }) => notifyStaffAlertPhones({
+      tenantId, recipientUserIds: recipientIds.filter(id => id !== userId),
+      eventKey: `staff-message:${message.id}`, title: sender?.name ?? "New message",
+      body: message.body, url: "/staff-messages", expo: false,
+      data: { type: "staff_message", route: "messages", threadUserId },
+    }));
   }
   const [{ count: readCount }] = await db.select({ count: sql<number>`cast(count(*) as int)` }).from(staffMessageReadsTable)
     .where(and(eq(staffMessageReadsTable.messageId, message.id), ne(staffMessageReadsTable.userId, message.senderId)));

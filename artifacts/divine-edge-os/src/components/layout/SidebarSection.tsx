@@ -84,7 +84,7 @@ export function SidebarSection({ section, onNavClick, badgeCounts, bookmarks = [
                   <item.icon className={cn('w-4 h-4 shrink-0', isActive ? 'text-sidebar-primary' : 'text-sidebar-foreground/50 group-hover:text-sidebar-foreground/80')} />
                   <span className="flex-1">{item.name}</span>
                   {!!badgeCounts?.[item.href] && (
-                    <span className="min-w-[1.1rem] h-[1.1rem] px-1 rounded-full bg-sidebar-primary text-white text-[10px] font-semibold flex items-center justify-center shrink-0">
+                    <span className={`min-w-[1.1rem] h-[1.1rem] px-1 rounded-full text-white text-[10px] font-semibold flex items-center justify-center shrink-0 ${item.href === '/whiteboard' ? 'bg-blue-600' : 'bg-sidebar-primary'}`}>
                       {badgeCounts[item.href]}
                     </span>
                   )}

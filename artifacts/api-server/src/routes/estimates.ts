@@ -39,6 +39,7 @@ import { acceptanceAmount, lineExtendedPrice, LineItemError } from "../lib/custo
 import { cardFeeRule } from "../lib/cardFee";
 import { prepareStoredLineItems } from "../lib/attachedParts";
 import { applyCatalogPrices, billableTemplateLines, callerSuppliedLines } from "../lib/templateLinePrice";
+import { promoteLeadAfterAcceptedWork } from "../lib/leadRelationship";
 
 const router: IRouter = Router();
 
@@ -1257,6 +1258,8 @@ router.post("/estimates/:id/convert", requireVerifiedStaff, async (req, res): Pr
   await db.update(estimatesTable)
     .set({ convertedToJobId: job.id })
     .where(eq(estimatesTable.id, id));
+  const { markEstimateResponseHandled } = await import("../lib/staffAlerts");
+  await markEstimateResponseHandled(tenantId, getUserId(req), id);
 
   res.status(201).json({ jobId: job.id, invoiceId, total });
 });
@@ -1636,6 +1639,11 @@ router.post("/public/estimates/:token/respond", async (req, res): Promise<void> 
     : undefined;
 
   if (isApproved) await promoteLeadAfterAcceptedWork(updated.tenantId, updated.customerId);
+  if (isApproved) {
+    const { notifyOfficeEstimateAccepted } = await import("../lib/staffAlerts");
+    await notifyOfficeEstimateAccepted(updated.tenantId, updated.id, customer?.name ?? "A customer")
+      .catch(err => logger.error({ err, estimateId: updated.id }, "Failed to insert estimate acceptance notifications"));
+  }
   if (isApproved && customer) {
     if (tenant?.reviewRequestOnEstimateApproved) {
       sendReviewRequest({ tenant, customer, estimateId: updated.id })

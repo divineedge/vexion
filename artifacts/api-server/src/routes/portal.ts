@@ -1723,6 +1723,15 @@ router.post("/portal/service-requests", requirePortalAuth, async (req: any, res)
         isRead: false,
       }))
     ).catch(err => logger.error({ err }, "Failed to insert portal request notifications"));
+    void import("../lib/staffWebPush").then(({ notifyStaffAlertPhones }) => notifyStaffAlertPhones({
+      tenantId: portalTenantId,
+      recipientUserIds: staffUsers.map((u) => u.id),
+      eventKey: `portal-request:${job.id}`,
+      title: `${customerName} requested information`,
+      body: `Service request for Job #${job.id}`,
+      url: `/schedule?jobId=${job.id}`,
+      data: { type: "portal_request", jobId: job.id },
+    })).catch((err) => logger.error({ err }, "Failed to send portal request phone alerts"));
   }
 
   // Create an internal task for admin_office so the request shows in the task list (fire-and-forget)
@@ -2808,6 +2817,17 @@ router.post("/portal/messages", requirePortalAuth, async (req: any, res): Promis
       }).catch(() => { /* best-effort */ }),
     ),
   );
+
+  const { notifyStaffAlertPhones } = await import("../lib/staffWebPush");
+  void notifyStaffAlertPhones({
+    tenantId: portalTenantId,
+    recipientUserIds: adminUsers.map((u) => u.id),
+    eventKey: `portal-message:${msg.id}`,
+    title: notifMessage,
+    body: body.trim().slice(0, 180),
+    url: linkPath,
+    data: { type: "portal_message", customerId: portalCustomerId },
+  });
 
   res.status(201).json({
     id: msg.id,

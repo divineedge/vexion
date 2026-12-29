@@ -1,4 +1,4 @@
-import { and, count, eq, isNull, ne } from "drizzle-orm";
+import { and, count, eq, isNull, sql } from "drizzle-orm";
 import {
   customersTable,
   db,
@@ -14,16 +14,19 @@ import {
   broadcastTemplatesTable,
   communicationTemplatesTable,
 } from "@workspace/db";
-import {
-  endBoundSql,
-  JOB_LIST_STATUSES,
-  parseListFilters,
-  startBoundSql,
-  tenantTimeZone,
-} from "./aiEmployeeListFilters";
-import { scheduleRangeOmitsWaitlist } from "./scheduleJobQuery";
 import { aiEmployeeMay, reportAmountsOn, type AiAreaId } from "./aiEmployeeAccess";
 import { catalogWork, isCatalogArea, listCatalog, viewCatalog } from "./aiEmployeeCatalog";
+import {
+  createDraftInvoiceFromJob,
+  listCustomersForBookkeeper,
+  listInvoicesForBookkeeper,
+  listJobsForBookkeeper,
+  listServicesForBookkeeper,
+  listStripeLedger,
+  presentCustomerBilling,
+  presentInvoice,
+  presentJob,
+} from "./bookkeeperLists";
 import { buildDraftPayload, createKindFor, draftWriteKindFor, saveDraft, type DraftKind } from "./aiEmployeeDrafts";
 import { applyReviewUpdates, loadCustomerReviews, reviewEditChange } from "./customerReviews";
 import { listJobCompletionPhotos } from "./completionPhotos";
@@ -48,6 +51,7 @@ export async function prepareAiWork(input: {
   area: AiAreaId;
   mode: "view" | "edit";
   recordId?: number;
+  recordKey?: string;
   change?: Record<string, unknown>;
   draftOnly?: boolean;
   grants?: Record<string, boolean>;
@@ -70,7 +74,8 @@ export async function prepareAiWork(input: {
     if (draftKind === "broadcast" && input.area === "campaigns" && !aiEmployeeMay(input.grants, "broadcast", "edit")) {
       return { ok: false, status: 403, error: "This AI employee cannot use Broadcast" };
     }
-    return draftWork(input.tenantId, input.employeeId, draftKind, recordId, change, true);
+    const draftChange = input.recordKey && change ? { ...change, recordKey: input.recordKey } : input.recordKey ? { recordKey: input.recordKey } : change;
+    return draftWork(input.tenantId, input.employeeId, draftKind, recordId, draftChange, true);
   }
   const createKind = input.mode === "edit" ? createKindFor(input.area, change, recordId) : null;
   if (createKind === "broadcast" && input.area === "campaigns" && !aiEmployeeMay(input.grants, "broadcast", "edit")) {
@@ -78,11 +83,24 @@ export async function prepareAiWork(input: {
   }
   if (createKind) return draftWork(input.tenantId, input.employeeId, createKind, recordId, change);
   if (input.mode === "edit" && input.area === "pricing") {
-    return draftWork(input.tenantId, input.employeeId, "pricing_update", recordId, input.change);
+    return pricingWrite(input.tenantId, recordId, input.change, dollars);
   }
   const listAreas = new Set(["leads", "estimates", "campaigns", "broadcast", "templates", "quoteLinks", "pricing"]);
   if (input.mode === "view" && listAreas.has(input.area) && (!Number.isInteger(recordId) || (recordId ?? 0) <= 0)) {
-    return listWork(input.tenantId, input.area, dollars, input.grants);
+    return listWork(input.tenantId, input.area, dollars, input.grants, input.change);
+  }
+  if (input.mode === "view" && input.area === "customers" && (!Number.isInteger(recordId) || (recordId ?? 0) <= 0)) {
+    return { ok: true, data: await listCustomersForBookkeeper(input.tenantId, input.change) };
+  }
+  if (input.mode === "view" && input.area === "services" && (!Number.isInteger(recordId) || (recordId ?? 0) <= 0)) {
+    return { ok: true, data: await listServicesForBookkeeper(input.tenantId, input.change) };
+  }
+  if (input.mode === "view" && input.area === "billing" && (!Number.isInteger(recordId) || (recordId ?? 0) <= 0)) {
+    const kind = typeof input.change?.kind === "string" ? input.change.kind : typeof input.change?.list === "string" ? input.change.list : "";
+    if (kind === "payments" || kind === "payouts" || kind === "stripe") {
+      return { ok: true, data: await listStripeLedger(input.tenantId, dollars, input.change) };
+    }
+    return listInvoicesForBookkeeper(input.tenantId, dollars, input.change);
   }
   if (isCatalogArea(input.area)) {
     return catalogWork({
@@ -91,12 +109,26 @@ export async function prepareAiWork(input: {
       area: input.area,
       mode: input.mode,
       recordId,
+      recordKey: input.recordKey,
       change,
       reportAmounts: dollars,
     });
   }
   if (input.mode === "view" && input.area === "jobs" && (!Number.isInteger(recordId) || (recordId ?? 0) <= 0)) {
-    return listJobsWork(input.tenantId, dollars, input.change);
+    return listJobsForBookkeeper(input.tenantId, dollars, input.change);
+  }
+  if (input.mode === "edit" && input.area === "services") {
+    const archived = await archiveOrDeleteWork(input.tenantId, input.area, recordId, input.recordKey, change);
+    if (archived) return archived;
+  }
+  if (input.mode === "edit" && input.area === "services" && (!Number.isInteger(recordId) || (recordId ?? 0) <= 0)) {
+    return createServiceWork(input.tenantId, change);
+  }
+  if (input.mode === "edit" && input.area === "billing") {
+    const blocked = blockedBillingAction(change);
+    if (blocked) return blocked;
+    const fromJob = invoiceFromJobId(recordId, change);
+    if (fromJob) return invoiceFromJobWork(input.tenantId, fromJob, dollars);
   }
   if (input.area !== "tasks" && (!Number.isInteger(recordId) || (recordId ?? 0) <= 0)) {
     return { ok: false, status: 400, error: "recordId is required" };
@@ -179,7 +211,7 @@ async function listBroadcasts(tenantId: number) {
   return rows.map(presentBroadcast);
 }
 
-async function listWork(tenantId: number, area: AiAreaId, dollars: boolean, grants?: Record<string, boolean>): Promise<WorkResult> {
+async function listWork(tenantId: number, area: AiAreaId, dollars: boolean, grants?: Record<string, boolean>, change?: Record<string, unknown>): Promise<WorkResult> {
   if (area === "leads") {
     const rows = await db.select({
       id: customersTable.id, name: customersTable.name, engagement: customersTable.engagement,
@@ -222,10 +254,16 @@ async function listWork(tenantId: number, area: AiAreaId, dollars: boolean, gran
     }).from(quoteLinksTable).where(eq(quoteLinksTable.tenantId, tenantId)).limit(40);
     return { ok: true, data: { quoteLinks: rows } };
   }
-  const rows = await db.select({
-    id: servicesTable.id, name: servicesTable.name, basePrice: servicesTable.basePrice,
-  }).from(servicesTable).where(eq(servicesTable.tenantId, tenantId)).limit(40);
-  return { ok: true, data: { prices: rows.map((row) => dollars ? row : { id: row.id, name: row.name }) } };
+  const listed = await listServicesForBookkeeper(tenantId, change);
+  const prices = Array.isArray(listed.records) ? listed.records as Array<Record<string, unknown>> : [];
+  if (dollars) {
+    const priced = await db.select({
+      id: servicesTable.id, name: servicesTable.name, basePrice: servicesTable.basePrice,
+    }).from(servicesTable).where(eq(servicesTable.tenantId, tenantId));
+    const byId = new Map(priced.map((row) => [row.id, row.basePrice]));
+    return { ok: true, data: { ...listed, prices: prices.map((row) => ({ ...row, basePrice: byId.get(Number(row.id)) ?? 0 })) } };
+  }
+  return { ok: true, data: { ...listed, prices: prices.map((row) => ({ id: row.id, name: row.name, parentCategory: row.parentCategory, description: row.description, active: row.active })) } };
 }
 
 async function leadWork(tenantId: number, recordId: number, mode: "view" | "edit"): Promise<WorkResult> {
@@ -344,15 +382,10 @@ async function customerReviewWork(input: {
 }
 
 async function customerWork(tenantId: number, recordId: number, mode: "view" | "edit", change?: Record<string, unknown>): Promise<WorkResult> {
-  const [row] = await db.select({
-    id: customersTable.id,
-    name: customersTable.name,
-    customerType: customersTable.customerType,
-    company: customersTable.company,
-  }).from(customersTable).where(and(eq(customersTable.id, recordId), eq(customersTable.tenantId, tenantId))).limit(1);
-  if (!row) return { ok: false, status: 404, error: "Record not found" };
+  const billing = await presentCustomerBilling(tenantId, recordId);
+  if (!billing) return { ok: false, status: 404, error: "Record not found" };
   const reviews = await loadCustomerReviews(tenantId, recordId);
-  const data = { id: row.id, name: row.name, customerType: row.customerType, company: row.company, ...(reviews ?? {}) };
+  const data = { ...billing, ...(reviews ?? {}) };
   if (mode === "view") return { ok: true, data };
   const company = label(change?.company);
   if (!company) return { ok: false, status: 400, error: "company is required" };
@@ -369,49 +402,11 @@ async function customerWork(tenantId: number, recordId: number, mode: "view" | "
   };
 }
 
-async function listJobsWork(tenantId: number, dollars: boolean, change?: Record<string, unknown>): Promise<WorkResult> {
-  const parsed = parseListFilters(change, JOB_LIST_STATUSES);
-  if (!parsed.ok) return { ok: false, status: 400, error: parsed.error };
-  const { status, start, end } = parsed.filters;
-  let where = and(eq(jobsTable.tenantId, tenantId), isNull(jobsTable.archivedAt));
-  if (status) where = and(where, eq(jobsTable.status, status));
-  else if (scheduleRangeOmitsWaitlist(status, Boolean(start || end))) where = and(where, ne(jobsTable.status, "waitlist"));
-  if (start || end) {
-    const zone = await tenantTimeZone(tenantId);
-    if (start) where = and(where, startBoundSql(jobsTable.scheduledAt, start, zone));
-    if (end) where = and(where, endBoundSql(jobsTable.scheduledAt, end, zone));
-  }
-  const rows = await db.select({
-    id: jobsTable.id, title: jobsTable.title, status: jobsTable.status, scheduledAt: jobsTable.scheduledAt,
-    totalAmount: jobsTable.totalAmount, customerId: jobsTable.customerId,
-  }).from(jobsTable).where(where).limit(200);
-  return {
-    ok: true,
-    data: {
-      records: rows.map((row) => ({
-        id: row.id,
-        title: row.title,
-        status: row.status,
-        scheduledAt: row.scheduledAt.toISOString(),
-        customerId: row.customerId,
-        ...(dollars ? { totalAmount: row.totalAmount } : {}),
-      })),
-    },
-  };
-}
-
 async function jobWork(tenantId: number, recordId: number, mode: "view" | "edit", change?: Record<string, unknown>, dollars = false): Promise<WorkResult> {
-  const [row] = await db.select({
-    id: jobsTable.id, title: jobsTable.title, status: jobsTable.status, scheduledAt: jobsTable.scheduledAt,
-    totalAmount: jobsTable.totalAmount, customerId: jobsTable.customerId,
-  }).from(jobsTable).where(and(eq(jobsTable.id, recordId), eq(jobsTable.tenantId, tenantId))).limit(1);
+  const [row] = await db.select().from(jobsTable).where(and(eq(jobsTable.id, recordId), eq(jobsTable.tenantId, tenantId))).limit(1);
   if (!row) return { ok: false, status: 404, error: "Record not found" };
   const completionPhotos = await listJobCompletionPhotos(tenantId, recordId);
-  const data = {
-    id: row.id, title: row.title, status: row.status, scheduledAt: row.scheduledAt.toISOString(),
-    customerId: row.customerId, completionPhotos,
-    ...(dollars ? { totalAmount: row.totalAmount } : {}),
-  };
+  const data = { ...presentJob(row, dollars), completionPhotos };
   if (mode === "view") return { ok: true, data };
   const title = label(change?.title);
   if (!title) return { ok: false, status: 400, error: "title is required" };
@@ -454,10 +449,14 @@ async function equipmentWork(tenantId: number, recordId: number, mode: "view" | 
 
 async function serviceWork(tenantId: number, recordId: number, mode: "view" | "edit", change?: Record<string, unknown>): Promise<WorkResult> {
   const [row] = await db.select({
-    id: servicesTable.id, name: servicesTable.name,
+    id: servicesTable.id, name: servicesTable.name, category: servicesTable.category,
+    description: servicesTable.description, isActive: servicesTable.isActive,
   }).from(servicesTable).where(and(eq(servicesTable.id, recordId), eq(servicesTable.tenantId, tenantId))).limit(1);
   if (!row) return { ok: false, status: 404, error: "Record not found" };
-  const data = { id: row.id, name: row.name };
+  const data = {
+    id: row.id, name: row.name, parentCategory: row.category, category: row.category,
+    description: row.description, active: row.isActive, isActive: row.isActive,
+  };
   if (mode === "view") return { ok: true, data };
   const name = label(change?.name);
   if (!name) return { ok: false, status: 400, error: "name is required" };
@@ -563,8 +562,123 @@ async function draftWork(
 async function billingWork(tenantId: number, recordId: number, mode: "view" | "edit", dollars: boolean): Promise<WorkResult> {
   if (mode === "edit") return { ok: false, status: 403, error: "Choose invoice to create" };
   const [row] = await db.select({
-    id: invoicesTable.id, invoiceNumber: invoicesTable.invoiceNumber, status: invoicesTable.status, total: invoicesTable.total,
-  }).from(invoicesTable).where(and(eq(invoicesTable.id, recordId), eq(invoicesTable.tenantId, tenantId))).limit(1);
+    invoice: invoicesTable, customerName: customersTable.name,
+  }).from(invoicesTable)
+    .leftJoin(customersTable, eq(invoicesTable.customerId, customersTable.id))
+    .where(and(eq(invoicesTable.id, recordId), eq(invoicesTable.tenantId, tenantId))).limit(1);
   if (!row) return { ok: false, status: 404, error: "Record not found" };
-  return { ok: true, data: dollars ? row : { id: row.id, invoiceNumber: row.invoiceNumber, status: row.status } };
+  return { ok: true, data: presentInvoice(row.invoice, dollars, row.customerName) };
+}
+
+function blockedBillingAction(change?: Record<string, unknown>): WorkResult | null {
+  const action = typeof change?.action === "string" ? change.action : typeof change?.kind === "string" ? change.kind : "";
+  if (["send", "send_invoice", "charge", "charge_card", "refund"].includes(action)) {
+    return { ok: false, status: 403, error: "Sending invoices, charging cards, and refunds stay with office staff" };
+  }
+  return null;
+}
+
+function invoiceFromJobId(recordId: number | undefined, change?: Record<string, unknown>): number | null {
+  const action = typeof change?.action === "string" ? change.action : "";
+  const kind = typeof change?.kind === "string" ? change.kind : "";
+  const jobId = Number(change?.jobId ?? (action === "invoice_from_job" || kind === "invoice_from_job" ? recordId : NaN));
+  if ((action === "invoice_from_job" || kind === "invoice_from_job" || change?.jobId !== undefined) && Number.isInteger(jobId) && jobId > 0) {
+    return jobId;
+  }
+  return null;
+}
+
+async function invoiceFromJobWork(tenantId: number, jobId: number, dollars: boolean): Promise<WorkResult> {
+  const created = await createDraftInvoiceFromJob(tenantId, jobId);
+  if (!created.ok) return created;
+  return { ok: true, data: presentInvoice(created.invoice, dollars) };
+}
+
+async function createServiceWork(tenantId: number, change?: Record<string, unknown>): Promise<WorkResult> {
+  const name = label(change?.name);
+  if (!name) return { ok: false, status: 400, error: "name is required" };
+  const priceRaw = change?.basePrice ?? change?.price;
+  const blank = priceRaw === undefined || priceRaw === null || priceRaw === "";
+  const basePrice = blank ? 0 : Number(priceRaw);
+  if (!blank && (!Number.isFinite(basePrice) || basePrice < 0)) return { ok: false, status: 400, error: "basePrice must be a dollar amount" };
+  const description = typeof change?.description === "string" ? change.description.trim() || null : null;
+  const category = typeof change?.category === "string" ? change.category.trim() || typeof change?.parentCategory === "string" ? String(change.parentCategory).trim() || null : null : typeof change?.parentCategory === "string" ? change.parentCategory.trim() || null : null;
+  return {
+    ok: true,
+    data: { name, description, category, basePrice },
+    commit: async () => {
+      const [created] = await db.insert(servicesTable).values({
+        tenantId, name, description, category, basePrice,
+      }).returning({ id: servicesTable.id, name: servicesTable.name, category: servicesTable.category, description: servicesTable.description, isActive: servicesTable.isActive });
+      return {
+        id: created.id, name: created.name, parentCategory: created.category, description: created.description, active: created.isActive,
+      };
+    },
+  };
+}
+
+async function pricingWrite(tenantId: number, recordId: number | undefined, change: Record<string, unknown> | undefined, dollars: boolean): Promise<WorkResult> {
+  if (!Number.isInteger(recordId) || (recordId ?? 0) <= 0) return { ok: false, status: 400, error: "recordId is required" };
+  const priceRaw = change?.basePrice ?? change?.price;
+  const blank = priceRaw === undefined || priceRaw === null || priceRaw === "";
+  const basePrice = blank ? 0 : Number(priceRaw);
+  if (!blank && (!Number.isFinite(basePrice) || basePrice < 0)) return { ok: false, status: 400, error: "basePrice must be a dollar amount" };
+  const [row] = await db.select({ id: servicesTable.id, name: servicesTable.name }).from(servicesTable)
+    .where(and(eq(servicesTable.id, recordId!), eq(servicesTable.tenantId, tenantId))).limit(1);
+  if (!row) return { ok: false, status: 404, error: "Record not found" };
+  return {
+    ok: true,
+    data: { id: row.id, name: row.name, ...(dollars ? { basePrice } : {}) },
+    commit: async () => {
+      const [updated] = await db.update(servicesTable).set({ basePrice }).where(and(
+        eq(servicesTable.id, recordId!), eq(servicesTable.tenantId, tenantId),
+      )).returning({ id: servicesTable.id, name: servicesTable.name, basePrice: servicesTable.basePrice });
+      return dollars ? updated : { id: updated.id, name: updated.name };
+    },
+  };
+}
+
+async function archiveOrDeleteWork(
+  tenantId: number,
+  area: string,
+  recordId: number | undefined,
+  recordKey: string | undefined,
+  change?: Record<string, unknown>,
+): Promise<WorkResult | null> {
+  const action = typeof change?.action === "string" ? change.action : "";
+  if (action !== "delete" && action !== "archive") return null;
+  if (area === "services") {
+    if (!Number.isInteger(recordId) || (recordId ?? 0) <= 0) return { ok: false, status: 400, error: "recordId is required" };
+    const [row] = await db.select({ id: servicesTable.id, name: servicesTable.name }).from(servicesTable)
+      .where(and(eq(servicesTable.id, recordId!), eq(servicesTable.tenantId, tenantId))).limit(1);
+    if (!row) return { ok: false, status: 404, error: "Record not found" };
+    return {
+      ok: true,
+      data: { id: row.id, name: row.name, archived: true, active: false },
+      commit: async () => {
+        const [updated] = await db.update(servicesTable).set({ isActive: false }).where(and(
+          eq(servicesTable.id, recordId!), eq(servicesTable.tenantId, tenantId),
+        )).returning({ id: servicesTable.id, name: servicesTable.name });
+        return { id: updated.id, name: updated.name, archived: true, active: false };
+      },
+    };
+  }
+  if (area === "invoiceIntake") {
+    const key = recordKey ?? (recordId ? String(recordId) : "");
+    if (!key) return { ok: false, status: 400, error: "recordId is required" };
+    return {
+      ok: true,
+      data: { id: key, archived: true },
+      commit: async () => {
+        const updated = await db.execute(sql`
+          UPDATE vendor_invoice_records SET archived_at = now()
+          WHERE id = ${key}::uuid AND company_id = ${tenantId} AND archived_at IS NULL
+          RETURNING id
+        `);
+        if (!updated.rows[0]) throw Object.assign(new Error("Record not found"), { status: 404 });
+        return { id: key, archived: true };
+      },
+    };
+  }
+  return null;
 }

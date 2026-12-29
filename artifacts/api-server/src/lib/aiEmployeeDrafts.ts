@@ -32,6 +32,8 @@ export const DRAFT_KINDS = [
   "estimate",
   "equipment_update",
   "service_update",
+  "service_create",
+  "invoice_from_job",
   "pricing_update",
   "campaign",
   "broadcast",
@@ -249,8 +251,50 @@ export async function buildDraftPayload(
     if (!equipment) return { ok: false, status: 404, error: "Record not found" };
     return { ok: true, targetId: equipment.id, payload: { equipmentId: equipment.id, name, previousName: equipment.name } };
   }
+  if (kind === "service_create") {
+    const name = text(input.name, 120);
+    if (!name) return { ok: false, status: 400, error: "name is required" };
+    const priceRaw = input.basePrice ?? input.price;
+    const blank = priceRaw === undefined || priceRaw === null || priceRaw === "";
+    const basePrice = blank ? 0 : money(priceRaw);
+    if (basePrice === null) return { ok: false, status: 400, error: "basePrice must be a dollar amount" };
+    return {
+      ok: true,
+      targetId: null,
+      payload: {
+        name,
+        description: text(input.description, 2000),
+        category: text(input.category ?? input.parentCategory, 120),
+        basePrice,
+      },
+    };
+  }
+  if (kind === "invoice_from_job") {
+    const jobId = recordId ?? id(input.jobId);
+    if (!jobId) return { ok: false, status: 400, error: "jobId is required" };
+    const [job] = await db.select({
+      id: jobsTable.id, title: jobsTable.title, status: jobsTable.status, invoiceId: jobsTable.invoiceId,
+      customerId: jobsTable.customerId, totalAmount: jobsTable.totalAmount,
+    }).from(jobsTable).where(and(eq(jobsTable.id, jobId), eq(jobsTable.tenantId, tenantId))).limit(1);
+    if (!job) return { ok: false, status: 404, error: "Record not found" };
+    if (job.status !== "completed") return { ok: false, status: 400, error: "Only a completed job can be invoiced" };
+    if (job.invoiceId) return { ok: false, status: 409, error: "This job is already invoiced" };
+    if (!job.customerId) return { ok: false, status: 400, error: "Job has no customer" };
+    return {
+      ok: true,
+      targetId: job.id,
+      payload: { jobId: job.id, customerId: job.customerId, title: job.title, total: job.totalAmount, status: "draft" },
+    };
+  }
   if (kind === "service_update") {
     const serviceId = recordId ?? id(input.serviceId);
+    const action = typeof input.action === "string" ? input.action : "";
+    if ((action === "delete" || action === "archive") && serviceId) {
+      const [service] = await db.select({ id: servicesTable.id, name: servicesTable.name }).from(servicesTable)
+        .where(and(eq(servicesTable.id, serviceId), eq(servicesTable.tenantId, tenantId))).limit(1);
+      if (!service) return { ok: false, status: 404, error: "Record not found" };
+      return { ok: true, targetId: service.id, payload: { serviceId: service.id, name: service.name, action } };
+    }
     const name = text(input.name, 120);
     if (!serviceId) return { ok: false, status: 400, error: "recordId is required" };
     if (!name) return { ok: false, status: 400, error: "name is required" };
@@ -476,8 +520,37 @@ async function promote(
     if (!updated) throw new Error("Equipment not found");
     return updated.id;
   }
+  if (kind === "service_create") {
+    const name = text(payload.name, 120);
+    if (!name) throw new Error("Service draft is incomplete");
+    const basePrice = money(payload.basePrice) ?? 0;
+    const [created] = await db.insert(servicesTable).values({
+      tenantId,
+      name,
+      description: typeof payload.description === "string" ? payload.description : null,
+      category: typeof payload.category === "string" ? payload.category : null,
+      basePrice,
+    }).returning({ id: servicesTable.id });
+    return created.id;
+  }
+  if (kind === "invoice_from_job") {
+    const { createDraftInvoiceFromJob } = await import("./bookkeeperLists");
+    const jobId = targetId ?? id(payload.jobId);
+    if (!jobId) throw new Error("Invoice draft is incomplete");
+    const created = await createDraftInvoiceFromJob(tenantId, jobId);
+    if (!created.ok) throw Object.assign(new Error(created.error), { status: created.status });
+    return created.invoice.id;
+  }
   if (kind === "service_update") {
     const serviceId = targetId ?? id(payload.serviceId);
+    if (payload.action === "delete" || payload.action === "archive") {
+      if (!serviceId) throw new Error("Service draft is incomplete");
+      const [updated] = await db.update(servicesTable).set({ isActive: false }).where(and(
+        eq(servicesTable.id, serviceId), eq(servicesTable.tenantId, tenantId),
+      )).returning({ id: servicesTable.id });
+      if (!updated) throw new Error("Service not found");
+      return updated.id;
+    }
     const name = text(payload.name, 120);
     if (!serviceId || !name) throw new Error("Service draft is incomplete");
     const [updated] = await db.update(servicesTable).set({ name }).where(and(
@@ -647,7 +720,9 @@ export function createKindFor(area: string, change: Record<string, unknown> | un
   if (area === "jobs" && (action === "create" || (!recordId && change?.title))) return "job";
   if ((area === "billing" || area === "estimates") && (kind === "estimate" || action === "create_estimate")) return "estimate";
   if (area === "estimates" && (action === "create" || (!recordId && change?.customerId))) return "estimate";
+  if (area === "billing" && (action === "invoice_from_job" || kind === "invoice_from_job" || change?.jobId !== undefined)) return "invoice_from_job";
   if (area === "billing" && (action === "create" || kind === "invoice" || (!recordId && change?.customerId))) return "invoice";
+  if (area === "services" && (action === "create" || (!recordId && change?.name))) return "service_create";
   if (area === "broadcast" && (action === "create" || action === "create_broadcast" || !recordId)) return "broadcast";
   if (area === "campaigns") {
     const channel = typeof change?.channel === "string" ? change.channel : "";
@@ -669,6 +744,7 @@ export function draftWriteKindFor(area: string, change: Record<string, unknown> 
   if (area === "customers" && recordId) return "customer_update";
   if (area === "jobs" && recordId) return "job_update";
   if (area === "equipment" && recordId) return "equipment_update";
+  if (area === "services" && (change?.action === "delete" || change?.action === "archive") && recordId) return "service_update";
   if (area === "services" && recordId) return "service_update";
   if (area === "pricing" && recordId) return "pricing_update";
   if (area === "tasks") return "task";

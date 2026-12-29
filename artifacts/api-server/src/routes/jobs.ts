@@ -549,7 +549,7 @@ function formatJob(
 router.get("/jobs", async (req, res): Promise<void> => {
   const tenantId = getTenantId(req);
   const userId = getUserId(req);
-  const { status, assigneeId, startDate, endDate, customerId, crewId, routeTemplateId, propertyId, includeArchived, serviceId } = req.query as Record<string, string>;
+  const { status, assigneeId, startDate, endDate, customerId, crewId, routeTemplateId, propertyId, includeArchived, serviceId, completedStartDate, completedEndDate, billingKind, invoiced } = req.query as Record<string, string>;
 
   const start = startDate ? new Date(startDate) : null;
   const end = endDate ? new Date(endDate) : null;
@@ -595,6 +595,16 @@ router.get("/jobs", async (req, res): Promise<void> => {
   // endDate is exclusive, allowing callers to query local calendar ranges without
   // dropping jobs scheduled in the final millisecond of a day.
   if (end) where = and(where, sql`${jobsTable.scheduledAt} < ${end.toISOString()}::timestamptz`) as typeof where;
+  if (completedStartDate) where = and(where, sql`${jobsTable.completedAt} >= ${completedStartDate}::timestamptz`) as typeof where;
+  if (completedEndDate) where = and(where, sql`${jobsTable.completedAt} < ${completedEndDate}::timestamptz`) as typeof where;
+  if (billingKind === "recurring") {
+    where = and(where, sql`(${jobsTable.recurrenceRule} IS NOT NULL OR ${jobsTable.recurrenceParentId} IS NOT NULL OR ${jobsTable.planId} IS NOT NULL)`) as typeof where;
+  }
+  if (billingKind === "one_time") {
+    where = and(where, sql`(${jobsTable.recurrenceRule} IS NULL AND ${jobsTable.recurrenceParentId} IS NULL AND ${jobsTable.planId} IS NULL)`) as typeof where;
+  }
+  if (invoiced === "true") where = and(where, sql`${jobsTable.invoiceId} IS NOT NULL`) as typeof where;
+  if (invoiced === "false") where = and(where, sql`${jobsTable.invoiceId} IS NULL`) as typeof where;
 
   try {
     await db.transaction(tx => settleSchedulePaymentHolds(tx, tenantId));

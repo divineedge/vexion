@@ -20,6 +20,7 @@ export * from "./inventory";
 export * from "./lineCatalog";
 export * from './inventoryCostLots';
 export * from "./invoices";
+export * from "./stripeLedger";
 export * from "./timeTracking";
 export * from "./blueprints";
 export * from "./plans";

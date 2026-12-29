@@ -34,6 +34,7 @@ let aiEmployeeAccessSchemaEnsure: Promise<void> | null = null;
 await ensureInventoryKitColumn();
 await ensureAiEmployeeTables();
 await ensurePropertyNicknameColumn();
+await ensureBookkeeperColumns();
 
 async function ensureInventoryKitColumn(): Promise<void> {
   const ignorable = (error: unknown) => {
@@ -65,6 +66,34 @@ async function ensurePropertyNicknameColumn(): Promise<void> {
   };
   try {
     await pool.query(`ALTER TABLE properties ADD COLUMN IF NOT EXISTS nickname text`);
+  } catch (error) {
+    if (!ignorable(error)) throw error;
+  }
+}
+
+async function ensureBookkeeperColumns(): Promise<void> {
+  const ignorable = (error: unknown) => {
+    const message = error instanceof Error ? error.message : String(error);
+    return /does not exist/i.test(message);
+  };
+  try {
+    await pool.query(`ALTER TABLE customers ADD COLUMN IF NOT EXISTS payment_terms_days integer NOT NULL DEFAULT 7`);
+    await pool.query(`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS interest_amount real NOT NULL DEFAULT 0`);
+    await pool.query(`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS amount_paid real NOT NULL DEFAULT 0`);
+    await pool.query(`ALTER TABLE vendor_invoice_records ADD COLUMN IF NOT EXISTS archived_at timestamptz`);
+    await pool.query(`CREATE TABLE IF NOT EXISTS stripe_ledger_entries (
+      id serial PRIMARY KEY,
+      tenant_id integer NOT NULL REFERENCES tenants(id),
+      kind text NOT NULL,
+      amount real NOT NULL,
+      fee real NOT NULL DEFAULT 0,
+      occurred_at timestamptz NOT NULL DEFAULT now(),
+      customer_id integer REFERENCES customers(id),
+      invoice_id integer REFERENCES invoices(id),
+      stripe_id text,
+      created_at timestamptz NOT NULL DEFAULT now()
+    )`);
+    await pool.query(`CREATE INDEX IF NOT EXISTS stripe_ledger_entries_tenant_idx ON stripe_ledger_entries (tenant_id, occurred_at DESC)`);
   } catch (error) {
     if (!ignorable(error)) throw error;
   }

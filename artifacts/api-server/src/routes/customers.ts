@@ -1,5 +1,6 @@
 import { assertSoftwareCapacity, withSoftwareCapacity } from "../lib/experienceCore";
 import { customerListPage } from "../lib/customerListPage";
+import { presentCustomerBilling } from "../lib/bookkeeperLists";
 import { customerListAddress } from "../lib/customerListAddress";
 import { listedPropertyCount, listedPropertyCounts, normalizeServiceStreet } from "../lib/listedProperties";
 import { findPropertyAddressMatch, propertyExistsBody } from "../lib/propertyMatch";
@@ -759,6 +760,8 @@ function formatCustomer(
     preferredContactMethod: c.preferredContactMethod ?? null,
     autoInvoiceOnCompletion: c.autoInvoiceOnCompletion ?? false,
     requirePrepayment: c.requirePrepayment === true,
+    paymentTermsDays: c.paymentTermsDays ?? 7,
+    cardOnFile: !!c.stripeDefaultPaymentMethodId,
     profilePhotoUrl: c.profilePhotoUrl ?? null,
     thisYearSpend: extras?.thisYearSpend ?? null,
     lastYearSpend: extras?.lastYearSpend ?? null,
@@ -1255,14 +1258,26 @@ router.get("/customers/:id", async (req, res): Promise<void> => {
       : Promise.resolve([]),
   ]);
 
-  res.json(await presentCustomer(tenantId, customer, {
-    propertyCount: propRows[0]?.count ?? 0,
-    thisYearSpend: thisYearRows[0]?.total ?? 0,
-    lastYearSpend: lastYearRows[0]?.total ?? 0,
-    paymentStanding,
-    lastReminderFailure: failureMap.get(id) ?? null,
-    referringCustomerName: referrer[0]?.name ?? null,
-  }));
+  const billing = await presentCustomerBilling(tenantId, id);
+  res.json({
+    ...(await presentCustomer(tenantId, customer, {
+      propertyCount: propRows[0]?.count ?? 0,
+      thisYearSpend: thisYearRows[0]?.total ?? 0,
+      lastYearSpend: lastYearRows[0]?.total ?? 0,
+      paymentStanding,
+      lastReminderFailure: failureMap.get(id) ?? null,
+      referringCustomerName: referrer[0]?.name ?? null,
+    })),
+    paymentTermsDays: billing?.paymentTermsDays ?? 7,
+    paymentTerms: billing?.paymentTerms ?? "Net 7",
+    prepaid: billing?.prepaid ?? false,
+    prepaidBalance: billing?.prepaidBalance ?? 0,
+    servicePlanStatus: billing?.servicePlanStatus ?? null,
+    servicePlanName: billing?.servicePlanName ?? null,
+    servicePlanStart: billing?.servicePlanStart ?? null,
+    servicePlanEnd: billing?.servicePlanEnd ?? null,
+    cardOnFile: billing?.cardOnFile ?? false,
+  });
 });
 
 router.post("/customers/:id/promote", async (req, res): Promise<void> => {
@@ -1462,6 +1477,14 @@ router.patch("/customers/:id", async (req, res): Promise<void> => {
   const { autoInvoiceOnCompletion, noCardAlertSilenced } = req.body;
   if (nextEngagement) updates.engagement = nextEngagement;
   if (autoInvoiceOnCompletion !== undefined) updates.autoInvoiceOnCompletion = autoInvoiceOnCompletion;
+  if (req.body?.paymentTermsDays !== undefined) {
+    const days = Number(req.body.paymentTermsDays);
+    if (!Number.isInteger(days) || days < 0 || days > 365) {
+      res.status(400).json({ error: "paymentTermsDays must be a whole number of days" });
+      return;
+    }
+    updates.paymentTermsDays = days;
+  }
   if (req.body?.requirePrepayment !== undefined) {
     if (typeof req.body.requirePrepayment !== "boolean") {
       res.status(400).json({ error: "Choose whether this customer requires prepayment" });

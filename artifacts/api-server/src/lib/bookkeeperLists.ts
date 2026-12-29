@@ -360,20 +360,35 @@ export async function listInvoiceIntakeForBookkeeper(
   change?: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
   const page = readPage(change);
-  const totalResult = await db.execute(sql`
-    SELECT count(*)::int AS n FROM vendor_invoice_records
-    WHERE company_id = ${tenantId} AND archived_at IS NULL
-  `);
-  const result = await db.execute(sql`
-    SELECT id, invoice_number AS "invoiceNumber", payment_status AS "paymentStatus", vendor_id AS "vendorId"
-    ${dollars ? sql`, total_amount AS "totalAmount"` : sql``}
-    FROM vendor_invoice_records
-    WHERE company_id = ${tenantId} AND archived_at IS NULL
-    ORDER BY created_at DESC
-    LIMIT ${page.limit} OFFSET ${page.offset}
-  `);
-  const total = Number((totalResult.rows[0] as { n?: number } | undefined)?.n ?? 0);
-  return pageResult(result.rows as Array<Record<string, unknown>>, total, page);
+  try {
+    const totalResult = await db.execute(sql`
+      SELECT count(*)::int AS n FROM vendor_invoice_records
+      WHERE company_id = ${tenantId} AND archived_at IS NULL
+    `);
+    const result = await db.execute(sql`
+      SELECT id, invoice_number AS "invoiceNumber", payment_status AS "paymentStatus", vendor_id AS "vendorId"
+      ${dollars ? sql`, total_amount AS "totalAmount"` : sql``}
+      FROM vendor_invoice_records
+      WHERE company_id = ${tenantId} AND archived_at IS NULL
+      ORDER BY created_at DESC
+      LIMIT ${page.limit} OFFSET ${page.offset}
+    `);
+    const total = Number((totalResult.rows[0] as { n?: number } | undefined)?.n ?? 0);
+    const records = (result.rows as Array<Record<string, unknown>>).map((row) => ({
+      id: row.id,
+      invoiceNumber: row.invoiceNumber ?? null,
+      paymentStatus: row.paymentStatus ?? null,
+      vendorId: row.vendorId == null ? null : Number(row.vendorId),
+      ...(dollars ? { totalAmount: Number(row.totalAmount ?? 0) } : {}),
+    }));
+    return pageResult(records, total, page);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (/does not exist/i.test(message) || (error as { code?: string }).code === "42P01" || (error as { code?: string }).code === "42703") {
+      return pageResult([], 0, page);
+    }
+    throw error;
+  }
 }
 
 export async function stripeIsUsed(tenantId: number): Promise<boolean> {

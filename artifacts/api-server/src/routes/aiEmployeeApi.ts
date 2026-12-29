@@ -51,12 +51,15 @@ router.post("/ai-employee-api/v1/work", async (req, res): Promise<void> => {
   if (area === "invoiceIntake" && typeof req.body?.recordId === "string" && req.body.recordId.trim()) {
     change = { ...(change ?? {}), invoiceId: change?.invoiceId ?? req.body.recordId.trim() };
   }
-  if (mode === "view" && (area === "jobs" || area === "visits")) {
+  if (mode === "view" && (area === "jobs" || area === "visits" || area === "invoiceIntake")) {
     const merged = { ...(change ?? {}) };
-    for (const key of [
-      "status", "startDate", "endDate", "completedStartDate", "completedEndDate", "customerId",
-      "billingKind", "invoiced", "page", "limit", "kind", "list",
-    ] as const) {
+    const keys = area === "invoiceIntake"
+      ? (["page", "limit"] as const)
+      : ([
+        "status", "startDate", "endDate", "completedStartDate", "completedEndDate", "customerId",
+        "billingKind", "invoiced", "page", "limit", "kind", "list",
+      ] as const);
+    for (const key of keys) {
       if (req.body?.[key] !== undefined && merged[key] === undefined) merged[key] = req.body[key];
     }
     if (Object.keys(merged).length > 0) change = merged;

@@ -331,6 +331,7 @@ export async function crmWork(input: {
         employeeId: 0,
         mode: "view",
         recordId: input.recordId,
+        recordKey: input.recordKey,
         change: input.change,
         reportAmounts: input.reportAmounts,
       });

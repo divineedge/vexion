@@ -474,6 +474,34 @@ export async function rememberInvoiceExpense(companyId: number, invoiceId: strin
   await db.execute(sql`UPDATE vendor_invoice_records SET expense_id=${expenseId} WHERE id=${invoiceId} AND company_id=${companyId}`);
 }
 
+export async function invoiceIsArchived(companyId: number, invoiceId: string): Promise<boolean | null> {
+  if (!isInvoiceId(invoiceId)) return null;
+  try {
+    const found = await db.execute(sql`
+      SELECT archived_at AS "archivedAt" FROM vendor_invoice_records
+      WHERE id = ${invoiceId} AND company_id = ${companyId}
+      LIMIT 1
+    `);
+    const row = found.rows[0] as { archivedAt?: unknown } | undefined;
+    if (!row) return null;
+    return row.archivedAt != null;
+  } catch (error) {
+    if (schemaNotReady(error)) return null;
+    throw error;
+  }
+}
+
+export async function archiveVendorInvoice(companyId: number, invoiceId: string) {
+  if (!isInvoiceId(invoiceId)) throw new InvoiceHistoryError(400, "Choose an uploaded invoice");
+  const updated = await db.execute(sql`
+    UPDATE vendor_invoice_records SET archived_at = now()
+    WHERE id = ${invoiceId} AND company_id = ${companyId} AND archived_at IS NULL
+    RETURNING id
+  `);
+  if (!updated.rows[0]) throw new InvoiceHistoryError(404, "Invoice not found");
+  return { id: invoiceId, archived: true };
+}
+
 export function invoiceIdFromChange(change: Record<string, unknown> | undefined, recordId?: unknown): string | null {
   return invoiceIdFrom(change?.invoiceId) ?? invoiceIdFrom(change?.id) ?? invoiceIdFrom(recordId);
 }

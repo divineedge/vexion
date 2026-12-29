@@ -1,12 +1,19 @@
 import { saveDraft } from "./aiEmployeeDrafts";
+import { listInvoiceIntakeForBookkeeper } from "./bookkeeperLists";
 import {
   InvoiceHistoryError,
+  archiveVendorInvoice,
   deleteVendorInvoice,
   invoiceIdFromChange,
+  invoiceIsArchived,
   listVendorInvoices,
   updateVendorInvoice,
   viewVendorInvoice,
 } from "./vendorInvoiceHistory";
+
+export function wantsPagedInvoiceIntake(change: Record<string, unknown> | undefined): boolean {
+  return change != null && (change.page !== undefined || change.limit !== undefined);
+}
 
 type WorkResult =
   | { ok: true; data: Record<string, unknown>; commit?: () => Promise<Record<string, unknown>> }
@@ -26,6 +33,14 @@ export async function buildInvoiceIntakeDraft(
   if (!invoiceId) return { ok: false, status: 400, error: "invoiceId is required" };
   try {
     const current = await viewVendorInvoice(tenantId, invoiceId, { dollars: true, includeChoices: false });
+    if (input.action === "archive") {
+      if (await invoiceIsArchived(tenantId, invoiceId)) return { ok: false, status: 404, error: "Invoice not found" };
+      return {
+        ok: true,
+        targetId: null,
+        payload: { area: "invoiceIntake", invoiceId, action: "archive", name: current.invoiceNumber || invoiceId },
+      };
+    }
     if (input.action === "delete") {
       if (input.confirm !== true) return { ok: false, status: 400, error: "Confirm that you want to delete this invoice." };
       if (current.importedIntoInventory && input.confirmInventory !== true) {
@@ -66,6 +81,9 @@ export async function buildInvoiceIntakeDraft(
 export async function applyInvoiceIntakeChange(tenantId: number, payload: Record<string, unknown>): Promise<Record<string, unknown>> {
   const invoiceId = invoiceIdFromChange(payload);
   if (!invoiceId) throw new InvoiceHistoryError(400, "invoiceId is required");
+  if (payload.action === "archive") {
+    return archiveVendorInvoice(tenantId, invoiceId);
+  }
   if (payload.action === "delete") {
     return deleteVendorInvoice(tenantId, invoiceId, { confirm: payload.confirm === true, confirmInventory: payload.confirmInventory === true });
   }
@@ -77,12 +95,16 @@ export async function invoiceIntakeWork(input: {
   employeeId: number;
   mode: "view" | "edit";
   recordId?: number;
+  recordKey?: string;
   change?: Record<string, unknown>;
   draftOnly?: boolean;
   reportAmounts?: boolean;
 }): Promise<WorkResult> {
   const dollars = input.reportAmounts === true;
-  const invoiceId = invoiceIdFromChange(input.change, undefined);
+  const change = input.recordKey && !invoiceIdFromChange(input.change)
+    ? { ...(input.change ?? {}), invoiceId: input.recordKey }
+    : input.change;
+  const invoiceId = invoiceIdFromChange(change, input.recordKey);
   try {
     if (input.mode === "view") {
       if (invoiceId) {
@@ -92,9 +114,12 @@ export async function invoiceIntakeWork(input: {
         });
         return { ok: true, data: record as Record<string, unknown> };
       }
+      if (wantsPagedInvoiceIntake(change)) {
+        return { ok: true, data: await listInvoiceIntakeForBookkeeper(input.tenantId, dollars, change) };
+      }
       return { ok: true, data: await listVendorInvoices(input.tenantId, { dollars }) };
     }
-    const built = await buildInvoiceIntakeDraft(input.tenantId, input.change);
+    const built = await buildInvoiceIntakeDraft(input.tenantId, change);
     if (!built.ok) return built;
     if (input.draftOnly) {
       const draft = await saveDraft({

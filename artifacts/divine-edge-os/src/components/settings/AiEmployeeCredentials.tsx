@@ -41,7 +41,7 @@ export function AiEmployeeCodesDialog({
 
   return (
     <Dialog open={!!revealed} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent data-testid="ai-employee-codes-dialog">
+      <DialogContent className="max-w-xl" data-testid="ai-employee-codes-dialog">
         <DialogHeader>
           <DialogTitle>{revealed?.employeeName ?? 'AI employee'} codes</DialogTitle>
           <DialogDescription>
@@ -94,6 +94,54 @@ function BotAddress() {
         <Button type="button" variant="outline" onClick={() => { void copy(); }}>Copy</Button>
       </div>
       <p className="text-xs text-muted-foreground">Give this address to the bot with the API code and access code. Use {address}/me and {address}/work.</p>
+      <StaffMessageExamples address={address} />
+    </div>
+  );
+}
+
+function StaffMessageExamples({ address }: { address: string }) {
+  const examples = [
+    {
+      label: 'List staff',
+      body: '{"area":"staffMessages","mode":"view"}',
+    },
+    {
+      label: 'List messages',
+      body: '{"area":"staffMessages","mode":"view"}',
+    },
+    {
+      label: 'Open one conversation',
+      body: '{"area":"staffMessages","mode":"view","recordId":4}',
+    },
+    {
+      label: 'Send a message',
+      body: '{"area":"staffMessages","mode":"edit","change":{"body":"Hello","threadUserId":12}}',
+    },
+  ];
+  const copy = async (value: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success(`${label} copied`);
+    } catch {
+      toast.error('Could not copy');
+    }
+  };
+  return (
+    <div className="space-y-2 rounded-md border p-2" data-testid="ai-employee-api-examples">
+      <p className="text-xs text-muted-foreground">
+        Staff Messages needs Read, Draft write, or Write. POST {address}/work with Authorization Bearer API code and header x-access-code.
+        List staff and list messages use the same view request. recipients has each staff member id and name. records has conversation id and title. Message bodies stay off on Read.
+        Replace threadUserId with the staff id from that list.
+      </p>
+      {examples.map((example) => (
+        <div key={example.label} className="space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <Label className="text-xs">{example.label}</Label>
+            <Button type="button" variant="outline" size="sm" onClick={() => { void copy(example.body, example.label); }}>Copy</Button>
+          </div>
+          <pre className="overflow-x-auto rounded bg-muted p-2 font-mono text-[11px] leading-4">{example.body}</pre>
+        </div>
+      ))}
     </div>
   );
 }

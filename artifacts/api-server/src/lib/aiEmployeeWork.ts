@@ -19,6 +19,7 @@ import { catalogWork, isCatalogArea, listCatalog, viewCatalog } from "./aiEmploy
 import { buildDraftPayload, createKindFor, draftWriteKindFor, saveDraft, type DraftKind } from "./aiEmployeeDrafts";
 import { loadCustomerReviews } from "./customerReviews";
 import { listJobCompletionPhotos } from "./completionPhotos";
+import { readStaffRecipientId, replyStaffConversation, sendDirectStaffMessage } from "./staffMessageDelivery";
 
 type WorkResult = { ok: true; data: Record<string, unknown>; commit?: () => Promise<Record<string, unknown>> } | { ok: false; status: number; error: string };
 
@@ -399,10 +400,15 @@ async function staffMessageWork(input: {
     return draftWork(input.tenantId, input.employeeId, "area_change", input.recordId, change, true);
   }
   const body = typeof change.body === "string" ? change.body.trim() : (typeof change.name === "string" ? change.name.trim() : "");
-  if (!body) return { ok: false, status: 400, error: "body is required" };
   const conversationId = Number.isInteger(input.recordId) && (input.recordId ?? 0) > 0 ? input.recordId : undefined;
   const recipientId = readStaffRecipientId(change);
-  if (!conversationId && !recipientId) return { ok: false, status: 400, error: "body and threadUserId are required" };
+  if (!body || (!conversationId && !recipientId)) {
+    return {
+      ok: false,
+      status: 400,
+      error: 'Send a staff message with change: {"body":"Hello","threadUserId":12}. List staff first with {"area":"staffMessages","mode":"view"} and use a recipient id from recipients.',
+    };
+  }
   return {
     ok: true,
     data: { area: "staffMessages", body, threadUserId: recipientId, conversationId: conversationId ?? null },

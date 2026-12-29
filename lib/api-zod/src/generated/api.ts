@@ -14184,6 +14184,10 @@ export const CreateEstimateSetupIntentResponse = zod.object({
  * @summary List visits
  */
 export const ListVisitsQueryParams = zod.object({
+  "propertyId": zod.coerce.number().optional(),
+  "status": zod.coerce.string().optional(),
+  "startDate": zod.coerce.string().optional(),
+  "endDate": zod.coerce.string().optional(),
   "date": zod.coerce.string().optional(),
   "assigneeId": zod.coerce.number().int().optional(),
   "customerId": zod.coerce.number().int().optional()

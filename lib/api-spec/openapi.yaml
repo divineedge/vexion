@@ -7113,6 +7113,25 @@ paths:
           in: query
           schema:
             type: integer
+        - name: propertyId
+          in: query
+          schema:
+            type: integer
+        - name: status
+          in: query
+          schema:
+            type: string
+          description: upcoming or completed. Visits use completedAt; they have no cancelled status.
+        - name: startDate
+          in: query
+          schema:
+            type: string
+          description: Inclusive YYYY-MM-DD calendar day or ISO-8601 timestamp for scheduledAt.
+        - name: endDate
+          in: query
+          schema:
+            type: string
+          description: Inclusive YYYY-MM-DD calendar day, or exclusive ISO-8601 timestamp, for scheduledAt.
       responses:
         "200":
           description: List of visits

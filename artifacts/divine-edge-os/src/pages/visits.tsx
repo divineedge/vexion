@@ -58,6 +58,8 @@ export default function VisitsPage() {
   const [createFollowUp, setCreateFollowUp] = useState(false);
   const [visitSearch, setVisitSearch] = useState('');
   const [visitStatusFilter, setVisitStatusFilter] = useState<'all' | 'upcoming' | 'completed'>('all');
+  const [visitStartDate, setVisitStartDate] = useState('');
+  const [visitEndDate, setVisitEndDate] = useState('');
 
   // Read URL search params to support prefill and auto-open
   const { prefillCustomerId, prefillPropertyId, openVisitId } = React.useMemo(() => {
@@ -89,8 +91,13 @@ export default function VisitsPage() {
     if (openVisitId) setSelectedId(openVisitId);
   }, [prefillCustomerId, prefillPropertyId, openVisitId]);
 
-  const visitsQuery = prefillPropertyId ? { propertyId: parseInt(prefillPropertyId, 10) } : {};
-  const { data: visits, isLoading } = useListVisits(visitsQuery as any, { query: { queryKey: getListVisitsQueryKey(visitsQuery as any) } });
+  const visitsQuery = {
+    ...(prefillPropertyId ? { propertyId: parseInt(prefillPropertyId, 10) } : {}),
+    ...(visitStatusFilter !== 'all' ? { status: visitStatusFilter } : {}),
+    ...(visitStartDate ? { startDate: visitStartDate } : {}),
+    ...(visitEndDate ? { endDate: visitEndDate } : {}),
+  };
+  const { data: visits, isLoading } = useListVisits(visitsQuery, { query: { queryKey: getListVisitsQueryKey(visitsQuery) } });
   const { data: selectedVisit } = useGetVisit(selectedId!, {
     query: { enabled: selectedId != null, queryKey: getGetVisitQueryKey(selectedId!) },
   });
@@ -202,32 +209,39 @@ export default function VisitsPage() {
         )}
       </div>
 
-      {/* Search + status filter bar */}
-      {visits && visits.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative max-w-sm">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
-            <Input
-              title="Search visits by customer name, address, or note"
-              placeholder="Search visits…"
-              className="pl-9"
-              value={visitSearch}
-              onChange={e => setVisitSearch(e.target.value)}
-            />
-          </div>
-          <Select value={visitStatusFilter} onValueChange={v => setVisitStatusFilter(v as typeof visitStatusFilter)}>
-            <SelectTrigger className="w-36 h-9 text-sm" title="Filter visits by completion status"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Visits</SelectItem>
-              <SelectItem value="upcoming">Upcoming Only</SelectItem>
-              <SelectItem value="completed">Completed Only</SelectItem>
-            </SelectContent>
-          </Select>
-          {(visitSearch || visitStatusFilter !== 'all') && (
-            <button className="text-xs text-muted-foreground hover:text-foreground" onClick={() => { setVisitSearch(''); setVisitStatusFilter('all'); }}>Clear</button>
-          )}
+      {/* Search + status + date filter bar */}
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="relative max-w-sm">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+          <Input
+            title="Search visits by customer name, address, or note"
+            placeholder="Search visits…"
+            className="pl-9"
+            value={visitSearch}
+            onChange={e => setVisitSearch(e.target.value)}
+            data-testid="input-visits-search"
+          />
         </div>
-      )}
+        <Select value={visitStatusFilter} onValueChange={v => setVisitStatusFilter(v as typeof visitStatusFilter)}>
+          <SelectTrigger className="w-40 h-9 text-sm" title="Filter visits by completion status" data-testid="select-visits-status"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Visits</SelectItem>
+            <SelectItem value="upcoming">Upcoming Only</SelectItem>
+            <SelectItem value="completed">Completed Only</SelectItem>
+          </SelectContent>
+        </Select>
+        <label className="text-xs text-muted-foreground space-y-1">
+          <span>From</span>
+          <Input type="date" value={visitStartDate} onChange={e => setVisitStartDate(e.target.value)} data-testid="input-visits-start" />
+        </label>
+        <label className="text-xs text-muted-foreground space-y-1">
+          <span>To</span>
+          <Input type="date" value={visitEndDate} onChange={e => setVisitEndDate(e.target.value)} data-testid="input-visits-end" />
+        </label>
+        {(visitSearch || visitStatusFilter !== 'all' || visitStartDate || visitEndDate) && (
+          <button className="text-xs text-muted-foreground hover:text-foreground h-9" onClick={() => { setVisitSearch(''); setVisitStatusFilter('all'); setVisitStartDate(''); setVisitEndDate(''); }}>Clear</button>
+        )}
+      </div>
 
       {isLoading ? (
         <div className="py-12 text-center text-muted-foreground">Loading visits...</div>

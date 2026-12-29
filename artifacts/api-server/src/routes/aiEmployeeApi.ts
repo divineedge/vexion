@@ -42,9 +42,16 @@ router.post("/ai-employee-api/v1/work", async (req, res): Promise<void> => {
     return;
   }
   const recordId = req.body?.recordId === undefined || req.body?.recordId === null ? undefined : Number(req.body.recordId);
-  const change = req.body?.change && typeof req.body.change === "object" && !Array.isArray(req.body.change)
+  let change = req.body?.change && typeof req.body.change === "object" && !Array.isArray(req.body.change)
     ? req.body.change as Record<string, unknown>
     : undefined;
+  if (mode === "view" && (area === "jobs" || area === "visits")) {
+    const merged = { ...(change ?? {}) };
+    for (const key of ["status", "startDate", "endDate"] as const) {
+      if (req.body?.[key] !== undefined && merged[key] === undefined) merged[key] = req.body[key];
+    }
+    if (Object.keys(merged).length > 0) change = merged;
+  }
   let prepared: Awaited<ReturnType<typeof prepareAiWork>>;
   try {
     prepared = await prepareAiWork({

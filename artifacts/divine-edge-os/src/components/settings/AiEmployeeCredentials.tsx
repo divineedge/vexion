@@ -96,6 +96,7 @@ function BotAddress() {
       <p className="text-xs text-muted-foreground">Give this address to the bot with the API code and access code. Use {address}/me and {address}/work.</p>
       <StaffMessageExamples address={address} />
       <CustomerReviewExamples address={address} />
+      <JobsVisitsExamples address={address} />
     </div>
   );
 }
@@ -172,6 +173,54 @@ function CustomerReviewExamples({ address }: { address: string }) {
         Customer reviews needs Read, Draft write, or Write. Customers can stay Read. POST {address}/work with Authorization Bearer API code and header x-access-code.
         This path changes only Google review left, Facebook review left, and the last review request date and channel. Draft write waits for approval.
         Replace recordId with the customer id.
+      </p>
+      {examples.map((example) => (
+        <div key={example.label} className="space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <Label className="text-xs">{example.label}</Label>
+            <Button type="button" variant="outline" size="sm" onClick={() => { void copy(example.body, example.label); }}>Copy</Button>
+          </div>
+          <pre className="overflow-x-auto rounded bg-muted p-2 font-mono text-[11px] leading-4">{example.body}</pre>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function JobsVisitsExamples({ address }: { address: string }) {
+  const examples = [
+    {
+      label: 'List jobs',
+      body: '{"area":"jobs","mode":"view"}',
+    },
+    {
+      label: 'List completed jobs in a date range',
+      body: '{"area":"jobs","mode":"view","change":{"status":"completed","startDate":"2026-12-01","endDate":"2026-12-31"}}',
+    },
+    {
+      label: 'List visits',
+      body: '{"area":"visits","mode":"view"}',
+    },
+    {
+      label: 'List completed visits in a date range',
+      body: '{"area":"visits","mode":"view","change":{"status":"completed","startDate":"2026-12-01","endDate":"2026-12-31"}}',
+    },
+  ];
+  const copy = async (value: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success(`${label} copied`);
+    } catch {
+      toast.error('Could not copy');
+    }
+  };
+  return (
+    <div className="space-y-2 rounded-md border p-2" data-testid="ai-employee-jobs-visits-examples">
+      <p className="text-xs text-muted-foreground">
+        Jobs needs the Schedule grant. Visits needs the Visits grant. POST {address}/work with Authorization Bearer API code and header x-access-code.
+        Job status can be scheduled, waitlist, in_progress, completed, on_hold, or cancelled.
+        Visit status can be upcoming or completed. startDate and endDate are YYYY-MM-DD and include both days.
+        Job prices stay off unless Include dollar amounts is on.
       </p>
       {examples.map((example) => (
         <div key={example.label} className="space-y-1">

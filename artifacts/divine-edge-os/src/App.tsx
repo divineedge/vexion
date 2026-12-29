@@ -45,6 +45,7 @@ import VendorsPage from '@/pages/vendors';
 import VendorDocumentsPage from '@/pages/vendor-documents';
 import FormsPage from '@/pages/forms';
 import VisitsPage from '@/pages/visits';
+import JobsPage from '@/pages/jobs';
 import EstimatePublicPage from '@/pages/estimate-public';
 import InvoicePublicPage from '@/pages/invoice-public';
 import ReviewsPage from '@/pages/reviews';
@@ -139,6 +140,7 @@ function ProtectedRoutes() {
         <Route path="/vendors" component={VendorsPage} />
         <Route path="/forms" component={FormsPage} />
         <Route path="/visits" component={VisitsPage} />
+        <Route path="/jobs" component={JobsPage} />
         <Route path="/reviews" component={ReviewsPage} />
         <Route path="/plans/:id" component={PlanDetailPage} />
         <Route path="/plans" component={PlansDashboardPage} />

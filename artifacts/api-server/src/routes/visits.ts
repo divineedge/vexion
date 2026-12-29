@@ -2,7 +2,8 @@ import { paymentGuardedJobInsert } from "../lib/paymentPolicy";
 import { Router, type IRouter } from "express";
 import { db, visitsTable, estimatesTable, jobsTable, customersTable, propertiesTable, usersTable,subTimersTable } from "@workspace/db";
 import { readVisitClock,startVisitClock,stopVisitClock } from "../lib/visitClock";
-import { eq, and, sql, desc } from "drizzle-orm";
+import { eq, and, sql, desc, isNotNull, isNull } from "drizzle-orm";
+import { endBoundSql, parseListFilters, startBoundSql, VISIT_LIST_STATUSES } from "../lib/aiEmployeeListFilters";
 import { getTenantId, getUserId } from "../lib/tenantHelper";
 import { getCallerRole } from "../lib/roles";
 import { requireVerifiedStaff } from "../lib/verifiedStaff";
@@ -67,7 +68,7 @@ function formatVisit(
 router.get("/visits", requireVerifiedStaff, async (req, res): Promise<void> => {
   const tenantId = res.locals.staffTenantId as number;
   const userId = res.locals.staffUserId as number;
-  const { date, assigneeId, customerId } = req.query as Record<string, string>;
+  const { date, assigneeId, customerId, propertyId, status, startDate, endDate } = req.query as Record<string, string>;
 
   let where = eq(visitsTable.tenantId, tenantId) as ReturnType<typeof eq>;
   const callerRole = await getCallerRole(tenantId, userId);
@@ -77,12 +78,23 @@ router.get("/visits", requireVerifiedStaff, async (req, res): Promise<void> => {
     where = and(where, eq(visitsTable.assigneeId, parseInt(assigneeId, 10))) as typeof where;
   }
   if (customerId) where = and(where, eq(visitsTable.customerId, parseInt(customerId, 10))) as typeof where;
+  if (propertyId && /^\d+$/.test(propertyId)) where = and(where, eq(visitsTable.propertyId, parseInt(propertyId, 10))) as typeof where;
+  const parsed = parseListFilters({ status, startDate, endDate }, VISIT_LIST_STATUSES);
+  if (!parsed.ok) { res.status(400).json({ error: parsed.error }); return; }
+  if (parsed.filters.status === "completed") where = and(where, isNotNull(visitsTable.completedAt)) as typeof where;
+  if (parsed.filters.status === "upcoming") where = and(where, isNull(visitsTable.completedAt)) as typeof where;
   if (date) {
     if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||Number.isNaN(Date.parse(date+"T12:00:00Z"))||new Date(date+"T12:00:00Z").toISOString().slice(0,10)!==date){res.status(400).json({error:"Choose a valid calendar day"});return;}
     const company=await db.execute(sql`SELECT timezone FROM tenants WHERE id=${tenantId}`);
     const zone=String(company.rows[0]?.timezone||"UTC");
     where=and(where,sql`${visitsTable.scheduledAt} >= (${date}::date::timestamp AT TIME ZONE ${zone})`,
       sql`${visitsTable.scheduledAt} < ((${date}::date+1)::timestamp AT TIME ZONE ${zone})`) as typeof where;
+  }
+  if (parsed.filters.start || parsed.filters.end) {
+    const company=await db.execute(sql`SELECT timezone FROM tenants WHERE id=${tenantId}`);
+    const zone=String(company.rows[0]?.timezone||"UTC");
+    if (parsed.filters.start) where = and(where, startBoundSql(visitsTable.scheduledAt, parsed.filters.start, zone)) as typeof where;
+    if (parsed.filters.end) where = and(where, endBoundSql(visitsTable.scheduledAt, parsed.filters.end, zone)) as typeof where;
   }
 
   const rows = await db

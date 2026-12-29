@@ -9,6 +9,8 @@ export const customersTable = pgTable("customers", {
   acquisitionRewardSnapshot: jsonb("acquisition_reward_snapshot"),
   referralShareToken: text("referral_share_token"),
   paymentPolicy: jsonb("payment_policy"),
+  /** Invoice due days for this customer. Existing rows stay Net 7. */
+  paymentTermsDays: integer("payment_terms_days").notNull().default(7),
   id: serial("id").primaryKey(),
   tenantId: integer("tenant_id").notNull().references(() => tenantsTable.id),
   name: text("name").notNull(),

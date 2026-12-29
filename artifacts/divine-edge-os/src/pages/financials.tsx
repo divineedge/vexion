@@ -1352,6 +1352,22 @@ function EditInvoiceSheet({ invoiceId, onClose, onRestored, autoOpenSend }: { in
                       <td className="px-4 py-2" colSpan={3}><span className="font-bold">Total</span></td>
                       <td className="px-4 py-2 text-right font-bold text-primary">${(invoice as any).total?.toFixed(2)}</td>
                     </tr>
+                    <tr>
+                      <td className="px-4 py-1" colSpan={3}><span className="text-xs text-muted-foreground">Amount paid</span></td>
+                      <td className="px-4 py-1 text-right text-xs text-muted-foreground">${Number((invoice as any).amountPaid ?? 0).toFixed(2)}</td>
+                    </tr>
+                    <tr>
+                      <td className="px-4 py-1" colSpan={3}><span className="text-xs text-muted-foreground">Balance</span></td>
+                      <td className="px-4 py-1 text-right text-xs text-muted-foreground">${Number((invoice as any).balanceDue ?? (invoice as any).total ?? 0).toFixed(2)}</td>
+                    </tr>
+                    <tr>
+                      <td className="px-4 py-1" colSpan={3}><span className="text-xs text-muted-foreground">Late fee</span></td>
+                      <td className="px-4 py-1 text-right text-xs text-muted-foreground">${Number((invoice as any).lateFee ?? (invoice as any).lateFeeAmount ?? 0).toFixed(2)}</td>
+                    </tr>
+                    <tr>
+                      <td className="px-4 py-1" colSpan={3}><span className="text-xs text-muted-foreground">Interest</span></td>
+                      <td className="px-4 py-1 text-right text-xs text-muted-foreground">${Number((invoice as any).interestAmount ?? 0).toFixed(2)}</td>
+                    </tr>
                     {(Number((invoice as any).creditApplied ?? 0) > 0 || Number((invoice as any).depositApplied ?? 0) > 0) && (
                       <>
                         {Number((invoice as any).creditApplied ?? 0) > 0 && (
@@ -1546,6 +1562,9 @@ export default function FinancialsPage() {
   useEffect(() => { if (initialTab === 'vendors') setLocation('/vendors'); }, [initialTab, setLocation]);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [invoiceStart, setInvoiceStart] = useState('');
+  const [invoiceEnd, setInvoiceEnd] = useState('');
+  const [invoiceCustomer, setInvoiceCustomer] = useState('all');
   const [showArchivedInvoices, setShowArchivedInvoices] = useState(false);
   const [createInvoiceOpen, setCreateInvoiceOpen] = useState(false);
   const [editInvoiceId, setEditInvoiceId] = useState<number | null>(null);
@@ -1577,6 +1596,10 @@ export default function FinancialsPage() {
   const { data: stopFlags } = useListStopServiceFlags(undefined, { query: { queryKey: getListStopServiceFlagsQueryKey() } });
   const { data: cancelRequests } = useListPlanCancelRequests(undefined, { query: { queryKey: getListPlanCancelRequestsQueryKey() } });
   const { data: settings } = useGetTenantSettings({ query: { queryKey: getGetTenantSettingsQueryKey() } });
+  const { data: paymentsLedger } = useQuery({
+    queryKey: ['/api/payments'],
+    queryFn: () => customFetch<{ stripeUsed?: boolean; payments?: Array<Record<string, unknown>>; payouts?: Array<Record<string, unknown>> }>('/api/payments'),
+  });
 
   const runNow = useRunRecurringTemplateNow();
   const deleteTemplate = useDeleteRecurringTemplate();
@@ -1619,6 +1642,10 @@ export default function FinancialsPage() {
   const filteredInvoices = (invoices ?? []).filter(inv => {
     if (showArchivedInvoices ? !(inv as any).archivedAt : !!(inv as any).archivedAt) return false;
     if (statusFilter !== 'all' && inv.status !== statusFilter) return false;
+    if (invoiceCustomer !== 'all' && String(inv.customerId) !== invoiceCustomer) return false;
+    const issued = (inv as any).invoiceDate || (inv as any).createdAt;
+    if (invoiceStart && issued && String(issued).slice(0, 10) < invoiceStart) return false;
+    if (invoiceEnd && issued && String(issued).slice(0, 10) > invoiceEnd) return false;
     if (search) {
       const q = search.toLowerCase();
       const invAny = inv as any;
@@ -1737,6 +1764,7 @@ export default function FinancialsPage() {
           <TabsTrigger value="passthrough" data-testid="tab-passthrough">Pass-through</TabsTrigger>
           <TabsTrigger value="kits" data-testid="tab-kits">Kits</TabsTrigger>
           <TabsTrigger value="recurring">Recurring Templates {(templates ?? []).length > 0 ? `(${(templates ?? []).length})` : ''}</TabsTrigger>
+          <TabsTrigger value="payments" data-testid="tab-payments">Payments</TabsTrigger>
           {pendingStopFlags.length > 0 && (
             <TabsTrigger value="flags">
               Stop-Service Flags
@@ -1774,6 +1802,17 @@ export default function FinancialsPage() {
                 <SelectItem value="cancelled">Cancelled</SelectItem>
               </SelectContent>
             </Select>
+            <Select value={invoiceCustomer} onValueChange={setInvoiceCustomer}>
+              <SelectTrigger className="h-9 w-44" data-testid="select-invoice-customer"><SelectValue placeholder="All customers" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All customers</SelectItem>
+                {customerOptions.map(customer => (
+                  <SelectItem key={customer.id} value={String(customer.id)}>{customer.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Input type="date" value={invoiceStart} onChange={e => setInvoiceStart(e.target.value)} className="h-9 w-40" data-testid="input-invoice-start" />
+            <Input type="date" value={invoiceEnd} onChange={e => setInvoiceEnd(e.target.value)} className="h-9 w-40" data-testid="input-invoice-end" />
           </div>
 
           <Card>
@@ -1783,18 +1822,23 @@ export default function FinancialsPage() {
                   <TableRow>
                     <TableHead>Invoice #</TableHead>
                     <TableHead>Customer</TableHead>
+                    <TableHead>Line items</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Invoice Date</TableHead>
                     <TableHead>Due Date</TableHead>
                     <TableHead className="text-right">Total</TableHead>
+                    <TableHead className="text-right">Paid</TableHead>
+                    <TableHead className="text-right">Balance</TableHead>
+                    <TableHead className="text-right">Late fee</TableHead>
+                    <TableHead className="text-right">Interest</TableHead>
                     <TableHead />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {invoicesLoading ? (
-                    <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">Loading…</TableCell></TableRow>
+                    <TableRow><TableCell colSpan={12} className="text-center py-8 text-muted-foreground">Loading…</TableCell></TableRow>
                   ) : filteredInvoices.length === 0 ? (
-                    <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">No invoices found.</TableCell></TableRow>
+                    <TableRow><TableCell colSpan={12} className="text-center py-8 text-muted-foreground">No invoices found.</TableCell></TableRow>
                   ) : filteredInvoices.map(inv => {
                     const invAny = inv as any;
                     return (
@@ -1809,6 +1853,11 @@ export default function FinancialsPage() {
                             </div>
                           )}
                         </TableCell>
+                        <TableCell className="text-xs text-muted-foreground max-w-[14rem]">
+                          {(Array.isArray(invAny.lineItems) ? invAny.lineItems : []).map((line: { description?: string; serviceName?: string; total?: number }, index: number) => (
+                            <div key={index}>{line.serviceName || line.description || 'Item'}{line.total != null ? ` · $${Number(line.total).toFixed(2)}` : ''}</div>
+                          ))}
+                        </TableCell>
                         <TableCell>
                           <Badge className={`${STATUS_COLORS[inv.status] ?? ''} border text-xs capitalize`}>{inv.status}</Badge>
                         </TableCell>
@@ -1820,16 +1869,52 @@ export default function FinancialsPage() {
                         </TableCell>
                         <TableCell className="text-right font-semibold">
                           ${inv.total.toFixed(2)}
-                          {(Number(invAny.creditApplied ?? 0) > 0 || Number(invAny.depositApplied ?? 0) > 0) && (
-                            <div className="text-[11px] font-normal text-emerald-700">due ${Number(invAny.balanceDue ?? inv.total).toFixed(2)}</div>
-                          )}
                         </TableCell>
+                        <TableCell className="text-right text-sm">${Number(invAny.amountPaid ?? 0).toFixed(2)}</TableCell>
+                        <TableCell className="text-right text-sm">${Number(invAny.balanceDue ?? inv.total).toFixed(2)}</TableCell>
+                        <TableCell className="text-right text-sm">${Number(invAny.lateFee ?? invAny.lateFeeAmount ?? 0).toFixed(2)}</TableCell>
+                        <TableCell className="text-right text-sm">${Number(invAny.interestAmount ?? 0).toFixed(2)}</TableCell>
                         <TableCell className="w-8">
                           <Eye className="w-4 h-4 text-muted-foreground" />
                         </TableCell>
                       </TableRow>
                     );
                   })}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="payments" className="space-y-4 focus-visible:outline-none">
+          <Card>
+            <CardContent className="p-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Kind</TableHead>
+                    <TableHead>Date</TableHead>
+                    <TableHead>Customer</TableHead>
+                    <TableHead>Invoice</TableHead>
+                    <TableHead className="text-right">Amount</TableHead>
+                    <TableHead className="text-right">Fee</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {paymentsLedger?.stripeUsed === false ? (
+                    <TableRow><TableCell colSpan={6} className="text-center py-8 text-muted-foreground">Stripe is not used for this business, so there are no payments or payouts to show.</TableCell></TableRow>
+                  ) : [...(paymentsLedger?.payments ?? []), ...(paymentsLedger?.payouts ?? [])].length === 0 ? (
+                    <TableRow><TableCell colSpan={6} className="text-center py-8 text-muted-foreground">No payments or payouts yet.</TableCell></TableRow>
+                  ) : [...(paymentsLedger?.payments ?? []), ...(paymentsLedger?.payouts ?? [])].map((row, index) => (
+                    <TableRow key={`${row.kind}-${row.id ?? index}`}>
+                      <TableCell className="capitalize">{String(row.kind ?? '')}</TableCell>
+                      <TableCell className="text-sm text-muted-foreground">{row.date ? new Date(String(row.date)).toLocaleDateString() : '—'}</TableCell>
+                      <TableCell>{row.customer ? String(row.customer) : row.customerId != null ? `Customer ${row.customerId}` : '—'}</TableCell>
+                      <TableCell>{row.invoiceId != null ? String(row.invoiceId) : '—'}</TableCell>
+                      <TableCell className="text-right">{row.amount != null ? `$${Number(row.amount).toFixed(2)}` : '—'}</TableCell>
+                      <TableCell className="text-right">{row.fee != null ? `$${Number(row.fee).toFixed(2)}` : '—'}</TableCell>
+                    </TableRow>
+                  ))}
                 </TableBody>
               </Table>
             </CardContent>

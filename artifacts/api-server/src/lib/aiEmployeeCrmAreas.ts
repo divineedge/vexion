@@ -21,6 +21,7 @@ import {
   websiteIntakeSubmissionsTable,
 } from "@workspace/db";
 import { loadCustomerReviews } from "./customerReviews";
+import { listInvoiceIntakeForBookkeeper, listPlansForBookkeeper } from "./bookkeeperLists";
 
 export const CRM_AREAS = [
   "dashboard",
@@ -72,7 +73,7 @@ export function crmCanEdit(_area: CrmAreaId): boolean {
 export async function listCrm(
   tenantId: number,
   area: CrmAreaId,
-  options: { reportAmounts?: boolean } = {},
+  options: { reportAmounts?: boolean; change?: Record<string, unknown> } = {},
 ): Promise<Record<string, unknown>> {
   const dollars = options.reportAmounts === true;
   if (area === "dashboard") {
@@ -155,17 +156,7 @@ export async function listCrm(
     return listVendorInvoices(tenantId, { dollars });
   }
   if (area === "plans") {
-    const templates = await db.select({
-      id: planTemplatesTable.id, name: planTemplatesTable.name, billingCycle: planTemplatesTable.billingCycle, price: planTemplatesTable.price,
-    }).from(planTemplatesTable).where(eq(planTemplatesTable.tenantId, tenantId)).limit(40);
-    const sold = await db.select({
-      id: customerPlansTable.id, templateName: customerPlansTable.templateName, status: customerPlansTable.status,
-      customerId: customerPlansTable.customerId, billingPrice: customerPlansTable.billingPrice,
-    }).from(customerPlansTable).where(eq(customerPlansTable.tenantId, tenantId)).limit(40);
-    return {
-      records: templates.map((row) => dollars ? row : { id: row.id, name: row.name, billingCycle: row.billingCycle }),
-      customerPlans: sold.map((row) => dollars ? row : { id: row.id, templateName: row.templateName, status: row.status, customerId: row.customerId }),
-    };
+    return listPlansForBookkeeper(tenantId, dollars, options.change);
   }
   if (area === "chemicals") {
     const records = await db.select({
@@ -285,9 +276,16 @@ export async function buildCrmDraft(
     return { ok: true, targetId: recordId && recordId > 0 ? recordId : null, payload: { area, name } };
   }
   const input = change ?? {};
+  const recordKey = typeof input.recordKey === "string" ? input.recordKey : "";
+  if (area === "invoiceIntake" && recordKey && (input.action === "delete" || input.action === "archive")) {
+    return { ok: true, targetId: null, payload: { area, recordKey, action: input.action, name: recordKey } };
+  }
   if (recordId && recordId > 0) {
     const viewed = await viewCrm(tenantId, area, recordId);
     if (!viewed.ok) return viewed;
+    if ((area === "invoiceIntake" || area === "plans") && (input.action === "delete" || input.action === "archive")) {
+      return { ok: true, targetId: recordId, payload: { area, recordId, action: input.action, name: String(viewed.data.invoiceNumber ?? viewed.data.name ?? recordId) } };
+    }
     const field = text(input.name ?? input.title ?? input.address ?? input.nickname, 200);
     if (!field) return { ok: false, status: 400, error: "name is required" };
     return { ok: true, targetId: recordId, payload: { area, recordId, ...viewed.data, name: field } };
@@ -321,6 +319,7 @@ export async function crmWork(input: {
   area: CrmAreaId;
   mode: "view" | "edit";
   recordId?: number;
+  recordKey?: string;
   change?: Record<string, unknown>;
   reportAmounts?: boolean;
 }): Promise<CatalogResult> {
@@ -339,9 +338,26 @@ export async function crmWork(input: {
     if (Number.isInteger(input.recordId) && (input.recordId ?? 0) > 0) {
       return viewCrm(input.tenantId, input.area, input.recordId!, { reportAmounts: input.reportAmounts });
     }
-    return { ok: true, data: await listCrm(input.tenantId, input.area, { reportAmounts: input.reportAmounts }) };
+    return { ok: true, data: await listCrm(input.tenantId, input.area, { reportAmounts: input.reportAmounts, change: input.change }) };
   }
   if (!crmCanEdit(input.area)) return { ok: false, status: 403, error: "This area can only be viewed" };
+  if (input.area === "invoiceIntake" && (input.change?.action === "delete" || input.change?.action === "archive")) {
+    const key = input.recordKey ?? (input.recordId ? String(input.recordId) : "");
+    if (!key) return { ok: false, status: 400, error: "recordId is required" };
+    return {
+      ok: true,
+      data: { id: key, archived: true },
+      commit: async () => {
+        const updated = await db.execute(sql`
+          UPDATE vendor_invoice_records SET archived_at = now()
+          WHERE id::text = ${key} AND company_id = ${input.tenantId} AND archived_at IS NULL
+          RETURNING id
+        `);
+        if (!updated.rows[0]) throw Object.assign(new Error("Record not found"), { status: 404 });
+        return { id: key, archived: true };
+      },
+    };
+  }
   const built = await buildCrmDraft(input.tenantId, input.area, input.change, input.recordId);
   if (!built.ok) return built;
   return {
@@ -382,6 +398,11 @@ async function createPayload(
   }
   const name = text(input.name ?? input.title, 120);
   if (!name) return { ok: false, status: 400, error: "name is required" };
+  if (area === "plans") {
+    const priceRaw = input.price ?? input.basePrice;
+    const price = priceRaw === undefined || priceRaw === null || priceRaw === "" ? 0 : Number(priceRaw);
+    return { ok: true, targetId: null, payload: { area, name, price: Number.isFinite(price) && price >= 0 ? price : 0 } };
+  }
   return { ok: true, targetId: null, payload: { area, name } };
 }
 
@@ -470,7 +491,11 @@ async function createRecord(tenantId: number, area: CrmAreaId, payload: Record<s
     return created.id;
   }
   if (area === "plans") {
-    const [created] = await db.insert(planTemplatesTable).values({ tenantId, name }).returning({ id: planTemplatesTable.id });
+    const priceRaw = payload.price ?? payload.basePrice;
+    const price = priceRaw === undefined || priceRaw === null || priceRaw === "" ? 0 : Number(priceRaw);
+    const [created] = await db.insert(planTemplatesTable).values({
+      tenantId, name, price: Number.isFinite(price) && price >= 0 ? price : 0,
+    }).returning({ id: planTemplatesTable.id });
     return created.id;
   }
   if (area === "chemicals") {

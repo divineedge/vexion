@@ -81,6 +81,10 @@ export const invoicesTable = pgTable("invoices", {
   lateFeeAmount: real("late_fee_amount"),
   /** Grace-period days before the late fee applies */
   lateFeeDaysGrace: integer("late_fee_days_grace"),
+  /** Interest charged on this invoice. Existing rows stay 0. */
+  interestAmount: real("interest_amount").notNull().default(0),
+  /** Amount already collected. Paid invoices also count as paid in full when this is 0. */
+  amountPaid: real("amount_paid").notNull().default(0),
   /** Soft archive timestamp. Customer archive cascades use the same timestamp as the customer. */
   archivedAt: timestamp("archived_at", { withTimezone: true }),
   /**

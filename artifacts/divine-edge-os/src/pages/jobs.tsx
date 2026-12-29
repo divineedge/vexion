@@ -38,13 +38,23 @@ export default function JobsPage() {
   const [status, setStatus] = useState<(typeof JOB_STATUSES)[number]['value']>('all');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
+  const [completedStart, setCompletedStart] = useState('');
+  const [completedEnd, setCompletedEnd] = useState('');
+  const [customerId, setCustomerId] = useState('');
+  const [billingKind, setBillingKind] = useState('all');
+  const [invoiced, setInvoiced] = useState('all');
   const [search, setSearch] = useState('');
 
   const params = useMemo(() => ({
     status: status === 'all' ? undefined : status,
     startDate: startDate ? localDayStart(startDate).toISOString() : undefined,
     endDate: endDate ? exclusiveScheduleRangeEnd(localDayStart(endDate)).toISOString() : undefined,
-  }), [status, startDate, endDate]);
+    completedStartDate: completedStart ? localDayStart(completedStart).toISOString() : undefined,
+    completedEndDate: completedEnd ? exclusiveScheduleRangeEnd(localDayStart(completedEnd)).toISOString() : undefined,
+    customerId: customerId.trim() ? Number(customerId) : undefined,
+    billingKind: billingKind === 'all' ? undefined : billingKind,
+    invoiced: invoiced === 'all' ? undefined : invoiced,
+  }), [status, startDate, endDate, completedStart, completedEnd, customerId, billingKind, invoiced]);
 
   const { data: jobs, isLoading } = useListJobs(params as any, { query: { queryKey: getListJobsQueryKey(params as any) } });
 
@@ -61,7 +71,7 @@ export default function JobsPage() {
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Jobs</h1>
         <p className="text-muted-foreground mt-1">
-          Every job for this business. Filter by status and scheduled date.
+          Every job for this business. Filter by status, scheduled date, completed date, customer, one-time or recurring, and invoiced.
           {jobs ? ` ${visible.length} shown.` : ''}
         </p>
       </div>
@@ -96,10 +106,38 @@ export default function JobsPage() {
           <span>To</span>
           <Input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} data-testid="input-jobs-end" />
         </label>
-        {(search || status !== 'all' || startDate || endDate) && (
+        <label className="text-xs text-muted-foreground space-y-1">
+          <span>Completed from</span>
+          <Input type="date" value={completedStart} onChange={(e) => setCompletedStart(e.target.value)} data-testid="input-jobs-completed-start" />
+        </label>
+        <label className="text-xs text-muted-foreground space-y-1">
+          <span>Completed to</span>
+          <Input type="date" value={completedEnd} onChange={(e) => setCompletedEnd(e.target.value)} data-testid="input-jobs-completed-end" />
+        </label>
+        <label className="text-xs text-muted-foreground space-y-1">
+          <span>Customer ID</span>
+          <Input value={customerId} onChange={(e) => setCustomerId(e.target.value)} data-testid="input-jobs-customer" className="w-28" />
+        </label>
+        <Select value={billingKind} onValueChange={setBillingKind}>
+          <SelectTrigger className="w-36 h-9 text-sm" data-testid="select-jobs-kind"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">One-time or recurring</SelectItem>
+            <SelectItem value="one_time">One-time</SelectItem>
+            <SelectItem value="recurring">Recurring</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select value={invoiced} onValueChange={setInvoiced}>
+          <SelectTrigger className="w-32 h-9 text-sm" data-testid="select-jobs-invoiced"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Invoiced or not</SelectItem>
+            <SelectItem value="true">Invoiced</SelectItem>
+            <SelectItem value="false">Not invoiced</SelectItem>
+          </SelectContent>
+        </Select>
+        {(search || status !== 'all' || startDate || endDate || completedStart || completedEnd || customerId || billingKind !== 'all' || invoiced !== 'all') && (
           <button
             className="text-xs text-muted-foreground hover:text-foreground h-9"
-            onClick={() => { setSearch(''); setStatus('all'); setStartDate(''); setEndDate(''); }}
+            onClick={() => { setSearch(''); setStatus('all'); setStartDate(''); setEndDate(''); setCompletedStart(''); setCompletedEnd(''); setCustomerId(''); setBillingKind('all'); setInvoiced('all'); }}
           >
             Clear
           </button>
@@ -119,7 +157,7 @@ export default function JobsPage() {
         <Card>
           <CardContent className="p-0">
             <div className="divide-y">
-              {visible.map((job: { id: number; title: string; status: string; customerName?: string | null; propertyAddress?: string | null; scheduledAt?: string | null; totalAmount?: number | null }) => (
+              {visible.map((job: { id: number; title: string; status: string; customerName?: string | null; customerId?: number | null; propertyAddress?: string | null; scheduledAt?: string | null; completedAt?: string | null; totalAmount?: number | null; serviceId?: number | null; planId?: number | null; invoiceId?: number | null; recurrenceRule?: unknown; recurrenceParentId?: number | null }) => (
                 <button
                   key={job.id}
                   type="button"
@@ -136,10 +174,16 @@ export default function JobsPage() {
                     </div>
                     <div className="text-sm text-muted-foreground mt-1 flex flex-wrap gap-x-4 gap-y-0.5">
                       {job.customerName && <span>{job.customerName}</span>}
+                      {job.customerId != null && <span>Customer {job.customerId}</span>}
                       {job.propertyAddress && <span>{job.propertyAddress}</span>}
                       {job.scheduledAt && job.status !== 'waitlist' && (
                         <span>{format(new Date(job.scheduledAt), 'MMM d, yyyy h:mm a')}</span>
                       )}
+                      {job.completedAt && <span>Completed {format(new Date(job.completedAt), 'MMM d, yyyy')}</span>}
+                      {job.serviceId != null && <span>Service {job.serviceId}</span>}
+                      {job.planId != null && <span>Plan {job.planId}</span>}
+                      <span>{job.recurrenceRule || job.recurrenceParentId || job.planId ? 'Recurring' : 'One-time'}</span>
+                      <span>{job.invoiceId ? `Invoice ${job.invoiceId}` : 'Not invoiced'}</span>
                     </div>
                   </div>
                   {job.totalAmount != null && (

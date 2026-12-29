@@ -185,9 +185,12 @@ router.post("/invoices/import/commit", importUpload.single("file"), async (req, 
 
 function formatInvoice(i: typeof invoicesTable.$inferSelect, customerName?: string | null, propertyAddress?: string | null) {
   return {
-    balanceDue: invoiceBalance(i),
     ...i,
     lineItems: (i.lineItems as unknown[]) ?? [],
+    balanceDue: invoiceBalance(i),
+    amountPaid: i.status === "paid" ? i.total : (i.amountPaid || ((i.creditApplied ?? 0) + (i.depositApplied ?? 0))),
+    interestAmount: i.interestAmount ?? 0,
+    lateFee: i.lateFeeAmount ?? 0,
     customerName: customerName ?? null,
     propertyAddress: propertyAddress ?? null,
     planId: i.planId ?? null,
@@ -257,13 +260,15 @@ router.get("/invoices/financials-summary", async (req, res): Promise<void> => {
 
 router.get("/invoices", async (req, res): Promise<void> => {
   const tenantId = getTenantId(req);
-  const { status, customerId, includeArchived } = req.query as Record<string, string>;
+  const { status, customerId, includeArchived, startDate, endDate } = req.query as Record<string, string>;
 
   let where = includeArchived === "true"
     ? eq(invoicesTable.tenantId, tenantId)
     : and(eq(invoicesTable.tenantId, tenantId), isNull(invoicesTable.archivedAt));
   if (status) where = and(where, eq(invoicesTable.status, status)) as typeof where;
   if (customerId) where = and(where, eq(invoicesTable.customerId, parseInt(customerId, 10))) as typeof where;
+  if (startDate) where = and(where, sql`COALESCE(${invoicesTable.invoiceDate}::timestamp, ${invoicesTable.createdAt}) >= ${startDate}::timestamptz`) as typeof where;
+  if (endDate) where = and(where, sql`COALESCE(${invoicesTable.invoiceDate}::timestamp, ${invoicesTable.createdAt}) < ${endDate}::timestamptz`) as typeof where;
 
   const rows = await db
     .select({ invoice: invoicesTable, customerName: customersTable.name, propertyAddress: propertiesTable.address })

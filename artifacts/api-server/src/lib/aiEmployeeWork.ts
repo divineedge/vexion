@@ -74,6 +74,7 @@ export async function prepareAiWork(input: {
       employeeId: input.employeeId,
       mode: input.mode,
       recordId,
+      recordKey: input.recordKey,
       change: input.change,
       draftOnly: input.draftOnly,
       reportAmounts: dollars,

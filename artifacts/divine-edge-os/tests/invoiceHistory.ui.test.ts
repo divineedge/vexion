@@ -19,6 +19,8 @@ describe("invoice intake history", () => {
 
   it("shows the bot invoice history requests next to the bot address", () => {
     expect(examples).toContain('{"area":"invoiceIntake","mode":"view"}');
+    expect(examples).toContain('{"area":"invoiceIntake","mode":"view","change":{"page":1,"limit":50}}');
+    expect(examples).toContain('{"area":"invoiceIntake","mode":"edit","recordId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","change":{"action":"archive"}}');
     expect(examples).toContain("invoiceId");
   });
 });

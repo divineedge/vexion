@@ -93,10 +93,15 @@ export async function chatContext(input: {
     }).from(marketingCampaignsTable).where(eq(marketingCampaignsTable.tenantId, input.tenantId)).limit(40);
   }
   if (aiEmployeeMay(input.grants, "broadcast", "view")) {
-    context.broadcasts = await db.select({
+    const broadcasts = await db.select({
       id: broadcastsTable.id, channel: broadcastsTable.channel, subject: broadcastsTable.subject,
-      status: broadcastsTable.status, purpose: broadcastsTable.purpose,
+      body: broadcastsTable.body, status: broadcastsTable.status, purpose: broadcastsTable.purpose,
+      audience: broadcastsTable.audience,
     }).from(broadcastsTable).where(eq(broadcastsTable.tenantId, input.tenantId)).limit(40);
+    context.broadcasts = broadcasts.map((row) => ({
+      ...row,
+      name: row.subject?.trim() || (row.channel === "sms" ? "Text campaign" : "Email campaign"),
+    }));
   }
   if (aiEmployeeMay(input.grants, "templates", "view")) {
     context.broadcastTemplates = await db.select({

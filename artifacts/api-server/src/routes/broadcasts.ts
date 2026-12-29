@@ -9,7 +9,7 @@ import { getCallerRole } from "../lib/roles";
 import { logger } from "../lib/logger";
 import { notifyBroadcastFailed } from "../lib/broadcastScheduler";
 import { marketingEmailAllowed, validateCampaignDestination } from "../lib/campaignPreferences";
-import { decideOutreachSend, parseOutreachAudience, type OutreachAudience, type OutreachPurpose } from "../lib/outreachAccess";
+import { decideOutreachSend, isCustomerAudience, parseOutreachAudience, type OutreachAudience, type OutreachPurpose } from "../lib/outreachAccess";
 import { deliverBroadcast, emptyProviderMessage, type OutreachPerson } from "../lib/outreachDelivery";
 import { parseScheduledFor } from "../lib/scheduledCustomerMessages";
 
@@ -47,7 +47,12 @@ export async function resolveRecipients(
     isNull(customersTable.archivedAt),
   ];
   if (audience === "leads") conditions.push(eq(customersTable.recordKind, "lead"));
-  else if (audience === "customers") conditions.push(eq(customersTable.recordKind, "customer"));
+  else if (isCustomerAudience(audience)) conditions.push(eq(customersTable.recordKind, "customer"));
+  if (audience === "active_customers") {
+    conditions.push(sql`COALESCE(${customersTable.engagement}, 'active') NOT IN ('cold', 'warm')`);
+  } else if (audience === "past_customers") {
+    conditions.push(sql`${customersTable.engagement} IN ('cold', 'warm')`);
+  }
 
   if (!filter.allCustomers) {
     if (filter.tag) conditions.push(sql`${filter.tag} = ANY(${customersTable.tags})`);
@@ -165,7 +170,7 @@ router.post("/broadcasts/preview", async (req, res): Promise<void> => {
 
   const { channel, filter } = req.body as { channel: "sms" | "email"; filter: BroadcastFilter };
   if (channel !== "sms" && channel !== "email") { res.status(400).json({ error: "channel must be 'sms' or 'email'" }); return; }
-  if (purpose === "schedule_change" && audience !== "customers") {
+  if (purpose === "schedule_change" && !isCustomerAudience(audience)) {
     res.status(400).json({ error: "Schedule-change notices go to customers." });
     return;
   }
@@ -195,11 +200,11 @@ router.post("/broadcasts/send", async (req, res): Promise<void> => {
   if (channel !== "sms" && channel !== "email") { res.status(400).json({ error: "channel must be 'sms' or 'email'" }); return; }
   if (!body?.trim()) { res.status(400).json({ error: "body is required" }); return; }
   if (channel === "email" && !subject?.trim()) { res.status(400).json({ error: "subject is required for email broadcasts" }); return; }
-  if (purpose === "schedule_change" && audience !== "customers") {
+  if (purpose === "schedule_change" && !isCustomerAudience(audience)) {
     res.status(400).json({ error: "Schedule-change notices go to customers." });
     return;
   }
-  if (channel === "email" && purpose === "marketing" && audience === "customers" && (filter?.campaignId || notInterestedCampaignId)) {
+  if (channel === "email" && purpose === "marketing" && isCustomerAudience(audience) && (filter?.campaignId || notInterestedCampaignId)) {
     try { await validateCampaignDestination(tenantId, notInterestedCampaignId, filter?.campaignId); }
     catch (error: any) { res.status(400).json({ error: error.message }); return; }
   }

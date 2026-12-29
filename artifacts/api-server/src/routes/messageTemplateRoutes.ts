@@ -9,6 +9,7 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { getTenantId, getUserId } from "../lib/tenantHelper";
 import { isAdminRole } from "../lib/roles";
 import { resolveRecipients, type BroadcastFilter } from "./broadcasts";
+import { includeInMarketing } from "../lib/outreachAccess";
 import { sendSms, type SmsProviderConfig } from "../lib/smsProvider";
 import { sendEmail, type EmailProviderConfig } from "../lib/emailProvider";
 import { intakeApplication } from "../lib/hiring";
@@ -157,6 +158,13 @@ router.post("/communication-templates/:id/send", async (req, res) => {
   let sent = 0;
   let failed = 0;
   for (const customer of recipients) {
+    const [current] = await db.select().from(customersTable).where(and(
+      eq(customersTable.id, customer.id),
+      eq(customersTable.tenantId, tenantId),
+    )).limit(1);
+    if (!current || current.archivedAt || !includeInMarketing(template.channel as "sms" | "email", current)) {
+      continue;
+    }
     const values = {
       customer_first_name: customer.name.split(" ")[0] ?? customer.name,
       property_address: addressByCustomer.get(customer.id) ?? customer.physicalAddress ?? customer.billingAddress ?? "",

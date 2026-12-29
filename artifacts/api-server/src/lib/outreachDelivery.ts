@@ -16,7 +16,7 @@ import { sendSms, type SmsProviderConfig } from "./smsProvider";
 import { sendEmail, type EmailProviderConfig } from "./emailProvider";
 import { campaignEmail, marketingEmailAllowed } from "./campaignPreferences";
 import { renderMergeTags } from "./messageTemplates";
-import { messagingProviderReady, type OutreachChannel, type OutreachPurpose } from "./outreachAccess";
+import { includeInMarketing, messagingProviderReady, type OutreachChannel, type OutreachPurpose } from "./outreachAccess";
 import { logger } from "./logger";
 import { publicAppUrl } from "./publicSite";
 
@@ -100,6 +100,66 @@ function withUnsubscribe(body: string, path: string): string {
   return `${body}\n\nUnsubscribe: ${url}`;
 }
 
+/** Recheck the current marketing choice immediately before a send. */
+async function marketingRecipientStillAllowed(
+  tenantId: number,
+  channel: OutreachChannel,
+  person: OutreachPerson,
+  campaignId?: number,
+): Promise<boolean> {
+  if (person.kind === "customer") {
+    const [customer] = await db.select().from(customersTable).where(and(
+      eq(customersTable.id, person.id),
+      eq(customersTable.tenantId, tenantId),
+    )).limit(1);
+    if (!customer || customer.archivedAt || !includeInMarketing(channel, customer)) return false;
+    if (channel === "email" && campaignId && !(await marketingEmailAllowed(tenantId, person.id, campaignId))) return false;
+    return true;
+  }
+  const [row] = await db.select().from(prospectivePeopleTable).where(and(
+    eq(prospectivePeopleTable.id, person.id),
+    eq(prospectivePeopleTable.tenantId, tenantId),
+  )).limit(1);
+  if (!row) return false;
+  if (channel === "sms") return row.receiveTexts === true && Boolean(row.phone?.trim());
+  return row.receiveEmails === true && Boolean(row.email?.trim());
+}
+
+async function skipUnsubscribedRecipient(input: {
+  tenantId: number;
+  broadcastId: number;
+  channel: OutreachChannel;
+  person: OutreachPerson;
+  contact: string;
+  subject: string | null;
+  body: string;
+  existingLogId?: number;
+  messageType: string;
+}) {
+  await db.insert(broadcastRecipientsTable).values({
+    tenantId: input.tenantId,
+    broadcastId: input.broadcastId,
+    customerId: input.person.kind === "customer" ? input.person.id : null,
+    prospectivePersonId: input.person.kind === "prospective" ? input.person.id : null,
+    status: "skipped_opt_out",
+  });
+  if (input.existingLogId) {
+    await saveOutreachLog(input.existingLogId, {
+      tenantId: input.tenantId,
+      customerId: input.person.kind === "customer" ? input.person.id : null,
+      channel: input.channel,
+      toAddress: input.contact,
+      subject: input.subject,
+      body: input.body,
+      status: "recorded",
+      errorNote: input.channel === "sms"
+        ? "Not sent. This person is unsubscribed from marketing texts."
+        : "Not sent. This person is unsubscribed from marketing emails.",
+      messageType: input.messageType,
+    });
+  }
+}
+
 export async function deliverBroadcast(input: {
   tenantId: number;
   broadcastId: number;
@@ -147,6 +207,21 @@ export async function deliverBroadcast(input: {
 
     let note: string | null = null;
     let outbound = personalized;
+    if (input.purpose === "marketing" && !(await marketingRecipientStillAllowed(input.tenantId, input.channel, person, input.campaignId))) {
+      optedOut++;
+      await skipUnsubscribedRecipient({
+        tenantId: input.tenantId,
+        broadcastId: input.broadcastId,
+        channel: input.channel,
+        person,
+        contact,
+        subject: input.subject,
+        body: personalized,
+        existingLogId: input.existingLogId,
+        messageType,
+      });
+      continue;
+    }
     if (input.purpose === "marketing") {
       const path = await preferencePath(input.tenantId, input.channel, person, input.broadcastId);
       note = path;
@@ -216,20 +291,6 @@ export async function deliverBroadcast(input: {
         });
         result.success ? sent++ : failed++;
       } else {
-        if (person.kind === "customer" && input.purpose === "marketing" && !(await marketingEmailAllowed(input.tenantId, person.id, input.campaignId))) {
-          optedOut++;
-          await db.insert(broadcastRecipientsTable).values({
-            tenantId: input.tenantId, broadcastId: input.broadcastId, customerId: person.id, status: "skipped_opt_out",
-          });
-          if (input.existingLogId) {
-            await saveOutreachLog(input.existingLogId, {
-              tenantId: input.tenantId, customerId: person.id, channel: "email", toAddress: contact,
-              subject: input.subject, body: outbound, status: "recorded",
-              errorNote: "Not sent. This person is unsubscribed from marketing emails.", messageType,
-            });
-          }
-          continue;
-        }
         let text = outbound;
         let html: string | undefined;
         const [current] = await db.select().from(broadcastsTable).where(eq(broadcastsTable.id, input.broadcastId));

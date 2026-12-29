@@ -11,11 +11,44 @@ export const MANAGER_OR_ABOVE_ROLES = new Set([
 ]);
 
 export type OutreachPurpose = "marketing" | "schedule_change";
-export type OutreachAudience = "customers" | "leads" | "customers_and_leads" | "prospective";
+export type OutreachAudience =
+  | "customers"
+  | "active_customers"
+  | "past_customers"
+  | "leads"
+  | "customers_and_leads"
+  | "prospective";
+
+const AUDIENCE_ALIASES: Record<string, OutreachAudience> = {
+  customers: "customers",
+  customer: "customers",
+  all_customers: "customers",
+  active_customers: "active_customers",
+  active_customer: "active_customers",
+  active: "active_customers",
+  past_customers: "past_customers",
+  past_customer: "past_customers",
+  past: "past_customers",
+  leads: "leads",
+  lead: "leads",
+  customers_and_leads: "customers_and_leads",
+  prospective: "prospective",
+};
+
+/** Returns a known audience, or null when the value is present and not recognized. */
+export function readOutreachAudience(value: unknown): OutreachAudience | null {
+  if (value == null || value === "") return null;
+  if (typeof value !== "string") return null;
+  const key = value.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  return AUDIENCE_ALIASES[key] ?? null;
+}
 
 export function parseOutreachAudience(value: unknown): OutreachAudience {
-  if (value === "prospective" || value === "leads" || value === "customers_and_leads") return value;
-  return "customers";
+  return readOutreachAudience(value) ?? "customers";
+}
+
+export function isCustomerAudience(audience: OutreachAudience): boolean {
+  return audience === "customers" || audience === "active_customers" || audience === "past_customers";
 }
 export type OutreachChannel = "sms" | "email";
 

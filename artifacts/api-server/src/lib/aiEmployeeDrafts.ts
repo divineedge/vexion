@@ -295,6 +295,9 @@ export async function buildDraftPayload(
     if (!body) return { ok: false, status: 400, error: "body is required" };
     const subject = channel === "email" ? text(input.subject, 200) : null;
     if (channel === "email" && !subject) return { ok: false, status: 400, error: "subject is required for email campaigns" };
+    if (input.audience != null && input.audience !== "" && !readOutreachAudience(input.audience)) {
+      return { ok: false, status: 400, error: "audience must be active customers, past customers, leads, customers, customers and leads, or interested people" };
+    }
     return {
       ok: true,
       targetId: null,
@@ -303,7 +306,7 @@ export async function buildDraftPayload(
         channel,
         subject,
         body,
-        audience: "customers",
+        audience: parseOutreachAudience(input.audience),
         purpose: "marketing",
         status: "draft",
       },
@@ -521,7 +524,7 @@ async function promote(
       channel,
       subject,
       body,
-      audience: "customers",
+      audience: parseOutreachAudience(payload.audience),
       purpose: "marketing",
       recipientFilter: {},
       recipientCount: 0,

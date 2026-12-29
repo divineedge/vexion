@@ -13190,6 +13190,11 @@ components:
         sizeUnit:
           type: string
           description: Unit of property size (sqft or acres)
+        tags:
+          type: array
+          items:
+            type: string
+          description: Tag names from the tenant Settings tag list
         archivedAt:
           type: ["string", "null"]
           format: date-time

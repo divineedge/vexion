@@ -7,6 +7,7 @@ import { logger } from "./logger";
 import { isMissingColumnError } from "./settingsFallback";
 import { JOB_BILLABLE_MINUTES_SQL } from "./jobBillableMinutes";
 import { CUSTOMER_TAG_SCHEMA_SQL } from "./customerTagSchema";
+import { PROPERTY_TAG_SCHEMA_SQL } from "./propertyTagSchema";
 
 export { isMissingColumnError };
 
@@ -214,6 +215,7 @@ const ADDITIVE_SETTINGS_SQL = [
   INVENTORY_KIT_CLASSIFY_SQL,
   ...LINE_CATALOG_SQL,
   ...CUSTOMER_TAG_SCHEMA_SQL,
+  ...PROPERTY_TAG_SCHEMA_SQL,
   `ALTER TABLE customers ADD COLUMN IF NOT EXISTS billing_property_id integer REFERENCES properties(id) ON DELETE SET NULL`,
   `ALTER TABLE customers ADD COLUMN IF NOT EXISTS google_review_left boolean NOT NULL DEFAULT false`,
   `ALTER TABLE customers ADD COLUMN IF NOT EXISTS google_review_left_at timestamptz`,

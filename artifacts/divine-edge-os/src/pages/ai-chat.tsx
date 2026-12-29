@@ -27,6 +27,7 @@ export default function AiChatPage() {
     if (!selected) { toast.error('Add an AI employee first'); return; }
     setPending(true);
     setError('');
+    setReply('');
     try {
       const result = await customFetch<{ reply: string }>(`/api/ai-employees/${selected}/chat`, {
         method: 'POST',

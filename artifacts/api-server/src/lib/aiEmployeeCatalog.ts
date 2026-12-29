@@ -14,8 +14,6 @@ import {
   payrollPeriodsTable,
   portalMessagesTable,
   routeTemplatesTable,
-  staffMessageConversationsTable,
-  staffMessagesTable,
   taskBundlesTable,
   timeEntriesTable,
   usersTable,
@@ -23,6 +21,13 @@ import {
   whiteboardNotesTable,
 } from "@workspace/db";
 import { crmCanEdit, crmWork, isCrmArea, listCrm, CRM_AREAS } from "./aiEmployeeCrmAreas";
+import {
+  listStaffConversationsForUser,
+  listStaffMessageRecipients,
+  readStaffRecipientId,
+  replyStaffConversation,
+  sendDirectStaffMessage,
+} from "./staffMessageDelivery";
 
 export const CATALOG_AREAS = [
   "visits",
@@ -72,7 +77,7 @@ export function catalogCanEdit(_area: CatalogAreaId): boolean {
   return true;
 }
 
-export async function listCatalog(tenantId: number, area: CatalogAreaId, options: { reportAmounts?: boolean } = {}): Promise<Record<string, unknown>> {
+export async function listCatalog(tenantId: number, area: CatalogAreaId, options: { reportAmounts?: boolean; employeeId?: number } = {}): Promise<Record<string, unknown>> {
   if (isCrmArea(area)) return listCrm(tenantId, area, options);
   if (area === "visits") {
     const records = await db.select({
@@ -200,13 +205,15 @@ export async function listCatalog(tenantId: number, area: CatalogAreaId, options
     }).from(portalMessagesTable).where(eq(portalMessagesTable.tenantId, tenantId)).limit(40);
     return { records };
   }
-  const records = await db.select({
-    id: staffMessageConversationsTable.id, title: staffMessageConversationsTable.title,
-  }).from(staffMessageConversationsTable).where(eq(staffMessageConversationsTable.tenantId, tenantId)).limit(40);
-  return { records };
+  const employeeId = options.employeeId ?? 0;
+  const records = employeeId > 0
+    ? await listStaffConversationsForUser(tenantId, employeeId)
+    : [];
+  const recipients = await listStaffMessageRecipients(tenantId, employeeId);
+  return { records, recipients };
 }
 
-export async function viewCatalog(tenantId: number, area: CatalogAreaId, recordId: number, options: { reportAmounts?: boolean } = {}): Promise<CatalogResult> {
+export async function viewCatalog(tenantId: number, area: CatalogAreaId, recordId: number, options: { reportAmounts?: boolean; employeeId?: number } = {}): Promise<CatalogResult> {
   const listed = await listCatalog(tenantId, area, options);
   const records = Array.isArray(listed.records) ? listed.records as Array<Record<string, unknown>> : [];
   const row = records.find((item) => item.id === recordId);
@@ -229,6 +236,11 @@ export async function buildCatalogDraft(
   if (recordId && recordId > 0) {
     const viewed = await viewCatalog(tenantId, area, recordId);
     if (!viewed.ok) return viewed;
+    if (area === "staffMessages") {
+      const body = text(input.body ?? input.name, 2000);
+      if (!body) return { ok: false, status: 400, error: "body is required" };
+      return { ok: true, targetId: recordId, payload: { area, recordId, conversationId: recordId, body, ...viewed.data } };
+    }
     const field = updateField(area, input);
     if (!field) return { ok: false, status: 400, error: `${updateKey(area)} is required` };
     return { ok: true, targetId: recordId, payload: { area, recordId, ...viewed.data, [updateKey(area)]: field } };
@@ -249,6 +261,13 @@ export async function applyCatalogChange(
     return applyCrmChange(tenantId, payload, targetId);
   }
   if (targetId) {
+    if (area === "staffMessages") {
+      const body = text(payload.body, 2000);
+      if (!body) throw new Error("Staff message draft is incomplete");
+      const replied = await replyStaffConversation({ tenantId, senderId: employeeId, conversationId: targetId, body });
+      if (!replied.ok) throw new Error(replied.error);
+      return replied.messageId;
+    }
     const field = text(payload[updateKey(area as CatalogAreaId)], 200);
     if (!field) throw new Error("Catalog draft is incomplete");
     await updateRecord(tenantId, area as CatalogAreaId, targetId, field);
@@ -278,9 +297,9 @@ export async function catalogWork(input: {
   }
   if (input.mode === "view") {
     if (Number.isInteger(input.recordId) && (input.recordId ?? 0) > 0) {
-      return viewCatalog(input.tenantId, input.area, input.recordId!, { reportAmounts: input.reportAmounts });
+      return viewCatalog(input.tenantId, input.area, input.recordId!, { reportAmounts: input.reportAmounts, employeeId: input.employeeId });
     }
-    return { ok: true, data: await listCatalog(input.tenantId, input.area, { reportAmounts: input.reportAmounts }) };
+    return { ok: true, data: await listCatalog(input.tenantId, input.area, { reportAmounts: input.reportAmounts, employeeId: input.employeeId }) };
   }
   if (!catalogCanEdit(input.area)) return { ok: false, status: 403, error: "This area can only be viewed" };
   const built = await buildCatalogDraft(input.tenantId, input.area, input.change, input.recordId);
@@ -353,8 +372,12 @@ async function createPayload(
   }
   if (area === "staffMessages") {
     const body = text(input.body ?? input.name, 2000);
-    const threadUserId = id(input.threadUserId);
+    const threadUserId = readStaffRecipientId(input);
     if (!body || !threadUserId) return { ok: false, status: 400, error: "body and threadUserId are required" };
+    const [recipient] = await db.select({ id: usersTable.id, role: usersTable.role }).from(usersTable).where(and(
+      eq(usersTable.id, threadUserId), eq(usersTable.tenantId, tenantId), eq(usersTable.isActive, true),
+    )).limit(1);
+    if (!recipient) return { ok: false, status: 404, error: "Staff member not found" };
     return { ok: true, targetId: null, payload: { area, body, threadUserId } };
   }
   if (area === "whiteboard") {
@@ -478,8 +501,7 @@ async function updateRecord(tenantId: number, area: CatalogAreaId, recordId: num
     if (!row) throw new Error("Record not found");
     return;
   }
-  const [row] = await db.update(staffMessagesTable).set({ body: field }).where(and(eq(staffMessagesTable.id, recordId), eq(staffMessagesTable.tenantId, tenantId))).returning({ id: staffMessagesTable.id });
-  if (!row) throw new Error("Record not found");
+  throw new Error("Staff messages are sent as a new message");
 }
 
 async function createRecord(tenantId: number, employeeId: number, area: CatalogAreaId, payload: Record<string, unknown>): Promise<number> {
@@ -591,12 +613,11 @@ async function createRecord(tenantId: number, employeeId: number, area: CatalogA
     return created.id;
   }
   const body = text(payload.body, 2000);
-  const threadUserId = id(payload.threadUserId);
+  const threadUserId = readStaffRecipientId(payload);
   if (!body || !threadUserId) throw new Error("Staff message draft is incomplete");
-  const [created] = await db.insert(staffMessagesTable).values({
-    tenantId, threadUserId, senderId: employeeId, body,
-  }).returning({ id: staffMessagesTable.id });
-  return created.id;
+  const sent = await sendDirectStaffMessage({ tenantId, senderId: employeeId, recipientId: threadUserId, body });
+  if (!sent.ok) throw new Error(sent.error);
+  return sent.messageId;
 }
 
 function currentQuarter(): string {

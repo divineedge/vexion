@@ -15,8 +15,9 @@ import {
   communicationTemplatesTable,
 } from "@workspace/db";
 import { aiEmployeeMay, reportAmountsOn, type AiAreaId } from "./aiEmployeeAccess";
-import { catalogWork, isCatalogArea } from "./aiEmployeeCatalog";
+import { catalogWork, isCatalogArea, listCatalog, viewCatalog } from "./aiEmployeeCatalog";
 import { buildDraftPayload, createKindFor, draftWriteKindFor, saveDraft, type DraftKind } from "./aiEmployeeDrafts";
+import { readStaffRecipientId, replyStaffConversation, sendDirectStaffMessage } from "./staffMessageDelivery";
 
 type WorkResult = { ok: true; data: Record<string, unknown>; commit?: () => Promise<Record<string, unknown>> } | { ok: false; status: number; error: string };
 
@@ -45,6 +46,9 @@ export async function prepareAiWork(input: {
   const dollars = reportAmountsOn(input.grants);
   if (input.area === "reports") {
     return reportWork(input.tenantId, input.mode, dollars, input.change);
+  }
+  if (input.area === "staffMessages") {
+    return staffMessageWork(input);
   }
   const change = isCatalogArea(input.area) ? { ...(input.change ?? {}), area: input.area } : input.change;
   if (input.mode === "edit" && input.draftOnly) {
@@ -366,6 +370,42 @@ async function taskWork(tenantId: number, employeeId: number, recordId: number |
         tenantId, title, createdById: employeeId, status: "open",
       }).returning({ id: internalTasksTable.id, title: internalTasksTable.title, status: internalTasksTable.status });
       return created ?? data;
+    },
+  };
+}
+
+async function staffMessageWork(input: {
+  tenantId: number;
+  employeeId: number;
+  mode: "view" | "edit";
+  recordId?: number;
+  change?: Record<string, unknown>;
+  draftOnly?: boolean;
+}): Promise<WorkResult> {
+  if (input.mode === "view") {
+    if (Number.isInteger(input.recordId) && (input.recordId ?? 0) > 0) {
+      return viewCatalog(input.tenantId, "staffMessages", input.recordId!, { employeeId: input.employeeId });
+    }
+    return { ok: true, data: await listCatalog(input.tenantId, "staffMessages", { employeeId: input.employeeId }) };
+  }
+  const change: Record<string, unknown> = { ...(input.change ?? {}), area: "staffMessages" };
+  if (input.draftOnly) {
+    return draftWork(input.tenantId, input.employeeId, "area_change", input.recordId, change, true);
+  }
+  const body = typeof change.body === "string" ? change.body.trim() : (typeof change.name === "string" ? change.name.trim() : "");
+  if (!body) return { ok: false, status: 400, error: "body is required" };
+  const conversationId = Number.isInteger(input.recordId) && (input.recordId ?? 0) > 0 ? input.recordId : undefined;
+  const recipientId = readStaffRecipientId(change);
+  if (!conversationId && !recipientId) return { ok: false, status: 400, error: "body and threadUserId are required" };
+  return {
+    ok: true,
+    data: { area: "staffMessages", body, threadUserId: recipientId, conversationId: conversationId ?? null },
+    commit: async () => {
+      const sent = conversationId
+        ? await replyStaffConversation({ tenantId: input.tenantId, senderId: input.employeeId, conversationId, body })
+        : await sendDirectStaffMessage({ tenantId: input.tenantId, senderId: input.employeeId, recipientId: recipientId!, body });
+      if (!sent.ok) throw Object.assign(new Error(sent.error), { status: sent.status });
+      return { area: "staffMessages", id: sent.messageId, conversationId: sent.conversationId, body, sent: true };
     },
   };
 }

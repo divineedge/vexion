@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyReviewUpdates, parseReviewChannel } from "./customerReviews";
+import { applyReviewUpdates, parseReviewChannel, reviewEditChange } from "./customerReviews";
 import type { customersTable } from "@workspace/db";
 
 const existing = {
@@ -34,5 +34,13 @@ describe("customer review updates", () => {
     expect(parseReviewChannel("sms")).toBe("sms");
     expect(parseReviewChannel("email")).toBe("email");
     expect(applyReviewUpdates({ lastReviewRequestChannel: "fax" }, existing).ok).toBe(false);
+  });
+
+  it("accepts only the customer review fields", () => {
+    const allowed = reviewEditChange({ googleReviewLeft: true, lastReviewRequestChannel: "sms" });
+    expect(allowed.ok).toBe(true);
+    expect(reviewEditChange({ googleReviewLeft: true, company: "Other Co" }).ok).toBe(false);
+    expect(reviewEditChange({ name: "Pat" }).ok).toBe(false);
+    expect(reviewEditChange({}).ok).toBe(false);
   });
 });

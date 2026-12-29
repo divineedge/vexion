@@ -95,7 +95,7 @@ function BotAddress() {
       </div>
       <p className="text-xs text-muted-foreground">Give this address to the bot with the API code and access code. Use {address}/me and {address}/work.</p>
       <StaffMessageExamples address={address} />
-      <BroadcastExamples address={address} />
+      <CustomerReviewExamples address={address} />
     </div>
   );
 }
@@ -147,27 +147,15 @@ function StaffMessageExamples({ address }: { address: string }) {
   );
 }
 
-function BroadcastExamples({ address }: { address: string }) {
+function CustomerReviewExamples({ address }: { address: string }) {
   const examples = [
     {
-      label: 'List marketing campaigns and broadcasts',
-      body: '{"area":"campaigns","mode":"view"}',
+      label: 'Read customer reviews',
+      body: '{"area":"customerReviews","mode":"view","recordId":2}',
     },
     {
-      label: 'List broadcasts',
-      body: '{"area":"broadcast","mode":"view"}',
-    },
-    {
-      label: 'Draft a campaign for active customers',
-      body: '{"area":"broadcast","mode":"edit","change":{"action":"create_broadcast","channel":"sms","body":"Spring cleanup this week.","audience":"active_customers"}}',
-    },
-    {
-      label: 'Draft a campaign for past customers',
-      body: '{"area":"broadcast","mode":"edit","change":{"action":"create_broadcast","channel":"email","subject":"We miss you","body":"Come back this spring.","audience":"past_customers"}}',
-    },
-    {
-      label: 'Draft a campaign for leads',
-      body: '{"area":"broadcast","mode":"edit","change":{"action":"create_broadcast","channel":"sms","body":"Thanks for asking about service.","audience":"leads"}}',
+      label: 'Edit customer reviews',
+      body: '{"area":"customerReviews","mode":"edit","recordId":2,"change":{"googleReviewLeft":true,"googleReviewLeftAt":"2026-12-22","facebookReviewLeft":true,"facebookReviewLeftAt":"2026-12-23","lastReviewRequestSentAt":"2026-12-19","lastReviewRequestChannel":"sms"}}',
     },
   ];
   const copy = async (value: string, label: string) => {
@@ -179,13 +167,11 @@ function BroadcastExamples({ address }: { address: string }) {
     }
   };
   return (
-    <div className="space-y-2 rounded-md border p-2" data-testid="ai-employee-broadcast-examples">
+    <div className="space-y-2 rounded-md border p-2" data-testid="ai-employee-review-examples">
       <p className="text-xs text-muted-foreground">
-        Broadcast needs Read, Draft write, or Write. An older Campaigns grant still includes Broadcast until that row is set.
-        POST {address}/work with Authorization Bearer API code and header x-access-code.
-        Campaigns view also returns broadcasts when Broadcast Read is allowed. Draft write waits for approval and does not send.
-        audience can be active_customers, past_customers, leads, customers, customers_and_leads, or prospective.
-        Marketing sends skip people who unsubscribed from texts or emails.
+        Customer reviews needs Read, Draft write, or Write. Customers can stay Read. POST {address}/work with Authorization Bearer API code and header x-access-code.
+        This path changes only Google review left, Facebook review left, and the last review request date and channel. Draft write waits for approval.
+        Replace recordId with the customer id.
       </p>
       {examples.map((example) => (
         <div key={example.label} className="space-y-1">

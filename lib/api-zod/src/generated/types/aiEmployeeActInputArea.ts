@@ -11,6 +11,7 @@ export type AiEmployeeActInputArea = typeof AiEmployeeActInputArea[keyof typeof 
 
 export const AiEmployeeActInputArea = {
   customers: 'customers',
+  customerReviews: 'customerReviews',
   leads: 'leads',
   jobs: 'jobs',
   visits: 'visits',

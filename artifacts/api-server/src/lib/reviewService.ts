@@ -9,6 +9,7 @@ import { db, reviewRequestsTable, communicationsLogTable, tenantsTable, customer
 import { logger } from "./logger";
 import { sendSms, type SmsProviderConfig } from "./smsProvider";
 import { sendEmail, type EmailProviderConfig } from "./emailProvider";
+import { stampCustomerReviewRequest } from "./customerReviews";
 
 export function generateReviewToken(): string {
   return crypto.randomBytes(24).toString("hex");
@@ -131,6 +132,10 @@ export async function sendReviewRequest(params: {
     token,
     reviewStatus: "new",
   }).returning();
+
+  if (row) {
+    await stampCustomerReviewRequest(tenant.id, customer.id, row.sentAt, channel);
+  }
 
   return row;
 }

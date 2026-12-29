@@ -84,7 +84,7 @@ export default function PropertyDetailPage() {
   const id = Number(params.id);
   const [, setLocation] = useLocation();
   const qc = useQueryClient();
-  const { canManageOffice } = useAuth();
+  const { canManageOffice, canManageJobs } = useAuth();
 
   const [editing, setEditing] = useState(false);
   const [archiveDialogOpen, setArchiveDialogOpen] = useState(false);
@@ -640,7 +640,7 @@ export default function PropertyDetailPage() {
                     <Satellite className="w-5 h-5 text-primary" /> Satellite View & Measurements
                   </CardTitle>
                   <CardDescription>
-                    Draw labeled zones on the satellite map. Street names stay on the imagery so you can confirm the pin is on the right house. Drag a dot to move it, including after it is saved. Undo removes the last dot. Save stores the measurement. Drag the pin to set the property location.
+                    Satellite and Google Maps imagery for this property. These map images stay on this tab. Actual property photos are on the Media tab. Draw labeled zones on the satellite map. Street names stay on the imagery so you can confirm the pin is on the right house. Drag a dot to move it, including after it is saved. Undo removes the last dot. Save stores the measurement. Drag the pin to set the property location.
                     {savingMeasurements && <span className="ml-2 text-primary animate-pulse">Saving...</span>}
                   </CardDescription>
                 </div>
@@ -1135,7 +1135,7 @@ export default function PropertyDetailPage() {
                 <Images className="w-5 h-5 text-primary" /> Property Photos & Videos
               </CardTitle>
               <CardDescription>
-                Upload before/after photos, damage documentation, and seasonal images. Star a photo to set it as the cover image.
+                Actual property photos and videos. Satellite and Google Maps images stay on the Satellite Map tab. Star a photo to set it as the cover image.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -1146,6 +1146,7 @@ export default function PropertyDetailPage() {
                 onMediaAdded={() => refetchPropertyMedia()}
                 onMediaDeleted={() => refetchPropertyMedia()}
                 allowCover={true}
+                readOnly={!canManageJobs}
               />
             </CardContent>
           </Card>

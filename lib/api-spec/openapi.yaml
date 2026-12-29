@@ -12762,6 +12762,24 @@ components:
         noCardAlertSilenced:
           type: boolean
           description: "When true, the no-card-on-file alert is suppressed for this customer"
+        googleReviewLeft:
+          type: boolean
+          description: "Staff marked that this customer left a Google review"
+        googleReviewLeftAt:
+          type: ["string", "null"]
+          format: date-time
+        facebookReviewLeft:
+          type: boolean
+          description: "Staff marked that this customer left a Facebook review"
+        facebookReviewLeftAt:
+          type: ["string", "null"]
+          format: date-time
+        lastReviewRequestSentAt:
+          type: ["string", "null"]
+          format: date-time
+        lastReviewRequestChannel:
+          type: ["string", "null"]
+          description: "email, sms, or both"
         archivedAt:
           type: ["string", "null"]
           format: date-time
@@ -12934,6 +12952,22 @@ components:
           description: "When true, this customer's jobs require prepayment even under the company job amount. Office only."
         noCardAlertSilenced:
           type: boolean
+        googleReviewLeft:
+          type: boolean
+        googleReviewLeftAt:
+          type: ["string", "null"]
+          format: date-time
+        facebookReviewLeft:
+          type: boolean
+        facebookReviewLeftAt:
+          type: ["string", "null"]
+          format: date-time
+        lastReviewRequestSentAt:
+          type: ["string", "null"]
+          format: date-time
+        lastReviewRequestChannel:
+          type: ["string", "null"]
+          description: "email, sms, or both"
         archivedAt:
           type: ["string", "null"]
           format: date-time

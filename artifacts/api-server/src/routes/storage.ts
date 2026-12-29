@@ -11,6 +11,7 @@ import { ObjectPermission } from '../lib/objectAcl';
 import {
   ObjectNotFoundError,
   ObjectStorageService,
+  writeLocalObject,
 } from '../lib/objectStorage';
 import { db, mediaAttachmentsTable, customerOtpSessionsTable, tenantsTable, tenantLogosTable, jobsTable, visitsTable, crewMembersTable, chemicalProductsTable } from '@workspace/db';
 import { isPublishableLogoUrl, logoBytesBuffer, requestOrigin } from '../lib/companyLogo';
@@ -183,6 +184,53 @@ router.post(
     }
   },
 );
+
+function localObjectPathFromParam(raw: string | string[] | undefined): string {
+  return `/objects/${Array.isArray(raw) ? raw.join('/') : raw ?? ''}`;
+}
+
+router.put('/storage/local-objects/*objectPath', async (req: Request, res: Response) => {
+  if (!process.env.LOCAL_OBJECT_DIR?.trim()) {
+    res.status(404).json({ error: 'Not found' });
+    return;
+  }
+  const objectPath = localObjectPathFromParam(req.params.objectPath);
+  const chunks: Buffer[] = [];
+  req.on('data', (chunk) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
+  req.on('end', () => {
+    try {
+      writeLocalObject(objectPath, Buffer.concat(chunks), String(req.headers['content-type'] || 'application/octet-stream'));
+      res.status(200).end();
+    } catch {
+      res.status(400).json({ error: 'Could not store that file' });
+    }
+  });
+});
+
+router.get('/storage/local-objects/*objectPath', async (req: Request, res: Response) => {
+  if (!process.env.LOCAL_OBJECT_DIR?.trim()) {
+    res.status(404).json({ error: 'Not found' });
+    return;
+  }
+  try {
+    const objectPath = localObjectPathFromParam(req.params.objectPath);
+    const objectFile = await objectStorageService.getObjectEntityFile(objectPath);
+    const response = await objectStorageService.downloadObject(objectFile, 60);
+    res.status(response.status);
+    response.headers.forEach((value, key) => res.setHeader(key, value));
+    if (response.body) {
+      Readable.fromWeb(response.body as ReadableStream<Uint8Array>).pipe(res);
+    } else {
+      res.end();
+    }
+  } catch (error) {
+    if (error instanceof ObjectNotFoundError) {
+      res.status(404).json({ error: 'File not found' });
+      return;
+    }
+    res.status(400).json({ error: 'Could not read that file' });
+  }
+});
 
 /**
  * GET /storage/public-objects/*

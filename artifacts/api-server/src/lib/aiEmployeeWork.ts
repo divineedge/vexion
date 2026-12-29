@@ -17,7 +17,8 @@ import {
 import { aiEmployeeMay, reportAmountsOn, type AiAreaId } from "./aiEmployeeAccess";
 import { catalogWork, isCatalogArea, listCatalog, viewCatalog } from "./aiEmployeeCatalog";
 import { buildDraftPayload, createKindFor, draftWriteKindFor, saveDraft, type DraftKind } from "./aiEmployeeDrafts";
-import { readStaffRecipientId, replyStaffConversation, sendDirectStaffMessage } from "./staffMessageDelivery";
+import { loadCustomerReviews } from "./customerReviews";
+import { listJobCompletionPhotos } from "./completionPhotos";
 
 type WorkResult = { ok: true; data: Record<string, unknown>; commit?: () => Promise<Record<string, unknown>> } | { ok: false; status: number; error: string };
 
@@ -264,7 +265,8 @@ async function customerWork(tenantId: number, recordId: number, mode: "view" | "
     company: customersTable.company,
   }).from(customersTable).where(and(eq(customersTable.id, recordId), eq(customersTable.tenantId, tenantId))).limit(1);
   if (!row) return { ok: false, status: 404, error: "Record not found" };
-  const data = { id: row.id, name: row.name, customerType: row.customerType, company: row.company };
+  const reviews = await loadCustomerReviews(tenantId, recordId);
+  const data = { id: row.id, name: row.name, customerType: row.customerType, company: row.company, ...(reviews ?? {}) };
   if (mode === "view") return { ok: true, data };
   const company = label(change?.company);
   if (!company) return { ok: false, status: 400, error: "company is required" };
@@ -275,18 +277,22 @@ async function customerWork(tenantId: number, recordId: number, mode: "view" | "
       const [updated] = await db.update(customersTable).set({ company }).where(and(eq(customersTable.id, recordId), eq(customersTable.tenantId, tenantId))).returning({
         id: customersTable.id, name: customersTable.name, customerType: customersTable.customerType, company: customersTable.company,
       });
-      return updated ?? { ...data, company };
+      const nextReviews = await loadCustomerReviews(tenantId, recordId);
+      return updated ? { ...updated, ...(nextReviews ?? {}) } : { ...data, company };
     },
   };
 }
 
 async function jobWork(tenantId: number, recordId: number, mode: "view" | "edit", change?: Record<string, unknown>, dollars = false): Promise<WorkResult> {
   const [row] = await db.select({
-    id: jobsTable.id, title: jobsTable.title, status: jobsTable.status, scheduledAt: jobsTable.scheduledAt, totalAmount: jobsTable.totalAmount,
+    id: jobsTable.id, title: jobsTable.title, status: jobsTable.status, scheduledAt: jobsTable.scheduledAt,
+    totalAmount: jobsTable.totalAmount, customerId: jobsTable.customerId,
   }).from(jobsTable).where(and(eq(jobsTable.id, recordId), eq(jobsTable.tenantId, tenantId))).limit(1);
   if (!row) return { ok: false, status: 404, error: "Record not found" };
+  const completionPhotos = await listJobCompletionPhotos(tenantId, recordId);
   const data = {
     id: row.id, title: row.title, status: row.status, scheduledAt: row.scheduledAt.toISOString(),
+    customerId: row.customerId, completionPhotos,
     ...(dollars ? { totalAmount: row.totalAmount } : {}),
   };
   if (mode === "view") return { ok: true, data };

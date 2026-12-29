@@ -1,4 +1,4 @@
-import { and, count, eq, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, isNull, sql } from "drizzle-orm";
 import {
   acquisitionRewardsTable,
   adsTable,
@@ -20,6 +20,7 @@ import {
   websiteIntakeFormsTable,
   websiteIntakeSubmissionsTable,
 } from "@workspace/db";
+import { loadCustomerReviews } from "./customerReviews";
 
 export const CRM_AREAS = [
   "dashboard",
@@ -204,9 +205,14 @@ export async function listCrm(
   if (area === "reviews") {
     const records = await db.select({
       id: reviewRequestsTable.id, customerId: reviewRequestsTable.customerId, rating: reviewRequestsTable.rating,
-      reviewStatus: reviewRequestsTable.reviewStatus, channel: reviewRequestsTable.channel,
-    }).from(reviewRequestsTable).where(eq(reviewRequestsTable.tenantId, tenantId)).limit(40);
-    return { records };
+      reviewStatus: reviewRequestsTable.reviewStatus, channel: reviewRequestsTable.channel, sentAt: reviewRequestsTable.sentAt,
+    }).from(reviewRequestsTable).where(eq(reviewRequestsTable.tenantId, tenantId)).orderBy(desc(reviewRequestsTable.sentAt)).limit(40);
+    return {
+      records: records.map((row) => ({
+        id: row.id, customerId: row.customerId, rating: row.rating, reviewStatus: row.reviewStatus,
+        channel: row.channel, sentAt: row.sentAt.toISOString(),
+      })),
+    };
   }
   if (area === "websiteForms") {
     const forms = await db.select({
@@ -241,6 +247,24 @@ export async function listCrm(
 }
 
 export async function viewCrm(tenantId: number, area: CrmAreaId, recordId: number, options: { reportAmounts?: boolean } = {}): Promise<CatalogResult> {
+  if (area === "reviews") {
+    const [row] = await db.select({
+      id: reviewRequestsTable.id, customerId: reviewRequestsTable.customerId, rating: reviewRequestsTable.rating,
+      reviewStatus: reviewRequestsTable.reviewStatus, channel: reviewRequestsTable.channel, sentAt: reviewRequestsTable.sentAt,
+    }).from(reviewRequestsTable).where(and(
+      eq(reviewRequestsTable.id, recordId), eq(reviewRequestsTable.tenantId, tenantId),
+    )).limit(1);
+    if (!row) return { ok: false, status: 404, error: "Record not found" };
+    const reviews = await loadCustomerReviews(tenantId, row.customerId);
+    return {
+      ok: true,
+      data: {
+        id: row.id, customerId: row.customerId, rating: row.rating, reviewStatus: row.reviewStatus,
+        channel: row.channel, sentAt: row.sentAt.toISOString(),
+        ...(reviews ?? {}),
+      },
+    };
+  }
   const listed = await listCrm(tenantId, area, options);
   const records = Array.isArray(listed.records) ? listed.records as Array<Record<string, unknown>> : [];
   const row = records.find((item) => item.id === recordId);

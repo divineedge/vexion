@@ -90,6 +90,16 @@ export const customersTable = pgTable("customers", {
   recordKind: text("record_kind").notNull().default("customer"),
   /** cold, warm, or active. Staff can move a lead or a customer between these. */
   engagement: text("engagement").notNull().default("active"),
+  /** Staff marked that this customer left a Google review. */
+  googleReviewLeft: boolean("google_review_left").notNull().default(false),
+  googleReviewLeftAt: timestamp("google_review_left_at", { withTimezone: true }),
+  /** Staff marked that this customer left a Facebook review. */
+  facebookReviewLeft: boolean("facebook_review_left").notNull().default(false),
+  facebookReviewLeftAt: timestamp("facebook_review_left_at", { withTimezone: true }),
+  /** Last review request recorded for this customer. Existing review_requests rows still count. */
+  lastReviewRequestSentAt: timestamp("last_review_request_sent_at", { withTimezone: true }),
+  /** email | sms | both */
+  lastReviewRequestChannel: text("last_review_request_channel"),
   /** Set when the customer is archived; null means active */
   archivedAt: timestamp("archived_at", { withTimezone: true }),
   /** Hidden from the default list. Jobs, invoices, and blueprints are left in place. */

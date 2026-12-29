@@ -100,6 +100,12 @@ export async function mergeCustomers(tenantId:number,actorId:number,primaryId:nu
    notes:[primary.notes,source.notes?`Merged from ${source.name} (#${source.id}):\n${source.notes}`:null].filter(Boolean).join('\n\n')||null};
   const contacts=['email','phone','secondaryPhone','company','customerType','billingAddress','billingCity','billingState','billingZip','physicalAddress','physicalCity','physicalState','physicalZip'] as const;
   for(const key of contacts)if(!primary[key]&&source[key])updates[key]=source[key];
+  if(!primary.googleReviewLeft&&source.googleReviewLeft){updates.googleReviewLeft=true;updates.googleReviewLeftAt=source.googleReviewLeftAt;}
+  if(!primary.facebookReviewLeft&&source.facebookReviewLeft){updates.facebookReviewLeft=true;updates.facebookReviewLeftAt=source.facebookReviewLeftAt;}
+  if(source.lastReviewRequestSentAt&&(!primary.lastReviewRequestSentAt||source.lastReviewRequestSentAt>primary.lastReviewRequestSentAt)){
+    updates.lastReviewRequestSentAt=source.lastReviewRequestSentAt;
+    updates.lastReviewRequestChannel=source.lastReviewRequestChannel;
+  }
   if(primary.stripeCustomerId&&primary.stripeCustomerId===source.stripeCustomerId&&!primary.stripeDefaultPaymentMethodId&&source.stripeDefaultPaymentMethodId){
    updates.stripeDefaultPaymentMethodId=source.stripeDefaultPaymentMethodId;
    updates.cardExpiresAt=source.cardExpiresAt;

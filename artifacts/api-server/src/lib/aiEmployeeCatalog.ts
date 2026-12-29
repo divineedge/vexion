@@ -21,13 +21,7 @@ import {
   whiteboardNotesTable,
 } from "@workspace/db";
 import { crmCanEdit, crmWork, isCrmArea, listCrm, CRM_AREAS } from "./aiEmployeeCrmAreas";
-import {
-  listStaffConversationsForUser,
-  listStaffMessageRecipients,
-  readStaffRecipientId,
-  replyStaffConversation,
-  sendDirectStaffMessage,
-} from "./staffMessageDelivery";
+import { listVisitCompletionPhotos } from "./completionPhotos";
 
 export const CATALOG_AREAS = [
   "visits",
@@ -213,7 +207,15 @@ export async function listCatalog(tenantId: number, area: CatalogAreaId, options
   return { records, recipients };
 }
 
-export async function viewCatalog(tenantId: number, area: CatalogAreaId, recordId: number, options: { reportAmounts?: boolean; employeeId?: number } = {}): Promise<CatalogResult> {
+async function viewVisit(tenantId: number, recordId: number): Promise<CatalogResult> {
+  const [row] = await db.select({
+    id: visitsTable.id, purpose: visitsTable.purpose, visitMode: visitsTable.visitMode, customerId: visitsTable.customerId,
+  }).from(visitsTable).where(and(eq(visitsTable.id, recordId), eq(visitsTable.tenantId, tenantId))).limit(1);
+  if (!row) return { ok: false, status: 404, error: "Record not found" };
+  return { ok: true, data: { ...row, completionPhotos: await listVisitCompletionPhotos(tenantId, recordId) } };
+}
+
+export async function viewCatalog(tenantId: number, area: CatalogAreaId, recordId: number, options: { reportAmounts?: boolean } = {}): Promise<CatalogResult> {
   const listed = await listCatalog(tenantId, area, options);
   const records = Array.isArray(listed.records) ? listed.records as Array<Record<string, unknown>> : [];
   const row = records.find((item) => item.id === recordId);
@@ -297,7 +299,8 @@ export async function catalogWork(input: {
   }
   if (input.mode === "view") {
     if (Number.isInteger(input.recordId) && (input.recordId ?? 0) > 0) {
-      return viewCatalog(input.tenantId, input.area, input.recordId!, { reportAmounts: input.reportAmounts, employeeId: input.employeeId });
+      if (input.area === "visits") return viewVisit(input.tenantId, input.recordId!);
+      return viewCatalog(input.tenantId, input.area, input.recordId!, { reportAmounts: input.reportAmounts });
     }
     return { ok: true, data: await listCatalog(input.tenantId, input.area, { reportAmounts: input.reportAmounts, employeeId: input.employeeId }) };
   }

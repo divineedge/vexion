@@ -95,6 +95,7 @@ function BotAddress() {
       </div>
       <p className="text-xs text-muted-foreground">Give this address to the bot with the API code and access code. Use {address}/me and {address}/work.</p>
       <StaffMessageExamples address={address} />
+      <CustomerReviewExamples address={address} />
     </div>
   );
 }
@@ -132,6 +133,45 @@ function StaffMessageExamples({ address }: { address: string }) {
         Staff Messages needs Read, Draft write, or Write. POST {address}/work with Authorization Bearer API code and header x-access-code.
         List staff and list messages use the same view request. recipients has each staff member id and name. records has conversation id and title. Message bodies stay off on Read.
         Replace threadUserId with the staff id from that list.
+      </p>
+      {examples.map((example) => (
+        <div key={example.label} className="space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <Label className="text-xs">{example.label}</Label>
+            <Button type="button" variant="outline" size="sm" onClick={() => { void copy(example.body, example.label); }}>Copy</Button>
+          </div>
+          <pre className="overflow-x-auto rounded bg-muted p-2 font-mono text-[11px] leading-4">{example.body}</pre>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function CustomerReviewExamples({ address }: { address: string }) {
+  const examples = [
+    {
+      label: 'Read customer reviews',
+      body: '{"area":"customerReviews","mode":"view","recordId":2}',
+    },
+    {
+      label: 'Edit customer reviews',
+      body: '{"area":"customerReviews","mode":"edit","recordId":2,"change":{"googleReviewLeft":true,"googleReviewLeftAt":"2026-12-22","facebookReviewLeft":true,"facebookReviewLeftAt":"2026-12-23","lastReviewRequestSentAt":"2026-12-19","lastReviewRequestChannel":"sms"}}',
+    },
+  ];
+  const copy = async (value: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success(`${label} copied`);
+    } catch {
+      toast.error('Could not copy');
+    }
+  };
+  return (
+    <div className="space-y-2 rounded-md border p-2" data-testid="ai-employee-review-examples">
+      <p className="text-xs text-muted-foreground">
+        Customer reviews needs Read, Draft write, or Write. Customers can stay Read. POST {address}/work with Authorization Bearer API code and header x-access-code.
+        This path changes only Google review left, Facebook review left, and the last review request date and channel. Draft write waits for approval.
+        Replace recordId with the customer id.
       </p>
       {examples.map((example) => (
         <div key={example.label} className="space-y-1">

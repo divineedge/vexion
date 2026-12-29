@@ -17,7 +17,7 @@ import {
 import { aiEmployeeMay, reportAmountsOn, type AiAreaId } from "./aiEmployeeAccess";
 import { catalogWork, isCatalogArea, listCatalog, viewCatalog } from "./aiEmployeeCatalog";
 import { buildDraftPayload, createKindFor, draftWriteKindFor, saveDraft, type DraftKind } from "./aiEmployeeDrafts";
-import { loadCustomerReviews } from "./customerReviews";
+import { applyReviewUpdates, loadCustomerReviews, reviewEditChange } from "./customerReviews";
 import { listJobCompletionPhotos } from "./completionPhotos";
 import { readStaffRecipientId, replyStaffConversation, sendDirectStaffMessage } from "./staffMessageDelivery";
 
@@ -51,6 +51,9 @@ export async function prepareAiWork(input: {
   }
   if (input.area === "staffMessages") {
     return staffMessageWork(input);
+  }
+  if (input.area === "customerReviews") {
+    return customerReviewWork(input);
   }
   const change = isCatalogArea(input.area) ? { ...(input.change ?? {}), area: input.area } : input.change;
   if (input.mode === "edit" && input.draftOnly) {
@@ -256,6 +259,48 @@ async function quoteLinkWork(tenantId: number, recordId: number, mode: "view" | 
   }).from(quoteLinksTable).where(and(eq(quoteLinksTable.id, recordId), eq(quoteLinksTable.tenantId, tenantId))).limit(1);
   if (!row) return { ok: false, status: 404, error: "Record not found" };
   return { ok: true, data: row };
+}
+
+async function customerReviewWork(input: {
+  tenantId: number;
+  employeeId: number;
+  mode: "view" | "edit";
+  recordId?: number;
+  change?: Record<string, unknown>;
+  draftOnly?: boolean;
+}): Promise<WorkResult> {
+  if (!Number.isInteger(input.recordId) || (input.recordId ?? 0) <= 0) {
+    return { ok: false, status: 400, error: "recordId is required" };
+  }
+  const recordId = input.recordId!;
+  const [row] = await db.select().from(customersTable).where(and(
+    eq(customersTable.id, recordId),
+    eq(customersTable.tenantId, input.tenantId),
+  )).limit(1);
+  if (!row) return { ok: false, status: 404, error: "Record not found" };
+  const reviews = await loadCustomerReviews(input.tenantId, recordId);
+  const data = { id: row.id, ...(reviews ?? {}) };
+  if (input.mode === "view") return { ok: true, data };
+  const picked = reviewEditChange(input.change);
+  if (!picked.ok) return { ok: false, status: 400, error: picked.error };
+  const applied = applyReviewUpdates(picked.change, row);
+  if (!applied.ok) return { ok: false, status: 400, error: applied.error };
+  if (input.draftOnly) {
+    return draftWork(input.tenantId, input.employeeId, "customer_review_update", recordId, picked.change, true);
+  }
+  return {
+    ok: true,
+    data: { ...data, ...picked.change },
+    commit: async () => {
+      const [updated] = await db.update(customersTable).set(applied.updates).where(and(
+        eq(customersTable.id, recordId),
+        eq(customersTable.tenantId, input.tenantId),
+      )).returning({ id: customersTable.id });
+      if (!updated) throw Object.assign(new Error("Record not found"), { status: 404 });
+      const nextReviews = await loadCustomerReviews(input.tenantId, recordId);
+      return { id: recordId, ...(nextReviews ?? {}) };
+    },
+  };
 }
 
 async function customerWork(tenantId: number, recordId: number, mode: "view" | "edit", change?: Record<string, unknown>): Promise<WorkResult> {

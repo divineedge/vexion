@@ -18,10 +18,12 @@ import {
   communicationTemplatesTable,
 } from "@workspace/db";
 import { applyCatalogChange, buildCatalogDraft, isCatalogArea } from "./aiEmployeeCatalog";
+import { applyReviewUpdates, reviewEditChange } from "./customerReviews";
 
 export const DRAFT_KINDS = [
   "customer",
   "customer_update",
+  "customer_review_update",
   "lead",
   "job",
   "job_update",
@@ -193,6 +195,23 @@ export async function buildDraftPayload(
       ok: true,
       targetId: null,
       payload: { customerId, notes, description, total, subtotal: total, tax: 0, status: "draft", lineItems },
+    };
+  }
+  if (kind === "customer_review_update") {
+    const customerId = recordId ?? id(input.customerId);
+    if (!customerId) return { ok: false, status: 400, error: "recordId is required" };
+    const picked = reviewEditChange(input);
+    if (!picked.ok) return { ok: false, status: 400, error: picked.error };
+    const [customer] = await db.select().from(customersTable).where(and(
+      eq(customersTable.id, customerId), eq(customersTable.tenantId, tenantId),
+    )).limit(1);
+    if (!customer) return { ok: false, status: 404, error: "Record not found" };
+    const applied = applyReviewUpdates(picked.change, customer);
+    if (!applied.ok) return { ok: false, status: 400, error: applied.error };
+    return {
+      ok: true,
+      targetId: customer.id,
+      payload: { customerId: customer.id, ...picked.change },
     };
   }
   if (kind === "customer_update") {
@@ -405,6 +424,24 @@ async function promote(
       lineItems: Array.isArray(payload.lineItems) ? payload.lineItems : [],
     }).returning({ id: estimatesTable.id });
     return created.id;
+  }
+  if (kind === "customer_review_update") {
+    const customerId = targetId ?? id(payload.customerId);
+    if (!customerId) throw new Error("Customer review draft is incomplete");
+    const { customerId: _customerId, ...reviewFields } = payload;
+    const picked = reviewEditChange(reviewFields);
+    if (!picked.ok) throw new Error(picked.error);
+    const [customer] = await db.select().from(customersTable).where(and(
+      eq(customersTable.id, customerId), eq(customersTable.tenantId, tenantId),
+    )).limit(1);
+    if (!customer) throw new Error("Customer not found");
+    const applied = applyReviewUpdates(picked.change, customer);
+    if (!applied.ok) throw new Error(applied.error);
+    const [updated] = await db.update(customersTable).set(applied.updates).where(and(
+      eq(customersTable.id, customerId), eq(customersTable.tenantId, tenantId),
+    )).returning({ id: customersTable.id });
+    if (!updated) throw new Error("Customer not found");
+    return updated.id;
   }
   if (kind === "customer_update") {
     const customerId = targetId ?? id(payload.customerId);
@@ -625,6 +662,7 @@ export function createKindFor(area: string, change: Record<string, unknown> | un
 export function draftWriteKindFor(area: string, change: Record<string, unknown> | undefined, recordId?: number): DraftKind | null {
   const created = createKindFor(area, change, recordId);
   if (created) return created;
+  if (area === "customerReviews" && recordId) return "customer_review_update";
   if (area === "customers" && recordId) return "customer_update";
   if (area === "jobs" && recordId) return "job_update";
   if (area === "equipment" && recordId) return "equipment_update";

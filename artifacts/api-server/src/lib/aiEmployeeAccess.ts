@@ -5,6 +5,7 @@ import { AI_EMPLOYEE_ROLE } from "./roles";
 export type AiAccessLevel = "none" | "view" | "draft" | "edit";
 export type AiAreaId =
   | "customers"
+  | "customerReviews"
   | "leads"
   | "jobs"
   | "visits"
@@ -116,6 +117,12 @@ export const AI_AREAS: ReadonlyArray<{
     edit: ["actions.editCustomers"],
     draft: "ai.draftWrite.customers",
   },
+  catalogArea(
+    "customerReviews",
+    "Customer reviews",
+    "Google and Facebook review left, and the last review request date and channel. Customers stays Read. Other customer fields stay off. Draft write waits for approval.",
+    "Customers",
+  ),
   catalogArea("properties", "Properties", "Property address and nickname. Access notes stay off.", "Customers"),
   {
     id: "leads",

@@ -130,6 +130,15 @@ describe("AI employee grants", () => {
     expect(aiAreaLevel(admin.grants, "tasks")).toBe("view");
     expect(aiAreaLevel(admin.grants, "staffMessages")).toBe("none");
     expect(aiAreaLevel({}, "staffMessages")).toBe("none");
+    expect(aiAreaLevel({}, "customerReviews")).toBe("none");
+    const reviewDraft = applyAreaLevels({}, { customers: "view", customerReviews: "draft" });
+    expect(reviewDraft.ok).toBe(true);
+    if (reviewDraft.ok) {
+      expect(aiAreaLevel(reviewDraft.grants, "customers")).toBe("view");
+      expect(aiEmployeeMay(reviewDraft.grants, "customers", "edit")).toBe(false);
+      expect(aiAreaLevel(reviewDraft.grants, "customerReviews")).toBe("draft");
+      expect(aiEmployeeDraftOnly(reviewDraft.grants, "customerReviews")).toBe(true);
+    }
     const staffWrite = applyAreaLevels({}, { staffMessages: "edit" });
     expect(staffWrite.ok).toBe(true);
     if (staffWrite.ok) {

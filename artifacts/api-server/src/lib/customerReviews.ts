@@ -14,6 +14,36 @@ export type CustomerReviewFields = {
 
 const CHANNELS = new Set<ReviewRequestChannel>(["email", "sms", "both"]);
 
+export const CUSTOMER_REVIEW_EDIT_KEYS = [
+  "googleReviewLeft",
+  "googleReviewLeftAt",
+  "facebookReviewLeft",
+  "facebookReviewLeftAt",
+  "lastReviewRequestSentAt",
+  "lastReviewRequestChannel",
+] as const;
+
+const REVIEW_EDIT_KEY_SET = new Set<string>(CUSTOMER_REVIEW_EDIT_KEYS);
+
+/** Keep only the review fields. Any other customer field is rejected. */
+export function reviewEditChange(
+  change: Record<string, unknown> | undefined,
+): { ok: true; change: Record<string, unknown> } | { ok: false; error: string } {
+  const input = change ?? {};
+  const extra = Object.keys(input).filter((key) => !REVIEW_EDIT_KEY_SET.has(key));
+  if (extra.length > 0) {
+    return { ok: false, error: "This permission can only change the customer review fields" };
+  }
+  if (!CUSTOMER_REVIEW_EDIT_KEYS.some((key) => input[key] !== undefined)) {
+    return { ok: false, error: "Choose a customer review field to change" };
+  }
+  const next: Record<string, unknown> = {};
+  for (const key of CUSTOMER_REVIEW_EDIT_KEYS) {
+    if (input[key] !== undefined) next[key] = input[key];
+  }
+  return { ok: true, change: next };
+}
+
 export function parseReviewChannel(value: unknown): ReviewRequestChannel | null {
   return typeof value === "string" && CHANNELS.has(value as ReviewRequestChannel)
     ? value as ReviewRequestChannel

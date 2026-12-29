@@ -181,4 +181,72 @@ describe.skipIf(!RUN)("customer profile reviews and completion photos", () => {
     const photoAllowed = await dispatchApi.get(`/ai-employee-api/v1/jobs/${jobId}/photos/${photoId}`);
     expect([200, 503]).toContain(photoAllowed.status);
   });
+
+  it("lets a review-edit grant change only the review fields, and draft write waits", async () => {
+    const marketing = await request(app).post("/ai-employees").send({ name: "Marketing Reviews" });
+    const dispatch = await request(app).post("/ai-employees").send({ name: "Dispatch Reviews" });
+    expect(marketing.status).toBe(201);
+    expect(dispatch.status).toBe(201);
+
+    expect((await request(app).patch(`/ai-employees/${marketing.body.id}`).send({
+      areas: { customers: "view", customerReviews: "draft" },
+    })).status).toBe(200);
+    expect((await request(app).patch(`/ai-employees/${dispatch.body.id}`).send({
+      areas: { customers: "view", customerReviews: "edit" },
+    })).status).toBe(200);
+
+    const marketingApi = asEmployee(marketing.body.apiCode, marketing.body.accessCode);
+    const dispatchApi = asEmployee(dispatch.body.apiCode, dispatch.body.accessCode);
+
+    const customersStayRead = await marketingApi.post("/ai-employee-api/v1/work").send({
+      area: "customers", mode: "edit", recordId: customerId, change: { company: "Nope" },
+    });
+    expect(customersStayRead.status).toBe(403);
+
+    const otherField = await dispatchApi.post("/ai-employee-api/v1/work").send({
+      area: "customerReviews", mode: "edit", recordId: customerId,
+      change: { googleReviewLeft: true, company: "Nope" },
+    });
+    expect(otherField.status).toBe(400);
+
+    const written = await dispatchApi.post("/ai-employee-api/v1/work").send({
+      area: "customerReviews", mode: "edit", recordId: customerId,
+      change: {
+        googleReviewLeft: true,
+        googleReviewLeftAt: "2026-12-22T12:00:00.000Z",
+        facebookReviewLeft: true,
+        facebookReviewLeftAt: "2026-12-23T12:00:00.000Z",
+        lastReviewRequestSentAt: "2026-12-19T12:00:00.000Z",
+        lastReviewRequestChannel: "sms",
+      },
+    });
+    expect(written.status).toBe(200);
+    expect(written.body.record.googleReviewLeft).toBe(true);
+    expect(written.body.record.lastReviewRequestChannel).toBe("sms");
+
+    const drafted = await marketingApi.post("/ai-employee-api/v1/work").send({
+      area: "customerReviews", mode: "edit", recordId: customerId,
+      change: { lastReviewRequestChannel: "email" },
+    });
+    expect(drafted.status).toBe(200);
+    expect(drafted.body.record.draft).toBe(true);
+    expect(drafted.body.record.status).toBe("pending");
+
+    const beforeApprove = await request(app).get(`/customers/${customerId}`);
+    expect(beforeApprove.body.lastReviewRequestChannel).toBe("sms");
+
+    const approved = await request(app).post(`/ai-employee-drafts/${drafted.body.record.draftId}/approve`);
+    expect(approved.status).toBe(200);
+
+    const afterApprove = await request(app).get(`/customers/${customerId}`);
+    expect(afterApprove.body.lastReviewRequestChannel).toBe("email");
+    expect(afterApprove.body.company).not.toBe("Nope");
+
+    const foreign = await dispatchApi.post("/ai-employee-api/v1/work").send({
+      area: "customerReviews", mode: "edit", recordId: customerId,
+      change: { googleReviewLeft: false },
+      tenantId: tenant + 99,
+    });
+    expect(foreign.status).toBe(403);
+  });
 });

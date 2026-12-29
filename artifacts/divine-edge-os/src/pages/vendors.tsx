@@ -11,7 +11,10 @@ export default function VendorsPage() {
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Vendors</h1>
           <p className="text-muted-foreground mt-1">Suppliers you buy from and the expenses you pay them. Kept separate from customer invoices.</p>
-          <Link href="/vendors/documents/process" className="text-sm text-primary underline">Review an uploaded invoice</Link>
+          <div className="flex gap-3">
+            <Link href="/vendors/documents/process" className="text-sm text-primary underline">Review an uploaded invoice</Link>
+            <Link href="/vendors/documents" className="text-sm text-primary underline">Invoice history</Link>
+          </div>
         </div>
       </div>
       {user?.role !== 'technician' && <VendorExpenseDefaults />}

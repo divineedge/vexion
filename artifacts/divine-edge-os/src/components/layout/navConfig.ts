@@ -128,6 +128,7 @@ export const adminNavSections: NavSection[] = [
     items: [
       { name: 'Vendors', href: '/vendors', icon: Store, permissionKey: 'pages.billing' },
       { name: 'Invoice intake', href: '/vendors/documents/process', icon: FileText, permissionKey: 'pages.billing' },
+      { name: 'Invoice history', href: '/vendors/documents', icon: FileText, permissionKey: 'pages.billing' },
     ],
   },
   {

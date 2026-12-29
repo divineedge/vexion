@@ -9,6 +9,7 @@ import { isAdminRole } from "../lib/roles";
 import { isMissingColumnError } from "../lib/settingsFallback";
 import { bytesFromDataUrl, detectInvoiceFile, fuelCapacityCheck, invoiceDataUrl, matchInventoryItem, MAX_VENDOR_INVOICE_BYTES, pdfText, readInvoiceText, resolveInvoiceVendor, rollingAverageCost, sanitizeUploadName, sellerBesidesCustomer } from "../lib/vendorInvoiceIntake";
 import { vendorNameFromPdf } from "../lib/vendorInvoiceOcr";
+import { InvoiceHistoryError, deleteVendorInvoice, findDuplicateInvoices, listVendorInvoices, rememberInvoiceExpense, updateVendorInvoice, viewVendorInvoice } from "../lib/vendorInvoiceHistory";
 
 const invoiceUpload = multer({
   storage: multer.memoryStorage(),
@@ -123,6 +124,20 @@ router.post("/vendor-documents", parseInvoiceUpload, async (req, res): Promise<v
     // Stray invoice text, including Sold to / Ship to, never becomes a new vendor.
     const vendorId = resolved.vendorId;
     const draftVendorName = vendorId == null && resolved.vendorName ? resolved.vendorName : null;
+    const duplicates = await findDuplicateInvoices(companyId, {
+      vendorId,
+      vendorName: resolved.vendorName,
+      invoiceNumber: extracted.invoiceNumber ?? "",
+      totalAmount: extracted.totalAmount,
+    });
+    if (duplicates.length) {
+      res.status(409).json({
+        error: "This vendor, invoice number, and amount match an invoice that was already uploaded.",
+        duplicate: true,
+        duplicateOf: duplicates.map(row => row.id),
+      });
+      return;
+    }
     const catalogRows = await db.execute(sql`SELECT id, name, sku FROM inventory_items WHERE tenant_id=${companyId} ORDER BY name`);
     const catalog = catalogRows.rows.map(row => ({ id: Number(row.id), name: String(row.name ?? ""), sku: row.sku == null ? null : String(row.sku) }));
     await db.execute(sql`INSERT INTO document_uploads (id, company_id, file_url, file_name, file_type, processed_status)
@@ -151,6 +166,22 @@ router.post("/vendor-documents", parseInvoiceUpload, async (req, res): Promise<v
     const log = (req as Request & { log?: { error: (obj: unknown, msg?: string) => void } }).log;
     log?.error({ err: error }, "Vendor invoice upload failed");
     res.status(500).json({ error: "Could not read that invoice. Try the upload again." });
+  }
+});
+
+router.get("/vendor-documents", async (req, res): Promise<void> => {
+  const companyId = await office(req, res);
+  if (companyId == null) return;
+  try {
+    res.json(await listVendorInvoices(companyId, { dollars: true }));
+  } catch (error) {
+    if (schemaNotReady(error)) {
+      res.status(503).json({ error: SCHEMA_NOT_READY });
+      return;
+    }
+    const log = (req as Request & { log?: { error: (obj: unknown, msg?: string) => void } }).log;
+    log?.error({ err: error }, "Vendor invoice list failed");
+    res.status(500).json({ error: "Could not load uploaded invoices." });
   }
 });
 
@@ -189,7 +220,41 @@ router.get("/vendor-documents/:invoiceId", async (req, res): Promise<void> => {
   if (companyId == null) return;
   const invoice = await loadInvoice(companyId, String(req.params.invoiceId));
   if (!invoice) { res.status(404).json({ error: "Invoice not found" }); return; }
-  res.json(invoice);
+  try {
+    const history = await viewVendorInvoice(companyId, String(req.params.invoiceId), { dollars: true, includeChoices: false });
+    res.json({ ...invoice, uploadedAt: history.uploadedAt, importedIntoInventory: history.importedIntoInventory, duplicate: history.duplicate, duplicateOf: history.duplicateOf, inventoryWarning: history.inventoryWarning });
+  } catch {
+    res.json(invoice);
+  }
+});
+
+router.patch("/vendor-documents/:invoiceId", async (req, res): Promise<void> => {
+  const companyId = await office(req, res);
+  if (companyId == null) return;
+  try {
+    await updateVendorInvoice(companyId, String(req.params.invoiceId), req.body ?? {});
+    const invoice = await loadInvoice(companyId, String(req.params.invoiceId));
+    if (!invoice) { res.status(404).json({ error: "Invoice not found" }); return; }
+    const history = await viewVendorInvoice(companyId, String(req.params.invoiceId), { dollars: true });
+    res.json({ ...invoice, uploadedAt: history.uploadedAt, importedIntoInventory: history.importedIntoInventory, duplicate: history.duplicate, duplicateOf: history.duplicateOf, inventoryWarning: history.inventoryWarning });
+  } catch (error) {
+    const status = error instanceof InvoiceHistoryError ? error.status : 400;
+    res.status(status).json({ error: error instanceof Error ? error.message : "Could not save the invoice", ...(error instanceof InvoiceHistoryError ? error.extra : {}) });
+  }
+});
+
+router.delete("/vendor-documents/:invoiceId", async (req, res): Promise<void> => {
+  const companyId = await office(req, res);
+  if (companyId == null) return;
+  try {
+    res.json(await deleteVendorInvoice(companyId, String(req.params.invoiceId), {
+      confirm: req.body?.confirm === true || req.query.confirm === "true",
+      confirmInventory: req.body?.confirmInventory === true || req.query.confirmInventory === "true",
+    }));
+  } catch (error) {
+    const status = error instanceof InvoiceHistoryError ? error.status : 400;
+    res.status(status).json({ error: error instanceof Error ? error.message : "Could not delete the invoice", ...(error instanceof InvoiceHistoryError ? error.extra : {}) });
+  }
 });
 
 router.post("/vendor-documents/:invoiceId/commit", async (req, res): Promise<void> => {
@@ -220,6 +285,16 @@ router.post("/vendor-documents/:invoiceId/commit", async (req, res): Promise<voi
       if (confirmedIsDraft && vendorName) await tx.execute(sql`UPDATE vendors SET name=${vendorName} WHERE id=${vendorId} AND tenant_id=${companyId} AND is_draft=true`);
       if (confirmedIsDraft) await tx.execute(sql`UPDATE vendors SET is_draft=false WHERE id=${vendorId} AND tenant_id=${companyId}`);
       const invoiceDate = typeof req.body?.invoiceDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(req.body.invoiceDate) ? req.body.invoiceDate : String(current.rows[0].invoice_date ?? "").slice(0, 10);
+      const invoiceNumber = String(req.body?.invoiceNumber ?? current.rows[0].invoice_number ?? "");
+      const total = Number(req.body?.totalAmount ?? current.rows[0].total_amount);
+      const vendorRow = await tx.execute(sql`SELECT name FROM vendors WHERE id=${vendorId} AND tenant_id=${companyId}`);
+      const duplicates = await findDuplicateInvoices(companyId, {
+        vendorId,
+        vendorName: String(vendorRow.rows[0]?.name ?? vendorName),
+        invoiceNumber,
+        totalAmount: total,
+      }, invoiceId);
+      if (duplicates.length) throw new IntakeError(409, "This vendor, invoice number, and amount match an invoice that was already uploaded.");
       for (const line of lines) {
         const lineId = String(line.id ?? "");
         const destinationType = destinations.has(line.destinationType) ? String(line.destinationType) : "overhead";
@@ -232,11 +307,17 @@ router.post("/vendor-documents/:invoiceId/commit", async (req, res): Promise<voi
         if (destinationType === "inventory" || destinationType === "job_direct_expense") await receiveStock(tx, companyId, destinationType, destinationId, lineId, priced);
         await tx.execute(sql`UPDATE vendor_invoice_line_items SET description=${priced.description}, quantity=${priced.quantity}, unit_price=${priced.unit_price}, total_price=${priced.total_price}, bbox=${JSON.stringify(priced.bbox)}::jsonb, destination_type=${destinationType}, destination_id=${destinationId}, fill_date=${fillDate} WHERE id=${lineId}`);
       }
-      const total = Number(req.body?.totalAmount ?? current.rows[0].total_amount);
       const paymentStatus = req.body?.paymentStatus === "paid" || req.body?.paymentStatus === "partially_paid" ? req.body.paymentStatus : "unpaid";
-      await tx.execute(sql`UPDATE vendor_invoice_records SET vendor_id=${vendorId}, vendor_confirmed=true, draft_vendor_name=NULL, invoice_number=${String(req.body?.invoiceNumber ?? current.rows[0].invoice_number ?? "")}, invoice_date=${invoiceDate}, total_amount=${total}, tax_amount=${Number(req.body?.taxAmount ?? current.rows[0].tax_amount ?? 0)}, shipping_amount=${Number(req.body?.shippingAmount ?? current.rows[0].shipping_amount ?? 0)}, payment_status=${paymentStatus} WHERE id=${invoiceId}`);
+      await tx.execute(sql`UPDATE vendor_invoice_records SET vendor_id=${vendorId}, vendor_confirmed=true, draft_vendor_name=NULL, invoice_number=${invoiceNumber}, invoice_date=${invoiceDate}, total_amount=${total}, tax_amount=${Number(req.body?.taxAmount ?? current.rows[0].tax_amount ?? 0)}, shipping_amount=${Number(req.body?.shippingAmount ?? current.rows[0].shipping_amount ?? 0)}, payment_status=${paymentStatus} WHERE id=${invoiceId}`);
       await tx.execute(sql`UPDATE document_uploads SET processed_status='processed' WHERE id=${current.rows[0].document_id} AND company_id=${companyId}`);
-      await tx.execute(sql`INSERT INTO expense_entries (tenant_id, vendor_id, date, amount, category, description) VALUES (${companyId}, ${vendorId}, ${invoiceDate}, ${total}, 'materials', ${`Vendor invoice ${String(req.body?.invoiceNumber ?? current.rows[0].invoice_number ?? "")}`})`);
+      const expense = await tx.execute(sql`INSERT INTO expense_entries (tenant_id, vendor_id, date, amount, category, description) VALUES (${companyId}, ${vendorId}, ${invoiceDate}, ${total}, 'materials', ${`Vendor invoice ${invoiceNumber}`}) RETURNING id`);
+      if (expense.rows[0]?.id != null) {
+        try {
+          await tx.execute(sql`UPDATE vendor_invoice_records SET expense_id=${Number(expense.rows[0].id)} WHERE id=${invoiceId} AND company_id=${companyId}`);
+        } catch {
+          await rememberInvoiceExpense(companyId, invoiceId, Number(expense.rows[0].id));
+        }
+      }
       await removeOrphanDraft(tx, companyId, draftId, vendorId, hasDraftColumn);
     });
     res.json(await loadInvoice(companyId, invoiceId));

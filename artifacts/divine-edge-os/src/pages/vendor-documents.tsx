@@ -6,6 +6,7 @@ import { InventoryItemCombobox } from '@/components/inventory/InventoryItemCombo
 import { InvoiceFileView } from '@/components/vendors/InvoiceFileView';
 import { groupPdfTextItems, MAX_VENDOR_INVOICE_BYTES } from '@/lib/vendorInvoiceFile';
 import { toast } from 'sonner';
+import { Link } from 'wouter';
 
 type Line = {
   id: string;
@@ -230,7 +231,7 @@ export default function VendorDocumentsPage() {
       <div className="flex items-end justify-between gap-3 flex-wrap">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Vendor documents</h1>
-          <p className="text-muted-foreground mt-1">Review an invoice beside the file, match the vendor, and send fuel or job materials to the right place.</p>
+          <p className="text-muted-foreground mt-1">Review an invoice beside the file, match the vendor, and send fuel or job materials to the right place. <Link href="/vendors/documents" className="text-primary underline">Open invoice history</Link></p>
         </div>
         <div className="flex gap-2 items-end">
           <label className="block text-sm">Vendor name<Input data-testid="upload-vendor-name" value={vendorName} onChange={event => setVendorName(event.target.value)} placeholder="Vendor you are uploading" /></label>

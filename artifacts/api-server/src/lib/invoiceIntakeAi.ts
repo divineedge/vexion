@@ -1,0 +1,118 @@
+import { saveDraft } from "./aiEmployeeDrafts";
+import {
+  InvoiceHistoryError,
+  deleteVendorInvoice,
+  invoiceIdFromChange,
+  listVendorInvoices,
+  updateVendorInvoice,
+  viewVendorInvoice,
+} from "./vendorInvoiceHistory";
+
+type WorkResult =
+  | { ok: true; data: Record<string, unknown>; commit?: () => Promise<Record<string, unknown>> }
+  | { ok: false; status: number; error: string };
+
+function fail(error: unknown): WorkResult {
+  if (error instanceof InvoiceHistoryError) return { ok: false, status: error.status, error: error.message };
+  throw error;
+}
+
+export async function buildInvoiceIntakeDraft(
+  tenantId: number,
+  change: Record<string, unknown> | undefined,
+): Promise<{ ok: true; payload: Record<string, unknown>; targetId: number | null } | { ok: false; status: number; error: string }> {
+  const input = change ?? {};
+  const invoiceId = invoiceIdFromChange(input);
+  if (!invoiceId) return { ok: false, status: 400, error: "invoiceId is required" };
+  try {
+    const current = await viewVendorInvoice(tenantId, invoiceId, { dollars: true, includeChoices: false });
+    if (input.action === "delete") {
+      if (input.confirm !== true) return { ok: false, status: 400, error: "Confirm that you want to delete this invoice." };
+      if (current.importedIntoInventory && input.confirmInventory !== true) {
+        return { ok: false, status: 409, error: "Costs from this invoice were already pulled into inventory. Confirm again to delete it." };
+      }
+      return {
+        ok: true,
+        targetId: null,
+        payload: { area: "invoiceIntake", invoiceId, action: "delete", confirm: true, confirmInventory: input.confirmInventory === true, name: current.invoiceNumber || invoiceId },
+      };
+    }
+    return {
+      ok: true,
+      targetId: null,
+      payload: {
+        area: "invoiceIntake",
+        invoiceId,
+        action: "edit",
+        name: String(input.invoiceNumber ?? current.invoiceNumber ?? invoiceId),
+        vendorId: input.vendorId ?? current.vendorId,
+        vendorName: input.vendorName ?? current.vendorName,
+        invoiceNumber: input.invoiceNumber ?? current.invoiceNumber,
+        invoiceDate: input.invoiceDate ?? current.invoiceDate,
+        totalAmount: input.totalAmount ?? current.totalAmount,
+        taxAmount: input.taxAmount ?? current.taxAmount,
+        shippingAmount: input.shippingAmount ?? current.shippingAmount,
+        paymentStatus: input.paymentStatus ?? current.paymentStatus,
+        lines: Array.isArray(input.lines) ? input.lines : current.lines,
+      },
+    };
+  } catch (error) {
+    const failed = fail(error);
+    if (!failed.ok) return failed;
+    throw error;
+  }
+}
+
+export async function applyInvoiceIntakeChange(tenantId: number, payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const invoiceId = invoiceIdFromChange(payload);
+  if (!invoiceId) throw new InvoiceHistoryError(400, "invoiceId is required");
+  if (payload.action === "delete") {
+    return deleteVendorInvoice(tenantId, invoiceId, { confirm: payload.confirm === true, confirmInventory: payload.confirmInventory === true });
+  }
+  return updateVendorInvoice(tenantId, invoiceId, payload) as Promise<Record<string, unknown>>;
+}
+
+export async function invoiceIntakeWork(input: {
+  tenantId: number;
+  employeeId: number;
+  mode: "view" | "edit";
+  recordId?: number;
+  change?: Record<string, unknown>;
+  draftOnly?: boolean;
+  reportAmounts?: boolean;
+}): Promise<WorkResult> {
+  const dollars = input.reportAmounts === true;
+  const invoiceId = invoiceIdFromChange(input.change, undefined);
+  try {
+    if (input.mode === "view") {
+      if (invoiceId) {
+        const record = await viewVendorInvoice(input.tenantId, invoiceId, {
+          dollars,
+          fileBase: `/api/ai-employee-api/v1/invoice-intake/${invoiceId}/file`,
+        });
+        return { ok: true, data: record as Record<string, unknown> };
+      }
+      return { ok: true, data: await listVendorInvoices(input.tenantId, { dollars }) };
+    }
+    const built = await buildInvoiceIntakeDraft(input.tenantId, input.change);
+    if (!built.ok) return built;
+    if (input.draftOnly) {
+      const draft = await saveDraft({
+        tenantId: input.tenantId,
+        employeeId: input.employeeId,
+        kind: "area_change",
+        payload: built.payload,
+        targetId: null,
+        forcePending: true,
+      });
+      return { ok: true, data: { draftId: draft.id, status: draft.status, ...built.payload } };
+    }
+    return {
+      ok: true,
+      data: built.payload,
+      commit: async () => applyInvoiceIntakeChange(input.tenantId, built.payload),
+    };
+  } catch (error) {
+    return fail(error);
+  }
+}

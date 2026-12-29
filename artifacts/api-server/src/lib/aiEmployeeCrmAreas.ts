@@ -152,7 +152,8 @@ export async function listCrm(
     return { records };
   }
   if (area === "invoiceIntake") {
-    return listInvoiceIntakeForBookkeeper(tenantId, dollars, options.change);
+    const { listVendorInvoices } = await import("./vendorInvoiceHistory");
+    return listVendorInvoices(tenantId, { dollars });
   }
   if (area === "plans") {
     return listPlansForBookkeeper(tenantId, dollars, options.change);
@@ -265,6 +266,10 @@ export async function buildCrmDraft(
   recordId?: number,
 ): Promise<{ ok: true; payload: Record<string, unknown>; targetId: number | null } | { ok: false; status: number; error: string }> {
   if (!crmCanEdit(area)) return { ok: false, status: 403, error: "This area can only be viewed" };
+  if (area === "invoiceIntake") {
+    const { buildInvoiceIntakeDraft } = await import("./invoiceIntakeAi");
+    return buildInvoiceIntakeDraft(tenantId, change);
+  }
   if (area === "budget" || area === "websiteForms" || area === "rewards" || area === "dashboard" || area === "kpis") {
     const name = text((change ?? {}).name ?? (change ?? {}).title ?? (change ?? {}).note, 120);
     if (!name) return { ok: false, status: 400, error: "name is required" };
@@ -295,11 +300,10 @@ export async function applyCrmChange(
 ): Promise<number> {
   const area = typeof payload.area === "string" && isCrmArea(payload.area) ? payload.area : null;
   if (!area || !crmCanEdit(area)) throw new Error("Catalog draft is incomplete");
-  if ((payload.action === "delete" || payload.action === "archive") && area === "invoiceIntake") {
-    const key = String(payload.recordKey ?? payload.recordId ?? targetId ?? "");
-    if (!key) throw new Error("Catalog draft is incomplete");
-    await db.execute(sql`UPDATE vendor_invoice_records SET archived_at = now() WHERE id::text = ${key} AND company_id = ${tenantId}`);
-    return targetId ?? 0;
+  if (area === "invoiceIntake") {
+    const { applyInvoiceIntakeChange } = await import("./invoiceIntakeAi");
+    await applyInvoiceIntakeChange(tenantId, payload);
+    return 0;
   }
   const name = text(payload.name ?? payload.title ?? payload.address, 200);
   if (!name) throw new Error("Catalog draft is incomplete");
@@ -320,17 +324,16 @@ export async function crmWork(input: {
   reportAmounts?: boolean;
 }): Promise<CatalogResult> {
   if (input.mode === "view") {
-    if (input.area === "invoiceIntake" && input.recordKey) {
-      const found = await db.execute(sql`
-        SELECT id, invoice_number AS "invoiceNumber", payment_status AS "paymentStatus", vendor_id AS "vendorId"
-        ${input.reportAmounts ? sql`, total_amount AS "totalAmount"` : sql``}
-        FROM vendor_invoice_records
-        WHERE id::text = ${input.recordKey} AND company_id = ${input.tenantId} AND archived_at IS NULL
-        LIMIT 1
-      `);
-      const row = found.rows[0] as Record<string, unknown> | undefined;
-      if (!row) return { ok: false, status: 404, error: "Record not found" };
-      return { ok: true, data: row };
+    if (input.area === "invoiceIntake") {
+      const { invoiceIntakeWork } = await import("./invoiceIntakeAi");
+      return invoiceIntakeWork({
+        tenantId: input.tenantId,
+        employeeId: 0,
+        mode: "view",
+        recordId: input.recordId,
+        change: input.change,
+        reportAmounts: input.reportAmounts,
+      });
     }
     if (Number.isInteger(input.recordId) && (input.recordId ?? 0) > 0) {
       return viewCrm(input.tenantId, input.area, input.recordId!, { reportAmounts: input.reportAmounts });

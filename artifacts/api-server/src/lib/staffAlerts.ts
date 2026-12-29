@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, ne, notExists, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, notExists, or, sql } from "drizzle-orm";
 import {
   crewMembersTable,
   crewsTable,
@@ -135,17 +135,17 @@ async function conversationMembers(
   return [];
 }
 
-async function visibleGroupConversationIds(tenantId: number, userId: number, manageAll: boolean): Promise<number[]> {
+async function alertConversationIds(tenantId: number, userId: number): Promise<number[]> {
   const conversations = await db.select().from(staffMessageConversationsTable)
     .where(eq(staffMessageConversationsTable.tenantId, tenantId));
   const visible: number[] = [];
   for (const conversation of conversations) {
-    if (manageAll) {
+    const members = await conversationMembers(tenantId, conversation);
+    if (members.includes(userId)) {
       visible.push(conversation.id);
       continue;
     }
-    const members = await conversationMembers(tenantId, conversation);
-    if (members.includes(userId) || conversation.createdBy === userId) visible.push(conversation.id);
+    if (conversation.audienceType !== "staff" && conversation.createdBy === userId) visible.push(conversation.id);
   }
   return visible;
 }
@@ -161,7 +161,14 @@ async function unreadStaffMessageAlerts(tenantId: number, userId: number): Promi
       eq(staffMessageReadsTable.userId, userId),
     ))),
   ];
-  if (!manageAll) generalConditions.push(eq(staffMessagesTable.threadUserId, userId));
+  if (manageAll) {
+    generalConditions.push(or(
+      eq(staffMessagesTable.threadUserId, userId),
+      eq(staffMessagesTable.senderId, staffMessagesTable.threadUserId),
+    )!);
+  } else {
+    generalConditions.push(eq(staffMessagesTable.threadUserId, userId));
+  }
 
   const generalRows = await db.select({
     id: staffMessagesTable.id,
@@ -187,7 +194,7 @@ async function unreadStaffMessageAlerts(tenantId: number, userId: number): Promi
     handleHint: "Open the conversation to read it, or mark it handled here.",
   }));
 
-  const groupIds = await visibleGroupConversationIds(tenantId, userId, manageAll);
+  const groupIds = await alertConversationIds(tenantId, userId);
   if (groupIds.length) {
     const groupRows = await db.select({
       id: staffMessagesTable.id,

@@ -8,7 +8,7 @@ import { db, businessTagsTable } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 import { getTenantId } from "../lib/tenantHelper";
 import { slugify } from "../lib/customerTags";
-import { findSettingsTagConflict, isUniqueTagViolation, rewriteCustomerTagLabels, settingsTagById } from "../lib/customerTagAttach";
+import { findSettingsTagConflict, isUniqueTagViolation, rewriteCustomerTagLabels, rewritePropertyTagLabels, settingsTagById } from "../lib/customerTagAttach";
 import { logger } from "../lib/logger";
 
 const router: IRouter = Router();
@@ -20,6 +20,11 @@ async function attachCustomerLabels(tenantId: number, fromName: string, toName: 
     await rewriteCustomerTagLabels(tenantId, fromName, toName);
   } catch (error) {
     logger.error({ err: error, tenantId }, "Customer tag labels were not rewritten. Existing labels were left in place.");
+  }
+  try {
+    await rewritePropertyTagLabels(tenantId, fromName, toName);
+  } catch (error) {
+    logger.error({ err: error, tenantId }, "Property tag labels were not rewritten. Existing labels were left in place.");
   }
 }
 

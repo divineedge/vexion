@@ -4,6 +4,7 @@ import {
   useListProperties, getListPropertiesQueryKey,
   useCreateProperty,
   useListCustomers, getListCustomersQueryKey,
+  useListTags, getListTagsQueryKey,
 } from '@workspace/api-client-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -25,6 +26,7 @@ import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
 import { ImportExportControls } from '@/components/data-io/ImportExportControls';
 import { AddressAutocomplete } from '@/components/shared/AddressAutocomplete';
+import { attachSettingsTags } from '@/lib/customerTags';
 
 type NewPropertyForm = {
   customerId: string;
@@ -76,6 +78,7 @@ export default function PropertiesPage() {
   });
 
   const createProperty = useCreateProperty();
+  const { data: bizTags = [] } = useListTags({ query: { queryKey: getListTagsQueryKey() } });
 
   useEffect(() => {
     if (!addOpen || form.address.trim().length < 4) {
@@ -263,6 +266,7 @@ export default function PropertiesPage() {
                 <TableHead>Address</TableHead>
                 <TableHead>Customer</TableHead>
                 <TableHead>Type</TableHead>
+                <TableHead>Tags</TableHead>
                 <TableHead className="cursor-pointer select-none hover:text-foreground" onClick={() => { if (sizeSortDir === 'none') setSizeSortDir('desc'); else setSizeSortDir(d => d === 'asc' ? 'desc' : 'asc'); }}>
                   Size {sizeSortDir !== 'none' ? (sizeSortDir === 'asc' ? '↑' : '↓') : ''}
                 </TableHead>
@@ -272,11 +276,11 @@ export default function PropertiesPage() {
             <TableBody>
               {isLoading ? (
                 <TableRow>
-                  <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">Loading properties...</TableCell>
+                  <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">Loading properties...</TableCell>
                 </TableRow>
               ) : (data ?? []).filter(p => archiveView === 'archived' ? !!((p as any).isArchived || (p as any).archivedAt) : !((p as any).isArchived || (p as any).archivedAt)).filter(p => typeFilter === 'all' || p.type === typeFilter).filter(p => !geofenceFilter || !!(p as any).geofenceLat).length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">No properties found.</TableCell>
+                  <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">No properties found.</TableCell>
                 </TableRow>
               ) : (
                 (data ?? []).filter(p => archiveView === 'archived' ? !!((p as any).isArchived || (p as any).archivedAt) : !((p as any).isArchived || (p as any).archivedAt)).filter(p => typeFilter === 'all' || p.type === typeFilter).filter(p => !geofenceFilter || !!(p as any).geofenceLat).sort((a, b) => {
@@ -315,6 +319,19 @@ export default function PropertiesPage() {
                     </TableCell>
                     <TableCell>
                       {property.type ? <Badge variant="secondary" className="capitalize" title={`Property type: ${property.type}`}>{property.type}</Badge> : '-'}
+                    </TableCell>
+                    <TableCell>
+                      {(() => {
+                        const rowTags = attachSettingsTags((property as { tags?: string[] }).tags ?? [], (bizTags as Array<{ name: string }>).map(tag => tag.name));
+                        if (rowTags.length === 0) return <span className="text-muted-foreground">-</span>;
+                        return (
+                          <div className="flex flex-wrap gap-1" data-testid={`text-property-tags-${property.id}`}>
+                            {rowTags.map(tag => (
+                              <Badge key={tag} variant="outline" className="text-[10px] px-1.5 py-0 bg-violet-50 text-violet-700 border-violet-200" title={`Tag: ${tag}`}>{tag}</Badge>
+                            ))}
+                          </div>
+                        );
+                      })()}
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">
                       {(property as any).size

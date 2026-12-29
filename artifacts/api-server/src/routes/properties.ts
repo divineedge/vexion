@@ -9,6 +9,8 @@ import { findPropertyAddressMatch, propertyExistsBody } from "../lib/propertyMat
 import { getTenantId, getUserId } from "../lib/tenantHelper";
 import { isAdminRole } from "../lib/roles";
 import { isMissingColumnError } from "../lib/settingsFallback";
+import { attachSettingsTags, reconcileCustomerTags } from "../lib/customerTags";
+import { loadTagLibrary } from "../lib/customerTagAttach";
 import { resolveStaffSession } from "./auth";
 import {
   importUpload,
@@ -525,17 +527,34 @@ function withoutAutomaticSuggestedBoundary(zones: unknown): unknown[] {
   return Array.isArray(zones) ? zones.filter((zone) => !isAutomaticSuggestedBoundary(zone)) : [];
 }
 
-function formatProperty(p: typeof propertiesTable.$inferSelect, customerName?: string | null) {
+function formatProperty(p: typeof propertiesTable.$inferSelect, customerName?: string | null, tagLibrary?: string[]) {
+  const storedTags = p.tags ?? [];
   return {
     ...p,
     measurementPolygons: withoutAutomaticSuggestedBoundary(p.measurementPolygons),
     serviceableAreaSqft: p.serviceableAreaSqft ?? null,
     perimeterLinearFeet: p.perimeterLinearFeet ?? null,
     customerName: customerName ?? null,
+    tags: tagLibrary ? attachSettingsTags(storedTags, tagLibrary) : storedTags,
     isArchived: p.isArchived || p.archivedAt != null,
     archivedAt: p.archivedAt?.toISOString() ?? null,
     createdAt: p.createdAt.toISOString(),
   };
+}
+
+async function tagsForStorage(tenantId: number, incoming: unknown, preserved: string[] = []): Promise<string[]> {
+  const libraryNames = await loadTagLibrary(tenantId);
+  const reconciled = reconcileCustomerTags({
+    incoming: incoming === undefined || incoming === null ? [] : incoming,
+    libraryNames,
+    preserved,
+  });
+  if (!reconciled.ok) {
+    const error = new Error(reconciled.error) as Error & { status: number };
+    error.status = 400;
+    throw error;
+  }
+  return reconciled.tags;
 }
 
 // GET /properties/check — find existing properties matching an address (duplicate detection)
@@ -619,7 +638,8 @@ router.get("/properties", async (req, res): Promise<void> => {
       propertiesTable.createdAt,
     );
 
-  res.json(uniqueListedServiceProperties(rows.map(r => formatProperty(r.property, r.customerName))));
+  const tagLibrary = await loadTagLibrary(tenantId);
+  res.json(uniqueListedServiceProperties(rows.map(r => formatProperty(r.property, r.customerName, tagLibrary))));
 });
 
 router.post("/properties", async (req, res): Promise<void> => {
@@ -780,8 +800,9 @@ router.get("/properties/:id", async (req, res): Promise<void> => {
   const lastServicedAt = [jobDate, logDate].filter((value): value is Date => value instanceof Date).sort((a, b) => b.getTime() - a.getTime())[0]?.toISOString() ?? null;
   const latestReview = reviewRows[0];
   const opinion = latestReview ? parseMeasurementSizeOpinion(latestReview.message) : null;
+  const tagLibrary = await loadTagLibrary(tenantId);
   res.json({
-    ...formatProperty(row.property, row.customerName),
+    ...formatProperty(row.property, row.customerName, tagLibrary),
     lastServicedAt,
     customerPhone: row.customerPhone ?? null,
     customerEmail: row.customerEmail ?? null,
@@ -802,6 +823,22 @@ router.patch("/properties/:id", async (req, res): Promise<void> => {
   if (nickname !== undefined && nickname !== null && (typeof nickname !== "string" || nickname.trim().length > 80)) {
     res.status(400).json({ error: "Nickname must be 80 characters or fewer" });
     return;
+  }
+  let nextTags: string[] | undefined;
+  if (tags !== undefined) {
+    const [existing] = await db.select({ tags: propertiesTable.tags }).from(propertiesTable)
+      .where(and(eq(propertiesTable.id, id), eq(propertiesTable.tenantId, tenantId)))
+      .limit(1);
+    if (!existing) { res.status(404).json({ error: "Not found" }); return; }
+    try {
+      nextTags = await tagsForStorage(tenantId, tags, existing.tags ?? []);
+    } catch (error) {
+      if (error instanceof Error && (error as Error & { status?: number }).status === 400) {
+        res.status(400).json({ error: error.message });
+        return;
+      }
+      throw error;
+    }
   }
   const archiveRequested = archivedAt !== undefined || isArchived !== undefined;
 
@@ -881,7 +918,7 @@ router.patch("/properties/:id", async (req, res): Promise<void> => {
       ...(serviceableAreaSqft !== undefined && { serviceableAreaSqft }),
       ...(size !== undefined && { size }),
       ...(sizeUnit !== undefined && { sizeUnit }),
-      ...(tags !== undefined && { tags }),
+      ...(nextTags !== undefined && { tags: nextTags }),
       ...archivePatch,
     })
     .where(and(eq(propertiesTable.id, id), eq(propertiesTable.tenantId, tenantId)))
@@ -915,7 +952,8 @@ router.patch("/properties/:id", async (req, res): Promise<void> => {
 
   const [row] = await db.select({ customerName: customersTable.name }).from(customersTable)
     .where(and(eq(customersTable.id, updated.customerId), eq(customersTable.tenantId, tenantId)));
-  res.json({ ...formatProperty(updated, row?.customerName), ...(geocodeStatus ? { geocodeStatus } : {}) });
+  const tagLibrary = await loadTagLibrary(tenantId);
+  res.json({ ...formatProperty(updated, row?.customerName, tagLibrary), ...(geocodeStatus ? { geocodeStatus } : {}) });
 });
 
 // PATCH /properties/:id/measurements — save measurement polygons

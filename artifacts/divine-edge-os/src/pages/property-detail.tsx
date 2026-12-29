@@ -3,7 +3,7 @@ import { useDebounce } from '@/hooks/use-debounce';
 import { directionsUrl } from '@/lib/directions';
 import {
   useGetProperty, getGetPropertyQueryKey,
-  useUpdateProperty,
+  useUpdateProperty, getListPropertiesQueryKey,
   useUpdateGeofencePin,
   useListJobs, getListJobsQueryKey,
   useListCustomers, getListCustomersQueryKey,
@@ -44,13 +44,14 @@ import {
   ArrowLeft, Edit, MapPin, Navigation, Calendar, Save, GitMerge,
   AlertTriangle, Clock, ChevronDown, Check, ArrowRight, Satellite,
   Calculator, ExternalLink, Copy, Ruler, Images, DraftingCompass, Archive, ArchiveRestore,
-  Wrench, Plus, Trash2, DollarSign, TrendingUp, BarChart3, Tag, X,
+  Wrench, Plus, Trash2, DollarSign, TrendingUp, BarChart3, Tag, X, Pencil,
 } from 'lucide-react';
 import MediaGallery from '@/components/media/MediaGallery';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/contexts/AuthContext';
 import { geofenceRadiusForDisplay, geofenceRadiusToMeters } from '@/lib/geofenceUnits';
+import { attachSettingsTags, libraryTagSelected, tagMatchKey, toggleLibraryTag } from '@/lib/customerTags';
 
 const PropertySatelliteMap = lazy(() => import('@/components/map/PropertySatelliteMap'));
 const QuickQuotePanel = lazy(() => import('@/components/property/QuickQuotePanel'));
@@ -186,7 +187,8 @@ export default function PropertyDetailPage() {
     : defaultGeofenceRadius;
 
   const { data: bizTags = [] } = useListTags({ query: { queryKey: getListTagsQueryKey() } });
-  const [propTagInput, setPropTagInput] = useState('');
+  const [editingTags, setEditingTags] = useState(false);
+  const [tagDraft, setTagDraft] = useState<string[]>([]);
 
   const updateProperty = useUpdateProperty();
   const updateGeofence = useUpdateGeofencePin();
@@ -223,7 +225,7 @@ export default function PropertyDetailPage() {
         size: property.size != null ? String(property.size) : '',
         sizeUnit: property.sizeUnit ?? 'sqft',
       });
-      setFormTags((property as any).tags ?? []);
+      setFormTags(attachSettingsTags((property as any).tags ?? [], bizTags.map(tag => tag.name)));
       if (property.geofenceLat != null && property.geofenceLng != null) {
         setGeoInput({
           lat: property.geofenceLat.toString(),
@@ -241,7 +243,7 @@ export default function PropertyDetailPage() {
         });
       }
     }
-  }, [property, defaultGeofenceRadius, defaultGeofenceRadiusM, defaultGeofenceUnit]);
+  }, [property, defaultGeofenceRadius, defaultGeofenceRadiusM, defaultGeofenceUnit, bizTags]);
 
   // Fill in default geofence radius from settings once they load (only when no existing geofence)
   React.useEffect(() => {
@@ -318,6 +320,22 @@ export default function PropertyDetailPage() {
           setEditing(false);
         },
         onError: () => toast.error('Failed to update property'),
+      },
+    );
+  };
+
+  const savePropertyTags = () => {
+    updateProperty.mutate(
+      { id, data: { tags: tagDraft } as Parameters<typeof updateProperty.mutate>[0]['data'] },
+      {
+        onSuccess: () => {
+          toast.success('Tags updated');
+          setFormTags(tagDraft);
+          qc.invalidateQueries({ queryKey: getGetPropertyQueryKey(id) });
+          qc.invalidateQueries({ queryKey: getListPropertiesQueryKey() });
+          setEditingTags(false);
+        },
+        onError: (error) => toast.error(error instanceof Error ? error.message : 'Failed to update tags'),
       },
     );
   };
@@ -605,6 +623,114 @@ export default function PropertyDetailPage() {
           </button>
         </div>
       )}
+
+      <Card data-testid="property-tags-card">
+        <CardHeader className="pb-2">
+          <div className="flex items-center justify-between">
+            <CardTitle className="text-base flex items-center gap-2"><Tag className="w-4 h-4" />Tags</CardTitle>
+            {canManageOffice && !editingTags && (
+              <Button
+                variant="ghost"
+                size="sm"
+                title="Edit property tags"
+                data-testid="property-tags-edit"
+                className="h-7 text-xs gap-1"
+                onClick={() => {
+                  setTagDraft(attachSettingsTags((property as { tags?: string[] }).tags ?? [], bizTags.map(tag => tag.name)));
+                  setEditingTags(true);
+                }}
+              >
+                <Pencil className="w-3 h-3" /> Edit
+              </Button>
+            )}
+          </div>
+        </CardHeader>
+        <CardContent>
+          {editingTags ? (
+            <div className="space-y-3" data-testid="property-tag-editor">
+              <div className="flex flex-wrap gap-2">
+                {tagDraft.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No tags.</p>
+                ) : tagDraft.map(tag => {
+                  const canonical = bizTags.find(item => tagMatchKey(item.name) === tagMatchKey(tag));
+                  const label = canonical?.name ?? tag;
+                  return (
+                    <span
+                      key={label}
+                      title={`Tag: ${label}`}
+                      className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full border"
+                      style={canonical ? { backgroundColor: canonical.color + '22', borderColor: canonical.color + '66', color: canonical.color } : undefined}
+                    >
+                      {canonical && <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: canonical.color }} />}
+                      {label}
+                      <button
+                        type="button"
+                        className="ml-0.5 hover:opacity-70"
+                        title={`Remove tag "${label}"`}
+                        data-testid={`property-tag-remove-${label}`}
+                        onClick={() => setTagDraft(current => canonical ? toggleLibraryTag(current, canonical.name) : current.filter(item => item !== tag))}
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  );
+                })}
+              </div>
+              {bizTags.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {bizTags.filter(tag => !libraryTagSelected(tagDraft, tag.name)).map(tag => (
+                    <button
+                      key={tag.id}
+                      type="button"
+                      data-testid={`property-tag-option-${tag.id}`}
+                      title={`Add tag "${tag.name}"`}
+                      onClick={() => setTagDraft(current => toggleLibraryTag(current, tag.name))}
+                      className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border border-dashed hover:border-solid transition-all"
+                      style={{ borderColor: tag.color + '88', color: tag.color + 'cc' }}
+                    >
+                      <Plus className="w-2.5 h-2.5" /> {tag.name}
+                    </button>
+                  ))}
+                  {bizTags.every(tag => libraryTagSelected(tagDraft, tag.name)) && (
+                    <p className="text-xs text-muted-foreground">All tags applied</p>
+                  )}
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">Add tags in Settings, under Tags, then pick them here.</p>
+              )}
+              <p className="text-xs text-muted-foreground">
+                Tags are shared. Manage the list in <button type="button" className="underline" onClick={() => { window.location.href = '/settings?tab=tags'; }}>Settings → Tags</button>.
+              </p>
+              <div className="flex gap-2 justify-end">
+                <Button variant="outline" size="sm" onClick={() => setEditingTags(false)}>Cancel</Button>
+                <Button size="sm" data-testid="property-tags-save" title="Save tags for this property" onClick={savePropertyTags} disabled={updateProperty.isPending}>
+                  {updateProperty.isPending ? 'Saving...' : 'Save tags'}
+                </Button>
+              </div>
+            </div>
+          ) : (attachSettingsTags((property as { tags?: string[] }).tags ?? [], bizTags.map(tag => tag.name)).length === 0 ? (
+            <p className="text-sm text-muted-foreground">No tags.</p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {attachSettingsTags((property as { tags?: string[] }).tags ?? [], bizTags.map(tag => tag.name)).map(tag => {
+                const canonical = bizTags.find(item => tagMatchKey(item.name) === tagMatchKey(tag));
+                const label = canonical?.name ?? tag;
+                return (
+                  <span
+                    key={label}
+                    title={`Tag: ${label}`}
+                    className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full border"
+                    style={canonical ? { backgroundColor: canonical.color + '22', borderColor: canonical.color + '66', color: canonical.color } : undefined}
+                  >
+                    {canonical && <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: canonical.color }} />}
+                    {label}
+                  </span>
+                );
+              })}
+            </div>
+          ))}
+        </CardContent>
+      </Card>
 
       <Tabs value={activeTab} className="w-full" onValueChange={v => { setActiveTab(v); if (v === 'history') loadOwnershipHistory(); }}>
         <TabsList className="mb-4 flex flex-wrap h-auto gap-1">
@@ -1559,36 +1685,32 @@ export default function PropertyDetailPage() {
               <label className="text-sm font-medium flex items-center gap-1.5"><Tag className="w-3.5 h-3.5" /> Tags</label>
               <div className="flex flex-wrap gap-1.5 mb-2">
                 {formTags.map(tag => {
-                  const canonical = bizTags.find(t => t.name === tag);
+                  const canonical = bizTags.find(item => tagMatchKey(item.name) === tagMatchKey(tag));
+                  const label = canonical?.name ?? tag;
                   return (
-                    <span key={tag} className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full border"
+                    <span key={label} className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full border"
                       style={canonical ? { backgroundColor: canonical.color + '22', borderColor: canonical.color + '66', color: canonical.color } : undefined}>
                       {canonical && <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: canonical.color }} />}
-                      {tag}
-                      <button type="button" onClick={() => setFormTags(ts => ts.filter(t => t !== tag))} className="ml-0.5 hover:opacity-70"><X className="w-3 h-3" /></button>
+                      {label}
+                      <button type="button" onClick={() => setFormTags(ts => canonical ? toggleLibraryTag(ts, canonical.name) : ts.filter(item => item !== tag))} className="ml-0.5 hover:opacity-70"><X className="w-3 h-3" /></button>
                     </span>
                   );
                 })}
               </div>
               {bizTags.length > 0 ? (
                 <div className="flex flex-wrap gap-1.5">
-                  {bizTags.filter(t => !formTags.includes(t.name)).map(t => (
+                  {bizTags.filter(t => !libraryTagSelected(formTags, t.name)).map(t => (
                     <button key={t.id} type="button" title={`Add tag "${t.name}"`}
-                      onClick={() => setFormTags(ts => [...ts, t.name])}
+                      onClick={() => setFormTags(ts => toggleLibraryTag(ts, t.name))}
                       className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border border-dashed hover:border-solid transition-all"
                       style={{ borderColor: t.color + '88', color: t.color + 'cc' }}>
                       <Plus className="w-2.5 h-2.5" /> {t.name}
                     </button>
                   ))}
-                  {bizTags.every(t => formTags.includes(t.name)) && <p className="text-xs text-muted-foreground">All tags applied</p>}
+                  {bizTags.every(t => libraryTagSelected(formTags, t.name)) && <p className="text-xs text-muted-foreground">All tags applied</p>}
                 </div>
               ) : (
-                <div className="flex gap-2">
-                  <Input placeholder="Type a tag…" value={propTagInput} onChange={e => setPropTagInput(e.target.value)}
-                    onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); const t = propTagInput.trim(); if (t && !formTags.includes(t)) setFormTags(ts => [...ts, t]); setPropTagInput(''); } }}
-                    className="flex-1 h-8 text-sm" />
-                  <Button variant="outline" size="sm" type="button" onClick={() => { const t = propTagInput.trim(); if (t && !formTags.includes(t)) setFormTags(ts => [...ts, t]); setPropTagInput(''); }}>Add</Button>
-                </div>
+                <p className="text-xs text-muted-foreground">Add tags in Settings, under Tags, then pick them here.</p>
               )}
             </div>
             <Separator />

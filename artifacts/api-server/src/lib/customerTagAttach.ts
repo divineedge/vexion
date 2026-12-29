@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { businessTagsTable, db, pool } from "@workspace/db";
 import { REWRITE_CUSTOMER_TAG_LABELS_SQL } from "./customerTagSchema";
+import { REWRITE_PROPERTY_TAG_LABELS_SQL } from "./propertyTagSchema";
 import { tagMatchKey } from "./customerTags";
 
 function errorChain(error: unknown): unknown[] {
@@ -47,6 +48,14 @@ export async function rewriteCustomerTagLabels(tenantId: number, fromName: strin
   const toKey = tagMatchKey(toName);
   if (!fromKey || !toKey) return;
   await pool.query(REWRITE_CUSTOMER_TAG_LABELS_SQL, [tenantId, fromKey, toKey, toName, toKey]);
+}
+
+/** Same rewrite for property labels. Other businesses' properties stay untouched. */
+export async function rewritePropertyTagLabels(tenantId: number, fromName: string, toName: string): Promise<void> {
+  const fromKey = tagMatchKey(fromName);
+  const toKey = tagMatchKey(toName);
+  if (!fromKey || !toKey) return;
+  await pool.query(REWRITE_PROPERTY_TAG_LABELS_SQL, [tenantId, fromKey, toKey, toName, toKey]);
 }
 
 export async function findSettingsTagConflict(tenantId: number, name: string, slug: string, ignoreId?: number) {

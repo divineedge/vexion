@@ -97,6 +97,7 @@ function BotAddress() {
       <StaffMessageExamples address={address} />
       <CustomerReviewExamples address={address} />
       <JobsVisitsExamples address={address} />
+      <InvoiceIntakeExamples address={address} />
     </div>
   );
 }
@@ -221,6 +222,43 @@ function JobsVisitsExamples({ address }: { address: string }) {
         Job status can be scheduled, waitlist, in_progress, completed, on_hold, or cancelled.
         Visit status can be upcoming or completed. startDate and endDate are YYYY-MM-DD and include both days.
         Job prices stay off unless Include dollar amounts is on.
+      </p>
+      {examples.map((example) => (
+        <div key={example.label} className="space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <Label className="text-xs">{example.label}</Label>
+            <Button type="button" variant="outline" size="sm" onClick={() => { void copy(example.body, example.label); }}>Copy</Button>
+          </div>
+          <pre className="overflow-x-auto rounded bg-muted p-2 font-mono text-[11px] leading-4">{example.body}</pre>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function InvoiceIntakeExamples({ address }: { address: string }) {
+  const examples = [
+    { label: 'List uploaded invoices', body: '{"area":"invoiceIntake","mode":"view"}' },
+    { label: 'Open one invoice', body: '{"area":"invoiceIntake","mode":"view","change":{"invoiceId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}}' },
+    { label: 'Edit an invoice', body: '{"area":"invoiceIntake","mode":"edit","change":{"invoiceId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","invoiceNumber":"480584","totalAmount":40,"paymentStatus":"paid"}}' },
+    { label: 'Delete an invoice', body: '{"area":"invoiceIntake","mode":"edit","change":{"invoiceId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","action":"delete","confirm":true}}' },
+  ];
+  const copy = async (value: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success(`${label} copied`);
+    } catch {
+      toast.error('Could not copy');
+    }
+  };
+  return (
+    <div className="space-y-2 rounded-md border p-2" data-testid="ai-employee-invoice-intake-examples">
+      <p className="text-xs text-muted-foreground">
+        Invoice intake needs Read, Draft write, or Write. POST {address}/work with Authorization Bearer API code and header x-access-code.
+        List shows date uploaded, vendor, invoice number, payment status, inventory import, and duplicate flags.
+        Amounts stay off unless Include dollar amounts is on. Draft write waits for approval.
+        Replace invoiceId with the id from the list. Open the original file at {address}/invoice-intake/invoiceId/file.
+        A delete of an invoice whose costs were already pulled into inventory also needs confirmInventory true.
       </p>
       {examples.map((example) => (
         <div key={example.label} className="space-y-1">

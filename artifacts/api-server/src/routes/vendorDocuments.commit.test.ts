@@ -53,6 +53,24 @@ const db = vi.hoisted(() => {
     if (text.includes("information_schema.columns") && text.includes("is_draft")) {
       return { rows: state.hasDraftColumn ? [{ present: 1 }] : [] };
     }
+    if (text.includes("information_schema.columns") && text.includes("expense_id")) {
+      return { rows: [{ present: 1 }] };
+    }
+    if (text.includes("JOIN document_uploads") && text.includes("uploadedAt")) {
+      return { rows: [{
+        id: INVOICE, documentId: "doc-1", vendorId: state.invoiceVendorId, vendorName: "Existing Supply",
+        draftVendorName: null, invoiceNumber: "480584", invoiceDate: "2026-03-19", totalAmount: 40,
+        taxAmount: 0, shippingAmount: 0, paymentStatus: "unpaid", vendorConfirmed: state.vendorConfirmed,
+        uploadedAt: "2026-03-19T12:00:00.000Z", fileName: "invoice.pdf", fileType: "pdf", processedStatus: "pending",
+      }] };
+    }
+    if (text.includes("FROM vendor_invoice_line_items") && text.includes("invoiceId")) {
+      return { rows: state.lines.map(line => ({
+        id: line.id, invoiceId: INVOICE, description: line.description, quantity: line.quantity,
+        unitPrice: line.unit_price, totalPrice: line.total_price, destinationType: "overhead",
+        destinationId: null, fillDate: null, bbox: line.bbox,
+      })) };
+    }
     if (text.includes("SELECT * FROM vendor_invoice_records")) {
       return { rows: [{
         id: INVOICE,
@@ -135,13 +153,14 @@ const db = vi.hoisted(() => {
       return { rows: [] };
     }
     if (text.startsWith("UPDATE vendor_invoice_line_items")) return { rows: [] };
-    if (text.startsWith("UPDATE vendor_invoice_records")) {
+    if (text.startsWith("UPDATE vendor_invoice_records") && text.includes("vendor_id")) {
       state.invoiceVendorId = Number(params[0]);
       state.vendorConfirmed = true;
       return { rows: [] };
     }
+    if (text.startsWith("UPDATE vendor_invoice_records")) return { rows: [] };
     if (text.startsWith("UPDATE document_uploads")) return { rows: [] };
-    if (text.startsWith("INSERT INTO expense_entries")) return { rows: [] };
+    if (text.startsWith("INSERT INTO expense_entries")) return { rows: [{ id: 9 }] };
     if (text.includes("FROM vendor_invoice_records WHERE company_id=")) {
       return { rows: state.invoiceVendorId === Number(params[1]) ? [{ referenced: 1 }] : [] };
     }

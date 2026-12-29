@@ -151,12 +151,8 @@ export async function listCrm(
     return { records };
   }
   if (area === "invoiceIntake") {
-    const result = await db.execute(sql`
-      SELECT id, invoice_number AS "invoiceNumber", payment_status AS "paymentStatus", vendor_id AS "vendorId"
-      ${dollars ? sql`, total_amount AS "totalAmount"` : sql``}
-      FROM vendor_invoice_records WHERE company_id = ${tenantId} ORDER BY created_at DESC LIMIT 40
-    `);
-    return { records: result.rows };
+    const { listVendorInvoices } = await import("./vendorInvoiceHistory");
+    return listVendorInvoices(tenantId, { dollars });
   }
   if (area === "plans") {
     const templates = await db.select({
@@ -279,6 +275,10 @@ export async function buildCrmDraft(
   recordId?: number,
 ): Promise<{ ok: true; payload: Record<string, unknown>; targetId: number | null } | { ok: false; status: number; error: string }> {
   if (!crmCanEdit(area)) return { ok: false, status: 403, error: "This area can only be viewed" };
+  if (area === "invoiceIntake") {
+    const { buildInvoiceIntakeDraft } = await import("./invoiceIntakeAi");
+    return buildInvoiceIntakeDraft(tenantId, change);
+  }
   if (area === "budget" || area === "websiteForms" || area === "rewards" || area === "dashboard" || area === "kpis") {
     const name = text((change ?? {}).name ?? (change ?? {}).title ?? (change ?? {}).note, 120);
     if (!name) return { ok: false, status: 400, error: "name is required" };
@@ -302,6 +302,11 @@ export async function applyCrmChange(
 ): Promise<number> {
   const area = typeof payload.area === "string" && isCrmArea(payload.area) ? payload.area : null;
   if (!area || !crmCanEdit(area)) throw new Error("Catalog draft is incomplete");
+  if (area === "invoiceIntake") {
+    const { applyInvoiceIntakeChange } = await import("./invoiceIntakeAi");
+    await applyInvoiceIntakeChange(tenantId, payload);
+    return 0;
+  }
   const name = text(payload.name ?? payload.title ?? payload.address, 200);
   if (!name) throw new Error("Catalog draft is incomplete");
   if (targetId) {
@@ -320,6 +325,17 @@ export async function crmWork(input: {
   reportAmounts?: boolean;
 }): Promise<CatalogResult> {
   if (input.mode === "view") {
+    if (input.area === "invoiceIntake") {
+      const { invoiceIntakeWork } = await import("./invoiceIntakeAi");
+      return invoiceIntakeWork({
+        tenantId: input.tenantId,
+        employeeId: 0,
+        mode: "view",
+        recordId: input.recordId,
+        change: input.change,
+        reportAmounts: input.reportAmounts,
+      });
+    }
     if (Number.isInteger(input.recordId) && (input.recordId ?? 0) > 0) {
       return viewCrm(input.tenantId, input.area, input.recordId!, { reportAmounts: input.reportAmounts });
     }

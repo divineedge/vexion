@@ -7,6 +7,7 @@ import { prepareAiWork } from "../lib/aiEmployeeWork";
 import { contextIsSafe } from "../lib/aiEmployeeWall";
 import { logger } from "../lib/logger";
 import { jobFormPhotoFile, jobMediaFile, visitMediaFile } from "../lib/completionPhotos";
+import { vendorInvoiceFile } from "../lib/vendorInvoiceHistory";
 import { ObjectStorageService } from "../lib/objectStorage";
 
 const objectStorageService = new ObjectStorageService();
@@ -45,6 +46,9 @@ router.post("/ai-employee-api/v1/work", async (req, res): Promise<void> => {
   let change = req.body?.change && typeof req.body.change === "object" && !Array.isArray(req.body.change)
     ? req.body.change as Record<string, unknown>
     : undefined;
+  if (area === "invoiceIntake" && typeof req.body?.recordId === "string" && req.body.recordId.trim()) {
+    change = { ...(change ?? {}), invoiceId: change?.invoiceId ?? req.body.recordId.trim() };
+  }
   if (mode === "view" && (area === "jobs" || area === "visits")) {
     const merged = { ...(change ?? {}) };
     for (const key of ["status", "startDate", "endDate"] as const) {
@@ -100,6 +104,24 @@ async function streamEmployeePhoto(res: Response, fileKey: string): Promise<void
     res.status(503).json({ error: "Unable to read that photo" });
   }
 }
+
+router.get("/ai-employee-api/v1/invoice-intake/:invoiceId/file", async (req, res): Promise<void> => {
+  const auth = await authorizeAiEmployeeApi(req);
+  if (!auth.ok) { res.status(auth.status).json({ error: auth.error }); return; }
+  const isolated = connectedAiRefusal({ tenantId: auth.context.tenantId, body: req.body, query: req.query });
+  if (!isolated.ok) { res.status(isolated.status).json({ error: isolated.error }); return; }
+  if (!aiEmployeeMay(auth.context.grants, "invoiceIntake", "view")) {
+    res.status(403).json({ error: "This AI employee cannot use that area" });
+    return;
+  }
+  const file = await vendorInvoiceFile(auth.context.tenantId, String(req.params.invoiceId));
+  if (!file) { res.status(404).json({ error: "Invoice file not found" }); return; }
+  res.setHeader("Content-Type", file.contentType);
+  res.setHeader("Content-Disposition", `inline; filename="${file.fileName}"`);
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Cache-Control", "private, no-store");
+  res.send(file.bytes);
+});
 
 router.get("/ai-employee-api/v1/jobs/:jobId/photos/:photoId", async (req, res): Promise<void> => {
   const auth = await authorizeAiEmployeeApi(req);

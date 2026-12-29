@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { customFetch } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 
 type Props = {
@@ -18,26 +19,39 @@ export function InvoiceFileView({ file, fileUrl, fileType, fileName }: Props) {
   const [zoom, setZoom] = useState(1);
   const [ready, setReady] = useState(0);
   const [error, setError] = useState('');
+  const [imageUrl, setImageUrl] = useState(fileUrl);
 
   useEffect(() => {
     setPage(1);
     setZoom(1);
     setError('');
     docRef.current = null;
+    let cancel = false;
     if (fileType !== 'pdf') {
       setPageCount(1);
+      if (!file && fileUrl.startsWith('/api/')) {
+        let objectUrl = '';
+        void loadInvoiceFile(fileUrl).then(bytes => {
+          if (cancel) return;
+          objectUrl = URL.createObjectURL(new Blob([bytes]));
+          setImageUrl(objectUrl);
+        }).catch(cause => {
+          if (!cancel) setError(cause instanceof Error ? cause.message : 'Could not open this file.');
+        });
+        return () => {
+          cancel = true;
+          if (objectUrl) URL.revokeObjectURL(objectUrl);
+        };
+      }
+      setImageUrl(file ? URL.createObjectURL(file) : fileUrl);
       return;
     }
-    let cancel = false;
     (async () => {
       try {
         const pdfjs = await import('pdfjs-dist');
         const workerUrl = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
         pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
-        const bytes = file ? await file.arrayBuffer() : await fetch(fileUrl).then(response => {
-          if (!response.ok) throw new Error('Could not open this PDF.');
-          return response.arrayBuffer();
-        });
+        const bytes = file ? await file.arrayBuffer() : await loadInvoiceFile(fileUrl);
         const doc = await pdfjs.getDocument({ data: new Uint8Array(bytes) }).promise;
         if (cancel) return;
         docRef.current = doc;
@@ -88,8 +102,15 @@ export function InvoiceFileView({ file, fileUrl, fileType, fileName }: Props) {
         {error && <p className="text-sm text-red-700">{error}</p>}
         {fileType === 'pdf'
           ? <canvas ref={canvasRef} data-testid="invoice-canvas" className="mx-auto bg-white shadow" />
-          : <img alt={fileName} src={fileUrl} data-testid="invoice-image" className="mx-auto bg-white shadow" style={{ width: `${Math.round(zoom * 100)}%`, maxWidth: 'none' }} />}
+          : <img alt={fileName} src={imageUrl} data-testid="invoice-image" className="mx-auto bg-white shadow" style={{ width: `${Math.round(zoom * 100)}%`, maxWidth: 'none' }} />}
       </div>
     </div>
   );
+}
+
+/** Office file routes need the API host and the staff session, not the page origin. */
+async function loadInvoiceFile(fileUrl: string): Promise<ArrayBuffer> {
+  const blob = await customFetch<Blob>(fileUrl, { responseType: 'blob' });
+  if (!(blob instanceof Blob)) throw new Error('Could not open this PDF.');
+  return blob.arrayBuffer();
 }

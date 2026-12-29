@@ -28,6 +28,7 @@ import { buildDraftPayload, createKindFor, draftWriteKindFor, saveDraft, type Dr
 import { applyReviewUpdates, loadCustomerReviews, reviewEditChange } from "./customerReviews";
 import { listJobCompletionPhotos } from "./completionPhotos";
 import { readStaffRecipientId, replyStaffConversation, sendDirectStaffMessage } from "./staffMessageDelivery";
+import { invoiceIntakeWork } from "./invoiceIntakeAi";
 
 type WorkResult = { ok: true; data: Record<string, unknown>; commit?: () => Promise<Record<string, unknown>> } | { ok: false; status: number; error: string };
 
@@ -62,6 +63,17 @@ export async function prepareAiWork(input: {
   }
   if (input.area === "customerReviews") {
     return customerReviewWork(input);
+  }
+  if (input.area === "invoiceIntake") {
+    return invoiceIntakeWork({
+      tenantId: input.tenantId,
+      employeeId: input.employeeId,
+      mode: input.mode,
+      recordId,
+      change: input.change,
+      draftOnly: input.draftOnly,
+      reportAmounts: dollars,
+    });
   }
   const change = isCatalogArea(input.area) ? { ...(input.change ?? {}), area: input.area } : input.change;
   if (input.mode === "edit" && input.draftOnly) {

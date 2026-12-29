@@ -345,6 +345,7 @@ export async function catalogWork(input: {
   area: CatalogAreaId;
   mode: "view" | "edit";
   recordId?: number;
+  recordKey?: string;
   change?: Record<string, unknown>;
   reportAmounts?: boolean;
 }): Promise<CatalogResult> {
@@ -354,6 +355,7 @@ export async function catalogWork(input: {
       area: input.area,
       mode: input.mode,
       recordId: input.recordId,
+      recordKey: input.recordKey,
       change: input.change,
       reportAmounts: input.reportAmounts,
     });

@@ -205,6 +205,22 @@ function JobsVisitsExamples({ address }: { address: string }) {
       label: 'List completed visits in a date range',
       body: '{"area":"visits","mode":"view","change":{"status":"completed","startDate":"2026-12-01","endDate":"2026-12-31"}}',
     },
+    {
+      label: 'List completed jobs that are not invoiced',
+      body: '{"area":"jobs","mode":"view","change":{"status":"completed","invoiced":false,"page":1,"limit":50}}',
+    },
+    {
+      label: 'List overdue invoices for one customer',
+      body: '{"area":"billing","mode":"view","change":{"status":"overdue","customerId":12,"page":1,"limit":50}}',
+    },
+    {
+      label: 'List customers with billing fields',
+      body: '{"area":"customers","mode":"view","change":{"page":1,"limit":50}}',
+    },
+    {
+      label: 'List Stripe payments and payouts',
+      body: '{"area":"billing","mode":"view","change":{"kind":"payments","page":1,"limit":50}}',
+    },
   ];
   const copy = async (value: string, label: string) => {
     try {

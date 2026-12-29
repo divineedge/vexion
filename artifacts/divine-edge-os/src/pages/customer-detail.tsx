@@ -1299,6 +1299,13 @@ export default function CustomerDetailPage() {
                   <span className="text-muted-foreground min-w-[140px] shrink-0">Prepayment</span>
                   <span className="font-medium">{customer.requirePrepayment === true ? 'Required on every job' : 'Company amount'}</span>
                 </div>
+                <Row label="Payment terms" value={(customer as any).paymentTerms ?? `Net ${(customer as any).paymentTermsDays ?? 7}`} />
+                <Row label="Prepaid" value={(customer as any).prepaid ? `Yes${(customer as any).prepaidBalance ? ` · $${Number((customer as any).prepaidBalance).toFixed(2)}` : ''}` : 'No'} />
+                <Row label="Service plan" value={(customer as any).servicePlanName ? `${(customer as any).servicePlanName}${(customer as any).servicePlanStatus ? ` · ${(customer as any).servicePlanStatus}` : ''}` : 'None'} />
+                {(customer as any).servicePlanStart && <Row label="Plan start" value={new Date((customer as any).servicePlanStart).toLocaleDateString()} />}
+                {(customer as any).servicePlanEnd && <Row label="Plan end" value={new Date((customer as any).servicePlanEnd).toLocaleDateString()} />}
+                <Row label="Billing address" value={[customer.billingAddress, (customer as any).billingCity, (customer as any).billingState, (customer as any).billingZip].filter(Boolean).join(', ') || null} />
+                <Row label="Card on file" value={(customer as any).cardOnFile || (customer as any).hasPaymentMethod ? 'Yes' : 'No'} />
                 {customer.customerType && <Row label="Customer Type" value={customer.customerType} />}
                 {customer.referralSource && (
                   <Row

@@ -41,13 +41,18 @@ router.post("/ai-employee-api/v1/work", async (req, res): Promise<void> => {
     res.status(403).json({ error: "This AI employee cannot use that area" });
     return;
   }
-  const recordId = req.body?.recordId === undefined || req.body?.recordId === null ? undefined : Number(req.body.recordId);
+  const rawRecordId = req.body?.recordId;
+  const recordKey = rawRecordId === undefined || rawRecordId === null ? undefined : String(rawRecordId);
+  const recordId = recordKey && /^\d+$/.test(recordKey) ? Number(recordKey) : undefined;
   let change = req.body?.change && typeof req.body.change === "object" && !Array.isArray(req.body.change)
     ? req.body.change as Record<string, unknown>
     : undefined;
-  if (mode === "view" && (area === "jobs" || area === "visits")) {
+  if (mode === "view") {
     const merged = { ...(change ?? {}) };
-    for (const key of ["status", "startDate", "endDate"] as const) {
+    for (const key of [
+      "status", "startDate", "endDate", "completedStartDate", "completedEndDate", "customerId",
+      "billingKind", "invoiced", "page", "limit", "kind", "list",
+    ] as const) {
       if (req.body?.[key] !== undefined && merged[key] === undefined) merged[key] = req.body[key];
     }
     if (Object.keys(merged).length > 0) change = merged;
@@ -60,6 +65,7 @@ router.post("/ai-employee-api/v1/work", async (req, res): Promise<void> => {
       area: area as AiAreaId,
       mode,
       recordId,
+      recordKey,
       change,
       draftOnly: mode === "edit" && aiEmployeeDraftOnly(auth.context.grants, area),
       grants: auth.context.grants,

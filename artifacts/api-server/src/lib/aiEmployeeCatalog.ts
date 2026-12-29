@@ -1,4 +1,11 @@
-import { and, count, eq, isNull } from "drizzle-orm";
+import { and, count, eq, isNotNull, isNull } from "drizzle-orm";
+import {
+  endBoundSql,
+  parseListFilters,
+  startBoundSql,
+  tenantTimeZone,
+  VISIT_LIST_STATUSES,
+} from "./aiEmployeeListFilters";
 import {
   blueprintsTable,
   callbacksTable,
@@ -81,10 +88,8 @@ export function catalogCanEdit(_area: CatalogAreaId): boolean {
 export async function listCatalog(tenantId: number, area: CatalogAreaId, options: { reportAmounts?: boolean; employeeId?: number } = {}): Promise<Record<string, unknown>> {
   if (isCrmArea(area)) return listCrm(tenantId, area, options);
   if (area === "visits") {
-    const records = await db.select({
-      id: visitsTable.id, purpose: visitsTable.purpose, visitMode: visitsTable.visitMode, customerId: visitsTable.customerId,
-    }).from(visitsTable).where(eq(visitsTable.tenantId, tenantId)).limit(40);
-    return { records };
+    const listed = await listVisitRecords(tenantId);
+    return listed.ok ? listed.data : { records: [] };
   }
   if (area === "dailyTasks") {
     const records = await db.select({
@@ -214,12 +219,61 @@ export async function listCatalog(tenantId: number, area: CatalogAreaId, options
   return { records, recipients };
 }
 
+function visitListStatus(completedAt: Date | null): "completed" | "upcoming" {
+  return completedAt ? "completed" : "upcoming";
+}
+
+async function listVisitRecords(tenantId: number, change?: Record<string, unknown>): Promise<CatalogResult> {
+  const parsed = parseListFilters(change, VISIT_LIST_STATUSES);
+  if (!parsed.ok) return { ok: false, status: 400, error: parsed.error };
+  const { status, start, end } = parsed.filters;
+  let where = eq(visitsTable.tenantId, tenantId) as ReturnType<typeof eq>;
+  if (status === "completed") where = and(where, isNotNull(visitsTable.completedAt)) as typeof where;
+  if (status === "upcoming") where = and(where, isNull(visitsTable.completedAt)) as typeof where;
+  if (start || end) {
+    const zone = await tenantTimeZone(tenantId);
+    if (start) where = and(where, startBoundSql(visitsTable.scheduledAt, start, zone)) as typeof where;
+    if (end) where = and(where, endBoundSql(visitsTable.scheduledAt, end, zone)) as typeof where;
+  }
+  const rows = await db.select({
+    id: visitsTable.id, purpose: visitsTable.purpose, visitMode: visitsTable.visitMode, customerId: visitsTable.customerId,
+    scheduledAt: visitsTable.scheduledAt, completedAt: visitsTable.completedAt,
+  }).from(visitsTable).where(where).limit(200);
+  return {
+    ok: true,
+    data: {
+      records: rows.map((row) => ({
+        id: row.id,
+        purpose: row.purpose,
+        visitMode: row.visitMode,
+        customerId: row.customerId,
+        status: visitListStatus(row.completedAt),
+        scheduledAt: row.scheduledAt?.toISOString() ?? null,
+        completedAt: row.completedAt?.toISOString() ?? null,
+      })),
+    },
+  };
+}
+
 async function viewVisit(tenantId: number, recordId: number): Promise<CatalogResult> {
   const [row] = await db.select({
     id: visitsTable.id, purpose: visitsTable.purpose, visitMode: visitsTable.visitMode, customerId: visitsTable.customerId,
+    scheduledAt: visitsTable.scheduledAt, completedAt: visitsTable.completedAt,
   }).from(visitsTable).where(and(eq(visitsTable.id, recordId), eq(visitsTable.tenantId, tenantId))).limit(1);
   if (!row) return { ok: false, status: 404, error: "Record not found" };
-  return { ok: true, data: { ...row, completionPhotos: await listVisitCompletionPhotos(tenantId, recordId) } };
+  return {
+    ok: true,
+    data: {
+      id: row.id,
+      purpose: row.purpose,
+      visitMode: row.visitMode,
+      customerId: row.customerId,
+      status: visitListStatus(row.completedAt),
+      scheduledAt: row.scheduledAt?.toISOString() ?? null,
+      completedAt: row.completedAt?.toISOString() ?? null,
+      completionPhotos: await listVisitCompletionPhotos(tenantId, recordId),
+    },
+  };
 }
 
 export async function viewCatalog(tenantId: number, area: CatalogAreaId, recordId: number, options: { reportAmounts?: boolean; employeeId?: number } = {}): Promise<CatalogResult> {
@@ -309,6 +363,7 @@ export async function catalogWork(input: {
       if (input.area === "visits") return viewVisit(input.tenantId, input.recordId!);
       return viewCatalog(input.tenantId, input.area, input.recordId!, { reportAmounts: input.reportAmounts });
     }
+    if (input.area === "visits") return listVisitRecords(input.tenantId, input.change);
     return { ok: true, data: await listCatalog(input.tenantId, input.area, { reportAmounts: input.reportAmounts, employeeId: input.employeeId }) };
   }
   if (!catalogCanEdit(input.area)) return { ok: false, status: 403, error: "This area can only be viewed" };

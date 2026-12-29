@@ -11562,6 +11562,19 @@ export type ListVisitsParams = {
 date?: string;
 assigneeId?: number;
 customerId?: number;
+propertyId?: number;
+/**
+ * upcoming or completed. Visits use completedAt; they have no cancelled status.
+ */
+status?: string;
+/**
+ * Inclusive YYYY-MM-DD calendar day or ISO-8601 timestamp for scheduledAt.
+ */
+startDate?: string;
+/**
+ * Inclusive YYYY-MM-DD calendar day, or exclusive ISO-8601 timestamp, for scheduledAt.
+ */
+endDate?: string;
 };
 
 export type ConvertVisitToEstimate201 = {

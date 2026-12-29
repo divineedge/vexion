@@ -84,6 +84,7 @@ export const adminNavSections: NavSection[] = [
     roles: ['canManageOffice', 'isCrewManager'],
     items: [
       { name: 'Schedule',      href: '/schedule',      icon: CalendarDays },
+      { name: 'Jobs',          href: '/jobs',          icon: Briefcase },
       { name: 'Visits',        href: '/visits',        icon: Footprints },
       { name: 'Daily Tasks',   href: '/daily-tasks',   icon: ClipboardList },
       { name: 'Equipment', href: '/equipment', icon: Wrench, roles: ['isCrewManager'] },

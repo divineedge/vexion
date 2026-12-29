@@ -1,4 +1,4 @@
-import { and, count, eq, isNull } from "drizzle-orm";
+import { and, count, eq, isNull, ne } from "drizzle-orm";
 import {
   customersTable,
   db,
@@ -14,6 +14,14 @@ import {
   broadcastTemplatesTable,
   communicationTemplatesTable,
 } from "@workspace/db";
+import {
+  endBoundSql,
+  JOB_LIST_STATUSES,
+  parseListFilters,
+  startBoundSql,
+  tenantTimeZone,
+} from "./aiEmployeeListFilters";
+import { scheduleRangeOmitsWaitlist } from "./scheduleJobQuery";
 import { aiEmployeeMay, reportAmountsOn, type AiAreaId } from "./aiEmployeeAccess";
 import { catalogWork, isCatalogArea, listCatalog, viewCatalog } from "./aiEmployeeCatalog";
 import { buildDraftPayload, createKindFor, draftWriteKindFor, saveDraft, type DraftKind } from "./aiEmployeeDrafts";
@@ -86,6 +94,9 @@ export async function prepareAiWork(input: {
       change,
       reportAmounts: dollars,
     });
+  }
+  if (input.mode === "view" && input.area === "jobs" && (!Number.isInteger(recordId) || (recordId ?? 0) <= 0)) {
+    return listJobsWork(input.tenantId, dollars, input.change);
   }
   if (input.area !== "tasks" && (!Number.isInteger(recordId) || (recordId ?? 0) <= 0)) {
     return { ok: false, status: 400, error: "recordId is required" };
@@ -354,6 +365,37 @@ async function customerWork(tenantId: number, recordId: number, mode: "view" | "
       });
       const nextReviews = await loadCustomerReviews(tenantId, recordId);
       return updated ? { ...updated, ...(nextReviews ?? {}) } : { ...data, company };
+    },
+  };
+}
+
+async function listJobsWork(tenantId: number, dollars: boolean, change?: Record<string, unknown>): Promise<WorkResult> {
+  const parsed = parseListFilters(change, JOB_LIST_STATUSES);
+  if (!parsed.ok) return { ok: false, status: 400, error: parsed.error };
+  const { status, start, end } = parsed.filters;
+  let where = and(eq(jobsTable.tenantId, tenantId), isNull(jobsTable.archivedAt));
+  if (status) where = and(where, eq(jobsTable.status, status));
+  else if (scheduleRangeOmitsWaitlist(status, Boolean(start || end))) where = and(where, ne(jobsTable.status, "waitlist"));
+  if (start || end) {
+    const zone = await tenantTimeZone(tenantId);
+    if (start) where = and(where, startBoundSql(jobsTable.scheduledAt, start, zone));
+    if (end) where = and(where, endBoundSql(jobsTable.scheduledAt, end, zone));
+  }
+  const rows = await db.select({
+    id: jobsTable.id, title: jobsTable.title, status: jobsTable.status, scheduledAt: jobsTable.scheduledAt,
+    totalAmount: jobsTable.totalAmount, customerId: jobsTable.customerId,
+  }).from(jobsTable).where(where).limit(200);
+  return {
+    ok: true,
+    data: {
+      records: rows.map((row) => ({
+        id: row.id,
+        title: row.title,
+        status: row.status,
+        scheduledAt: row.scheduledAt.toISOString(),
+        customerId: row.customerId,
+        ...(dollars ? { totalAmount: row.totalAmount } : {}),
+      })),
     },
   };
 }

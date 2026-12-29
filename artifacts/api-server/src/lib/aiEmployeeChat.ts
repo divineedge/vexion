@@ -20,6 +20,7 @@ import { CATALOG_AREAS, listCatalog } from "./aiEmployeeCatalog";
 export async function chatContext(input: {
   tenantId: number;
   grants: Record<string, boolean>;
+  employeeId?: number;
 }): Promise<Record<string, unknown>> {
   const context: Record<string, unknown> = {};
   const dollars = reportAmountsOn(input.grants);
@@ -122,7 +123,7 @@ export async function chatContext(input: {
   }
   for (const area of CATALOG_AREAS) {
     if (aiEmployeeMay(input.grants, area, "view")) {
-      context[area] = await listCatalog(input.tenantId, area, { reportAmounts: dollars });
+      context[area] = await listCatalog(input.tenantId, area, { reportAmounts: dollars, employeeId: input.employeeId });
     }
   }
   if (Object.keys(context).length === 0) {

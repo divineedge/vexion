@@ -276,7 +276,7 @@ export const AI_AREAS: ReadonlyArray<{
   catalogArea("calls", "Calls", "Call and message log entries. Phone numbers stay off.", "Admin"),
   catalogArea("followUpQueue", "Follow-Up Queue", "Follow-up reasons and status.", "Admin"),
   catalogArea("portalInbox", "Portal Inbox", "Portal message direction. Message bodies stay off on Read.", "Admin"),
-  catalogArea("staffMessages", "Staff Messages", "Staff conversation titles. Message bodies stay off on Read.", "Admin"),
+  catalogArea("staffMessages", "Staff Messages", "Staff conversation titles. Message bodies stay off on Read. Write sends a staff message. Draft write waits for approval.", "Admin"),
 ];
 
 const AI_KEYS = new Set<string>(AI_AREAS.flatMap((area) => [

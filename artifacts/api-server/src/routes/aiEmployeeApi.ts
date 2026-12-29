@@ -57,7 +57,15 @@ router.post("/ai-employee-api/v1/work", async (req, res): Promise<void> => {
   });
   if (!prepared.ok) { res.status(prepared.status).json({ error: prepared.error }); return; }
   if (!contextIsSafe(prepared.data)) { res.status(500).json({ error: "Work context was blocked" }); return; }
-  const record = prepared.commit ? await prepared.commit() : prepared.data;
+  let record: Record<string, unknown>;
+  try {
+    record = prepared.commit ? await prepared.commit() : prepared.data;
+  } catch (error) {
+    const status = (error as { status?: number }).status ?? 500;
+    if (status >= 500) throw error;
+    res.status(status).json({ error: (error as Error).message });
+    return;
+  }
   if (!contextIsSafe(record)) { res.status(500).json({ error: "Work context was blocked" }); return; }
   logger.info({ tenantId: auth.context.tenantId, employeeId: auth.context.employeeId, area, mode, status: "allowed" }, "ai employee api work");
   res.json({ employeeId: auth.context.employeeId, area, mode, record });

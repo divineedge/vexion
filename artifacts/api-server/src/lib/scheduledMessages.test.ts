@@ -167,7 +167,8 @@ describe("scheduled texts and emails", () => {
         .mockReturnValueOnce(query([person]))
         .mockReturnValueOnce(query([tenant]))
         .mockReturnValueOnce(query([]))
-        .mockReturnValueOnce(query([{ recipientFilter: {} }]));
+        .mockReturnValueOnce(query([{ recipientFilter: {} }]))
+        .mockReturnValueOnce(query([person]));
       await deliverMarketingMessage({
         id: channel === "sms" ? 10 : 11,
         tenantId: 1,

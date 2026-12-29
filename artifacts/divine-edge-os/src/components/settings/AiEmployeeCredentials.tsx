@@ -95,6 +95,7 @@ function BotAddress() {
       </div>
       <p className="text-xs text-muted-foreground">Give this address to the bot with the API code and access code. Use {address}/me and {address}/work.</p>
       <StaffMessageExamples address={address} />
+      <BroadcastExamples address={address} />
     </div>
   );
 }
@@ -132,6 +133,59 @@ function StaffMessageExamples({ address }: { address: string }) {
         Staff Messages needs Read, Draft write, or Write. POST {address}/work with Authorization Bearer API code and header x-access-code.
         List staff and list messages use the same view request. recipients has each staff member id and name. records has conversation id and title. Message bodies stay off on Read.
         Replace threadUserId with the staff id from that list.
+      </p>
+      {examples.map((example) => (
+        <div key={example.label} className="space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <Label className="text-xs">{example.label}</Label>
+            <Button type="button" variant="outline" size="sm" onClick={() => { void copy(example.body, example.label); }}>Copy</Button>
+          </div>
+          <pre className="overflow-x-auto rounded bg-muted p-2 font-mono text-[11px] leading-4">{example.body}</pre>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function BroadcastExamples({ address }: { address: string }) {
+  const examples = [
+    {
+      label: 'List marketing campaigns and broadcasts',
+      body: '{"area":"campaigns","mode":"view"}',
+    },
+    {
+      label: 'List broadcasts',
+      body: '{"area":"broadcast","mode":"view"}',
+    },
+    {
+      label: 'Draft a campaign for active customers',
+      body: '{"area":"broadcast","mode":"edit","change":{"action":"create_broadcast","channel":"sms","body":"Spring cleanup this week.","audience":"active_customers"}}',
+    },
+    {
+      label: 'Draft a campaign for past customers',
+      body: '{"area":"broadcast","mode":"edit","change":{"action":"create_broadcast","channel":"email","subject":"We miss you","body":"Come back this spring.","audience":"past_customers"}}',
+    },
+    {
+      label: 'Draft a campaign for leads',
+      body: '{"area":"broadcast","mode":"edit","change":{"action":"create_broadcast","channel":"sms","body":"Thanks for asking about service.","audience":"leads"}}',
+    },
+  ];
+  const copy = async (value: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success(`${label} copied`);
+    } catch {
+      toast.error('Could not copy');
+    }
+  };
+  return (
+    <div className="space-y-2 rounded-md border p-2" data-testid="ai-employee-broadcast-examples">
+      <p className="text-xs text-muted-foreground">
+        Broadcast needs Read, Draft write, or Write. An older Campaigns grant still includes Broadcast until that row is set.
+        POST {address}/work with Authorization Bearer API code and header x-access-code.
+        Campaigns view also returns broadcasts when Broadcast Read is allowed. Draft write waits for approval and does not send.
+        audience can be active_customers, past_customers, leads, customers, customers_and_leads, or prospective.
+        Marketing sends skip people who unsubscribed from texts or emails.
       </p>
       {examples.map((example) => (
         <div key={example.label} className="space-y-1">

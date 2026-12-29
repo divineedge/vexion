@@ -139,7 +139,7 @@ export async function listStaffMessageRecipients(tenantId: number, senderId: num
   ));
   return rows
     .filter((row) => row.id !== senderId && row.role !== AI_EMPLOYEE_ROLE)
-    .map((row) => ({ id: row.id, name: row.name, role: row.role }));
+    .map((row) => ({ id: row.id, name: row.name }));
 }
 
 export async function sendDirectStaffMessage(input: {

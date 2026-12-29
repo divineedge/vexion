@@ -45,16 +45,23 @@ router.post("/ai-employee-api/v1/work", async (req, res): Promise<void> => {
   const change = req.body?.change && typeof req.body.change === "object" && !Array.isArray(req.body.change)
     ? req.body.change as Record<string, unknown>
     : undefined;
-  const prepared = await prepareAiWork({
-    tenantId: auth.context.tenantId,
-    employeeId: auth.context.employeeId,
-    area: area as AiAreaId,
-    mode,
-    recordId,
-    change,
-    draftOnly: mode === "edit" && aiEmployeeDraftOnly(auth.context.grants, area),
-    grants: auth.context.grants,
-  });
+  let prepared: Awaited<ReturnType<typeof prepareAiWork>>;
+  try {
+    prepared = await prepareAiWork({
+      tenantId: auth.context.tenantId,
+      employeeId: auth.context.employeeId,
+      area: area as AiAreaId,
+      mode,
+      recordId,
+      change,
+      draftOnly: mode === "edit" && aiEmployeeDraftOnly(auth.context.grants, area),
+      grants: auth.context.grants,
+    });
+  } catch (error) {
+    logger.error({ err: error, tenantId: auth.context.tenantId, employeeId: auth.context.employeeId, area, mode }, "ai employee api work failed");
+    res.status(500).json({ error: "Unable to complete that work" });
+    return;
+  }
   if (!prepared.ok) { res.status(prepared.status).json({ error: prepared.error }); return; }
   if (!contextIsSafe(prepared.data)) { res.status(500).json({ error: "Work context was blocked" }); return; }
   let record: Record<string, unknown>;

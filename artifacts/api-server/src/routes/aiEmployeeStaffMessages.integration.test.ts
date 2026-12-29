@@ -132,6 +132,14 @@ describe.skipIf(!RUN)("AI employee staff messages and Ask AI", () => {
     expect(denied.status).toBe(403);
 
     expect((await request(app).patch(`/ai-employees/${employee}`).send({ areas: { staffMessages: "edit" } })).status).toBe(200);
+    const listed = await asEmployee().send({ area: "staffMessages", mode: "view" });
+    expect(listed.status).toBe(200);
+    expect(listed.body.record.recipients.some((row: { id: number; name: string; role?: string }) => row.id === tech && row.name === "Blair Recipient" && row.role === undefined)).toBe(true);
+    expect(JSON.stringify(listed.body.record.recipients)).not.toContain("technician");
+    const malformed = await asEmployee().send({ area: "staffMessages", mode: "edit" });
+    expect(malformed.status).toBe(400);
+    expect(malformed.body.error).toContain("threadUserId");
+    expect(malformed.body.error).toContain("staffMessages");
     const sent = await asEmployee().send({
       area: "staffMessages", mode: "edit",
       change: { body: "West route after lunch is yours.", threadUserId: tech },

@@ -22,6 +22,13 @@ import {
 } from "@workspace/db";
 import { crmCanEdit, crmWork, isCrmArea, listCrm, CRM_AREAS } from "./aiEmployeeCrmAreas";
 import { listVisitCompletionPhotos } from "./completionPhotos";
+import {
+  listStaffConversationsForUser,
+  listStaffMessageRecipients,
+  readStaffRecipientId,
+  replyStaffConversation,
+  sendDirectStaffMessage,
+} from "./staffMessageDelivery";
 
 export const CATALOG_AREAS = [
   "visits",
@@ -215,7 +222,7 @@ async function viewVisit(tenantId: number, recordId: number): Promise<CatalogRes
   return { ok: true, data: { ...row, completionPhotos: await listVisitCompletionPhotos(tenantId, recordId) } };
 }
 
-export async function viewCatalog(tenantId: number, area: CatalogAreaId, recordId: number, options: { reportAmounts?: boolean } = {}): Promise<CatalogResult> {
+export async function viewCatalog(tenantId: number, area: CatalogAreaId, recordId: number, options: { reportAmounts?: boolean; employeeId?: number } = {}): Promise<CatalogResult> {
   const listed = await listCatalog(tenantId, area, options);
   const records = Array.isArray(listed.records) ? listed.records as Array<Record<string, unknown>> : [];
   const row = records.find((item) => item.id === recordId);
@@ -376,7 +383,7 @@ async function createPayload(
   if (area === "staffMessages") {
     const body = text(input.body ?? input.name, 2000);
     const threadUserId = readStaffRecipientId(input);
-    if (!body || !threadUserId) return { ok: false, status: 400, error: "body and threadUserId are required" };
+    if (!body || !threadUserId) return { ok: false, status: 400, error: 'Send a staff message with change: {"body":"Hello","threadUserId":12}. List staff first with {"area":"staffMessages","mode":"view"} and use a recipient id from recipients.' };
     const [recipient] = await db.select({ id: usersTable.id, role: usersTable.role }).from(usersTable).where(and(
       eq(usersTable.id, threadUserId), eq(usersTable.tenantId, tenantId), eq(usersTable.isActive, true),
     )).limit(1);

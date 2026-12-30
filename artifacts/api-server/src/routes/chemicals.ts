@@ -1,6 +1,8 @@
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
-import { db, chemicalProductsTable, chemicalMixturesTable, chemicalMixtureItemsTable, chemicalApplicationsTable, jobsTable, propertiesTable, tenantsTable, usersTable, mediaAttachmentsTable, servicesTable, inventoryItemsTable, inventoryPartSizesTable } from "@workspace/db";
+import { db, chemicalProductsTable, chemicalMixturesTable, chemicalMixtureItemsTable, chemicalApplicationsTable, jobsTable, propertiesTable, tenantsTable, usersTable, mediaAttachmentsTable, servicesTable, inventoryItemsTable, inventoryPartSizesTable, vendorsTable } from "@workspace/db";
 import { chemicalUnitCode, inventoryStockUnit } from "../lib/chemicalInventory";
+import { presentCoverage } from "../lib/inventoryCoverage";
+import { coverageOfficeFields } from "../lib/inventoryCoverageAi";
 import { ChemicalStockError, commitChemicalUse, deleteChemicalUse } from "../lib/chemicalUse";
 import { ObjectStorageService } from "../lib/objectStorage";
 import { eq, and, gte, lte, desc, inArray } from "drizzle-orm";
@@ -139,6 +141,8 @@ function presentProduct(
     inventoryItemName: link?.name ?? null,
     inventoryQuantity: link?.quantity ?? null,
     inventoryUnit: link?.unit ?? null,
+    ...presentCoverage({ ...row, unit: row.usageUnit ?? row.unit }),
+    taxInclusiveUnitCost: row.unitCost ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -184,6 +188,16 @@ router.post("/chemical-products", requireOfficeRole, async (req, res): Promise<v
   if (!name) { res.status(400).json({ error: "name is required" }); return; }
   const link = await readInventoryLink(tenantId, req.body.inventoryItemId);
   if (!link.ok) { res.status(400).json({ error: link.error }); return; }
+  const coverage = coverageOfficeFields({ ...req.body, usageUnit: req.body.usageUnit ?? unit ?? "oz" });
+  if (!coverage.ok) { res.status(400).json({ error: coverage.error }); return; }
+  const vendorId = req.body.vendorId == null || req.body.vendorId === "" ? null : Number(req.body.vendorId);
+  if (vendorId != null) {
+    const [vendor] = await db.select({ id: vendorsTable.id }).from(vendorsTable).where(and(eq(vendorsTable.id, vendorId), eq(vendorsTable.tenantId, tenantId))).limit(1);
+    if (!vendor) { res.status(400).json({ error: "Vendor not found" }); return; }
+  }
+  const unitCostRaw = req.body.taxInclusiveUnitCost ?? req.body.unitCost;
+  const unitCost = unitCostRaw == null || unitCostRaw === "" ? null : Number(unitCostRaw);
+  if (unitCost != null && (!Number.isFinite(unitCost) || unitCost < 0)) { res.status(400).json({ error: "unitCost must be >= 0" }); return; }
   const [row] = await db.insert(chemicalProductsTable).values({
     tenantId,
     name,
@@ -193,10 +207,22 @@ router.post("/chemical-products", requireOfficeRole, async (req, res): Promise<v
     rei: rei ? parseInt(rei, 10) : null,
     phi: phi ? parseInt(phi, 10) : null,
     labelSdsUrl: labelSdsUrl ?? null,
-    unit: unit ?? "oz",
+    unit: coverage.fields.usageUnit ?? unit ?? "oz",
     rainfastHours: rainfastHours != null ? parseFloat(rainfastHours) : null,
     safetyNotes: typeof safetyNotes === "string" ? safetyNotes.trim() || null : null,
     inventoryItemId: link.id ?? null,
+    category: typeof req.body.category === "string" ? req.body.category.trim() || null : null,
+    vendorId,
+    unitCost,
+    purchaseSize: coverage.fields.purchaseSize,
+    purchaseUnit: coverage.fields.purchaseUnit,
+    usageUnit: coverage.fields.usageUnit,
+    coverageAmount: coverage.fields.coverageAmount,
+    coverageUnit: coverage.fields.coverageUnit,
+    applicationRate: coverage.fields.applicationRate,
+    applicationRateUnit: coverage.fields.applicationRateUnit,
+    applicationRateArea: coverage.fields.applicationRateArea,
+    applicationRateAreaUnit: coverage.fields.applicationRateAreaUnit,
   }).returning();
   const links = await inventoryLinkMap(tenantId, [row.inventoryItemId]);
   res.status(201).json(presentProduct(row, row.inventoryItemId ? links.get(row.inventoryItemId) : undefined));
@@ -208,6 +234,14 @@ router.patch("/chemical-products/:id", requireOfficeRole, async (req, res): Prom
   const { name, epaRegNumber, activeIngredients, signalWord, rei, phi, labelSdsUrl, unit, isActive, rainfastHours, safetyNotes } = req.body;
   const link = await readInventoryLink(tenantId, req.body.inventoryItemId);
   if (!link.ok) { res.status(400).json({ error: link.error }); return; }
+  const coverage = coverageOfficeFields({ ...req.body, usageUnit: req.body.usageUnit ?? unit });
+  if (!coverage.ok) { res.status(400).json({ error: coverage.error }); return; }
+  const vendorId = req.body.vendorId === undefined ? undefined : (req.body.vendorId == null || req.body.vendorId === "" ? null : Number(req.body.vendorId));
+  if (vendorId) {
+    const [vendor] = await db.select({ id: vendorsTable.id }).from(vendorsTable).where(and(eq(vendorsTable.id, vendorId), eq(vendorsTable.tenantId, tenantId))).limit(1);
+    if (!vendor) { res.status(400).json({ error: "Vendor not found" }); return; }
+  }
+  const unitCostRaw = req.body.taxInclusiveUnitCost ?? req.body.unitCost;
   const [row] = await db.update(chemicalProductsTable).set({
     ...(name && { name }),
     ...(epaRegNumber !== undefined && { epaRegNumber }),
@@ -216,11 +250,23 @@ router.patch("/chemical-products/:id", requireOfficeRole, async (req, res): Prom
     ...(rei !== undefined && { rei: rei ? parseInt(rei, 10) : null }),
     ...(phi !== undefined && { phi: phi ? parseInt(phi, 10) : null }),
     ...(labelSdsUrl !== undefined && { labelSdsUrl }),
-    ...(unit && { unit }),
+    ...(coverage.fields.usageUnit ? { unit: coverage.fields.usageUnit, usageUnit: coverage.fields.usageUnit } : unit ? { unit } : {}),
     ...(isActive !== undefined && { isActive }),
     ...(rainfastHours !== undefined && { rainfastHours: rainfastHours != null ? parseFloat(rainfastHours) : null }),
     ...(safetyNotes !== undefined && { safetyNotes: typeof safetyNotes === "string" ? safetyNotes.trim() || null : null }),
     ...(link.id !== undefined && { inventoryItemId: link.id }),
+    ...(req.body.category !== undefined && { category: typeof req.body.category === "string" ? req.body.category.trim() || null : null }),
+    ...(vendorId !== undefined && { vendorId }),
+    ...(unitCostRaw !== undefined && { unitCost: unitCostRaw == null || unitCostRaw === "" ? null : Number(unitCostRaw) }),
+    ...(req.body.purchaseSize !== undefined && { purchaseSize: coverage.fields.purchaseSize }),
+    ...(req.body.purchaseUnit !== undefined && { purchaseUnit: coverage.fields.purchaseUnit }),
+    ...(req.body.coverageAmount !== undefined && { coverageAmount: coverage.fields.coverageAmount, coverageUnit: coverage.fields.coverageUnit }),
+    ...(req.body.applicationRate !== undefined && {
+      applicationRate: coverage.fields.applicationRate,
+      applicationRateUnit: coverage.fields.applicationRateUnit,
+      applicationRateArea: coverage.fields.applicationRateArea,
+      applicationRateAreaUnit: coverage.fields.applicationRateAreaUnit,
+    }),
   }).where(and(eq(chemicalProductsTable.id, id), eq(chemicalProductsTable.tenantId, tenantId))).returning();
   if (!row) { res.status(404).json({ error: "Not found" }); return; }
   const links = await inventoryLinkMap(tenantId, [row.inventoryItemId]);

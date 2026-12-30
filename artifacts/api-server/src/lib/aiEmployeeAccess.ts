@@ -171,7 +171,7 @@ export const AI_AREAS: ReadonlyArray<{
   catalogArea("efficiency", "Efficiency", "Job counts.", "Field Ops", "Dollar amounts are included."),
   catalogArea("payroll", "P4P Payroll", "Payroll period dates.", "Field Ops", "Rates and pay amounts are included."),
   catalogArea("waitlist", "Waitlist", "Waitlist jobs and deadlines.", "Field Ops", "Job prices are included."),
-  catalogArea("inventory", "Inventory", "Part name, SKU, and quantity.", "Inventory & Equipment", "Cost and sell prices are included."),
+  catalogArea("inventory", "Inventory", "Part name, SKU, category, vendor, purchase size, usage unit, and coverage.", "Inventory & Equipment", "Tax-inclusive unit cost and sell prices are included."),
   {
     id: "services",
     label: "Services",
@@ -182,7 +182,7 @@ export const AI_AREAS: ReadonlyArray<{
     draft: "ai.draftWrite.services",
   },
   catalogArea("plans", "Plans", "Plan template names and sold plan status.", "Service Breakdown", "Plan prices are included."),
-  catalogArea("chemicals", "Chemicals", "Chemical product name and quantity on hand.", "Service Breakdown"),
+  catalogArea("chemicals", "Chemicals", "Chemical product name, category, vendor, purchase size, usage unit, and application rate.", "Service Breakdown", "Tax-inclusive unit cost is included."),
   {
     id: "pricing",
     label: "Pricing",

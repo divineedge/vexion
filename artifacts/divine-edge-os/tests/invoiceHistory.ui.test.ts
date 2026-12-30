@@ -12,6 +12,9 @@ describe("invoice intake history", () => {
     expect(app).toContain('path="/vendors/documents"');
     expect(history).toContain("Date uploaded");
     expect(history).toContain("Imported into inventory");
+    expect(history).toContain("Due date");
+    expect(history).toContain("Overdue only");
+    expect(history).toContain("history-terms");
     expect(history).toContain("Flagged duplicate");
     expect(history).toContain("invoice-delete-confirm");
     expect(history).toContain("already pulled into inventory");
@@ -22,5 +25,11 @@ describe("invoice intake history", () => {
     expect(examples).toContain('{"area":"invoiceIntake","mode":"view","change":{"page":1,"limit":50}}');
     expect(examples).toContain('{"area":"invoiceIntake","mode":"edit","recordId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","change":{"action":"archive"}}');
     expect(examples).toContain("invoiceId");
+    expect(examples).toContain('{"area":"invoiceIntake","mode":"edit","change":{"invoiceId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","action":"create_receipt"}}');
+    expect(examples).toContain("create_inventory_part");
+    expect(examples).toContain('"overdue":true');
+    expect(examples).toContain('"terms":"Net 30"');
+    expect(history).toContain("Add as new inventory part");
+    expect(history).toContain("Mark receipt received");
   });
 });

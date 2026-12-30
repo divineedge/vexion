@@ -10,6 +10,14 @@ import {
   updateVendorInvoice,
   viewVendorInvoice,
 } from "./vendorInvoiceHistory";
+import { readDueFilter, wantsDueFilter } from "./vendorInvoiceTerms";
+import {
+  InventoryReceiptError,
+  createInventoryPartFromInvoiceLine,
+  createInventoryReceipt,
+  linkInvoiceLineToInventory,
+  listInventoryReceipts,
+} from "./inventoryReceipts";
 
 export function wantsPagedInvoiceIntake(change: Record<string, unknown> | undefined): boolean {
   return change != null && (change.page !== undefined || change.limit !== undefined);
@@ -20,7 +28,7 @@ type WorkResult =
   | { ok: false; status: number; error: string };
 
 function fail(error: unknown): WorkResult {
-  if (error instanceof InvoiceHistoryError) return { ok: false, status: error.status, error: error.message };
+  if (error instanceof InvoiceHistoryError || error instanceof InventoryReceiptError) return { ok: false, status: error.status, error: error.message };
   throw error;
 }
 
@@ -52,6 +60,41 @@ export async function buildInvoiceIntakeDraft(
         payload: { area: "invoiceIntake", invoiceId, action: "delete", confirm: true, confirmInventory: input.confirmInventory === true, name: current.invoiceNumber || invoiceId },
       };
     }
+    if (input.action === "create_receipt") {
+      return {
+        ok: true,
+        targetId: null,
+        payload: { area: "invoiceIntake", invoiceId, action: "create_receipt", name: current.invoiceNumber || invoiceId },
+      };
+    }
+    if (input.action === "create_inventory_part") {
+      const lineId = typeof input.lineId === "string" ? input.lineId : "";
+      if (!lineId) return { ok: false, status: 400, error: "lineId is required" };
+      return {
+        ok: true,
+        targetId: null,
+        payload: {
+          area: "invoiceIntake",
+          invoiceId,
+          action: "create_inventory_part",
+          lineId,
+          name: input.name,
+          sku: input.sku,
+          unit: input.unit,
+          unitCost: input.unitCost,
+          title: current.invoiceNumber || invoiceId,
+        },
+      };
+    }
+    if (input.action === "link_inventory") {
+      const lineId = typeof input.lineId === "string" ? input.lineId : "";
+      if (!lineId) return { ok: false, status: 400, error: "lineId is required" };
+      return {
+        ok: true,
+        targetId: null,
+        payload: { area: "invoiceIntake", invoiceId, action: "link_inventory", lineId, inventoryItemId: input.inventoryItemId, name: current.invoiceNumber || invoiceId },
+      };
+    }
     return {
       ok: true,
       targetId: null,
@@ -68,6 +111,8 @@ export async function buildInvoiceIntakeDraft(
         taxAmount: input.taxAmount ?? current.taxAmount,
         shippingAmount: input.shippingAmount ?? current.shippingAmount,
         paymentStatus: input.paymentStatus ?? current.paymentStatus,
+        terms: input.terms ?? input.paymentTerms ?? current.terms,
+        dueDate: input.dueDate ?? current.dueDate,
         lines: Array.isArray(input.lines) ? input.lines : current.lines,
       },
     };
@@ -81,11 +126,34 @@ export async function buildInvoiceIntakeDraft(
 export async function applyInvoiceIntakeChange(tenantId: number, payload: Record<string, unknown>): Promise<Record<string, unknown>> {
   const invoiceId = invoiceIdFromChange(payload);
   if (!invoiceId) throw new InvoiceHistoryError(400, "invoiceId is required");
+  try {
+    return await applyInvoiceIntakeChangeInner(tenantId, invoiceId, payload);
+  } catch (error) {
+    if (error instanceof InventoryReceiptError) throw new InvoiceHistoryError(error.status, error.message, error.extra);
+    throw error;
+  }
+}
+
+async function applyInvoiceIntakeChangeInner(tenantId: number, invoiceId: string, payload: Record<string, unknown>): Promise<Record<string, unknown>> {
   if (payload.action === "archive") {
     return archiveVendorInvoice(tenantId, invoiceId);
   }
   if (payload.action === "delete") {
     return deleteVendorInvoice(tenantId, invoiceId, { confirm: payload.confirm === true, confirmInventory: payload.confirmInventory === true });
+  }
+  if (payload.action === "create_receipt") {
+    return createInventoryReceipt(tenantId, invoiceId) as Promise<Record<string, unknown>>;
+  }
+  if (payload.action === "create_inventory_part") {
+    return createInventoryPartFromInvoiceLine(tenantId, invoiceId, String(payload.lineId ?? ""), {
+      name: payload.name,
+      sku: payload.sku,
+      unit: payload.unit,
+      unitCost: payload.unitCost,
+    }) as Promise<Record<string, unknown>>;
+  }
+  if (payload.action === "link_inventory") {
+    return linkInvoiceLineToInventory(tenantId, invoiceId, String(payload.lineId ?? ""), payload.inventoryItemId) as Promise<Record<string, unknown>>;
   }
   return updateVendorInvoice(tenantId, invoiceId, payload) as Promise<Record<string, unknown>>;
 }
@@ -107,6 +175,9 @@ export async function invoiceIntakeWork(input: {
   const invoiceId = invoiceIdFromChange(change, input.recordKey);
   try {
     if (input.mode === "view") {
+      if (change?.kind === "receipts") {
+        return { ok: true, data: await listInventoryReceipts(input.tenantId, { dollars, invoiceId: invoiceId ?? undefined }) };
+      }
       if (invoiceId) {
         const record = await viewVendorInvoice(input.tenantId, invoiceId, {
           dollars,
@@ -117,7 +188,7 @@ export async function invoiceIntakeWork(input: {
       if (wantsPagedInvoiceIntake(change)) {
         return { ok: true, data: await listInvoiceIntakeForBookkeeper(input.tenantId, dollars, change) };
       }
-      return { ok: true, data: await listVendorInvoices(input.tenantId, { dollars }) };
+      return { ok: true, data: await listVendorInvoices(input.tenantId, { dollars, filter: wantsDueFilter(change) ? readDueFilter(change) : undefined }) };
     }
     const built = await buildInvoiceIntakeDraft(input.tenantId, change);
     if (!built.ok) return built;

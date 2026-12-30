@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { db } from "@workspace/db";
 import { bytesFromDataUrl, detectInvoiceFile, normalizeVendorName, sanitizeUploadName } from "./vendorInvoiceIntake";
 import { isMissingColumnError } from "./settingsFallback";
+import { invoiceTermsView, matchesDueFilter, readDueFilter, resolveVendorTerms, type DueFilter } from "./vendorInvoiceTerms";
 
 const INVOICE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const destinations = new Set(["inventory", "bulk_fuel", "equipment", "job_direct_expense", "overhead"]);
@@ -40,6 +41,9 @@ type InvoiceRow = {
   taxAmount: number;
   shippingAmount: number;
   paymentStatus: string;
+  terms: string | null;
+  paymentTermsDays: number | null;
+  dueDate: string | null;
   vendorConfirmed: boolean;
   uploadedAt: string;
   fileName: string;
@@ -60,6 +64,7 @@ type LineRow = {
   fillDate: string | null;
   sku: string;
   unit: string;
+  inventoryItemId: number | null;
 };
 
 export type DuplicateMatch = {
@@ -132,6 +137,9 @@ function asInvoice(row: Record<string, unknown>): InvoiceRow {
     taxAmount: money(row.taxAmount ?? row.tax_amount),
     shippingAmount: money(row.shippingAmount ?? row.shipping_amount),
     paymentStatus: String(row.paymentStatus ?? row.payment_status ?? "unpaid"),
+    terms: row.terms == null && row.paymentTerms == null && row.payment_terms == null ? null : String(row.terms ?? row.paymentTerms ?? row.payment_terms),
+    paymentTermsDays: row.paymentTermsDays == null && row.payment_terms_days == null ? null : Number(row.paymentTermsDays ?? row.payment_terms_days),
+    dueDate: row.dueDate == null && row.due_date == null ? null : String(row.dueDate ?? row.due_date).slice(0, 10),
     vendorConfirmed: row.vendorConfirmed === true || row.vendor_confirmed === true,
     uploadedAt: String(row.uploadedAt ?? row.uploaded_at ?? row.createdAt ?? row.created_at ?? ""),
     fileName: String(row.fileName ?? row.file_name ?? "invoice"),
@@ -155,6 +163,11 @@ function asLine(row: Record<string, unknown>): LineRow {
     fillDate: row.fillDate == null && row.fill_date == null ? null : String(row.fillDate ?? row.fill_date).slice(0, 10),
     sku: typeof row.sku === "string" ? row.sku : typeof bbox.sku === "string" ? bbox.sku : "",
     unit: typeof row.unit === "string" ? row.unit : typeof bbox.unit === "string" ? bbox.unit : "",
+    inventoryItemId: row.inventoryItemId == null && row.inventory_item_id == null
+      ? (String(row.destinationType ?? row.destination_type ?? "") === "inventory" && Number(row.destinationId ?? row.destination_id) > 0
+        ? Number(row.destinationId ?? row.destination_id)
+        : null)
+      : Number(row.inventoryItemId ?? row.inventory_item_id),
   };
 }
 
@@ -164,7 +177,7 @@ function importedIntoInventory(invoice: InvoiceRow, lines: LineRow[]): boolean {
 
 async function loadInvoiceRows(companyId: number): Promise<InvoiceRow[]> {
   const expense = await hasExpenseColumn();
-  const result = await db.execute(sql`
+  const select = (terms: boolean) => sql`
     SELECT r.id, r.document_id AS "documentId", r.vendor_id AS "vendorId", v.name AS "vendorName",
       r.draft_vendor_name AS "draftVendorName", r.invoice_number AS "invoiceNumber", r.invoice_date AS "invoiceDate",
       r.total_amount AS "totalAmount", r.tax_amount AS "taxAmount", r.shipping_amount AS "shippingAmount",
@@ -172,31 +185,78 @@ async function loadInvoiceRows(companyId: number): Promise<InvoiceRow[]> {
       COALESCE(d.uploaded_at, r.created_at) AS "uploadedAt", d.file_name AS "fileName", d.file_type AS "fileType",
       d.processed_status AS "processedStatus"
       ${expense ? sql`, r.expense_id AS "expenseId"` : sql``}
+      ${terms ? sql`, r.payment_terms AS "terms", r.payment_terms_days AS "paymentTermsDays", r.due_date AS "dueDate"` : sql``}
     FROM vendor_invoice_records r
     JOIN document_uploads d ON d.id = r.document_id
     LEFT JOIN vendors v ON v.id = r.vendor_id
     WHERE r.company_id = ${companyId}
     ORDER BY COALESCE(d.uploaded_at, r.created_at) DESC, r.created_at DESC
-  `);
+  `;
+  let result;
+  try {
+    result = await db.execute(select(true));
+  } catch (error) {
+    if (!schemaNotReady(error)) throw error;
+    result = await db.execute(select(false));
+  }
   return result.rows.map((row) => asInvoice(row as Record<string, unknown>));
 }
 
 async function loadLines(invoiceIds: string[]): Promise<Map<string, LineRow[]>> {
   const grouped = new Map<string, LineRow[]>();
   if (!invoiceIds.length) return grouped;
-  const result = await db.execute(sql`
-    SELECT id, invoice_id AS "invoiceId", description, quantity, unit_price AS "unitPrice", total_price AS "totalPrice",
-      destination_type AS "destinationType", destination_id AS "destinationId", fill_date AS "fillDate", bbox
-    FROM vendor_invoice_line_items
-    WHERE invoice_id IN (${sql.join(invoiceIds.map((id) => sql`${id}`), sql`, `)})
-    ORDER BY description
-  `);
+  let result;
+  try {
+    result = await db.execute(sql`
+      SELECT id, invoice_id AS "invoiceId", description, quantity, unit_price AS "unitPrice", total_price AS "totalPrice",
+        destination_type AS "destinationType", destination_id AS "destinationId", fill_date AS "fillDate", bbox,
+        inventory_item_id AS "inventoryItemId"
+      FROM vendor_invoice_line_items
+      WHERE invoice_id IN (${sql.join(invoiceIds.map((id) => sql`${id}`), sql`, `)})
+      ORDER BY description
+    `);
+  } catch (error) {
+    if (!schemaNotReady(error)) throw error;
+    result = await db.execute(sql`
+      SELECT id, invoice_id AS "invoiceId", description, quantity, unit_price AS "unitPrice", total_price AS "totalPrice",
+        destination_type AS "destinationType", destination_id AS "destinationId", fill_date AS "fillDate", bbox
+      FROM vendor_invoice_line_items
+      WHERE invoice_id IN (${sql.join(invoiceIds.map((id) => sql`${id}`), sql`, `)})
+      ORDER BY description
+    `);
+  }
   for (const row of result.rows) {
     const line = asLine(row as Record<string, unknown>);
     const key = String(line.invoiceId ?? "");
     grouped.set(key, [...(grouped.get(key) ?? []), line]);
   }
   return grouped;
+}
+
+async function inventoryNames(companyId: number): Promise<Map<number, string>> {
+  try {
+    const result = await db.execute(sql`SELECT id, name FROM inventory_items WHERE tenant_id=${companyId}`);
+    return new Map(result.rows.map((row) => [Number((row as { id: unknown }).id), String((row as { name?: unknown }).name ?? "")]));
+  } catch (error) {
+    if (schemaNotReady(error)) return new Map();
+    throw error;
+  }
+}
+
+async function receiptsByInvoice(companyId: number): Promise<Map<string, { status: string; stockApplied: boolean }>> {
+  try {
+    const result = await db.execute(sql`
+      SELECT invoice_id AS "invoiceId", status, stock_applied AS "stockApplied"
+      FROM inventory_receipts WHERE company_id=${companyId}
+    `);
+    return new Map(result.rows.map((row) => {
+      const record = row as { invoiceId: string; status: string; stockApplied: boolean };
+      return [String(record.invoiceId), { status: String(record.status), stockApplied: record.stockApplied === true }];
+    }));
+  } catch (error) {
+    if (schemaNotReady(error)) return new Map();
+    throw error;
+  }
 }
 
 function matchOf(invoice: InvoiceRow): DuplicateMatch {
@@ -227,27 +287,48 @@ export async function findDuplicateInvoices(companyId: number, candidate: Duplic
   return invoices.filter((invoice) => invoice.id !== exceptId && sameInvoiceDuplicate(candidate, matchOf(invoice)));
 }
 
-function publicListRow(invoice: InvoiceRow, lines: LineRow[], duplicates: string[], dollars: boolean) {
-  const imported = importedIntoInventory(invoice, lines);
+function stockAlreadyIn(invoice: InvoiceRow, lines: LineRow[], receipt?: { stockApplied: boolean } | null): boolean {
+  return importedIntoInventory(invoice, lines) || receipt?.stockApplied === true;
+}
+
+function publicListRow(
+  invoice: InvoiceRow,
+  lines: LineRow[],
+  duplicates: string[],
+  dollars: boolean,
+  names: Map<number, string>,
+  receipt?: { status: string; stockApplied: boolean } | null,
+) {
+  const imported = stockAlreadyIn(invoice, lines, receipt);
+  const terms = invoiceTermsView(invoice);
   return {
     id: invoice.id,
     uploadedAt: invoice.uploadedAt,
     vendorId: invoice.vendorId,
     vendorName: vendorLabel(invoice) || null,
     invoiceNumber: invoice.invoiceNumber,
+    invoiceDate: invoice.invoiceDate,
     paymentStatus: invoice.paymentStatus,
+    terms: terms.terms,
+    paymentTermsDays: terms.paymentTermsDays,
+    dueDate: terms.dueDate,
+    overdue: terms.overdue,
     importedIntoInventory: imported,
     vendorConfirmed: invoice.vendorConfirmed,
     duplicate: duplicates.length > 0,
     duplicateOf: duplicates,
     fileName: invoice.fileName,
+    receiptStatus: receipt?.status ?? null,
+    lines: lines.map((line) => publicLine(line, dollars, names)),
     ...(dollars ? { totalAmount: invoice.totalAmount, taxAmount: invoice.taxAmount, shippingAmount: invoice.shippingAmount } : {}),
   };
 }
 
-function publicLine(line: LineRow, dollars: boolean) {
+function publicLine(line: LineRow, dollars: boolean, names: Map<number, string>) {
+  const inventoryItemId = line.inventoryItemId;
   return {
     id: line.id,
+    item: line.description,
     description: line.description,
     quantity: line.quantity,
     destinationType: line.destinationType,
@@ -255,19 +336,36 @@ function publicLine(line: LineRow, dollars: boolean) {
     fillDate: line.fillDate,
     sku: line.sku,
     unit: line.unit,
-    ...(dollars ? { unitPrice: line.unitPrice, totalPrice: line.totalPrice } : {}),
+    inventoryItemId,
+    inventoryItemName: inventoryItemId ? names.get(inventoryItemId) ?? null : null,
+    ...(dollars ? { unitCost: line.unitPrice, unitPrice: line.unitPrice, totalPrice: line.totalPrice } : {}),
   };
 }
 
-export async function listVendorInvoices(companyId: number, options: { dollars?: boolean; fileBase?: string } = {}) {
+export async function invoiceIntakeLines(companyId: number, invoiceIds: string[], dollars: boolean) {
+  const grouped = new Map<string, ReturnType<typeof publicLine>[]>();
+  if (!invoiceIds.length) return grouped;
+  const lines = await loadLines(invoiceIds);
+  const names = await inventoryNames(companyId);
+  for (const invoiceId of invoiceIds) {
+    grouped.set(invoiceId, (lines.get(invoiceId) ?? []).map((line) => publicLine(line, dollars, names)));
+  }
+  return grouped;
+}
+
+export async function listVendorInvoices(companyId: number, options: { dollars?: boolean; fileBase?: string; filter?: DueFilter } = {}) {
   const dollars = options.dollars !== false;
+  const filter = options.filter ?? {};
   try {
     const invoices = await loadInvoiceRows(companyId);
     const lines = await loadLines(invoices.map((invoice) => invoice.id));
     const duplicates = flagDuplicates(invoices);
-    return {
-      records: invoices.map((invoice) => publicListRow(invoice, lines.get(invoice.id) ?? [], duplicates.get(invoice.id) ?? [], dollars)),
-    };
+    const names = await inventoryNames(companyId);
+    const receipts = await receiptsByInvoice(companyId);
+    const records = invoices
+      .map((invoice) => publicListRow(invoice, lines.get(invoice.id) ?? [], duplicates.get(invoice.id) ?? [], dollars, names, receipts.get(invoice.id)))
+      .filter((row) => matchesDueFilter(row, filter));
+    return { records };
   } catch (error) {
     if (schemaNotReady(error)) return { records: [] };
     throw error;
@@ -293,16 +391,20 @@ export async function viewVendorInvoice(companyId: number, invoiceId: string, op
   if (!invoice) throw new InvoiceHistoryError(404, "Invoice not found");
   const lines = (await loadLines([invoiceId])).get(invoiceId) ?? [];
   const duplicates = flagDuplicates(invoices).get(invoiceId) ?? [];
+  const names = await inventoryNames(companyId);
+  const receipts = await receiptsByInvoice(companyId);
+  const receipt = receipts.get(invoiceId) ?? null;
   const fileBase = options.fileBase ?? `/api/vendor-documents/${invoice.id}/file`;
+  const { receiptForInvoice } = await import("./inventoryReceipts");
   const detail = {
-    ...publicListRow(invoice, lines, duplicates, dollars),
-    invoiceDate: invoice.invoiceDate,
+    ...publicListRow(invoice, lines, duplicates, dollars, names, receipt),
     fileUrl: fileBase,
     fileType: invoice.fileType,
     processedStatus: invoice.processedStatus,
     draftVendorName: invoice.draftVendorName,
-    lines: lines.map((line) => publicLine(line, dollars)),
-    inventoryWarning: importedIntoInventory(invoice, lines)
+    lines: lines.map((line) => publicLine(line, dollars, names)),
+    receipt: await receiptForInvoice(companyId, invoiceId, dollars),
+    inventoryWarning: stockAlreadyIn(invoice, lines, receipt)
       ? "Costs from this invoice were already pulled into inventory."
       : null,
   };
@@ -339,9 +441,13 @@ function editedLine(stored: LineRow | null, line: Record<string, unknown>): Line
   const fillDate = typeof line.fillDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(line.fillDate) ? line.fillDate : stored?.fillDate ?? null;
   const sku = typeof line.sku === "string" ? line.sku.trim().slice(0, 80) : stored?.sku ?? "";
   const unit = typeof line.unit === "string" ? line.unit.trim().slice(0, 40) : stored?.unit ?? "";
+  const requestedItem = line.inventoryItemId == null || line.inventoryItemId === "" ? stored?.inventoryItemId ?? null : Number(line.inventoryItemId);
+  const inventoryItemId = requestedItem != null && Number.isInteger(requestedItem) && requestedItem > 0
+    ? requestedItem
+    : destinationType === "inventory" && Number(destinationId) > 0 ? Number(destinationId) : stored?.inventoryItemId ?? null;
   return {
     id: stored?.id ?? (typeof line.id === "string" && isInvoiceId(line.id) ? line.id : randomUUID()),
-    description, quantity, unitPrice, totalPrice, destinationType, destinationId, fillDate, sku, unit,
+    description, quantity, unitPrice, totalPrice, destinationType, destinationId, fillDate, sku, unit, inventoryItemId,
   };
 }
 
@@ -381,6 +487,17 @@ export async function updateVendorInvoice(companyId: number, invoiceId: string, 
   const paymentStatus = change.paymentStatus === "paid" || change.paymentStatus === "partially_paid" || change.paymentStatus === "unpaid"
     ? change.paymentStatus
     : current.paymentStatus;
+  const terms = resolveVendorTerms({
+    terms: change.terms,
+    paymentTerms: change.paymentTerms,
+    paymentTermsDays: change.paymentTermsDays,
+    dueDate: change.dueDate,
+    invoiceDate,
+    currentTerms: current.terms,
+    currentDays: current.paymentTermsDays,
+    currentDueDate: current.dueDate,
+    dueDateProvided: change.dueDate !== undefined,
+  });
   const previousMatches = await findDuplicateInvoices(companyId, matchOf(current), invoiceId);
   const duplicates = await findDuplicateInvoices(companyId, {
     vendorId: vendor.vendorId,
@@ -398,6 +515,11 @@ export async function updateVendorInvoice(companyId: number, invoiceId: string, 
   const incoming = Array.isArray(change.lines) ? change.lines as Record<string, unknown>[] : null;
   await db.transaction(async (tx) => {
     await tx.execute(sql`UPDATE vendor_invoice_records SET vendor_id=${vendor.vendorId}, draft_vendor_name=${vendor.draftVendorName}, invoice_number=${invoiceNumber}, invoice_date=${invoiceDate}, total_amount=${totalAmount}, tax_amount=${taxAmount}, shipping_amount=${shippingAmount}, payment_status=${paymentStatus} WHERE id=${invoiceId} AND company_id=${companyId}`);
+    try {
+      await tx.execute(sql`UPDATE vendor_invoice_records SET payment_terms=${terms.terms}, payment_terms_days=${terms.paymentTermsDays}, due_date=${terms.dueDate} WHERE id=${invoiceId} AND company_id=${companyId}`);
+    } catch (error) {
+      if (!schemaNotReady(error)) throw error;
+    }
     if (incoming) {
       const kept = new Set<string>();
       for (const line of incoming) {
@@ -406,9 +528,9 @@ export async function updateVendorInvoice(companyId: number, invoiceId: string, 
         kept.add(priced.id);
         const bbox = JSON.stringify({ sku: priced.sku, unit: priced.unit });
         if (stored) {
-          await tx.execute(sql`UPDATE vendor_invoice_line_items SET description=${priced.description}, quantity=${priced.quantity}, unit_price=${priced.unitPrice}, total_price=${priced.totalPrice}, destination_type=${priced.destinationType}, destination_id=${priced.destinationId}, fill_date=${priced.fillDate}, bbox=${bbox}::jsonb WHERE id=${priced.id} AND invoice_id=${invoiceId}`);
+          await tx.execute(sql`UPDATE vendor_invoice_line_items SET description=${priced.description}, quantity=${priced.quantity}, unit_price=${priced.unitPrice}, total_price=${priced.totalPrice}, destination_type=${priced.destinationType}, destination_id=${priced.destinationId}, fill_date=${priced.fillDate}, bbox=${bbox}::jsonb, inventory_item_id=${priced.inventoryItemId} WHERE id=${priced.id} AND invoice_id=${invoiceId}`);
         } else {
-          await tx.execute(sql`INSERT INTO vendor_invoice_line_items (id, invoice_id, description, quantity, unit_price, total_price, destination_type, destination_id, fill_date, bbox) VALUES (${priced.id}, ${invoiceId}, ${priced.description}, ${priced.quantity}, ${priced.unitPrice}, ${priced.totalPrice}, ${priced.destinationType}, ${priced.destinationId}, ${priced.fillDate}, ${bbox}::jsonb)`);
+          await tx.execute(sql`INSERT INTO vendor_invoice_line_items (id, invoice_id, description, quantity, unit_price, total_price, destination_type, destination_id, fill_date, bbox, inventory_item_id) VALUES (${priced.id}, ${invoiceId}, ${priced.description}, ${priced.quantity}, ${priced.unitPrice}, ${priced.totalPrice}, ${priced.destinationType}, ${priced.destinationId}, ${priced.fillDate}, ${bbox}::jsonb, ${priced.inventoryItemId})`);
         }
       }
       for (const line of currentLines) {
@@ -449,7 +571,8 @@ export async function deleteVendorInvoice(companyId: number, invoiceId: string, 
   const current = invoices.find((row) => row.id === invoiceId);
   if (!current) throw new InvoiceHistoryError(404, "Invoice not found");
   const lines = (await loadLines([invoiceId])).get(invoiceId) ?? [];
-  const imported = importedIntoInventory(current, lines);
+  const { receiptAppliedStock, reverseReceiptStock } = await import("./inventoryReceipts");
+  const imported = importedIntoInventory(current, lines) || await receiptAppliedStock(companyId, invoiceId);
   if (imported && confirm.confirmInventory !== true) {
     throw new InvoiceHistoryError(409, "Costs from this invoice were already pulled into inventory. Confirm again to delete it.", {
       importedIntoInventory: true,
@@ -457,7 +580,8 @@ export async function deleteVendorInvoice(companyId: number, invoiceId: string, 
     });
   }
   await db.transaction(async (tx) => {
-    if (imported) await reverseInventory(tx, companyId, lines);
+    if (importedIntoInventory(current, lines)) await reverseInventory(tx, companyId, lines);
+    else if (imported) await reverseReceiptStock(tx, companyId, invoiceId);
     if (current.expenseId) {
       await tx.execute(sql`DELETE FROM expense_entries WHERE id=${current.expenseId} AND tenant_id=${companyId}`);
     } else if (current.vendorConfirmed) {

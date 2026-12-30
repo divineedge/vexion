@@ -101,6 +101,43 @@ function BotAddress() {
       <InvoiceIntakeExamples address={address} />
       <PropertyListExamples address={address} />
       <PropertyMeasurementExamples address={address} />
+      <InventoryCoverageExamples address={address} />
+    </div>
+  );
+}
+
+function InventoryCoverageExamples({ address }: { address: string }) {
+  const examples = [
+    { label: 'List inventory with purchase and usage units', body: '{"area":"inventory","mode":"view"}' },
+    { label: 'Create a fertilizer item', body: '{"area":"inventory","mode":"edit","change":{"name":"Spring fertilizer","sku":"FERT-50","category":"Fertilizer","vendor":"SiteOne","taxInclusiveUnitCost":42.5,"purchaseSize":50,"purchaseUnit":"lb","usageUnit":"lb","coverageAmount":5000,"coverageUnit":"sqft"}}' },
+    { label: 'Create a chemical product', body: '{"area":"chemicals","mode":"edit","change":{"name":"Broadleaf weed control","category":"Chemical","vendor":"SiteOne","taxInclusiveUnitCost":68,"purchaseSize":2.5,"purchaseUnit":"gal","usageUnit":"fl oz","applicationRate":4,"applicationRateUnit":"fl oz","applicationRateArea":1000,"applicationRateAreaUnit":"sqft"}}' },
+    { label: 'Estimate product for a property lawn', body: '{"area":"inventory","mode":"view","change":{"action":"estimate","propertyId":12}}' },
+  ];
+  const copy = async (value: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success(`${label} copied`);
+    } catch {
+      toast.error('Could not copy');
+    }
+  };
+  return (
+    <div className="space-y-2 rounded-md border p-2" data-testid="ai-employee-inventory-coverage-examples">
+      <p className="text-xs text-muted-foreground">
+        Inventory needs Read, Draft write, or Write. Chemicals needs its own grant. POST {address}/work with Authorization Bearer API code and header x-access-code.
+        Create can set category, vendor, tax-inclusive unit cost, purchase size and unit, usage unit, coverage, and application rate.
+        1 gal = 128 fl oz. Pounds are not converted to gallons or ounces. Draft write waits for approval.
+        Estimate uses the property lawn size from quoting measurements. Tax-inclusive unit cost stays off unless Include dollar amounts is on.
+      </p>
+      {examples.map((example) => (
+        <div key={example.label} className="space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <Label className="text-xs">{example.label}</Label>
+            <Button type="button" variant="outline" size="sm" onClick={() => { void copy(example.body, example.label); }}>Copy</Button>
+          </div>
+          <pre className="overflow-x-auto rounded bg-muted p-2 font-mono text-[11px] leading-4">{example.body}</pre>
+        </div>
+      ))}
     </div>
   );
 }
@@ -293,8 +330,14 @@ function InvoiceIntakeExamples({ address }: { address: string }) {
     { label: 'Page invoice intake', body: '{"area":"invoiceIntake","mode":"view","change":{"page":1,"limit":50}}' },
     { label: 'Open one invoice', body: '{"area":"invoiceIntake","mode":"view","change":{"invoiceId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}}' },
     { label: 'Edit an invoice', body: '{"area":"invoiceIntake","mode":"edit","change":{"invoiceId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","invoiceNumber":"480584","totalAmount":40,"paymentStatus":"paid"}}' },
+    { label: 'Set invoice terms', body: '{"area":"invoiceIntake","mode":"edit","change":{"invoiceId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","terms":"Net 30"}}' },
+    { label: 'List overdue invoices', body: '{"area":"invoiceIntake","mode":"view","change":{"overdue":true}}' },
+    { label: 'List invoices due in a range', body: '{"area":"invoiceIntake","mode":"view","change":{"dueFrom":"2026-12-01","dueTo":"2026-12-31"}}' },
     { label: 'Archive an invoice', body: '{"area":"invoiceIntake","mode":"edit","recordId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","change":{"action":"archive"}}' },
     { label: 'Delete an invoice', body: '{"area":"invoiceIntake","mode":"edit","change":{"invoiceId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","action":"delete","confirm":true}}' },
+    { label: 'Create a draft inventory receipt', body: '{"area":"invoiceIntake","mode":"edit","change":{"invoiceId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","action":"create_receipt"}}' },
+    { label: 'Add an unmatched line as a new inventory part', body: '{"area":"invoiceIntake","mode":"edit","change":{"invoiceId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","action":"create_inventory_part","lineId":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"}}' },
+    { label: 'List inventory receipts', body: '{"area":"invoiceIntake","mode":"view","change":{"kind":"receipts"}}' },
   ];
   const copy = async (value: string, label: string) => {
     try {
@@ -308,11 +351,14 @@ function InvoiceIntakeExamples({ address }: { address: string }) {
     <div className="space-y-2 rounded-md border p-2" data-testid="ai-employee-invoice-intake-examples">
       <p className="text-xs text-muted-foreground">
         Invoice intake needs Read, Draft write, or Write. POST {address}/work with Authorization Bearer API code and header x-access-code.
-        List shows date uploaded, vendor, invoice number, payment status, inventory import, and duplicate flags.
+        List shows date uploaded, vendor, invoice number, payment status, terms, due date, overdue, inventory import, duplicate flags, and line items with item, SKU, quantity, and inventory part.
+        Filter with overdue true, or dueFrom and dueTo. Terms such as Net 30 set the due date from the invoice date when a due date is not given.
         Page and limit return a shorter bookkeeper list and hide archived invoices.
         Archive by UUID needs Write or Draft write. Amounts stay off unless Include dollar amounts is on. Draft write waits for approval.
         Replace invoiceId with the id from the list. Open the original file at {address}/invoice-intake/invoiceId/file.
         A delete of an invoice whose costs were already pulled into inventory also needs confirmInventory true.
+        Create a draft inventory receipt from an invoice. The receipt stays pending and does not change stock until office staff mark it received.
+        If a line does not match an existing part, add it as a new inventory part. A matching SKU or name reuses the existing part. Quantity stays 0 until the receipt is received.
       </p>
       {examples.map((example) => (
         <div key={example.label} className="space-y-1">

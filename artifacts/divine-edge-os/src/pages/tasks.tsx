@@ -82,6 +82,8 @@ function draftTitle(draft: AiDraft): string {
   if (draft.kind === 'estimate' && description) return description;
   if ((draft.kind === 'job' || draft.kind === 'job_update') && title) return title;
   if ((draft.kind === 'equipment_update' || draft.kind === 'service_update' || draft.kind === 'task' || draft.kind === 'campaign' || draft.kind === 'broadcast' || draft.kind === 'message_template') && (name || title)) return name || title;
+  if (draft.kind === 'area_change' && draft.payload.area === 'inventory') return name ? `${draft.payload.recordId ? 'Review' : 'Add'} inventory item ${name}` : 'Inventory item';
+  if (draft.kind === 'area_change' && draft.payload.area === 'chemicals') return name ? `${draft.payload.recordId ? 'Review' : 'Add'} chemical ${name}` : 'Chemical product';
   return DRAFT_KIND[draft.kind] ?? draft.kind;
 }
 
@@ -468,7 +470,7 @@ function AiDraftAlerts({ drafts, loading, onOpenHub, onChanged }: {
           <div key={draft.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3" data-testid={`tasks-ai-draft-${draft.id}`}>
             <div>
               <p className="font-medium">{draftTitle(draft)}</p>
-              <p className="text-sm text-muted-foreground">{DRAFT_KIND[draft.kind] ?? draft.kind} · Waiting for approval</p>
+              <p className="text-sm text-muted-foreground">{draft.kind === 'area_change' && draft.payload.area === 'inventory' ? 'Inventory item' : draft.kind === 'area_change' && draft.payload.area === 'chemicals' ? 'Chemical product' : (DRAFT_KIND[draft.kind] ?? draft.kind)} · Waiting for approval</p>
             </div>
             <div className="flex flex-wrap gap-2">
               <Button type="button" variant="outline" onClick={onOpenHub} data-testid={`tasks-ai-draft-review-${draft.id}`}>Review</Button>

@@ -90,16 +90,8 @@ export async function listCrm(
     return listPropertiesForAi(tenantId, options.change);
   }
   if (area === "inventory") {
-    const records = await db.select({
-      id: inventoryItemsTable.id, name: inventoryItemsTable.name, sku: inventoryItemsTable.sku,
-      quantity: inventoryItemsTable.quantity, unit: inventoryItemsTable.unit, category: inventoryItemsTable.category,
-      unitPrice: inventoryItemsTable.unitPrice, markedUpPrice: inventoryItemsTable.markedUpPrice,
-    }).from(inventoryItemsTable).where(eq(inventoryItemsTable.tenantId, tenantId)).limit(40);
-    return {
-      records: records.map((row) => dollars
-        ? row
-        : { id: row.id, name: row.name, sku: row.sku, quantity: row.quantity, unit: row.unit, category: row.category }),
-    };
+    const { listInventoryCoverage } = await import("./inventoryCoverageAi");
+    return listInventoryCoverage(tenantId, dollars);
   }
   if (area === "kpis") {
     const [settings] = await db.select({ settings: tenantKpiSettingsTable.settings }).from(tenantKpiSettingsTable)
@@ -155,11 +147,8 @@ export async function listCrm(
     return listPlansForBookkeeper(tenantId, dollars, options.change);
   }
   if (area === "chemicals") {
-    const records = await db.select({
-      id: chemicalProductsTable.id, name: chemicalProductsTable.name, unit: chemicalProductsTable.unit,
-      quantityOnHand: chemicalProductsTable.quantityOnHand, isActive: chemicalProductsTable.isActive,
-    }).from(chemicalProductsTable).where(eq(chemicalProductsTable.tenantId, tenantId)).limit(40);
-    return { records };
+    const { listChemicalCoverage } = await import("./inventoryCoverageAi");
+    return listChemicalCoverage(tenantId, dollars);
   }
   if (area === "ads") {
     const records = await db.select({
@@ -260,6 +249,12 @@ export async function viewCrm(tenantId: number, area: CrmAreaId, recordId: numbe
     if (!row) return { ok: false, status: 404, error: "Record not found" };
     return { ok: true, data: row };
   }
+  if (area === "inventory" || area === "chemicals") {
+    const { viewChemicalCoverage, viewInventoryCoverage } = await import("./inventoryCoverageAi");
+    return area === "inventory"
+      ? viewInventoryCoverage(tenantId, recordId, options.reportAmounts === true)
+      : viewChemicalCoverage(tenantId, recordId, options.reportAmounts === true);
+  }
   const listed = await listCrm(tenantId, area, options);
   const records = Array.isArray(listed.records) ? listed.records as Array<Record<string, unknown>> : [];
   const row = records.find((item) => item.id === recordId);
@@ -284,6 +279,10 @@ export async function buildCrmDraft(
     return { ok: true, targetId: recordId && recordId > 0 ? recordId : null, payload: { area, name } };
   }
   const input = change ?? {};
+  if (area === "inventory" || area === "chemicals") {
+    const { buildChemicalDraft, buildInventoryDraft } = await import("./inventoryCoverageAi");
+    return area === "inventory" ? buildInventoryDraft(tenantId, input, recordId) : buildChemicalDraft(tenantId, input, recordId);
+  }
   const recordKey = typeof input.recordKey === "string" ? input.recordKey : "";
   if (area === "invoiceIntake" && recordKey && (input.action === "delete" || input.action === "archive")) {
     return { ok: true, targetId: null, payload: { area, recordKey, action: input.action, name: recordKey } };
@@ -313,6 +312,10 @@ export async function applyCrmChange(
     await applyInvoiceIntakeChange(tenantId, payload);
     return 0;
   }
+  if (area === "inventory" || area === "chemicals") {
+    const { applyChemicalPayload, applyInventoryPayload } = await import("./inventoryCoverageAi");
+    return area === "inventory" ? applyInventoryPayload(tenantId, payload, targetId) : applyChemicalPayload(tenantId, payload, targetId);
+  }
   const name = text(payload.name ?? payload.title ?? payload.address, 200);
   if (!name) throw new Error("Catalog draft is incomplete");
   if (targetId) {
@@ -331,6 +334,17 @@ export async function crmWork(input: {
   change?: Record<string, unknown>;
   reportAmounts?: boolean;
 }): Promise<CatalogResult> {
+  if (input.area === "inventory" || input.area === "chemicals") {
+    const { inventoryCoverageWork } = await import("./inventoryCoverageAi");
+    return inventoryCoverageWork({
+      tenantId: input.tenantId,
+      area: input.area,
+      mode: input.mode,
+      recordId: input.recordId,
+      change: input.change,
+      reportAmounts: input.reportAmounts,
+    });
+  }
   if (input.mode === "view") {
     if (input.area === "invoiceIntake") {
       const { invoiceIntakeWork } = await import("./invoiceIntakeAi");

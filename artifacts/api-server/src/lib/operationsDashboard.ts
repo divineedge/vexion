@@ -399,7 +399,10 @@ function draftAlertTitle(kind: string, payload: Record<string, unknown>): string
   if (kind === "quote_link") return name ? `Add quote link ${name}` : "Add a quote link from an AI draft";
   if (kind === "pricing_update") return name ? `Review price change for ${name}` : "Review a price change from an AI draft";
   if (kind === "area_change") {
+    const area = typeof payload.area === "string" ? payload.area : "";
     const label = name || title || (typeof payload.purpose === "string" ? payload.purpose.trim() : "") || (typeof payload.reason === "string" ? payload.reason.trim() : "");
+    if (area === "inventory") return label ? `${payload.recordId ? "Review" : "Add"} inventory item ${label}` : "Add an inventory item from an AI draft";
+    if (area === "chemicals") return label ? `${payload.recordId ? "Review" : "Add"} chemical ${label}` : "Add a chemical from an AI draft";
     return label ? `Review ${label}` : "Review a Field Ops or Admin change from an AI draft";
   }
   return "Add a record from an AI draft";

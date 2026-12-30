@@ -1,0 +1,571 @@
+import { and, desc, eq } from "drizzle-orm";
+import {
+  chemicalApplicationsTable,
+  chemicalProductsTable,
+  db,
+  inventoryItemsTable,
+  jobsTable,
+  propertiesTable,
+  vendorsTable,
+} from "@workspace/db";
+import { priceWithMarkup, roundMoney } from "./pipeStock";
+import { stockNeedsReorder } from "./reorderPoint";
+import {
+  coverageFieldError,
+  estimateCoverage,
+  isCoverageCategory,
+  lawnSizeFromProperty,
+  presentCoverage,
+  readCoverageFields,
+  type CoverageFields,
+} from "./inventoryCoverage";
+
+type CatalogResult =
+  | { ok: true; data: Record<string, unknown>; commit?: () => Promise<Record<string, unknown>> }
+  | { ok: false; status: number; error: string };
+
+function text(value: unknown, max = 200): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > max) return null;
+  return trimmed;
+}
+
+function id(value: unknown): number | null {
+  const parsed = typeof value === "number" ? value : typeof value === "string" ? Number(value) : NaN;
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+}
+
+function money(value: unknown): number | null {
+  if (value === undefined || value === null || value === "") return null;
+  const amount = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(amount) || amount < 0 || amount > 1_000_000) return null;
+  return Math.round(amount * 10000) / 10000;
+}
+
+function quantity(value: unknown): number | null {
+  if (value === undefined || value === null || value === "") return null;
+  const amount = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(amount) || amount < 0) return null;
+  return amount;
+}
+
+async function resolveVendor(tenantId: number, input: Record<string, unknown>): Promise<{ ok: true; id: number | null; name: string | null } | { ok: false; status: number; error: string }> {
+  const vendorId = id(input.vendorId);
+  const vendorName = text(input.vendor ?? input.vendorName, 120);
+  if (!vendorId && !vendorName) return { ok: true, id: null, name: null };
+  if (vendorId) {
+    const [row] = await db.select({ id: vendorsTable.id, name: vendorsTable.name }).from(vendorsTable)
+      .where(and(eq(vendorsTable.id, vendorId), eq(vendorsTable.tenantId, tenantId))).limit(1);
+    if (!row) return { ok: false, status: 404, error: "Vendor not found" };
+    return { ok: true, id: row.id, name: row.name };
+  }
+  const [row] = await db.select({ id: vendorsTable.id, name: vendorsTable.name }).from(vendorsTable)
+    .where(and(eq(vendorsTable.tenantId, tenantId), eq(vendorsTable.name, vendorName!))).limit(1);
+  if (row) return { ok: true, id: row.id, name: row.name };
+  return { ok: true, id: null, name: vendorName };
+}
+
+async function ensureVendor(tenantId: number, vendorId: number | null, vendorName: string | null): Promise<number | null> {
+  if (vendorId) {
+    const [row] = await db.select({ id: vendorsTable.id }).from(vendorsTable).where(and(eq(vendorsTable.id, vendorId), eq(vendorsTable.tenantId, tenantId))).limit(1);
+    if (!row) throw new Error("Vendor not found");
+    return row.id;
+  }
+  if (!vendorName) return null;
+  const [existing] = await db.select({ id: vendorsTable.id }).from(vendorsTable)
+    .where(and(eq(vendorsTable.tenantId, tenantId), eq(vendorsTable.name, vendorName))).limit(1);
+  if (existing) return existing.id;
+  const [created] = await db.insert(vendorsTable).values({ tenantId, name: vendorName }).returning({ id: vendorsTable.id });
+  return created.id;
+}
+
+function presentInventory(row: typeof inventoryItemsTable.$inferSelect, dollars: boolean, vendorName?: string | null) {
+  const coverage = presentCoverage(row);
+  return {
+    id: row.id,
+    name: row.name,
+    sku: row.sku,
+    category: row.category,
+    vendorId: row.vendorId ?? null,
+    vendorName: vendorName ?? null,
+    quantity: row.quantity,
+    unit: coverage.usageUnit ?? row.unit,
+    usageUnit: coverage.usageUnit,
+    purchaseSize: coverage.purchaseSize,
+    purchaseUnit: coverage.purchaseUnit,
+    coverageAmount: coverage.coverageAmount,
+    coverageUnit: coverage.coverageUnit,
+    applicationRate: coverage.applicationRate,
+    applicationRateUnit: coverage.applicationRateUnit,
+    applicationRateArea: coverage.applicationRateArea,
+    applicationRateAreaUnit: coverage.applicationRateAreaUnit,
+    reorderPoint: row.reorderPoint,
+    ...(dollars ? {
+      taxInclusiveUnitCost: row.unitPrice,
+      costPrice: row.unitPrice,
+      unitPrice: row.markedUpPrice,
+      markedUpPrice: row.markedUpPrice,
+      markupPct: row.markupPct,
+    } : {}),
+  };
+}
+
+function presentChemical(row: typeof chemicalProductsTable.$inferSelect, dollars: boolean, vendorName?: string | null) {
+  const coverage = presentCoverage({ ...row, unit: row.usageUnit ?? row.unit });
+  return {
+    id: row.id,
+    name: row.name,
+    category: row.category ?? null,
+    vendorId: row.vendorId ?? null,
+    vendorName: vendorName ?? null,
+    quantityOnHand: row.quantityOnHand,
+    unit: coverage.usageUnit ?? row.unit,
+    usageUnit: coverage.usageUnit,
+    purchaseSize: coverage.purchaseSize,
+    purchaseUnit: coverage.purchaseUnit,
+    coverageAmount: coverage.coverageAmount,
+    coverageUnit: coverage.coverageUnit,
+    applicationRate: coverage.applicationRate,
+    applicationRateUnit: coverage.applicationRateUnit,
+    applicationRateArea: coverage.applicationRateArea,
+    applicationRateAreaUnit: coverage.applicationRateAreaUnit,
+    inventoryItemId: row.inventoryItemId ?? null,
+    isActive: row.isActive,
+    ...(dollars && row.unitCost != null ? { taxInclusiveUnitCost: row.unitCost, unitCost: row.unitCost } : {}),
+  };
+}
+
+async function vendorNames(tenantId: number, ids: Array<number | null | undefined>): Promise<Map<number, string>> {
+  const unique = [...new Set(ids.filter((value): value is number => typeof value === "number" && value > 0))];
+  const map = new Map<number, string>();
+  if (unique.length === 0) return map;
+  const rows = await db.select({ id: vendorsTable.id, name: vendorsTable.name }).from(vendorsTable).where(eq(vendorsTable.tenantId, tenantId));
+  for (const row of rows) map.set(row.id, row.name);
+  return map;
+}
+
+export async function listInventoryCoverage(tenantId: number, dollars: boolean): Promise<Record<string, unknown>> {
+  const records = await db.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.tenantId, tenantId)).limit(200);
+  const vendors = await vendorNames(tenantId, records.map((row) => row.vendorId));
+  return { records: records.map((row) => presentInventory(row, dollars, row.vendorId ? vendors.get(row.vendorId) : null)) };
+}
+
+export async function listChemicalCoverage(tenantId: number, dollars: boolean): Promise<Record<string, unknown>> {
+  const records = await db.select().from(chemicalProductsTable).where(eq(chemicalProductsTable.tenantId, tenantId)).limit(200);
+  const vendors = await vendorNames(tenantId, records.map((row) => row.vendorId));
+  return { records: records.map((row) => presentChemical(row, dollars, row.vendorId ? vendors.get(row.vendorId) : null)) };
+}
+
+export async function viewInventoryCoverage(tenantId: number, recordId: number, dollars: boolean): Promise<CatalogResult> {
+  const [row] = await db.select().from(inventoryItemsTable).where(and(eq(inventoryItemsTable.id, recordId), eq(inventoryItemsTable.tenantId, tenantId))).limit(1);
+  if (!row) return { ok: false, status: 404, error: "Record not found" };
+  const vendors = await vendorNames(tenantId, [row.vendorId]);
+  return { ok: true, data: presentInventory(row, dollars, row.vendorId ? vendors.get(row.vendorId) : null) };
+}
+
+export async function viewChemicalCoverage(tenantId: number, recordId: number, dollars: boolean): Promise<CatalogResult> {
+  const [row] = await db.select().from(chemicalProductsTable).where(and(eq(chemicalProductsTable.id, recordId), eq(chemicalProductsTable.tenantId, tenantId))).limit(1);
+  if (!row) return { ok: false, status: 404, error: "Record not found" };
+  const vendors = await vendorNames(tenantId, [row.vendorId]);
+  return { ok: true, data: presentChemical(row, dollars, row.vendorId ? vendors.get(row.vendorId) : null) };
+}
+
+async function loadProperty(tenantId: number, propertyId: number) {
+  const [row] = await db.select().from(propertiesTable).where(and(
+    eq(propertiesTable.id, propertyId),
+    eq(propertiesTable.tenantId, tenantId),
+    eq(propertiesTable.isArchived, false),
+  )).limit(1);
+  return row ?? null;
+}
+
+export async function estimateForProperty(input: {
+  tenantId: number;
+  propertyId?: number | null;
+  jobId?: number | null;
+  inventoryItemId?: number | null;
+  chemicalProductId?: number | null;
+  dollars: boolean;
+}): Promise<CatalogResult> {
+  let propertyId = input.propertyId ?? null;
+  if (!propertyId && input.jobId) {
+    const [job] = await db.select({ propertyId: jobsTable.propertyId }).from(jobsTable)
+      .where(and(eq(jobsTable.id, input.jobId), eq(jobsTable.tenantId, input.tenantId))).limit(1);
+    propertyId = job?.propertyId ?? null;
+  }
+  if (!propertyId) return { ok: false, status: 400, error: "propertyId is required" };
+  const property = await loadProperty(input.tenantId, propertyId);
+  if (!property) return { ok: false, status: 404, error: "Record not found" };
+  const lawn = lawnSizeFromProperty(property);
+  if (!lawn) return { ok: false, status: 400, error: "This property has no lawn size yet. Measure it with the quoting assistant first." };
+
+  const inventoryRows = input.inventoryItemId
+    ? await db.select().from(inventoryItemsTable).where(and(eq(inventoryItemsTable.id, input.inventoryItemId), eq(inventoryItemsTable.tenantId, input.tenantId)))
+    : await db.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.tenantId, input.tenantId));
+  const chemicalRows = input.chemicalProductId
+    ? await db.select().from(chemicalProductsTable).where(and(eq(chemicalProductsTable.id, input.chemicalProductId), eq(chemicalProductsTable.tenantId, input.tenantId)))
+    : input.inventoryItemId
+      ? []
+      : await db.select().from(chemicalProductsTable).where(eq(chemicalProductsTable.tenantId, input.tenantId));
+
+  const applications = await db.select({
+    productId: chemicalApplicationsTable.productId,
+    treatedArea: chemicalApplicationsTable.treatedArea,
+    areaUnit: chemicalApplicationsTable.areaUnit,
+    volumeApplied: chemicalApplicationsTable.volumeApplied,
+    volumeUnit: chemicalApplicationsTable.volumeUnit,
+  }).from(chemicalApplicationsTable)
+    .innerJoin(jobsTable, and(eq(jobsTable.id, chemicalApplicationsTable.jobId), eq(jobsTable.tenantId, input.tenantId)))
+    .where(and(eq(chemicalApplicationsTable.tenantId, input.tenantId), eq(jobsTable.propertyId, propertyId)))
+    .orderBy(desc(chemicalApplicationsTable.appliedAt))
+    .limit(50);
+
+  const products: Record<string, unknown>[] = [];
+  for (const row of inventoryRows) {
+    const fields = presentCoverage(row);
+    if (!fields.coverageAmount && !fields.applicationRate && !isCoverageCategory(row.category)) continue;
+    if (!fields.coverageAmount && !fields.applicationRate) continue;
+    const estimated = estimateCoverage({
+      lawn,
+      fields,
+      onHand: row.quantity,
+      stockUnit: fields.usageUnit ?? row.unit,
+      reorderPoint: row.reorderPoint,
+    });
+    if (!estimated.ok) {
+      products.push({ kind: "inventory", id: row.id, name: row.name, error: estimated.message });
+      continue;
+    }
+    products.push({
+      kind: "inventory",
+      id: row.id,
+      name: row.name,
+      sku: row.sku,
+      category: row.category,
+      quantity: row.quantity,
+      purchaseSize: fields.purchaseSize,
+      ...estimated.estimate,
+      ...(input.dollars ? { taxInclusiveUnitCost: row.unitPrice } : {}),
+    });
+  }
+  for (const row of chemicalRows) {
+    const fields = presentCoverage({ ...row, unit: row.usageUnit ?? row.unit });
+    if (!fields.coverageAmount && !fields.applicationRate) continue;
+    const last = applications.find((app) => app.productId === row.id);
+    const estimated = estimateCoverage({
+      lawn,
+      fields,
+      onHand: row.quantityOnHand,
+      stockUnit: fields.usageUnit ?? row.unit,
+      usedAmount: last?.treatedArea ? null : last?.volumeApplied ?? null,
+      usedUnit: last?.volumeUnit ?? null,
+    });
+    if (!estimated.ok) {
+      products.push({ kind: "chemical", id: row.id, name: row.name, error: estimated.message });
+      continue;
+    }
+    const treatedSqft = last?.treatedArea && last.treatedArea > 0
+      ? (last.areaUnit === "acres" ? last.treatedArea * 43560 : last.treatedArea)
+      : estimated.estimate.treatedSqft;
+    products.push({
+      kind: "chemical",
+      id: row.id,
+      name: row.name,
+      category: row.category,
+      quantityOnHand: row.quantityOnHand,
+      purchaseSize: fields.purchaseSize,
+      ...estimated.estimate,
+      treatedSqft,
+      ...(input.dollars && row.unitCost != null ? { taxInclusiveUnitCost: row.unitCost } : {}),
+    });
+  }
+  return {
+    ok: true,
+    data: {
+      propertyId,
+      address: property.address,
+      lawnSqft: lawn.sqft,
+      lawnSource: lawn.source,
+      products,
+    },
+  };
+}
+
+function coverageFromInput(input: Record<string, unknown>, existing?: Partial<CoverageFields>): { ok: true; fields: CoverageFields } | { ok: false; status: number; error: string } {
+  const fields = readCoverageFields(input, existing);
+  const next = { ...fields, usageUnit: fields.usageUnit ?? existing?.usageUnit ?? null };
+  const error = coverageFieldError(next);
+  if (error) return { ok: false, status: 400, error };
+  return { ok: true, fields: next };
+}
+
+export async function buildInventoryDraft(
+  tenantId: number,
+  change: Record<string, unknown> | undefined,
+  recordId?: number,
+): Promise<{ ok: true; payload: Record<string, unknown>; targetId: number | null } | { ok: false; status: number; error: string }> {
+  const input = change ?? {};
+  if (recordId && recordId > 0) {
+    const viewed = await viewInventoryCoverage(tenantId, recordId, true);
+    if (!viewed.ok) return viewed;
+    const name = text(input.name ?? input.title, 120) ?? String(viewed.data.name ?? "");
+    if (!name) return { ok: false, status: 400, error: "name is required" };
+    const coverage = coverageFromInput(input, presentCoverage(viewed.data as CoverageFields));
+    if (!coverage.ok) return coverage;
+    const vendor = (input.vendorId !== undefined || input.vendor !== undefined || input.vendorName !== undefined)
+      ? await resolveVendor(tenantId, input)
+      : { ok: true as const, id: (viewed.data.vendorId as number | null) ?? null, name: (viewed.data.vendorName as string | null) ?? null };
+    if (!vendor.ok) return vendor;
+    const cost = money(input.taxInclusiveUnitCost ?? input.unitCost ?? input.costPrice);
+    return {
+      ok: true,
+      targetId: recordId,
+      payload: {
+        area: "inventory",
+        recordId,
+        name,
+        sku: text(input.sku, 80) ?? viewed.data.sku,
+        category: text(input.category, 80) ?? viewed.data.category ?? null,
+        vendorId: vendor.id,
+        vendorName: vendor.name,
+        taxInclusiveUnitCost: cost ?? viewed.data.taxInclusiveUnitCost ?? viewed.data.costPrice ?? null,
+        quantity: quantity(input.quantity) ?? viewed.data.quantity,
+        ...coverage.fields,
+        usageUnit: coverage.fields.usageUnit ?? viewed.data.usageUnit ?? viewed.data.unit,
+      },
+    };
+  }
+  const name = text(input.name ?? input.title, 120);
+  const sku = text(input.sku, 80) ?? name;
+  if (!name || !sku) return { ok: false, status: 400, error: "name is required" };
+  const coverage = coverageFromInput(input);
+  if (!coverage.ok) return coverage;
+  const vendor = await resolveVendor(tenantId, input);
+  if (!vendor.ok) return vendor;
+  return {
+    ok: true,
+    targetId: null,
+    payload: {
+      area: "inventory",
+      name,
+      sku,
+      category: text(input.category, 80),
+      vendorId: vendor.id,
+      vendorName: vendor.name,
+      taxInclusiveUnitCost: money(input.taxInclusiveUnitCost ?? input.unitCost ?? input.costPrice),
+      quantity: quantity(input.quantity) ?? 0,
+      markupPct: money(input.markupPct),
+      ...coverage.fields,
+    },
+  };
+}
+
+export async function buildChemicalDraft(
+  tenantId: number,
+  change: Record<string, unknown> | undefined,
+  recordId?: number,
+): Promise<{ ok: true; payload: Record<string, unknown>; targetId: number | null } | { ok: false; status: number; error: string }> {
+  const input = change ?? {};
+  if (recordId && recordId > 0) {
+    const viewed = await viewChemicalCoverage(tenantId, recordId, true);
+    if (!viewed.ok) return viewed;
+    const name = text(input.name ?? input.title, 120) ?? String(viewed.data.name ?? "");
+    if (!name) return { ok: false, status: 400, error: "name is required" };
+    const coverage = coverageFromInput(input, presentCoverage(viewed.data as CoverageFields));
+    if (!coverage.ok) return coverage;
+    const vendor = (input.vendorId !== undefined || input.vendor !== undefined || input.vendorName !== undefined)
+      ? await resolveVendor(tenantId, input)
+      : { ok: true as const, id: (viewed.data.vendorId as number | null) ?? null, name: (viewed.data.vendorName as string | null) ?? null };
+    if (!vendor.ok) return vendor;
+    return {
+      ok: true,
+      targetId: recordId,
+      payload: {
+        area: "chemicals",
+        recordId,
+        name,
+        category: text(input.category, 80) ?? viewed.data.category ?? null,
+        vendorId: vendor.id,
+        vendorName: vendor.name,
+        taxInclusiveUnitCost: money(input.taxInclusiveUnitCost ?? input.unitCost ?? input.costPrice) ?? viewed.data.taxInclusiveUnitCost ?? null,
+        inventoryItemId: id(input.inventoryItemId) ?? viewed.data.inventoryItemId ?? null,
+        ...coverage.fields,
+        usageUnit: coverage.fields.usageUnit ?? viewed.data.usageUnit ?? viewed.data.unit,
+      },
+    };
+  }
+  const name = text(input.name ?? input.title, 120);
+  if (!name) return { ok: false, status: 400, error: "name is required" };
+  const coverage = coverageFromInput({ ...input, usageUnit: input.usageUnit ?? input.unit ?? "oz" });
+  if (!coverage.ok) return coverage;
+  const vendor = await resolveVendor(tenantId, input);
+  if (!vendor.ok) return vendor;
+  const inventoryItemId = id(input.inventoryItemId);
+  if (inventoryItemId) {
+    const [item] = await db.select({ id: inventoryItemsTable.id }).from(inventoryItemsTable)
+      .where(and(eq(inventoryItemsTable.id, inventoryItemId), eq(inventoryItemsTable.tenantId, tenantId))).limit(1);
+    if (!item) return { ok: false, status: 404, error: "Record not found" };
+  }
+  return {
+    ok: true,
+    targetId: null,
+    payload: {
+      area: "chemicals",
+      name,
+      category: text(input.category, 80),
+      vendorId: vendor.id,
+      vendorName: vendor.name,
+      taxInclusiveUnitCost: money(input.taxInclusiveUnitCost ?? input.unitCost ?? input.costPrice),
+      inventoryItemId,
+      ...coverage.fields,
+    },
+  };
+}
+
+export async function applyInventoryPayload(tenantId: number, payload: Record<string, unknown>, targetId: number | null): Promise<number> {
+  const name = text(payload.name, 120);
+  if (!name) throw new Error("Catalog draft is incomplete");
+  const sku = text(payload.sku, 80) ?? name;
+  const coverage = readCoverageFields(payload);
+  const usageUnit = coverage.usageUnit ?? text(payload.unit, 40) ?? "each";
+  const qty = quantity(payload.quantity) ?? 0;
+  const cost = money(payload.taxInclusiveUnitCost ?? payload.costPrice) ?? 0;
+  const explicit = money(payload.markupPct);
+  // Blank markup stays unmarked so the company standard applies live, matching office inventory saves.
+  const sell = explicit != null ? roundMoney(priceWithMarkup(cost, explicit)) : cost;
+  const vendorId = await ensureVendor(tenantId, id(payload.vendorId), text(payload.vendorName ?? payload.vendor, 120));
+  const values = {
+    name,
+    sku,
+    category: text(payload.category, 80),
+    vendorId,
+    unitPrice: cost,
+    markedUpPrice: sell,
+    markupPct: explicit,
+    quantity: qty,
+    unit: usageUnit,
+    usageUnit,
+    purchaseSize: coverage.purchaseSize,
+    purchaseUnit: coverage.purchaseUnit,
+    coverageAmount: coverage.coverageAmount,
+    coverageUnit: coverage.coverageUnit,
+    applicationRate: coverage.applicationRate,
+    applicationRateUnit: coverage.applicationRateUnit,
+    applicationRateArea: coverage.applicationRateArea,
+    applicationRateAreaUnit: coverage.applicationRateAreaUnit,
+    isLowStock: stockNeedsReorder(qty, 5, true),
+  };
+  if (targetId) {
+    const [row] = await db.update(inventoryItemsTable).set(values).where(and(eq(inventoryItemsTable.id, targetId), eq(inventoryItemsTable.tenantId, tenantId))).returning({ id: inventoryItemsTable.id });
+    if (!row) throw new Error("Record not found");
+    return row.id;
+  }
+  const [created] = await db.insert(inventoryItemsTable).values({ tenantId, reorderPoint: 5, ...values }).returning({ id: inventoryItemsTable.id });
+  return created.id;
+}
+
+export async function applyChemicalPayload(tenantId: number, payload: Record<string, unknown>, targetId: number | null): Promise<number> {
+  const name = text(payload.name, 120);
+  if (!name) throw new Error("Catalog draft is incomplete");
+  const coverage = readCoverageFields(payload);
+  const usageUnit = coverage.usageUnit ?? text(payload.unit, 40) ?? "oz";
+  const vendorId = await ensureVendor(tenantId, id(payload.vendorId), text(payload.vendorName ?? payload.vendor, 120));
+  const inventoryItemId = id(payload.inventoryItemId);
+  if (inventoryItemId) {
+    const [item] = await db.select({ id: inventoryItemsTable.id }).from(inventoryItemsTable)
+      .where(and(eq(inventoryItemsTable.id, inventoryItemId), eq(inventoryItemsTable.tenantId, tenantId))).limit(1);
+    if (!item) throw new Error("Record not found");
+  }
+  const values = {
+    name,
+    category: text(payload.category, 80),
+    vendorId,
+    unitCost: money(payload.taxInclusiveUnitCost ?? payload.unitCost),
+    unit: usageUnit,
+    usageUnit,
+    purchaseSize: coverage.purchaseSize,
+    purchaseUnit: coverage.purchaseUnit,
+    coverageAmount: coverage.coverageAmount,
+    coverageUnit: coverage.coverageUnit,
+    applicationRate: coverage.applicationRate,
+    applicationRateUnit: coverage.applicationRateUnit,
+    applicationRateArea: coverage.applicationRateArea,
+    applicationRateAreaUnit: coverage.applicationRateAreaUnit,
+    inventoryItemId,
+  };
+  if (targetId) {
+    const [row] = await db.update(chemicalProductsTable).set(values).where(and(eq(chemicalProductsTable.id, targetId), eq(chemicalProductsTable.tenantId, tenantId))).returning({ id: chemicalProductsTable.id });
+    if (!row) throw new Error("Record not found");
+    return row.id;
+  }
+  const [created] = await db.insert(chemicalProductsTable).values({ tenantId, ...values }).returning({ id: chemicalProductsTable.id });
+  return created.id;
+}
+
+export function coverageOfficeFields(body: Record<string, unknown>, existing?: Partial<CoverageFields>): { ok: true; fields: CoverageFields } | { ok: false; error: string } {
+  const parsed = coverageFromInput(body, existing);
+  if (!parsed.ok) return { ok: false, error: parsed.error };
+  return parsed;
+}
+
+export function withoutDollarFields(data: Record<string, unknown>): Record<string, unknown> {
+  const next = { ...data };
+  delete next.taxInclusiveUnitCost;
+  delete next.costPrice;
+  delete next.unitCost;
+  delete next.unitPrice;
+  delete next.markedUpPrice;
+  delete next.markupPct;
+  return next;
+}
+
+export async function inventoryCoverageWork(input: {
+  tenantId: number;
+  area: "inventory" | "chemicals";
+  mode: "view" | "edit";
+  recordId?: number;
+  change?: Record<string, unknown>;
+  reportAmounts?: boolean;
+}): Promise<CatalogResult> {
+  const dollars = input.reportAmounts === true;
+  const action = typeof input.change?.action === "string" ? input.change.action : "";
+  if (input.mode === "view" && (action === "estimate" || input.change?.propertyId || input.change?.jobId)) {
+    return estimateForProperty({
+      tenantId: input.tenantId,
+      propertyId: id(input.change?.propertyId),
+      jobId: id(input.change?.jobId),
+      inventoryItemId: input.area === "inventory" ? (id(input.change?.inventoryItemId) ?? input.recordId ?? null) : id(input.change?.inventoryItemId),
+      chemicalProductId: input.area === "chemicals" ? (id(input.change?.chemicalProductId) ?? input.recordId ?? null) : id(input.change?.chemicalProductId),
+      dollars,
+    });
+  }
+  if (input.mode === "view") {
+    if (input.recordId && input.recordId > 0) {
+      return input.area === "inventory"
+        ? viewInventoryCoverage(input.tenantId, input.recordId, dollars)
+        : viewChemicalCoverage(input.tenantId, input.recordId, dollars);
+    }
+    return {
+      ok: true,
+      data: input.area === "inventory"
+        ? await listInventoryCoverage(input.tenantId, dollars)
+        : await listChemicalCoverage(input.tenantId, dollars),
+    };
+  }
+  const built = input.area === "inventory"
+    ? await buildInventoryDraft(input.tenantId, input.change, input.recordId)
+    : await buildChemicalDraft(input.tenantId, input.change, input.recordId);
+  if (!built.ok) return built;
+  const visible = dollars ? built.payload : withoutDollarFields(built.payload);
+  return {
+    ok: true,
+    data: visible,
+    commit: async () => {
+      const liveId = input.area === "inventory"
+        ? await applyInventoryPayload(input.tenantId, built.payload, built.targetId)
+        : await applyChemicalPayload(input.tenantId, built.payload, built.targetId);
+      return { ...(dollars ? built.payload : withoutDollarFields(built.payload)), id: liveId };
+    },
+  };
+}

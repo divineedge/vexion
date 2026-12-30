@@ -1,0 +1,84 @@
+import { describe, expect, it } from "vitest";
+import { convertStockAmount } from "./chemicalInventory";
+import { coverageFieldError, estimateCoverage, lawnSizeFromProperty, readCoverageFields } from "./inventoryCoverage";
+
+describe("inventory coverage", () => {
+  it("converts gallons to fluid ounces at 128 and refuses pounds to gallons", () => {
+    expect(convertStockAmount(1, "gal", "fl oz")).toEqual({ ok: true, amount: 128, unit: "oz" });
+    expect(convertStockAmount(2.5, "gal", "fl oz")).toEqual({ ok: true, amount: 320, unit: "oz" });
+    const cross = convertStockAmount(50, "lb", "gal");
+    expect(cross.ok).toBe(false);
+    if (!cross.ok) expect(cross.message).toContain("Pounds cannot be converted");
+  });
+
+  it("reads lawn size from quoting measurements before property size", () => {
+    const lawn = lawnSizeFromProperty({
+      size: 1000,
+      sizeUnit: "sqft",
+      serviceableAreaSqft: 2000,
+      measurementPolygons: [
+        { label: "Front Lawn", areaSqft: 4000, enabled: true },
+        { label: "Back Yard", areaSqft: 1500, enabled: true },
+        { label: "Driveway", areaSqft: 800, enabled: false },
+      ],
+    });
+    expect(lawn).toEqual({ sqft: 4000, source: "lawn measurements" });
+  });
+
+  it("estimates product needed, treated area, and reorder from lawn size", () => {
+    const fields = readCoverageFields({
+      purchaseSize: 50,
+      purchaseUnit: "lb",
+      usageUnit: "lb",
+      coverageAmount: 5000,
+      coverageUnit: "sqft",
+    });
+    const estimated = estimateCoverage({
+      lawn: { sqft: 10000, source: "lawn measurements" },
+      fields,
+      onHand: 40,
+      stockUnit: "lb",
+      reorderPoint: 10,
+    });
+    expect(estimated.ok).toBe(true);
+    if (!estimated.ok) return;
+    expect(estimated.estimate.neededPurchase).toBe(2);
+    expect(estimated.estimate.neededUsage).toBe(100);
+    expect(estimated.estimate.remainingSqft).toBe(4000);
+    expect(estimated.estimate.reorder).toBe(true);
+  });
+
+  it("estimates a chemical rate in ounces per 1,000 sq ft", () => {
+    const fields = readCoverageFields({
+      purchaseSize: 2.5,
+      purchaseUnit: "gal",
+      usageUnit: "fl oz",
+      applicationRate: 4,
+      applicationRateUnit: "fl oz",
+      applicationRateArea: 1000,
+      applicationRateAreaUnit: "sqft",
+    });
+    const estimated = estimateCoverage({
+      lawn: { sqft: 8000, source: "serviceable area" },
+      fields,
+      onHand: 320,
+      stockUnit: "fl oz",
+      usedAmount: 16,
+      usedUnit: "fl oz",
+    });
+    expect(estimated.ok).toBe(true);
+    if (!estimated.ok) return;
+    expect(estimated.estimate.neededUsage).toBe(32);
+    expect(estimated.estimate.neededPurchase).toBe(0.1);
+    expect(estimated.estimate.treatedSqft).toBe(4000);
+    expect(estimated.estimate.remainingSqft).toBe(80000);
+  });
+
+  it("rejects a weight purchase with a volume usage unit", () => {
+    expect(coverageFieldError(readCoverageFields({
+      purchaseSize: 50,
+      purchaseUnit: "lb",
+      usageUnit: "fl oz",
+    }))).toBe("Pounds cannot be converted to gallons or ounces.");
+  });
+});

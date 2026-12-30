@@ -5,6 +5,7 @@ import { tenantsTable } from "./tenants";
 import { jobsTable } from "./jobs";
 import { usersTable } from "./users";
 import { inventoryItemsTable } from "./inventory";
+import { vendorsTable } from "./vendors";
 
 // ── Chemical Products library ─────────────────────────────────────────────────
 
@@ -23,6 +24,19 @@ export const chemicalProductsTable = pgTable("chemical_products", {
   labelPdfUrl: text("label_pdf_url"),
   quantityOnHand: real("quantity_on_hand").notNull().default(0),
   unit: text("unit").notNull().default("oz"), // oz, fl oz, lb, gal, etc.
+  category: text("category"),
+  vendorId: integer("vendor_id").references(() => vendorsTable.id, { onDelete: "set null" }),
+  /** Tax-inclusive unit cost. Hidden unless the viewer may see dollar amounts. */
+  unitCost: real("unit_cost"),
+  purchaseSize: real("purchase_size"),
+  purchaseUnit: text("purchase_unit"),
+  usageUnit: text("usage_unit"),
+  coverageAmount: real("coverage_amount"),
+  coverageUnit: text("coverage_unit"),
+  applicationRate: real("application_rate"),
+  applicationRateUnit: text("application_rate_unit"),
+  applicationRateArea: real("application_rate_area"),
+  applicationRateAreaUnit: text("application_rate_area_unit"),
   /** Inventory item this spray product draws from. Null keeps the product usable without stock. */
   inventoryItemId: integer("inventory_item_id").references(() => inventoryItemsTable.id, { onDelete: "set null" }),
   isActive: boolean("is_active").notNull().default(true),

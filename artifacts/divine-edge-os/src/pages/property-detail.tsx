@@ -25,7 +25,7 @@ import {
 } from '@workspace/api-client-react';
 import type { MeasurementZone, Quote } from '@workspace/api-client-react';
 import { useParams, useLocation, Link } from 'wouter';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -117,6 +117,11 @@ export default function PropertyDetailPage() {
 
   const { data: property, isLoading } = useGetProperty(id, {
     query: { enabled: !!id, queryKey: getGetPropertyQueryKey(id) },
+  });
+  const coverageEstimates = useQuery({
+    queryKey: ['inventory-coverage-estimates', id],
+    queryFn: () => customFetch<{ lawnSqft: number; lawnSource: string; products: Array<{ id: number; name: string; kind: string; neededUsage?: number | null; usageUnit?: string | null; neededPurchase?: number | null; purchaseSize?: number | null; purchaseUnit?: string | null; remainingSqft?: number | null; treatedSqft?: number | null; reorder?: boolean; reorderReason?: string | null; error?: string }> }>(`/api/inventory/coverage-estimates?propertyId=${id}`),
+    enabled: !!id,
   });
   const { data: jobs } = useListJobs(
     { propertyId: id } as Parameters<typeof useListJobs>[0],
@@ -908,6 +913,36 @@ export default function PropertyDetailPage() {
                     <p className="whitespace-pre-wrap text-sm" title={property.notes || undefined}>{property.notes || <span className="text-muted-foreground italic">No notes yet</span>}</p>
                   )}
                 </div>
+              </CardContent>
+            </Card>
+
+            <Card data-testid="property-coverage-estimates">
+              <CardHeader>
+                <CardTitle>Product coverage</CardTitle>
+                <CardDescription>
+                  Fertilizer, seed, and chemical estimates from this property's lawn size
+                  {coverageEstimates.data ? ` (${coverageEstimates.data.lawnSqft.toLocaleString()} sq ft, ${coverageEstimates.data.lawnSource})` : ''}.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2 text-sm">
+                {coverageEstimates.isError && <p className="text-muted-foreground">Measure the lawn to estimate product needs.</p>}
+                {(coverageEstimates.data?.products ?? []).length === 0 && !coverageEstimates.isError && (
+                  <p className="text-muted-foreground">Add a coverage or application rate on fertilizer, seed, or chemical products to estimate this job.</p>
+                )}
+                {(coverageEstimates.data?.products ?? []).map(product => (
+                  <div key={`${product.kind}-${product.id}`} className="rounded-md border p-2">
+                    <p className="font-medium">{product.name}</p>
+                    {product.error ? <p className="text-xs text-muted-foreground">{product.error}</p> : (
+                      <p className="text-xs text-muted-foreground">
+                        Needs {product.neededUsage != null ? `${product.neededUsage} ${product.usageUnit ?? ''}` : '—'}
+                        {product.neededPurchase != null ? ` (${product.neededPurchase}${product.purchaseSize != null ? ` × ${product.purchaseSize}` : ''} ${product.purchaseUnit ?? 'purchase units'})` : ''}
+                        {product.remainingSqft != null ? ` · on hand covers ${Math.round(product.remainingSqft).toLocaleString()} sq ft` : ''}
+                        {product.treatedSqft != null ? ` · treated ${Math.round(product.treatedSqft).toLocaleString()} sq ft` : ''}
+                        {product.reorder ? ` · Reorder: ${product.reorderReason ?? 'stock is low'}` : ''}
+                      </p>
+                    )}
+                  </div>
+                ))}
               </CardContent>
             </Card>
 

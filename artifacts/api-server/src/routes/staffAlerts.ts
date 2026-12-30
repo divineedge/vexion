@@ -12,7 +12,8 @@ router.get("/staff-alerts", async (req, res): Promise<void> => {
 
 router.post("/staff-alerts/handle", async (req, res): Promise<void> => {
   const source = String(req.body?.source ?? "");
-  const sourceId = Number(req.body?.sourceId);
+  const rawId = req.body?.sourceId;
+  const sourceId = typeof rawId === "string" && rawId.includes("-") ? rawId : Number(rawId);
   const result = await handleStaffAlert(getTenantId(req), getUserId(req), source, sourceId);
   if ("error" in result) {
     res.status(result.status).json({ error: result.error });

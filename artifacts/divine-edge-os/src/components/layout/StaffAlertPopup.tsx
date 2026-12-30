@@ -8,9 +8,9 @@ import { StaffPhoneAlerts } from './StaffPhoneAlerts';
 import { Inbox } from 'lucide-react';
 
 export type StaffAlert = {
-  kind: 'portal_message' | 'staff_message' | 'estimate_accepted' | 'information_request';
+  kind: 'portal_message' | 'staff_message' | 'estimate_accepted' | 'information_request' | 'vendor_bill_due';
   source: string;
-  sourceId: number;
+  sourceId: number | string;
   title: string;
   detail: string;
   href: string;
@@ -109,7 +109,7 @@ export function StaffAlertUiProvider({ children }: { children: ReactNode }) {
   }, [alerts, location, search]);
 
   const bannerAlerts = useMemo(
-    () => alerts.filter((alert) => !seen.has(alertKey(alert))),
+    () => alerts.filter((alert) => alert.source === 'vendor_bill_due' || !seen.has(alertKey(alert))),
     [alerts, seen],
   );
   const popupAlert = bannerAlerts[0] ?? null;
@@ -181,7 +181,7 @@ export function StaffAlertPopup() {
 
   if (!popupOpen || !popupAlert) return null;
 
-  const canMarkHandled = popupAlert.source !== 'portal_request';
+  const canMarkHandled = popupAlert.source !== 'portal_request' && popupAlert.source !== 'vendor_bill_due';
 
   return (
     <div

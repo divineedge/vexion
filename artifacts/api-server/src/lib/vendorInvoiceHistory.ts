@@ -549,6 +549,8 @@ export async function updateVendorInvoice(companyId: number, invoiceId: string, 
       await tx.execute(sql`UPDATE expense_entries SET vendor_id=${vendor.vendorId}, amount=${totalAmount}, date=${invoiceDate}, description=${`Vendor invoice ${invoiceNumber}`} WHERE id=${current.expenseId} AND tenant_id=${companyId}`);
     }
   });
+  const { pushVendorBillAlerts } = await import("./vendorBillAlerts");
+  void pushVendorBillAlerts(companyId).catch(() => undefined);
   return viewVendorInvoice(companyId, invoiceId, { includeChoices: true });
 }
 

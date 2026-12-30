@@ -46,6 +46,7 @@ export const TASK_SOURCES = [
   "followup",
   "invoice_to_send",
   "invoice_due",
+  "vendor_bill_due",
   "ai_draft",
 ] as const;
 /** Invoices due inside this window count as close to overdue. It matches the default reminder of 3 days before the due date. */
@@ -237,6 +238,7 @@ export async function readLayout(tenantId: number, userId: number): Promise<Dash
     }
   }
   if (!layout.taskSources.includes("ai_draft")) layout.taskSources.push("ai_draft");
+  if (!layout.taskSources.includes("vendor_bill_due")) layout.taskSources.push("vendor_bill_due");
   return layout;
 }
 
@@ -260,7 +262,7 @@ export async function resetLayout(tenantId: number, userId: number): Promise<Das
 
 type TaskItem = {
   source: TaskSource;
-  sourceId: number;
+  sourceId: number | string;
   title: string;
   detail: string;
   href: string;
@@ -1008,6 +1010,22 @@ export async function loadOperations(tenantId: number, userId: number) {
   const { tasks: sourceTasks, equipment } = await actionTasks(tenantId, layout.taskSources, context, now, canReviewDrafts);
   const canSeeInvoices = allowed("financials.invoiceAmounts");
   const tasks = [...sourceTasks, ...await invoiceTasks(tenantId, layout.taskSources, context.timeZone, now, widget(layout, "invoice_attention").timeframe, canSeeInvoices)];
+  if (canReviewDrafts && layout.taskSources.includes("vendor_bill_due")) {
+    const { listVendorBillAlerts } = await import("./vendorBillAlerts");
+    for (const bill of await listVendorBillAlerts(tenantId, now)) {
+      const label = bill.invoiceNumber || "Vendor bill";
+      tasks.push({
+        source: "vendor_bill_due",
+        sourceId: bill.id,
+        title: bill.overdue ? `${label} is overdue` : `${label} is due soon`,
+        detail: canSeeInvoices
+          ? `${bill.vendorName ?? "Vendor"} · due ${bill.dueDate} · $${bill.totalAmount.toFixed(2)}`
+          : `${bill.vendorName ?? "Vendor"} · due ${bill.dueDate}`,
+        href: `/vendors/documents/${bill.id}`,
+        createdAt: `${bill.dueDate}T00:00:00.000Z`,
+      });
+    }
+  }
   const alertConfig = widget(layout, "alerts");
   const wantWeather = alertConfig.visible && (alertConfig.filter === "all" || alertConfig.filter === "weather");
   const rain = wantWeather && !layout.taskSources.includes("rain_warning")
@@ -1030,8 +1048,9 @@ export async function loadOperations(tenantId: number, userId: number) {
   return { layout, widgets, tasks };
 }
 
-export async function completeActionTask(tenantId: number, userId: number, source: TaskSource, sourceId: number, date?: string): Promise<{ ok: true; alreadyComplete: boolean } | { error: string; status: number }> {
-  if (!Number.isInteger(sourceId) || sourceId <= 0) return { error: "Choose a task to complete", status: 400 };
+export async function completeActionTask(tenantId: number, userId: number, source: TaskSource, sourceId: number | string, date?: string): Promise<{ ok: true; alreadyComplete: boolean } | { error: string; status: number }> {
+  if (source === "vendor_bill_due") return { error: "Pay or archive this vendor bill to clear the alert", status: 409 };
+  if (typeof sourceId !== "number" || !Number.isInteger(sourceId) || sourceId <= 0) return { error: "Choose a task to complete", status: 400 };
   if (source === "ai_draft") return { error: "Approve and Convert this draft from the AI Employees Hub", status: 409 };
   if (source === "portal_message") {
     const [existing] = await db.select({

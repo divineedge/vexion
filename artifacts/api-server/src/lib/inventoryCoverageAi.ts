@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq } from "drizzle-orm";
 import {
   chemicalApplicationsTable,
   chemicalProductsTable,
@@ -8,6 +8,7 @@ import {
   propertiesTable,
   vendorsTable,
 } from "@workspace/db";
+import { pageResult, readPage } from "./bookkeeperLists";
 import { priceWithMarkup, roundMoney } from "./pipeStock";
 import { stockNeedsReorder } from "./reorderPoint";
 import {
@@ -145,16 +146,40 @@ async function vendorNames(tenantId: number, ids: Array<number | null | undefine
   return map;
 }
 
-export async function listInventoryCoverage(tenantId: number, dollars: boolean): Promise<Record<string, unknown>> {
-  const records = await db.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.tenantId, tenantId)).limit(200);
-  const vendors = await vendorNames(tenantId, records.map((row) => row.vendorId));
-  return { records: records.map((row) => presentInventory(row, dollars, row.vendorId ? vendors.get(row.vendorId) : null)) };
+function wantsPage(change: Record<string, unknown> | undefined): boolean {
+  return change != null && (change.page !== undefined || change.limit !== undefined);
 }
 
-export async function listChemicalCoverage(tenantId: number, dollars: boolean): Promise<Record<string, unknown>> {
-  const records = await db.select().from(chemicalProductsTable).where(eq(chemicalProductsTable.tenantId, tenantId)).limit(200);
+export async function listInventoryCoverage(
+  tenantId: number,
+  dollars: boolean,
+  change?: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const where = eq(inventoryItemsTable.tenantId, tenantId);
+  const [totalRow] = await db.select({ n: count() }).from(inventoryItemsTable).where(where);
+  const total = Number(totalRow?.n ?? 0);
+  const page = wantsPage(change) ? readPage(change) : null;
+  const query = db.select().from(inventoryItemsTable).where(where).orderBy(inventoryItemsTable.id);
+  const records = page ? await query.limit(page.limit).offset(page.offset) : await query;
   const vendors = await vendorNames(tenantId, records.map((row) => row.vendorId));
-  return { records: records.map((row) => presentChemical(row, dollars, row.vendorId ? vendors.get(row.vendorId) : null)) };
+  const presented = records.map((row) => presentInventory(row, dollars, row.vendorId ? vendors.get(row.vendorId) : null));
+  return page ? pageResult(presented, total, page) : { records: presented, total };
+}
+
+export async function listChemicalCoverage(
+  tenantId: number,
+  dollars: boolean,
+  change?: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const where = eq(chemicalProductsTable.tenantId, tenantId);
+  const [totalRow] = await db.select({ n: count() }).from(chemicalProductsTable).where(where);
+  const total = Number(totalRow?.n ?? 0);
+  const page = wantsPage(change) ? readPage(change) : null;
+  const query = db.select().from(chemicalProductsTable).where(where).orderBy(chemicalProductsTable.id);
+  const records = page ? await query.limit(page.limit).offset(page.offset) : await query;
+  const vendors = await vendorNames(tenantId, records.map((row) => row.vendorId));
+  const presented = records.map((row) => presentChemical(row, dollars, row.vendorId ? vendors.get(row.vendorId) : null));
+  return page ? pageResult(presented, total, page) : { records: presented, total };
 }
 
 export async function viewInventoryCoverage(tenantId: number, recordId: number, dollars: boolean): Promise<CatalogResult> {
@@ -549,8 +574,8 @@ export async function inventoryCoverageWork(input: {
     return {
       ok: true,
       data: input.area === "inventory"
-        ? await listInventoryCoverage(input.tenantId, dollars)
-        : await listChemicalCoverage(input.tenantId, dollars),
+        ? await listInventoryCoverage(input.tenantId, dollars, input.change)
+        : await listChemicalCoverage(input.tenantId, dollars, input.change),
     };
   }
   const built = input.area === "inventory"

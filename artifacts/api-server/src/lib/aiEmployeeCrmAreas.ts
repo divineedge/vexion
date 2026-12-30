@@ -91,7 +91,7 @@ export async function listCrm(
   }
   if (area === "inventory") {
     const { listInventoryCoverage } = await import("./inventoryCoverageAi");
-    return listInventoryCoverage(tenantId, dollars);
+    return listInventoryCoverage(tenantId, dollars, options.change);
   }
   if (area === "kpis") {
     const [settings] = await db.select({ settings: tenantKpiSettingsTable.settings }).from(tenantKpiSettingsTable)
@@ -148,7 +148,7 @@ export async function listCrm(
   }
   if (area === "chemicals") {
     const { listChemicalCoverage } = await import("./inventoryCoverageAi");
-    return listChemicalCoverage(tenantId, dollars);
+    return listChemicalCoverage(tenantId, dollars, options.change);
   }
   if (area === "ads") {
     const records = await db.select({

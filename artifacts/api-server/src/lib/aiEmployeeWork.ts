@@ -23,7 +23,6 @@ import {
   listJobsForBookkeeper,
   listServicesForBookkeeper,
   listStripeLedger,
-  presentCustomerBilling,
   presentInvoice,
   presentJob,
 } from "./bookkeeperLists";
@@ -33,6 +32,12 @@ import { listJobCompletionPhotos } from "./completionPhotos";
 import { readStaffRecipientId, replyStaffConversation, sendDirectStaffMessage } from "./staffMessageDelivery";
 import { invoiceIntakeWork } from "./invoiceIntakeAi";
 import { propertyMeasurementWork } from "./propertyMeasurementsAi";
+import {
+  applyCustomerChange,
+  customerChangePayload,
+  presentAiCustomer,
+  readCustomerChange,
+} from "./aiCustomerRecord";
 
 type WorkResult = { ok: true; data: Record<string, unknown>; commit?: () => Promise<Record<string, unknown>> } | { ok: false; status: number; error: string };
 
@@ -124,7 +129,7 @@ export async function prepareAiWork(input: {
     return listWork(input.tenantId, input.area, dollars, input.grants, input.change);
   }
   if (input.mode === "view" && input.area === "customers" && (!Number.isInteger(recordId) || (recordId ?? 0) <= 0)) {
-    return { ok: true, data: await listCustomersForBookkeeper(input.tenantId, input.change) };
+    return { ok: true, data: await listCustomersForBookkeeper(input.tenantId, input.change, dollars, input.grants) };
   }
   if (input.mode === "view" && input.area === "services" && (!Number.isInteger(recordId) || (recordId ?? 0) <= 0)) {
     return { ok: true, data: await listServicesForBookkeeper(input.tenantId, input.change) };
@@ -170,7 +175,9 @@ export async function prepareAiWork(input: {
     return { ok: false, status: 400, error: "recordId is required" };
   }
 
-  if (input.area === "customers") return customerWork(input.tenantId, recordId!, input.mode, change);
+  if (input.area === "customers") {
+    return customerWork(input.tenantId, input.employeeId, recordId!, input.mode, change, dollars, input.grants);
+  }
   if (input.area === "leads") return leadWork(input.tenantId, recordId!, input.mode);
   if (input.area === "jobs") return jobWork(input.tenantId, recordId!, input.mode, change, dollars);
   if (input.area === "equipment") return equipmentWork(input.tenantId, recordId!, input.mode, change, dollars);
@@ -417,23 +424,27 @@ async function customerReviewWork(input: {
   };
 }
 
-async function customerWork(tenantId: number, recordId: number, mode: "view" | "edit", change?: Record<string, unknown>): Promise<WorkResult> {
-  const billing = await presentCustomerBilling(tenantId, recordId);
-  if (!billing) return { ok: false, status: 404, error: "Record not found" };
-  const reviews = await loadCustomerReviews(tenantId, recordId);
-  const data = { ...billing, ...(reviews ?? {}) };
+async function customerWork(
+  tenantId: number,
+  employeeId: number,
+  recordId: number,
+  mode: "view" | "edit",
+  change: Record<string, unknown> | undefined,
+  dollars: boolean,
+  grants?: Record<string, boolean>,
+): Promise<WorkResult> {
+  const data = await presentAiCustomer(tenantId, recordId, { grants, dollars, related: true });
+  if (!data) return { ok: false, status: 404, error: "Record not found" };
   if (mode === "view") return { ok: true, data };
-  const company = label(change?.company);
-  if (!company) return { ok: false, status: 400, error: "company is required" };
+  const picked = await readCustomerChange(tenantId, recordId, change);
+  if (!picked.ok) return picked;
   return {
     ok: true,
-    data: { ...data, company },
+    data: { ...data, ...customerChangePayload(recordId, picked.change) },
     commit: async () => {
-      const [updated] = await db.update(customersTable).set({ company }).where(and(eq(customersTable.id, recordId), eq(customersTable.tenantId, tenantId))).returning({
-        id: customersTable.id, name: customersTable.name, customerType: customersTable.customerType, company: customersTable.company,
-      });
-      const nextReviews = await loadCustomerReviews(tenantId, recordId);
-      return updated ? { ...updated, ...(nextReviews ?? {}) } : { ...data, company };
+      await applyCustomerChange(tenantId, recordId, employeeId, picked.change);
+      const next = await presentAiCustomer(tenantId, recordId, { grants, dollars, related: true });
+      return next ?? data;
     },
   };
 }

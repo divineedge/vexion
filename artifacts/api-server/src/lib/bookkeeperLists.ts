@@ -323,7 +323,10 @@ export async function listPropertiesForAi(
 export async function listCustomersForBookkeeper(
   tenantId: number,
   change?: Record<string, unknown>,
+  dollars = false,
+  grants?: Record<string, boolean>,
 ): Promise<Record<string, unknown>> {
+  const { presentAiCustomer } = await import("./aiCustomerRecord");
   const page = readPage(change);
   const where = and(
     eq(customersTable.tenantId, tenantId),
@@ -336,7 +339,7 @@ export async function listCustomersForBookkeeper(
     .orderBy(customersTable.id).limit(page.limit).offset(page.offset);
   const records = [];
   for (const row of rows) {
-    const presented = await presentCustomerBilling(tenantId, row.id);
+    const presented = await presentAiCustomer(tenantId, row.id, { grants, dollars, related: false });
     if (presented) records.push(presented);
   }
   return pageResult(records, Number(totalRow?.n ?? 0), page);

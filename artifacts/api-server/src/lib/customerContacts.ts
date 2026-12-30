@@ -42,6 +42,21 @@ let ready: Promise<void> | null = null;
 export function ensureCustomerContactSchema(): Promise<void> {
   if (!ready) {
     ready = (async () => {
+      // ADD COLUMN IF NOT EXISTS still takes an exclusive lock on customers.
+      // Skip the DDL when the column, table, and index are already present.
+      const present = await db.execute(sql`
+        SELECT
+          EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = current_schema()
+              AND table_name = 'customers'
+              AND column_name = 'account_kind'
+          ) AS has_kind,
+          to_regclass('customer_contacts') IS NOT NULL AS has_contacts,
+          to_regclass('customer_contacts_customer_idx') IS NOT NULL AS has_index
+      `);
+      const row = present.rows[0] as { has_kind?: boolean; has_contacts?: boolean; has_index?: boolean } | undefined;
+      if (row?.has_kind && row?.has_contacts && row?.has_index) return;
       for (const statement of CUSTOMER_CONTACT_STATEMENTS) {
         await db.execute(sql.raw(statement));
       }

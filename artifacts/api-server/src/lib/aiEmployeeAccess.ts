@@ -112,7 +112,7 @@ export const AI_AREAS: ReadonlyArray<{
   {
     id: "customers",
     label: "Customers",
-    description: "Customer names and companies. Leads are a separate area.",
+    description: "Full customer record staff see and edit, including contact details, notes, tags, and related tabs when those grants are on. Secrets stay off. Leads are a separate area.",
     group: "Customers",
     view: ["customers:read"],
     edit: ["actions.editCustomers"],

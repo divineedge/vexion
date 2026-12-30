@@ -7,6 +7,7 @@ import {
   invoicesTable,
   jobsTable,
   planTemplatesTable,
+  propertiesTable,
   servicesTable,
   stripeLedgerEntriesTable,
   tenantsTable,
@@ -268,6 +269,51 @@ export async function presentCustomerBilling(tenantId: number, customerId: numbe
     billingZip: customer.billingZip,
     cardOnFile: Boolean(customer.stripeDefaultPaymentMethodId),
   };
+}
+
+function propertySearch(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return trimmed ? trimmed.slice(0, 120) : undefined;
+}
+
+/** Paged property list. The old catalog stopped at 40 rows, so later properties never appeared. */
+export async function listPropertiesForAi(
+  tenantId: number,
+  change?: Record<string, unknown>,
+  options: { includePin?: boolean } = {},
+): Promise<Record<string, unknown>> {
+  const page = readPage(change);
+  const customerId = idValue(change?.customerId);
+  const search = propertySearch(change?.q ?? change?.search ?? change?.address);
+  const filters = [
+    eq(propertiesTable.tenantId, tenantId),
+    eq(propertiesTable.isArchived, false),
+  ];
+  if (customerId) filters.push(eq(propertiesTable.customerId, customerId));
+  if (search) {
+    const pattern = `%${search}%`;
+    filters.push(or(
+      sql`${propertiesTable.address} ILIKE ${pattern}`,
+      sql`${propertiesTable.nickname} ILIKE ${pattern}`,
+      sql`${propertiesTable.city} ILIKE ${pattern}`,
+    )!);
+  }
+  const where = and(...filters);
+  const [totalRow] = await db.select({ n: count() }).from(propertiesTable).where(where);
+  const rows = await db.select({
+    id: propertiesTable.id,
+    customerId: propertiesTable.customerId,
+    address: propertiesTable.address,
+    nickname: propertiesTable.nickname,
+    city: propertiesTable.city,
+    lat: propertiesTable.lat,
+    lng: propertiesTable.lng,
+  }).from(propertiesTable).where(where).orderBy(propertiesTable.id).limit(page.limit).offset(page.offset);
+  const records = rows.map((row) => options.includePin
+    ? row
+    : { id: row.id, customerId: row.customerId, address: row.address, nickname: row.nickname, city: row.city });
+  return pageResult(records, Number(totalRow?.n ?? 0), page);
 }
 
 export async function listCustomersForBookkeeper(

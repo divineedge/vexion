@@ -70,6 +70,7 @@ const DRAFT_KIND: Record<string, string> = {
   service_update: 'Service change', pricing_update: 'Price change', campaign: 'Campaign', broadcast: 'Text or email campaign',
   message_template: 'Template', quote_link: 'Quote link', task: 'Task',
   area_change: 'Area change',
+  property_measurement: 'Property measurement',
 };
 
 function draftTitle(draft: AiDraft): string {

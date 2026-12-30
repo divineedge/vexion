@@ -39,6 +39,7 @@ export type AiAreaId =
   | "staffMessages"
   | "dashboard"
   | "properties"
+  | "propertyMeasurements"
   | "inventory"
   | "kpis"
   | "budget"
@@ -124,6 +125,12 @@ export const AI_AREAS: ReadonlyArray<{
     "Customers",
   ),
   catalogArea("properties", "Properties", "Property address and nickname. Access notes stay off.", "Customers"),
+  catalogArea(
+    "propertyMeasurements",
+    "Property measurements",
+    "Satellite area and linear measurements. Read returns the property location, imagery, and saved measurements. Write saves measurements computed from the submitted points. Draft write waits for approval.",
+    "Customers",
+  ),
   {
     id: "leads",
     label: "Leads",

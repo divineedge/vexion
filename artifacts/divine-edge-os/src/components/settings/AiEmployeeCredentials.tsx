@@ -98,6 +98,8 @@ function BotAddress() {
       <CustomerReviewExamples address={address} />
       <JobsVisitsExamples address={address} />
       <InvoiceIntakeExamples address={address} />
+      <PropertyListExamples address={address} />
+      <PropertyMeasurementExamples address={address} />
     </div>
   );
 }
@@ -278,6 +280,79 @@ function InvoiceIntakeExamples({ address }: { address: string }) {
         Archive by UUID needs Write or Draft write. Amounts stay off unless Include dollar amounts is on. Draft write waits for approval.
         Replace invoiceId with the id from the list. Open the original file at {address}/invoice-intake/invoiceId/file.
         A delete of an invoice whose costs were already pulled into inventory also needs confirmInventory true.
+      </p>
+      {examples.map((example) => (
+        <div key={example.label} className="space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <Label className="text-xs">{example.label}</Label>
+            <Button type="button" variant="outline" size="sm" onClick={() => { void copy(example.body, example.label); }}>Copy</Button>
+          </div>
+          <pre className="overflow-x-auto rounded bg-muted p-2 font-mono text-[11px] leading-4">{example.body}</pre>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function PropertyListExamples({ address }: { address: string }) {
+  const examples = [
+    { label: 'List properties', body: '{"area":"properties","mode":"view","change":{"page":1,"limit":50}}' },
+    { label: 'Next property page', body: '{"area":"properties","mode":"view","change":{"page":2,"limit":50}}' },
+    { label: 'Find a property by address', body: '{"area":"properties","mode":"view","change":{"q":"Broadway","page":1,"limit":50}}' },
+    { label: 'List one customer\'s properties', body: '{"area":"properties","mode":"view","change":{"customerId":12,"page":1,"limit":50}}' },
+    { label: 'Open one property', body: '{"area":"properties","mode":"view","recordId":12}' },
+  ];
+  const copy = async (value: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success(`${label} copied`);
+    } catch {
+      toast.error('Could not copy');
+    }
+  };
+  return (
+    <div className="space-y-2 rounded-md border p-2" data-testid="ai-employee-property-examples">
+      <p className="text-xs text-muted-foreground">
+        Properties needs Read, Draft write, or Write. POST {address}/work with Authorization Bearer API code and header x-access-code.
+        The list is paged. page and limit default to 1 and 50, and limit can be up to 200. The response includes records, page, limit, total, and nextPage.
+        q searches address, nickname, and city. customerId keeps one customer's properties. Open a property by recordId even when it is not on the first page.
+      </p>
+      {examples.map((example) => (
+        <div key={example.label} className="space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <Label className="text-xs">{example.label}</Label>
+            <Button type="button" variant="outline" size="sm" onClick={() => { void copy(example.body, example.label); }}>Copy</Button>
+          </div>
+          <pre className="overflow-x-auto rounded bg-muted p-2 font-mono text-[11px] leading-4">{example.body}</pre>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function PropertyMeasurementExamples({ address }: { address: string }) {
+  const examples = [
+    { label: 'List properties to measure', body: '{"area":"propertyMeasurements","mode":"view","change":{"page":1,"limit":50}}' },
+    { label: 'Open one property location', body: '{"area":"propertyMeasurements","mode":"view","recordId":12}' },
+    { label: 'Save an area measurement', body: '{"area":"propertyMeasurements","mode":"edit","recordId":12,"change":{"measurements":[{"label":"Front Lawn","zoneTypeId":"1","mode":"area","vertices":[[39.7392,-104.9903],[39.7392,-104.9901],[39.7394,-104.9901],[39.7394,-104.9903]]}]}}' },
+    { label: 'Save a linear measurement', body: '{"area":"propertyMeasurements","mode":"edit","recordId":12,"change":{"measurements":[{"label":"Fence Line","zoneTypeId":"6","mode":"linear","vertices":[[39.7392,-104.9903],[39.7394,-104.9903]]}]}}' },
+  ];
+  const copy = async (value: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success(`${label} copied`);
+    } catch {
+      toast.error('Could not copy');
+    }
+  };
+  return (
+    <div className="space-y-2 rounded-md border p-2" data-testid="ai-employee-measurement-examples">
+      <p className="text-xs text-muted-foreground">
+        Property measurements needs Read, Draft write, or Write. POST {address}/work with Authorization Bearer API code and header x-access-code.
+        The property list is paged the same way as Properties: page, limit, q, and customerId. nextPage is the next page, or null on the last page.
+        View with a property id returns the address, pin, saved measurements, zone types, and an imagery path.
+        Open satellite imagery at {address}/properties/propertyId/imagery. Area and length are computed from the submitted points.
+        Draft write waits for approval. Replace recordId with the property id from the list.
       </p>
       {examples.map((example) => (
         <div key={example.label} className="space-y-1">

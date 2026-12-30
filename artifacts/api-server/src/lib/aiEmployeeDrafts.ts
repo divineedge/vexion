@@ -19,11 +19,13 @@ import {
 } from "@workspace/db";
 import { applyCatalogChange, buildCatalogDraft, isCatalogArea } from "./aiEmployeeCatalog";
 import { applyReviewUpdates, reviewEditChange } from "./customerReviews";
+import { applyPropertyMeasurements, buildPropertyMeasurementSave, measurementsFromDraftPayload } from "./propertyMeasurementsAi";
 
 export const DRAFT_KINDS = [
   "customer",
   "customer_update",
   "customer_review_update",
+  "property_measurement",
   "lead",
   "job",
   "job_update",
@@ -198,6 +200,13 @@ export async function buildDraftPayload(
       targetId: null,
       payload: { customerId, notes, description, total, subtotal: total, tax: 0, status: "draft", lineItems },
     };
+  }
+  if (kind === "property_measurement") {
+    const propertyId = recordId ?? id(input.propertyId);
+    if (!propertyId) return { ok: false, status: 400, error: "recordId is required" };
+    const built = await buildPropertyMeasurementSave(tenantId, propertyId, input);
+    if (!built.ok) return built;
+    return { ok: true, targetId: propertyId, payload: built.payload };
   }
   if (kind === "customer_review_update") {
     const customerId = recordId ?? id(input.customerId);
@@ -472,6 +481,23 @@ async function promote(
     }).returning({ id: estimatesTable.id });
     return created.id;
   }
+  if (kind === "property_measurement") {
+    const propertyId = targetId ?? id(payload.propertyId);
+    if (!propertyId) throw new Error("Property measurement draft is incomplete");
+    const rebuilt = await buildPropertyMeasurementSave(tenantId, propertyId, payload);
+    if (rebuilt.ok) {
+      await applyPropertyMeasurements(tenantId, propertyId, rebuilt.zones, rebuilt.totals);
+      return propertyId;
+    }
+    const zones = measurementsFromDraftPayload(payload);
+    if (!zones) throw new Error("Property measurement draft is incomplete");
+    const totals = zones.filter((zone) => zone.enabled).reduce((sum, zone) => ({
+      area: sum.area + zone.areaSqft,
+      perimeter: sum.perimeter + zone.lengthFt,
+    }), { area: 0, perimeter: 0 });
+    await applyPropertyMeasurements(tenantId, propertyId, zones, totals);
+    return propertyId;
+  }
   if (kind === "customer_review_update") {
     const customerId = targetId ?? id(payload.customerId);
     if (!customerId) throw new Error("Customer review draft is incomplete");
@@ -741,6 +767,7 @@ export function draftWriteKindFor(area: string, change: Record<string, unknown> 
   const created = createKindFor(area, change, recordId);
   if (created) return created;
   if (area === "customerReviews" && recordId) return "customer_review_update";
+  if (area === "propertyMeasurements" && recordId) return "property_measurement";
   if (area === "customers" && recordId) return "customer_update";
   if (area === "jobs" && recordId) return "job_update";
   if (area === "equipment" && recordId) return "equipment_update";

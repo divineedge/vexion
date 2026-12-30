@@ -32,6 +32,7 @@ import { applyReviewUpdates, loadCustomerReviews, reviewEditChange } from "./cus
 import { listJobCompletionPhotos } from "./completionPhotos";
 import { readStaffRecipientId, replyStaffConversation, sendDirectStaffMessage } from "./staffMessageDelivery";
 import { invoiceIntakeWork } from "./invoiceIntakeAi";
+import { propertyMeasurementWork } from "./propertyMeasurementsAi";
 
 type WorkResult = { ok: true; data: Record<string, unknown>; commit?: () => Promise<Record<string, unknown>> } | { ok: false; status: number; error: string };
 
@@ -67,6 +68,16 @@ export async function prepareAiWork(input: {
   }
   if (input.area === "customerReviews") {
     return customerReviewWork(input);
+  }
+  if (input.area === "propertyMeasurements") {
+    return propertyMeasurementWork({
+      tenantId: input.tenantId,
+      employeeId: input.employeeId,
+      mode: input.mode,
+      recordId,
+      change: input.change,
+      draftOnly: input.draftOnly,
+    });
   }
   if (input.area === "invoiceIntake") {
     return invoiceIntakeWork({

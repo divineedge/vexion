@@ -42,4 +42,5 @@ export const AiEmployeeActInputArea = {
   followUpQueue: 'followUpQueue',
   portalInbox: 'portalInbox',
   staffMessages: 'staffMessages',
+  propertyMeasurements: 'propertyMeasurements',
 } as const;

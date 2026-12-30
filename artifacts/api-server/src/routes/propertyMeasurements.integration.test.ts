@@ -1,0 +1,324 @@
+import { createHash, randomBytes } from "node:crypto";
+import express from "express";
+import request from "supertest";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+const holder = vi.hoisted(() => ({ connection: null as any }));
+vi.mock("@workspace/db", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@workspace/db")>();
+  return {
+    ...original,
+    db: new Proxy(original.db, { get(target, key) {
+      const current = holder.connection ?? target;
+      const value = current[key];
+      return typeof value === "function" ? value.bind(current) : value;
+    } }),
+  };
+});
+
+import { eq } from "drizzle-orm";
+import {
+  customersTable,
+  db,
+  pool,
+  propertiesTable,
+  staffSessionsTable,
+  tenantsTable,
+  usersTable,
+} from "@workspace/db";
+import { requireVerifiedStaff } from "../lib/verifiedStaff";
+import { installPropertyMeasurementSchema } from "../lib/propertyMeasurementSchema";
+import { polygonAreaSqft } from "../lib/satelliteMeasurements";
+import aiRouter from "./aiEmployees";
+import apiRouter from "./aiEmployeeApi";
+import propertiesRouter from "./properties";
+
+const RUN = !!process.env.DATABASE_URL;
+const MAPS_KEY = "server-only-maps-key-xyz";
+
+const square: [number, number][] = [
+  [39.7392, -104.9903],
+  [39.7392, -104.9901],
+  [39.7394, -104.9901],
+  [39.7394, -104.9903],
+];
+
+describe.skipIf(!RUN)("AI employee property measurements", () => {
+  const app = express();
+  app.use(express.json());
+  const staffApp = express();
+  staffApp.use(express.json());
+  let client: { query: (text: string) => Promise<unknown>; release: () => void };
+  let tenant = 0;
+  let otherTenant = 0;
+  let owner = 0;
+  let customerId = 0;
+  let propertyId = 0;
+  let foreignPropertyId = 0;
+  const suffix = randomBytes(4).toString("hex");
+  const previousKey = process.env.GOOGLE_MAPS_API_KEY;
+
+  app.use((req, _res, next) => {
+    Object.assign(req, { verifiedTenantId: tenant, verifiedUserId: owner });
+    next();
+  });
+  app.use(aiRouter);
+  app.use(apiRouter);
+  app.use(propertiesRouter);
+
+  staffApp.use(requireVerifiedStaff);
+  staffApp.use(propertiesRouter);
+
+  const asEmployee = (apiCode: string, accessCode: string) => ({
+    get: (path: string) => request(app).get(path).set("authorization", `Bearer ${apiCode}`).set("x-access-code", accessCode),
+    post: (path: string) => request(app).post(path).set("authorization", `Bearer ${apiCode}`).set("x-access-code", accessCode),
+  });
+
+  beforeAll(async () => {
+    process.env.GOOGLE_MAPS_API_KEY = MAPS_KEY;
+    vi.stubGlobal("fetch", async (url: string) => {
+      const href = String(url);
+      if (href.includes("staticmap") || href.includes("/vt/lyrs=s") || href.includes("World_Imagery")) {
+        return new Response(Buffer.from("fake-jpeg"), { status: 200, headers: { "content-type": "image/jpeg" } });
+      }
+      return new Response("{}", { status: 404, headers: { "content-type": "application/json" } });
+    });
+    client = await pool.connect() as unknown as typeof client;
+    await client.query("BEGIN");
+    let savepoint = 0;
+    const base = drizzle(client as never);
+    holder.connection = new Proxy(base, { get(target, key) {
+      if (key === "transaction") return async (fn: (tx: unknown) => Promise<unknown>) => {
+        const name = `prop_measure_${++savepoint}`;
+        await client.query(`SAVEPOINT ${name}`);
+        try {
+          const result = await fn(holder.connection);
+          await client.query(`RELEASE SAVEPOINT ${name}`);
+          return result;
+        } catch (error) {
+          await client.query(`ROLLBACK TO SAVEPOINT ${name}`);
+          await client.query(`RELEASE SAVEPOINT ${name}`);
+          throw error;
+        }
+      };
+      const value = (target as unknown as Record<PropertyKey, unknown>)[key];
+      return typeof value === "function" ? value.bind(target) : value;
+    } });
+
+    await installPropertyMeasurementSchema();
+    tenant = (await db.insert(tenantsTable).values({ name: `Measure ${suffix}` }).returning())[0].id;
+    otherTenant = (await db.insert(tenantsTable).values({ name: `Other ${suffix}` }).returning())[0].id;
+    owner = (await db.insert(usersTable).values({
+      tenantId: tenant, role: "company_owner", name: "owner", email: `owner-measure-${suffix}@example.invalid`, passwordHash: "mock",
+    }).returning())[0].id;
+    customerId = (await db.insert(customersTable).values({
+      tenantId: tenant, name: "Pat Measure", email: `pat-measure-${suffix}@example.invalid`, phone: "555-0199",
+    }).returning())[0].id;
+    propertyId = (await db.insert(propertiesTable).values({
+      tenantId: tenant, customerId, address: "10 Main St", city: "Denver", state: "CO", zip: "80202",
+      lat: 39.7392, lng: -104.9903,
+    }).returning())[0].id;
+    const otherCustomer = (await db.insert(customersTable).values({
+      tenantId: otherTenant, name: "Other", email: `other-measure-${suffix}@example.invalid`, phone: "555-0100",
+    }).returning())[0].id;
+    foreignPropertyId = (await db.insert(propertiesTable).values({
+      tenantId: otherTenant, customerId: otherCustomer, address: "99 Other St", lat: 40, lng: -105,
+    }).returning())[0].id;
+    await db.insert(staffSessionsTable).values({
+      tenantId: tenant, userId: owner, tokenHash: createHash("sha256").update(randomBytes(16).toString("hex")).digest("hex"),
+      expiresAt: new Date(Date.now() + 86400000),
+    });
+  });
+
+  afterAll(async () => {
+    vi.unstubAllGlobals();
+    if (previousKey == null) delete process.env.GOOGLE_MAPS_API_KEY;
+    else process.env.GOOGLE_MAPS_API_KEY = previousKey;
+    if (client) {
+      try { await client.query("ROLLBACK"); } finally {
+        holder.connection = null;
+        client.release();
+        await pool.end();
+      }
+    }
+  });
+
+  it("keeps measurements off until the grant is on, then reads, drafts, and writes", async () => {
+    const closed = await request(app).post("/ai-employees").send({ name: "Closed Measure" });
+    const reader = await request(app).post("/ai-employees").send({ name: "Read Measure" });
+    const drafter = await request(app).post("/ai-employees").send({ name: "Draft Measure" });
+    const writer = await request(app).post("/ai-employees").send({ name: "Write Measure" });
+    expect(closed.status).toBe(201);
+    expect((await request(app).patch(`/ai-employees/${reader.body.id}`).send({ areas: { propertyMeasurements: "view" } })).status).toBe(200);
+    expect((await request(app).patch(`/ai-employees/${drafter.body.id}`).send({ areas: { propertyMeasurements: "draft" } })).status).toBe(200);
+    expect((await request(app).patch(`/ai-employees/${writer.body.id}`).send({ areas: { propertyMeasurements: "edit" } })).status).toBe(200);
+
+    const closedApi = asEmployee(closed.body.apiCode, closed.body.accessCode);
+    const readerApi = asEmployee(reader.body.apiCode, reader.body.accessCode);
+    const drafterApi = asEmployee(drafter.body.apiCode, drafter.body.accessCode);
+    const writerApi = asEmployee(writer.body.apiCode, writer.body.accessCode);
+
+    expect((await closedApi.post("/ai-employee-api/v1/work").send({ area: "propertyMeasurements", mode: "view" })).status).toBe(403);
+    expect((await readerApi.post("/ai-employee-api/v1/work").send({
+      area: "propertyMeasurements", mode: "edit", recordId: propertyId,
+      change: { measurements: [{ mode: "area", vertices: square }] },
+    })).status).toBe(403);
+
+    const listed = await readerApi.post("/ai-employee-api/v1/work").send({ area: "propertyMeasurements", mode: "view" });
+    expect(listed.status).toBe(200);
+    expect(listed.body.record.records.some((row: { id: number }) => row.id === propertyId)).toBe(true);
+    expect(listed.body.record.records.some((row: { id: number }) => row.id === foreignPropertyId)).toBe(false);
+
+    const viewed = await readerApi.post("/ai-employee-api/v1/work").send({
+      area: "propertyMeasurements", mode: "view", recordId: propertyId,
+    });
+    expect(viewed.status).toBe(200);
+    expect(viewed.body.record.lat).toBe(39.7392);
+    expect(viewed.body.record.lng).toBe(-104.9903);
+    expect(viewed.body.record.imagery.path).toBe(`/properties/${propertyId}/imagery`);
+    expect(JSON.stringify(viewed.body)).not.toContain(MAPS_KEY);
+    expect(JSON.stringify(viewed.body)).not.toContain("GOOGLE_MAPS_API_KEY");
+
+    const imagery = await readerApi.get(`/ai-employee-api/v1/properties/${propertyId}/imagery`);
+    expect(imagery.status).toBe(200);
+    expect(imagery.headers["content-type"]).toMatch(/image\//);
+    expect(Buffer.from(imagery.body).toString("utf8")).not.toContain(MAPS_KEY);
+    expect((await closedApi.get(`/ai-employee-api/v1/properties/${propertyId}/imagery`)).status).toBe(403);
+    expect((await readerApi.get(`/ai-employee-api/v1/properties/${foreignPropertyId}/imagery`)).status).toBe(404);
+
+    const foreign = await readerApi.post("/ai-employee-api/v1/work").send({
+      area: "propertyMeasurements", mode: "view", recordId: foreignPropertyId,
+    });
+    expect(foreign.status).toBe(404);
+    expect((await readerApi.post("/ai-employee-api/v1/work").send({
+      area: "propertyMeasurements", mode: "view", tenantId: otherTenant,
+    })).status).toBe(403);
+
+    const drafted = await drafterApi.post("/ai-employee-api/v1/work").send({
+      area: "propertyMeasurements", mode: "edit", recordId: propertyId,
+      change: {
+        measurements: [{
+          label: "Front Lawn", zoneTypeId: "1", mode: "area", vertices: square,
+          areaSqft: 12, lengthFt: 3,
+        }],
+      },
+    });
+    expect(drafted.status).toBe(200);
+    expect(drafted.body.record.draft).toBe(true);
+    expect(drafted.body.record.status).toBe("pending");
+    expect(drafted.body.record.measurements[0].areaSqft).toBeGreaterThan(100);
+    expect(drafted.body.record.measurements[0].areaSqft).not.toBe(12);
+
+    const pending = await request(app).get("/ai-employee-drafts");
+    expect(pending.status).toBe(200);
+    expect(pending.body.drafts.some((row: { id: number; kind: string }) => row.id === drafted.body.record.draftId && row.kind === "property_measurement")).toBe(true);
+
+    const beforeApprove = await request(app).get(`/properties/${propertyId}`);
+    expect(beforeApprove.status).toBe(200);
+    expect(beforeApprove.body.measurementPolygons ?? []).toHaveLength(0);
+
+    expect((await request(app).post(`/ai-employee-drafts/${drafted.body.record.draftId}/approve`)).status).toBe(200);
+    const afterApprove = await request(app).get(`/properties/${propertyId}`);
+    expect(afterApprove.body.measurementPolygons).toHaveLength(1);
+    expect(afterApprove.body.measurementPolygons[0].label).toBe("Front Lawn");
+    expect(afterApprove.body.serviceableAreaSqft).toBeGreaterThan(100);
+
+    const wrote = await writerApi.post("/ai-employee-api/v1/work").send({
+      area: "propertyMeasurements", mode: "edit", recordId: propertyId,
+      change: {
+        measurements: [{
+          label: "Fence Line", zoneTypeId: "6", mode: "linear",
+          vertices: [[39.7392, -104.9903], [39.7394, -104.9903]],
+          areaSqft: 9999, lengthFt: 1,
+        }],
+      },
+    });
+    expect(wrote.status).toBe(200);
+    const live = await request(app).get(`/properties/${propertyId}`);
+    expect(live.body.measurementPolygons).toHaveLength(2);
+    const fence = live.body.measurementPolygons.find((zone: { label: string }) => zone.label === "Fence Line");
+    expect(fence.areaSqft).toBe(0);
+    expect(fence.lengthFt).toBeGreaterThan(10);
+    expect(fence.lengthFt).not.toBe(1);
+    expect(live.body.serviceableAreaSqft).toBeCloseTo(polygonAreaSqft(square), 0);
+
+    expect((await request(staffApp).patch(`/properties/${propertyId}/measurements`).send({
+      measurementPolygons: [], serviceableAreaSqft: 0,
+    })).status).toBe(401);
+    expect((await request(staffApp).get(`/properties/${propertyId}`)).status).toBe(401);
+
+    const [saved] = await db.select({ tenantId: propertiesTable.tenantId }).from(propertiesTable).where(eq(propertiesTable.id, propertyId));
+    expect(saved.tenantId).toBe(tenant);
+  });
+
+  it("pages every property in the business and can open one past the old 40-row cap", async () => {
+    const extraIds: number[] = [];
+    for (let index = 0; index < 45; index += 1) {
+      const [row] = await db.insert(propertiesTable).values({
+        tenantId: tenant,
+        customerId,
+        address: `${100 + index} Page St`,
+        city: "Denver",
+        lat: 39.74,
+        lng: -104.99,
+      }).returning({ id: propertiesTable.id });
+      extraIds.push(row.id);
+    }
+    const reader = await request(app).post("/ai-employees").send({ name: "Paged Properties" });
+    expect((await request(app).patch(`/ai-employees/${reader.body.id}`).send({
+      areas: { properties: "view", propertyMeasurements: "view" },
+    })).status).toBe(200);
+    const api = asEmployee(reader.body.apiCode, reader.body.accessCode);
+
+    const first = await api.post("/ai-employee-api/v1/work").send({
+      area: "properties", mode: "view", change: { page: 1, limit: 50 },
+    });
+    expect(first.status).toBe(200);
+    expect(first.body.record.total).toBeGreaterThan(40);
+    expect(first.body.record.records.length).toBe(46);
+    expect(first.body.record.nextPage).toBeNull();
+    expect(first.body.record.records.some((row: { id: number }) => row.id === extraIds[44])).toBe(true);
+    expect(first.body.record.records.some((row: { id: number }) => row.id === foreignPropertyId)).toBe(false);
+
+    const pageTwo = await api.post("/ai-employee-api/v1/work").send({
+      area: "properties", mode: "view", change: { page: 2, limit: 20 },
+    });
+    expect(pageTwo.status).toBe(200);
+    expect(pageTwo.body.record.page).toBe(2);
+    expect(pageTwo.body.record.records).toHaveLength(20);
+    expect(pageTwo.body.record.nextPage).toBe(3);
+
+    const searched = await api.post("/ai-employee-api/v1/work").send({
+      area: "properties", mode: "view", change: { q: "144 Page", page: 1, limit: 50 },
+    });
+    expect(searched.status).toBe(200);
+    expect(searched.body.record.records).toHaveLength(1);
+    expect(searched.body.record.records[0].address).toBe("144 Page St");
+
+    const byCustomer = await api.post("/ai-employee-api/v1/work").send({
+      area: "properties", mode: "view", change: { customerId, page: 1, limit: 50 },
+    });
+    expect(byCustomer.body.record.total).toBe(46);
+
+    const opened = await api.post("/ai-employee-api/v1/work").send({
+      area: "properties", mode: "view", recordId: extraIds[44],
+    });
+    expect(opened.status).toBe(200);
+    expect(opened.body.record.address).toBe("144 Page St");
+
+    const measureList = await api.post("/ai-employee-api/v1/work").send({
+      area: "propertyMeasurements", mode: "view", change: { page: 1, limit: 50 },
+    });
+    expect(measureList.status).toBe(200);
+    expect(measureList.body.record.total).toBe(46);
+    expect(measureList.body.record.records.some((row: { id: number }) => row.id === extraIds[44])).toBe(true);
+
+    expect((await api.post("/ai-employee-api/v1/work").send({
+      area: "properties", mode: "view", recordId: foreignPropertyId,
+    })).status).toBe(404);
+    expect((await api.post("/ai-employee-api/v1/work").send({
+      area: "properties", mode: "view", tenantId: otherTenant, change: { page: 1, limit: 50 },
+    })).status).toBe(403);
+  });
+});

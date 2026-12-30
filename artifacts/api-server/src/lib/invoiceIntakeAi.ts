@@ -10,6 +10,7 @@ import {
   updateVendorInvoice,
   viewVendorInvoice,
 } from "./vendorInvoiceHistory";
+import { readDueFilter, wantsDueFilter } from "./vendorInvoiceTerms";
 import {
   InventoryReceiptError,
   createInventoryPartFromInvoiceLine,
@@ -110,6 +111,8 @@ export async function buildInvoiceIntakeDraft(
         taxAmount: input.taxAmount ?? current.taxAmount,
         shippingAmount: input.shippingAmount ?? current.shippingAmount,
         paymentStatus: input.paymentStatus ?? current.paymentStatus,
+        terms: input.terms ?? input.paymentTerms ?? current.terms,
+        dueDate: input.dueDate ?? current.dueDate,
         lines: Array.isArray(input.lines) ? input.lines : current.lines,
       },
     };
@@ -185,7 +188,7 @@ export async function invoiceIntakeWork(input: {
       if (wantsPagedInvoiceIntake(change)) {
         return { ok: true, data: await listInvoiceIntakeForBookkeeper(input.tenantId, dollars, change) };
       }
-      return { ok: true, data: await listVendorInvoices(input.tenantId, { dollars }) };
+      return { ok: true, data: await listVendorInvoices(input.tenantId, { dollars, filter: wantsDueFilter(change) ? readDueFilter(change) : undefined }) };
     }
     const built = await buildInvoiceIntakeDraft(input.tenantId, change);
     if (!built.ok) return built;

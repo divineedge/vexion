@@ -14,6 +14,9 @@ type HistoryRow = {
   invoiceNumber: string | null;
   totalAmount?: number;
   paymentStatus: string;
+  terms?: string | null;
+  dueDate?: string | null;
+  overdue?: boolean;
   importedIntoInventory: boolean;
   duplicate: boolean;
   duplicateOf: string[];
@@ -77,12 +80,22 @@ function InvoiceList() {
   const [rows, setRows] = useState<HistoryRow[]>([]);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
+  const [dueFrom, setDueFrom] = useState('');
+  const [dueTo, setDueTo] = useState('');
+  const [overdueOnly, setOverdueOnly] = useState(false);
 
-  const load = () => customFetch<{ records: HistoryRow[] }>('/api/vendor-documents')
-    .then(data => setRows(data.records ?? []))
-    .catch(cause => setError(cause instanceof Error ? cause.message : 'Could not load uploaded invoices.'));
+  const load = () => {
+    const query = new URLSearchParams();
+    if (dueFrom) query.set('dueFrom', dueFrom);
+    if (dueTo) query.set('dueTo', dueTo);
+    if (overdueOnly) query.set('overdue', 'true');
+    const suffix = query.toString() ? `?${query}` : '';
+    return customFetch<{ records: HistoryRow[] }>(`/api/vendor-documents${suffix}`)
+      .then(data => setRows(data.records ?? []))
+      .catch(cause => setError(cause instanceof Error ? cause.message : 'Could not load uploaded invoices.'));
+  };
 
-  useEffect(() => { void load(); }, []);
+  useEffect(() => { void load(); }, [dueFrom, dueTo, overdueOnly]);
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -103,7 +116,12 @@ function InvoiceList() {
         </div>
         <Link href="/vendors/documents/process"><Button variant="outline">Upload an invoice</Button></Link>
       </div>
-      <Input data-testid="invoice-history-search" placeholder="Search vendor or invoice number" value={search} onChange={event => setSearch(event.target.value)} className="max-w-sm" />
+      <div className="flex flex-wrap items-end gap-2">
+        <Input data-testid="invoice-history-search" placeholder="Search vendor or invoice number" value={search} onChange={event => setSearch(event.target.value)} className="max-w-sm" />
+        <label className="text-sm">Due from<Input data-testid="invoice-due-from" type="date" value={dueFrom} onChange={event => setDueFrom(event.target.value)} /></label>
+        <label className="text-sm">Due to<Input data-testid="invoice-due-to" type="date" value={dueTo} onChange={event => setDueTo(event.target.value)} /></label>
+        <label className="flex items-center gap-2 text-sm"><input data-testid="invoice-overdue-only" type="checkbox" checked={overdueOnly} onChange={event => setOverdueOnly(event.target.checked)} /> Overdue only</label>
+      </div>
       {error && <div className="rounded-md border border-red-500 bg-red-50 p-3 text-sm text-red-900">{error}</div>}
       {rows.some(row => row.duplicate) && (
         <div className="rounded-md border border-amber-500 bg-amber-50 p-3 text-sm text-amber-950" data-testid="invoice-duplicate-banner">
@@ -119,6 +137,8 @@ function InvoiceList() {
               <th className="p-2">Invoice number</th>
               <th className="p-2">Amount</th>
               <th className="p-2">Payment status</th>
+              <th className="p-2">Terms</th>
+              <th className="p-2">Due date</th>
               <th className="p-2">Imported into inventory</th>
               <th className="p-2">Duplicate</th>
             </tr>
@@ -131,11 +151,13 @@ function InvoiceList() {
                 <td className="p-2">{row.invoiceNumber || '—'}</td>
                 <td className="p-2">{money(row.totalAmount)}</td>
                 <td className="p-2">{row.paymentStatus.replace('_', ' ')}</td>
+                <td className="p-2">{row.terms || '—'}</td>
+                <td className="p-2" data-testid={`invoice-due-${row.id}`}>{row.dueDate || '—'}{row.overdue ? ' · Overdue' : ''}</td>
                 <td className="p-2">{row.importedIntoInventory ? 'Yes' : 'No'}</td>
                 <td className="p-2">{row.duplicate ? 'Flagged duplicate' : '—'}</td>
               </tr>
             ))}
-            {!visible.length && <tr><td className="p-4 text-muted-foreground" colSpan={7}>No uploaded invoices yet.</td></tr>}
+            {!visible.length && <tr><td className="p-4 text-muted-foreground" colSpan={9}>No uploaded invoices yet.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -188,6 +210,8 @@ function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
           taxAmount: Number(invoice.taxAmount),
           shippingAmount: Number(invoice.shippingAmount),
           paymentStatus: invoice.paymentStatus,
+          terms: invoice.terms,
+          dueDate: invoice.dueDate,
           lines: invoice.lines,
         }),
       });
@@ -342,7 +366,10 @@ function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
                 <option value="paid">Paid</option>
               </select>
             </label>
+            <label className="text-sm">Terms<Input data-testid="history-terms" value={invoice.terms ?? ''} onChange={event => setInvoice({ ...invoice, terms: event.target.value })} placeholder="Net 30" /></label>
+            <label className="text-sm">Due date<Input data-testid="history-due-date" type="date" value={String(invoice.dueDate ?? '').slice(0, 10)} onChange={event => setInvoice({ ...invoice, dueDate: event.target.value })} /></label>
           </div>
+          {invoice.overdue && <div className="rounded-md border border-red-500 bg-red-50 p-3 text-sm text-red-900" data-testid="invoice-overdue-flag">This bill is overdue.</div>}
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <h2 className="text-sm font-semibold">Line items</h2>
             <div className="flex gap-2">

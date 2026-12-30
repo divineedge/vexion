@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { db } from "@workspace/db";
 import { bytesFromDataUrl, detectInvoiceFile, normalizeVendorName, sanitizeUploadName } from "./vendorInvoiceIntake";
 import { isMissingColumnError } from "./settingsFallback";
+import { invoiceTermsView, matchesDueFilter, readDueFilter, resolveVendorTerms, type DueFilter } from "./vendorInvoiceTerms";
 
 const INVOICE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const destinations = new Set(["inventory", "bulk_fuel", "equipment", "job_direct_expense", "overhead"]);
@@ -40,6 +41,9 @@ type InvoiceRow = {
   taxAmount: number;
   shippingAmount: number;
   paymentStatus: string;
+  terms: string | null;
+  paymentTermsDays: number | null;
+  dueDate: string | null;
   vendorConfirmed: boolean;
   uploadedAt: string;
   fileName: string;
@@ -133,6 +137,9 @@ function asInvoice(row: Record<string, unknown>): InvoiceRow {
     taxAmount: money(row.taxAmount ?? row.tax_amount),
     shippingAmount: money(row.shippingAmount ?? row.shipping_amount),
     paymentStatus: String(row.paymentStatus ?? row.payment_status ?? "unpaid"),
+    terms: row.terms == null && row.paymentTerms == null && row.payment_terms == null ? null : String(row.terms ?? row.paymentTerms ?? row.payment_terms),
+    paymentTermsDays: row.paymentTermsDays == null && row.payment_terms_days == null ? null : Number(row.paymentTermsDays ?? row.payment_terms_days),
+    dueDate: row.dueDate == null && row.due_date == null ? null : String(row.dueDate ?? row.due_date).slice(0, 10),
     vendorConfirmed: row.vendorConfirmed === true || row.vendor_confirmed === true,
     uploadedAt: String(row.uploadedAt ?? row.uploaded_at ?? row.createdAt ?? row.created_at ?? ""),
     fileName: String(row.fileName ?? row.file_name ?? "invoice"),
@@ -170,7 +177,7 @@ function importedIntoInventory(invoice: InvoiceRow, lines: LineRow[]): boolean {
 
 async function loadInvoiceRows(companyId: number): Promise<InvoiceRow[]> {
   const expense = await hasExpenseColumn();
-  const result = await db.execute(sql`
+  const select = (terms: boolean) => sql`
     SELECT r.id, r.document_id AS "documentId", r.vendor_id AS "vendorId", v.name AS "vendorName",
       r.draft_vendor_name AS "draftVendorName", r.invoice_number AS "invoiceNumber", r.invoice_date AS "invoiceDate",
       r.total_amount AS "totalAmount", r.tax_amount AS "taxAmount", r.shipping_amount AS "shippingAmount",
@@ -178,12 +185,20 @@ async function loadInvoiceRows(companyId: number): Promise<InvoiceRow[]> {
       COALESCE(d.uploaded_at, r.created_at) AS "uploadedAt", d.file_name AS "fileName", d.file_type AS "fileType",
       d.processed_status AS "processedStatus"
       ${expense ? sql`, r.expense_id AS "expenseId"` : sql``}
+      ${terms ? sql`, r.payment_terms AS "terms", r.payment_terms_days AS "paymentTermsDays", r.due_date AS "dueDate"` : sql``}
     FROM vendor_invoice_records r
     JOIN document_uploads d ON d.id = r.document_id
     LEFT JOIN vendors v ON v.id = r.vendor_id
     WHERE r.company_id = ${companyId}
     ORDER BY COALESCE(d.uploaded_at, r.created_at) DESC, r.created_at DESC
-  `);
+  `;
+  let result;
+  try {
+    result = await db.execute(select(true));
+  } catch (error) {
+    if (!schemaNotReady(error)) throw error;
+    result = await db.execute(select(false));
+  }
   return result.rows.map((row) => asInvoice(row as Record<string, unknown>));
 }
 
@@ -285,13 +300,19 @@ function publicListRow(
   receipt?: { status: string; stockApplied: boolean } | null,
 ) {
   const imported = stockAlreadyIn(invoice, lines, receipt);
+  const terms = invoiceTermsView(invoice);
   return {
     id: invoice.id,
     uploadedAt: invoice.uploadedAt,
     vendorId: invoice.vendorId,
     vendorName: vendorLabel(invoice) || null,
     invoiceNumber: invoice.invoiceNumber,
+    invoiceDate: invoice.invoiceDate,
     paymentStatus: invoice.paymentStatus,
+    terms: terms.terms,
+    paymentTermsDays: terms.paymentTermsDays,
+    dueDate: terms.dueDate,
+    overdue: terms.overdue,
     importedIntoInventory: imported,
     vendorConfirmed: invoice.vendorConfirmed,
     duplicate: duplicates.length > 0,
@@ -332,17 +353,19 @@ export async function invoiceIntakeLines(companyId: number, invoiceIds: string[]
   return grouped;
 }
 
-export async function listVendorInvoices(companyId: number, options: { dollars?: boolean; fileBase?: string } = {}) {
+export async function listVendorInvoices(companyId: number, options: { dollars?: boolean; fileBase?: string; filter?: DueFilter } = {}) {
   const dollars = options.dollars !== false;
+  const filter = options.filter ?? {};
   try {
     const invoices = await loadInvoiceRows(companyId);
     const lines = await loadLines(invoices.map((invoice) => invoice.id));
     const duplicates = flagDuplicates(invoices);
     const names = await inventoryNames(companyId);
     const receipts = await receiptsByInvoice(companyId);
-    return {
-      records: invoices.map((invoice) => publicListRow(invoice, lines.get(invoice.id) ?? [], duplicates.get(invoice.id) ?? [], dollars, names, receipts.get(invoice.id))),
-    };
+    const records = invoices
+      .map((invoice) => publicListRow(invoice, lines.get(invoice.id) ?? [], duplicates.get(invoice.id) ?? [], dollars, names, receipts.get(invoice.id)))
+      .filter((row) => matchesDueFilter(row, filter));
+    return { records };
   } catch (error) {
     if (schemaNotReady(error)) return { records: [] };
     throw error;
@@ -375,7 +398,6 @@ export async function viewVendorInvoice(companyId: number, invoiceId: string, op
   const { receiptForInvoice } = await import("./inventoryReceipts");
   const detail = {
     ...publicListRow(invoice, lines, duplicates, dollars, names, receipt),
-    invoiceDate: invoice.invoiceDate,
     fileUrl: fileBase,
     fileType: invoice.fileType,
     processedStatus: invoice.processedStatus,
@@ -465,6 +487,17 @@ export async function updateVendorInvoice(companyId: number, invoiceId: string, 
   const paymentStatus = change.paymentStatus === "paid" || change.paymentStatus === "partially_paid" || change.paymentStatus === "unpaid"
     ? change.paymentStatus
     : current.paymentStatus;
+  const terms = resolveVendorTerms({
+    terms: change.terms,
+    paymentTerms: change.paymentTerms,
+    paymentTermsDays: change.paymentTermsDays,
+    dueDate: change.dueDate,
+    invoiceDate,
+    currentTerms: current.terms,
+    currentDays: current.paymentTermsDays,
+    currentDueDate: current.dueDate,
+    dueDateProvided: change.dueDate !== undefined,
+  });
   const previousMatches = await findDuplicateInvoices(companyId, matchOf(current), invoiceId);
   const duplicates = await findDuplicateInvoices(companyId, {
     vendorId: vendor.vendorId,
@@ -482,6 +515,11 @@ export async function updateVendorInvoice(companyId: number, invoiceId: string, 
   const incoming = Array.isArray(change.lines) ? change.lines as Record<string, unknown>[] : null;
   await db.transaction(async (tx) => {
     await tx.execute(sql`UPDATE vendor_invoice_records SET vendor_id=${vendor.vendorId}, draft_vendor_name=${vendor.draftVendorName}, invoice_number=${invoiceNumber}, invoice_date=${invoiceDate}, total_amount=${totalAmount}, tax_amount=${taxAmount}, shipping_amount=${shippingAmount}, payment_status=${paymentStatus} WHERE id=${invoiceId} AND company_id=${companyId}`);
+    try {
+      await tx.execute(sql`UPDATE vendor_invoice_records SET payment_terms=${terms.terms}, payment_terms_days=${terms.paymentTermsDays}, due_date=${terms.dueDate} WHERE id=${invoiceId} AND company_id=${companyId}`);
+    } catch (error) {
+      if (!schemaNotReady(error)) throw error;
+    }
     if (incoming) {
       const kept = new Set<string>();
       for (const line of incoming) {

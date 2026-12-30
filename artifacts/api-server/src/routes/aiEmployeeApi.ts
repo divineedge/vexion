@@ -4,6 +4,7 @@ import { AI_AREAS, aiEmployeeDraftOnly, aiEmployeeMay, type AiAreaId } from "../
 import { authorizeAiEmployeeApi, publicEmployeeApiIdentity } from "../lib/aiEmployeeCredentials";
 import { connectedAiRefusal } from "../lib/connectedAiIsolation";
 import { prepareAiWork } from "../lib/aiEmployeeWork";
+import { getEmployeeDraft, listEmployeeDrafts, withdrawEmployeeDraft } from "../lib/aiEmployeeDrafts";
 import { contextIsSafe } from "../lib/aiEmployeeWall";
 import { logger } from "../lib/logger";
 import { jobFormPhotoFile, jobMediaFile, visitMediaFile } from "../lib/completionPhotos";
@@ -23,6 +24,96 @@ router.get("/ai-employee-api/v1/me", async (req, res): Promise<void> => {
   res.json(publicEmployeeApiIdentity(auth.context));
 });
 
+function sendDraftError(res: Response, error: unknown): void {
+  const status = (error as { status?: number }).status ?? 500;
+  if (status >= 500) throw error;
+  res.status(status).json({ error: (error as Error).message });
+}
+
+async function employeeDraftWork(input: {
+  tenantId: number;
+  employeeId: number;
+  mode: string;
+  recordId?: number;
+  change?: Record<string, unknown>;
+  statusQuery?: unknown;
+}): Promise<{ ok: true; record: Record<string, unknown> } | { ok: false; status: number; error: string }> {
+  const status = typeof input.change?.status === "string"
+    ? input.change.status
+    : typeof input.statusQuery === "string" ? input.statusQuery : undefined;
+  try {
+    if (input.mode === "view" && input.recordId) {
+      return { ok: true, record: { draft: await getEmployeeDraft(input.tenantId, input.employeeId, input.recordId) } };
+    }
+    if (input.mode === "view") {
+      return { ok: true, record: { drafts: await listEmployeeDrafts(input.tenantId, input.employeeId, status) } };
+    }
+    const action = typeof input.change?.action === "string" ? input.change.action : "";
+    if (input.mode === "edit" && input.recordId && (action === "withdraw" || action === "delete")) {
+      return { ok: true, record: { draft: await withdrawEmployeeDraft(input.tenantId, input.employeeId, input.recordId) } };
+    }
+    return { ok: false, status: 400, error: "List drafts, look up one draft, or withdraw a pending draft" };
+  } catch (error) {
+    const statusCode = (error as { status?: number }).status ?? 500;
+    if (statusCode >= 500) throw error;
+    return { ok: false, status: statusCode, error: (error as Error).message };
+  }
+}
+
+router.get("/ai-employee-api/v1/drafts", async (req, res): Promise<void> => {
+  const auth = await authorizeAiEmployeeApi(req);
+  if (!auth.ok) { res.status(auth.status).json({ error: auth.error }); return; }
+  const isolated = connectedAiRefusal({ tenantId: auth.context.tenantId, body: req.body, query: req.query });
+  if (!isolated.ok) { res.status(isolated.status).json({ error: isolated.error }); return; }
+  try {
+    const status = typeof req.query.status === "string" ? req.query.status : undefined;
+    res.json({
+      employeeId: auth.context.employeeId,
+      drafts: await listEmployeeDrafts(auth.context.tenantId, auth.context.employeeId, status),
+    });
+  } catch (error) {
+    sendDraftError(res, error);
+  }
+});
+
+router.get("/ai-employee-api/v1/drafts/:id", async (req, res): Promise<void> => {
+  const auth = await authorizeAiEmployeeApi(req);
+  if (!auth.ok) { res.status(auth.status).json({ error: auth.error }); return; }
+  const isolated = connectedAiRefusal({ tenantId: auth.context.tenantId, body: req.body, query: req.query });
+  if (!isolated.ok) { res.status(isolated.status).json({ error: isolated.error }); return; }
+  const draftId = Number(req.params.id);
+  if (!Number.isInteger(draftId) || draftId <= 0) { res.status(400).json({ error: "Choose a draft" }); return; }
+  try {
+    res.json({
+      employeeId: auth.context.employeeId,
+      draft: await getEmployeeDraft(auth.context.tenantId, auth.context.employeeId, draftId),
+    });
+  } catch (error) {
+    sendDraftError(res, error);
+  }
+});
+
+router.post("/ai-employee-api/v1/drafts/:id/withdraw", async (req, res): Promise<void> => {
+  const auth = await authorizeAiEmployeeApi(req);
+  if (!auth.ok) { res.status(auth.status).json({ error: auth.error }); return; }
+  const isolated = connectedAiRefusal({ tenantId: auth.context.tenantId, body: req.body, query: req.query });
+  if (!isolated.ok) { res.status(isolated.status).json({ error: isolated.error }); return; }
+  if (req.body?.employeeId !== undefined && Number(req.body.employeeId) !== auth.context.employeeId) {
+    res.status(403).json({ error: "This credential cannot act as another AI employee" });
+    return;
+  }
+  const draftId = Number(req.params.id);
+  if (!Number.isInteger(draftId) || draftId <= 0) { res.status(400).json({ error: "Choose a draft" }); return; }
+  try {
+    res.json({
+      employeeId: auth.context.employeeId,
+      draft: await withdrawEmployeeDraft(auth.context.tenantId, auth.context.employeeId, draftId),
+    });
+  } catch (error) {
+    sendDraftError(res, error);
+  }
+});
+
 router.post("/ai-employee-api/v1/work", async (req, res): Promise<void> => {
   const auth = await authorizeAiEmployeeApi(req);
   if (!auth.ok) { res.status(auth.status).json({ error: auth.error }); return; }
@@ -34,6 +125,29 @@ router.post("/ai-employee-api/v1/work", async (req, res): Promise<void> => {
   }
   const area = typeof req.body?.area === "string" ? req.body.area : "";
   const mode = typeof req.body?.mode === "string" ? req.body.mode : "";
+  if (area === "drafts") {
+    if (mode !== "view" && mode !== "edit") {
+      res.status(400).json({ error: "Choose an area and view or edit" });
+      return;
+    }
+    const rawRecordId = req.body?.recordId;
+    const recordKey = rawRecordId === undefined || rawRecordId === null ? undefined : String(rawRecordId);
+    const recordId = recordKey && /^\d+$/.test(recordKey) ? Number(recordKey) : undefined;
+    const change = req.body?.change && typeof req.body.change === "object" && !Array.isArray(req.body.change)
+      ? req.body.change as Record<string, unknown>
+      : undefined;
+    const prepared = await employeeDraftWork({
+      tenantId: auth.context.tenantId,
+      employeeId: auth.context.employeeId,
+      mode,
+      recordId,
+      change,
+    });
+    if (!prepared.ok) { res.status(prepared.status).json({ error: prepared.error }); return; }
+    logger.info({ tenantId: auth.context.tenantId, employeeId: auth.context.employeeId, area, mode, status: "allowed" }, "ai employee api work");
+    res.json({ employeeId: auth.context.employeeId, area, mode, record: prepared.record });
+    return;
+  }
   if (!AI_AREAS.some((item) => item.id === area) || (mode !== "view" && mode !== "edit")) {
     res.status(400).json({ error: "Choose an area and view or edit" });
     return;

@@ -10,6 +10,8 @@ const tasks = readFileSync(new URL("../src/pages/tasks.tsx", import.meta.url), "
 describe("inventory coverage office screens", () => {
   it("shows the bot inventory and coverage requests next to the bot address", () => {
     expect(examples).toContain('{"area":"inventory","mode":"view"}');
+    expect(examples).toContain('{"area":"chemicals","mode":"view"}');
+    expect(examples).toContain('{"area":"inventory","mode":"view","change":{"page":1,"limit":50}}');
     expect(examples).toContain("taxInclusiveUnitCost");
     expect(examples).toContain("purchaseSize");
     expect(examples).toContain("applicationRate");

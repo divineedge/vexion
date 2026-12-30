@@ -174,6 +174,7 @@ async function ensureAiEmployeeTables(): Promise<void> {
       reviewed_by_user_id integer REFERENCES users(id)
     )`);
     await pool.query(`CREATE INDEX IF NOT EXISTS ai_employee_drafts_tenant_status_idx ON ai_employee_drafts (tenant_id, status)`);
+    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS ai_draft_alert_popup boolean NOT NULL DEFAULT true`);
     await pool.query(`CREATE TABLE IF NOT EXISTS ai_employee_sops (
       id serial PRIMARY KEY,
       tenant_id integer NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,

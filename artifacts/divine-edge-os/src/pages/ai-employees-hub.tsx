@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { customFetch } from '@workspace/api-client-react';
 import { useAuth } from '@/contexts/AuthContext';
@@ -286,6 +286,12 @@ function QuestionsTab({ employees, questions, onChanged }: { employees: Employee
 function DraftsTab({ drafts, employees, onChanged }: { drafts: Draft[]; employees: Employee[]; onChanged: () => void }) {
   const names = useMemo(() => new Map(employees.map((employee) => [employee.id, employee.displayName ?? employee.name])), [employees]);
   const [edits, setEdits] = useState<Record<number, Record<string, string>>>({});
+  const focusId = Number(new URLSearchParams(window.location.search).get('draftId'));
+
+  useEffect(() => {
+    if (!Number.isInteger(focusId) || focusId <= 0) return;
+    document.querySelector(`[data-testid="hub-draft-${focusId}"]`)?.scrollIntoView({ block: 'center' });
+  }, [drafts, focusId]);
 
   const fieldValue = (draft: Draft, key: string) => {
     if (edits[draft.id]?.[key] !== undefined) return edits[draft.id][key];
@@ -326,7 +332,7 @@ function DraftsTab({ drafts, employees, onChanged }: { drafts: Draft[]; employee
       <CardContent className="space-y-4">
         {drafts.length === 0 && <p className="text-sm text-muted-foreground">No drafts waiting.</p>}
         {drafts.map((draft) => (
-          <div key={draft.id} className="rounded-lg border p-3 space-y-2" data-testid={`hub-draft-${draft.id}`}>
+          <div key={draft.id} className={`rounded-lg border p-3 space-y-2 ${focusId === draft.id ? 'border-primary ring-2 ring-primary/30' : ''}`} data-testid={`hub-draft-${draft.id}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="font-medium">{draft.kind === 'area_change' && draft.payload.area === 'inventory' ? 'Inventory item' : draft.kind === 'area_change' && draft.payload.area === 'chemicals' ? 'Chemical product' : (KIND_LABEL[draft.kind] ?? draft.kind)}</p>
               <Badge variant="secondary">Waiting for approval</Badge>

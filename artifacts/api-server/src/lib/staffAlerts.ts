@@ -29,7 +29,8 @@ export type StaffAlertKind =
   | "portal_message"
   | "staff_message"
   | "estimate_accepted"
-  | "information_request";
+  | "information_request"
+  | "ai_draft";
 
 export type StaffAlert = {
   kind: StaffAlertKind;
@@ -45,6 +46,7 @@ export type StaffAlert = {
 export type StaffAlertsPayload = {
   alerts: StaffAlert[];
   whiteboardUnread: number;
+  aiDraftAlertPopup: boolean;
 };
 
 async function canManageAllStaffThreads(tenantId: number, userId: number): Promise<boolean> {
@@ -341,6 +343,21 @@ export async function listStaffAlerts(tenantId: number, userId: number): Promise
       });
     }
 
+    const { groupedPendingDraftAlert } = await import("./aiDraftAlerts");
+    const draftAlert = await groupedPendingDraftAlert(tenantId);
+    if (draftAlert) {
+      alerts.push({
+        kind: draftAlert.kind,
+        source: draftAlert.source,
+        sourceId: draftAlert.sourceId,
+        title: draftAlert.title,
+        detail: draftAlert.detail,
+        href: draftAlert.href,
+        createdAt: draftAlert.createdAt,
+        handleHint: draftAlert.handleHint,
+      });
+    }
+
     const requestRows = await db.select({
       id: jobsTable.id,
       title: jobsTable.title,
@@ -382,7 +399,12 @@ export async function listStaffAlerts(tenantId: number, userId: number): Promise
       inArray(taskNotificationsTable.type, [...WHITEBOARD_TYPES]),
     ));
 
-  return { alerts, whiteboardUnread: whiteboard?.count ?? 0 };
+  const { readAiDraftAlertPopup } = await import("./aiDraftAlerts");
+  return {
+    alerts,
+    whiteboardUnread: whiteboard?.count ?? 0,
+    aiDraftAlertPopup: office ? await readAiDraftAlertPopup(tenantId, userId) : true,
+  };
 }
 
 async function markStaffMessageRead(tenantId: number, userId: number, messageId: number): Promise<{ ok: true } | { error: string; status: number }> {
@@ -443,6 +465,10 @@ export async function handleStaffAlert(
   }
   if (source === "portal_request") {
     return { error: "Schedule this portal request to handle it", status: 409 };
+  }
+  if (source === "ai_draft") {
+    if (!(await isAdminRole(tenantId, userId))) return { error: "Office access is required", status: 403 };
+    return { error: "Approve or reject this draft from the AI Employees Hub", status: 409 };
   }
   return { error: "Choose an alert to handle", status: 400 };
 }

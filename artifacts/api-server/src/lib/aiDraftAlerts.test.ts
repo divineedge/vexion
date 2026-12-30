@@ -1,0 +1,27 @@
+import { describe, expect, it } from "vitest";
+import { groupPendingDraftAlerts } from "./aiDraftAlerts";
+
+describe("AI draft staff alerts", () => {
+  it("groups many pending drafts into one banner alert", () => {
+    expect(groupPendingDraftAlerts([])).toBeNull();
+    const one = groupPendingDraftAlerts([{
+      id: 9,
+      kind: "customer",
+      payload: { name: "Pat Lee" },
+      createdAt: new Date("2026-12-30T18:00:00Z"),
+    }]);
+    expect(one?.title).toBe("Add customer Pat Lee");
+    expect(one?.href).toBe("/ai-employees?tab=drafts&draftId=9");
+    expect(one?.sourceId).toBe(9);
+    expect(one?.draftCount).toBe(1);
+
+    const many = groupPendingDraftAlerts([
+      { id: 12, kind: "invoice", payload: {}, createdAt: new Date("2026-12-30T19:00:00Z") },
+      { id: 11, kind: "lead", payload: { name: "Sam" }, createdAt: new Date("2026-12-30T18:30:00Z") },
+    ]);
+    expect(many?.title).toBe("2 AI employee drafts waiting for review");
+    expect(many?.href).toBe("/ai-employees?tab=drafts");
+    expect(many?.sourceId).toBe(12);
+    expect(many?.draftCount).toBe(2);
+  });
+});

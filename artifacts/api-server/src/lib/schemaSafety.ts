@@ -14,6 +14,7 @@ export { isMissingColumnError };
 /** Additive statements only. Each one keeps every existing row and settings key. */
 const ADDITIVE_SETTINGS_SQL = [
   `ALTER TABLE tenants ADD COLUMN IF NOT EXISTS weather_source text NOT NULL DEFAULT 'estimated'`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS ai_draft_alert_popup boolean NOT NULL DEFAULT true`,
   `ALTER TABLE tenants ADD COLUMN IF NOT EXISTS portal_url text`,
   `ALTER TABLE chemical_applications ADD COLUMN IF NOT EXISTS weather_source text`,
   `ALTER TABLE chemical_applications ADD COLUMN IF NOT EXISTS rainfast_watch jsonb`,

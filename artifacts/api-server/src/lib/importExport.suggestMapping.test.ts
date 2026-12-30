@@ -22,6 +22,33 @@ describe("suggestMapping", () => {
     });
   });
 
+  it("keeps a Phone column on the primary phone and leaves Secondary Phone empty", () => {
+    const fields: ImportFieldMeta[] = [
+      { key: "name", header: "Name" },
+      { key: "phone", header: "Phone", aliases: ["Phone Number", "Mobile"] },
+      { key: "secondaryPhone", header: "Secondary Phone", aliases: ["Phone 2", "Alt Phone"] },
+      { key: "customerType", header: "Customer Type" },
+    ];
+    expect(suggestMapping(["Name", "Phone", "Customer Number"], fields)).toEqual({
+      name: "Name",
+      phone: "Phone",
+      secondaryPhone: null,
+      customerType: null,
+    });
+    expect(suggestMapping(["Name", "Mobile", "Alt Phone"], fields)).toEqual({
+      name: "Name",
+      phone: "Mobile",
+      secondaryPhone: "Alt Phone",
+      customerType: null,
+    });
+    expect(suggestMapping(["Name", "Secondary Phone"], fields)).toEqual({
+      name: "Name",
+      phone: null,
+      secondaryPhone: "Secondary Phone",
+      customerType: null,
+    });
+  });
+
   it("maps separate first and last name columns", () => {
     expect(suggestMapping(["First Name", "Last Name", "Email", "Phone"], customerFields)).toEqual({
       name: null,

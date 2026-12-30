@@ -8,6 +8,7 @@ import { contextIsSafe } from "../lib/aiEmployeeWall";
 import { logger } from "../lib/logger";
 import { jobFormPhotoFile, jobMediaFile, visitMediaFile } from "../lib/completionPhotos";
 import { vendorInvoiceFile } from "../lib/vendorInvoiceHistory";
+import { propertySatelliteImagery } from "../lib/propertyMeasurementsAi";
 import { ObjectStorageService } from "../lib/objectStorage";
 
 const objectStorageService = new ObjectStorageService();
@@ -51,11 +52,13 @@ router.post("/ai-employee-api/v1/work", async (req, res): Promise<void> => {
   if (area === "invoiceIntake" && typeof req.body?.recordId === "string" && req.body.recordId.trim()) {
     change = { ...(change ?? {}), invoiceId: change?.invoiceId ?? req.body.recordId.trim() };
   }
-  if (mode === "view" && (area === "jobs" || area === "visits" || area === "invoiceIntake")) {
+  if (mode === "view" && (area === "jobs" || area === "visits" || area === "invoiceIntake" || area === "properties" || area === "propertyMeasurements")) {
     const merged = { ...(change ?? {}) };
     const keys = area === "invoiceIntake"
       ? (["page", "limit"] as const)
-      : ([
+      : area === "properties" || area === "propertyMeasurements"
+        ? (["page", "limit", "customerId", "q", "search", "address"] as const)
+        : ([
         "status", "startDate", "endDate", "completedStartDate", "completedEndDate", "customerId",
         "billingKind", "invoiced", "page", "limit", "kind", "list",
       ] as const);
@@ -130,6 +133,28 @@ router.get("/ai-employee-api/v1/invoice-intake/:invoiceId/file", async (req, res
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Cache-Control", "private, no-store");
   res.send(file.bytes);
+});
+
+router.get("/ai-employee-api/v1/properties/:propertyId/imagery", async (req, res): Promise<void> => {
+  const auth = await authorizeAiEmployeeApi(req);
+  if (!auth.ok) { res.status(auth.status).json({ error: auth.error }); return; }
+  const isolated = connectedAiRefusal({ tenantId: auth.context.tenantId, body: req.body, query: req.query });
+  if (!isolated.ok) { res.status(isolated.status).json({ error: isolated.error }); return; }
+  if (!aiEmployeeMay(auth.context.grants, "propertyMeasurements", "view")) {
+    res.status(403).json({ error: "This AI employee cannot use that area" });
+    return;
+  }
+  const propertyId = Number(req.params.propertyId);
+  if (!Number.isInteger(propertyId) || propertyId <= 0) {
+    res.status(400).json({ error: "Choose a property" });
+    return;
+  }
+  const image = await propertySatelliteImagery(auth.context.tenantId, propertyId);
+  if (!image.ok) { res.status(image.status).json({ error: image.error }); return; }
+  res.setHeader("Content-Type", image.contentType);
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Cache-Control", "private, no-store");
+  res.send(image.bytes);
 });
 
 router.get("/ai-employee-api/v1/jobs/:jobId/photos/:photoId", async (req, res): Promise<void> => {

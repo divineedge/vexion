@@ -12529,7 +12529,7 @@ components:
       type: object
       required: [area, mode, provider, instruction]
       properties:
-        area: { type: string, enum: [customers, customerReviews, leads, jobs, visits, dailyTasks, equipment, forms, crews, routes, dispatch, blueprints, timeTracking, efficiency, payroll, waitlist, services, pricing, tasks, billing, estimates, campaigns, templates, quoteLinks, reports, callbacks, whiteboard, operatingSystem, calls, followUpQueue, portalInbox, staffMessages] }
+        area: { type: string, enum: [customers, customerReviews, leads, jobs, visits, dailyTasks, equipment, forms, crews, routes, dispatch, blueprints, timeTracking, efficiency, payroll, waitlist, services, pricing, tasks, billing, estimates, campaigns, templates, quoteLinks, reports, callbacks, whiteboard, operatingSystem, calls, followUpQueue, portalInbox, staffMessages, propertyMeasurements] }
         mode: { type: string, enum: [view, edit] }
         provider: { type: string, enum: [openai, anthropic, google, grok, custom] }
         instruction: { type: string }

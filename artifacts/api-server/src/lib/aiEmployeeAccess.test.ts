@@ -131,6 +131,14 @@ describe("AI employee grants", () => {
     expect(aiAreaLevel(admin.grants, "staffMessages")).toBe("none");
     expect(aiAreaLevel({}, "staffMessages")).toBe("none");
     expect(aiAreaLevel({}, "customerReviews")).toBe("none");
+    expect(aiAreaLevel({}, "propertyMeasurements")).toBe("none");
+    const measurementDraft = applyAreaLevels({}, { propertyMeasurements: "draft" });
+    expect(measurementDraft.ok).toBe(true);
+    if (measurementDraft.ok) {
+      expect(aiAreaLevel(measurementDraft.grants, "propertyMeasurements")).toBe("draft");
+      expect(aiEmployeeDraftOnly(measurementDraft.grants, "propertyMeasurements")).toBe(true);
+      expect(aiEmployeeMay(measurementDraft.grants, "properties", "view")).toBe(false);
+    }
     const reviewDraft = applyAreaLevels({}, { customers: "view", customerReviews: "draft" });
     expect(reviewDraft.ok).toBe(true);
     if (reviewDraft.ok) {

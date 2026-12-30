@@ -22,6 +22,7 @@ import { installDailyRouteSchema } from "./lib/dailyRouteSchema";
 import { installAdditiveSettingsSchema, runStartupSchemaStep } from "./lib/schemaSafety";
 import { ensureAiEmployeeAccessSchema } from "@workspace/db";
 import { installWhiteboardOperatingSchema } from "./lib/whiteboardOperatingSchema";
+import { installPropertyMeasurementSchema } from "./lib/propertyMeasurementSchema";
 import { ensureCrmPlatformOwner } from "./lib/crmPlatformOwner";
 
 // drizzle push handles tables but not rate-capture/immutability triggers.
@@ -52,6 +53,7 @@ await runStartupSchemaStep("job economics", installJobEconomicsSchema);
 await runStartupSchemaStep("blueprint planning", installBlueprintPlanningSchema);
 await runStartupSchemaStep("daily route", installDailyRouteSchema);
 await runStartupSchemaStep("whiteboard operating system", installWhiteboardOperatingSchema);
+await runStartupSchemaStep("property measurements", installPropertyMeasurementSchema);
 startEstimateReminderScheduler();
 
 const port = Number(PORT);

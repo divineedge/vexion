@@ -21,7 +21,7 @@ import {
   websiteIntakeSubmissionsTable,
 } from "@workspace/db";
 import { loadCustomerReviews } from "./customerReviews";
-import { listInvoiceIntakeForBookkeeper, listPlansForBookkeeper } from "./bookkeeperLists";
+import { listInvoiceIntakeForBookkeeper, listPlansForBookkeeper, listPropertiesForAi } from "./bookkeeperLists";
 
 export const CRM_AREAS = [
   "dashboard",
@@ -87,11 +87,7 @@ export async function listCrm(
     return { ...counts, jobRevenue: priced.reduce((sum, row) => sum + Number(row.totalAmount ?? 0), 0) };
   }
   if (area === "properties") {
-    const records = await db.select({
-      id: propertiesTable.id, customerId: propertiesTable.customerId, address: propertiesTable.address,
-      nickname: propertiesTable.nickname, city: propertiesTable.city,
-    }).from(propertiesTable).where(and(eq(propertiesTable.tenantId, tenantId), eq(propertiesTable.isArchived, false))).limit(40);
-    return { records };
+    return listPropertiesForAi(tenantId, options.change);
   }
   if (area === "inventory") {
     const records = await db.select({
@@ -251,6 +247,18 @@ export async function viewCrm(tenantId: number, area: CrmAreaId, recordId: numbe
         ...(reviews ?? {}),
       },
     };
+  }
+  if (area === "properties") {
+    const [row] = await db.select({
+      id: propertiesTable.id, customerId: propertiesTable.customerId, address: propertiesTable.address,
+      nickname: propertiesTable.nickname, city: propertiesTable.city,
+    }).from(propertiesTable).where(and(
+      eq(propertiesTable.id, recordId),
+      eq(propertiesTable.tenantId, tenantId),
+      eq(propertiesTable.isArchived, false),
+    )).limit(1);
+    if (!row) return { ok: false, status: 404, error: "Record not found" };
+    return { ok: true, data: row };
   }
   const listed = await listCrm(tenantId, area, options);
   const records = Array.isArray(listed.records) ? listed.records as Array<Record<string, unknown>> : [];

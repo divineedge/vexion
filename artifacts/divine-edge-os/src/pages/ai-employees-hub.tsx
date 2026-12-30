@@ -32,6 +32,7 @@ const KIND_LABEL: Record<string, string> = {
   service_update: 'Service change', pricing_update: 'Price change', campaign: 'Campaign', broadcast: 'Text or email campaign',
   message_template: 'Template', quote_link: 'Quote link', task: 'Task',
   area_change: 'Area change',
+  property_measurement: 'Property measurement',
   missing_rule: 'Missing rule', lost: "I'm lost", alert: 'Alert',
 };
 
@@ -286,7 +287,12 @@ function DraftsTab({ drafts, employees, onChanged }: { drafts: Draft[]; employee
   const names = useMemo(() => new Map(employees.map((employee) => [employee.id, employee.displayName ?? employee.name])), [employees]);
   const [edits, setEdits] = useState<Record<number, Record<string, string>>>({});
 
-  const fieldValue = (draft: Draft, key: string) => edits[draft.id]?.[key] ?? (draft.payload[key] == null ? '' : String(draft.payload[key]));
+  const fieldValue = (draft: Draft, key: string) => {
+    if (edits[draft.id]?.[key] !== undefined) return edits[draft.id][key];
+    const value = draft.payload[key];
+    if (value == null) return '';
+    return typeof value === 'object' ? JSON.stringify(value) : String(value);
+  };
 
   const save = async (draft: Draft) => {
     const change = { ...draft.payload, ...(edits[draft.id] ?? {}) };
@@ -327,7 +333,7 @@ function DraftsTab({ drafts, employees, onChanged }: { drafts: Draft[]; employee
             </div>
             <p className="text-xs text-muted-foreground">{names.get(draft.employeeId) ?? 'AI employee'}</p>
             <div className="grid gap-2 sm:grid-cols-2">
-              {Object.entries(draft.payload).filter(([key, value]) => !['recordKind', 'lineItems', 'templateKind', 'status', 'audience', 'purpose'].includes(key) && value !== null && value !== undefined).map(([key]) => (
+              {Object.entries(draft.payload).filter(([key, value]) => !['recordKind', 'lineItems', 'templateKind', 'status', 'audience', 'purpose', 'measurements'].includes(key) && value !== null && value !== undefined).map(([key]) => (
                 <div key={key} className="space-y-1">
                   <Label>{key}</Label>
                   <Input

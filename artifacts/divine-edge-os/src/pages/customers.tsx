@@ -34,7 +34,6 @@ import { TemplateSendButton } from '@/components/communications/TemplateMessagin
 import { useAuth } from '@/contexts/AuthContext';
 import { getActiveCustomerFields, isCustomerFieldVisible } from '@/lib/fieldConfig';
 import { ImportExportControls } from '@/components/data-io/ImportExportControls';
-import { SecondaryPhoneRepair } from '@/components/data-io/SecondaryPhoneRepair';
 import { CustomerDuplicateDialog, type DuplicateCustomerDetails } from '@/components/customer/CustomerDuplicateDialog';
 import { AddressAutocomplete, type AddressSuggestion } from '@/components/shared/AddressAutocomplete';
 import { attachSettingsTags, findSettingsTag, libraryTagSelected, tagMatchKey, toggleLibraryTag } from '@/lib/customerTags';
@@ -277,7 +276,7 @@ const BLANK: FormData = {
 };
 
 export default function CustomersPage() {
-  const { canManageOffice, isOwner } = useAuth();
+  const { canManageOffice } = useAuth();
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search, 300);
   const [location, setLocation] = useLocation();
@@ -738,9 +737,6 @@ export default function CustomersPage() {
             exportQuery={{ q: debouncedSearch || undefined, recordKind: 'customer', hasReminderFailure: reminderFailureFilter ? 'true' : undefined, ...(archiveView === 'all' ? { includeArchived: 'true' } : archiveView === 'archived' ? { archivedOnly: 'true' } : archiveView === 'hidden' ? { includeHidden: 'true', hiddenOnly: 'true' } : { activeOnly: 'true' }), ...(typeFilter !== 'all' ? { customerType: typeFilter } : {}) }}
             onImportComplete={() => qc.invalidateQueries({ queryKey: getListCustomersQueryKey() })}
           />
-          )}
-          {directory === 'customers' && isOwner && (
-            <SecondaryPhoneRepair onRepaired={() => qc.invalidateQueries({ queryKey: getListCustomersQueryKey() })} />
           )}
           {canManageOffice && (
             <Button variant="outline" title="Assign an existing or archived property to a customer" onClick={() => setTransferCustomer({ id: 0, name: '' })} className="gap-2">

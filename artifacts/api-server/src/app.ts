@@ -9,6 +9,7 @@ import { startReminderScheduler } from "./lib/reminderScheduler";
 import { startRecurrenceScheduler } from "./lib/recurrenceScheduler";
 import { startBillingScheduler } from "./lib/billingScheduler";
 import { startPaymentReminderScheduler } from "./lib/paymentReminderScheduler";
+import { startVendorBillAlertScheduler } from "./lib/vendorBillAlerts";
 import { startPlanScheduler } from "./lib/planScheduler";
 import { startFollowupScheduler } from "./lib/followupScheduler";
 import { startClockOutScheduler } from "./lib/clockOutScheduler";
@@ -82,6 +83,9 @@ startBillingScheduler();
 
 // Start payment reminder & stop-service flagging scheduler
 startPaymentReminderScheduler();
+
+// Alert office admins about vendor bills that are due soon or overdue
+startVendorBillAlertScheduler();
 
 // Start service plan job-generation & auto-renewal scheduler
 startPlanScheduler();

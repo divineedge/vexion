@@ -85,6 +85,8 @@ async function ensureBookkeeperColumns(): Promise<void> {
     await pool.query(`ALTER TABLE vendor_invoice_records ADD COLUMN IF NOT EXISTS payment_terms text`);
     await pool.query(`ALTER TABLE vendor_invoice_records ADD COLUMN IF NOT EXISTS payment_terms_days integer`);
     await pool.query(`ALTER TABLE vendor_invoice_records ADD COLUMN IF NOT EXISTS due_date date`);
+    await pool.query(`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS vendor_bill_alert_days integer NOT NULL DEFAULT 3`);
+    await pool.query(`ALTER TABLE vendor_invoice_records ADD COLUMN IF NOT EXISTS due_alert_pushed text`);
     await pool.query(`CREATE INDEX IF NOT EXISTS vendor_invoice_records_due_idx ON vendor_invoice_records (company_id, due_date)`);
     await pool.query(`ALTER TABLE vendor_invoice_line_items ADD COLUMN IF NOT EXISTS inventory_item_id integer`);
     await pool.query(`CREATE TABLE IF NOT EXISTS inventory_receipts (

@@ -31,8 +31,7 @@ import { eq, and, or, ilike, sql, desc, isNull, isNotNull, ne, inArray } from "d
 import { customerColumnsWithoutHidden, isHiddenColumnMissing } from "../lib/customerVisibility";
 import { getTenantId, getUserId } from "../lib/tenantHelper";
 import { syncCustomerToMailchimp } from "../lib/mailchimpSync";
-import { isAdminRole, isOwnerRole } from "../lib/roles";
-import { clearCopiedSecondaryPhones, previewCopiedSecondaryPhones } from "../lib/customerSecondaryPhoneRepair";
+import { isAdminRole } from "../lib/roles";
 import { customerAdSourceError } from "./ads";
 import { customerPreferenceUpdates } from "../lib/deliveryFee";
 import { applyReviewUpdates, presentCustomerReviews } from "../lib/customerReviews";
@@ -612,26 +611,6 @@ router.post("/customers/import/preview", importUpload.single("file"), async (req
 
 router.post("/customers/import/commit", importUpload.single("file"), async (req, res): Promise<void> => {
   await handleImportCommit(req, res, getTenantId(req), customersImportExportConfig);
-});
-
-async function requireOwner(req: Request, res: import("express").Response): Promise<boolean> {
-  const tenantId = getTenantId(req);
-  const userId = getUserId(req);
-  if (!(await isOwnerRole(tenantId, userId))) {
-    res.status(403).json({ error: "Only the company owner can correct imported secondary phone numbers" });
-    return false;
-  }
-  return true;
-}
-
-router.get("/customers/secondary-phone-repair", async (req, res): Promise<void> => {
-  if (!(await requireOwner(req, res))) return;
-  res.json(await previewCopiedSecondaryPhones(getTenantId(req)));
-});
-
-router.post("/customers/secondary-phone-repair", async (req, res): Promise<void> => {
-  if (!(await requireOwner(req, res))) return;
-  res.json(await clearCopiedSecondaryPhones(getTenantId(req)));
 });
 
 type PaymentStanding = {

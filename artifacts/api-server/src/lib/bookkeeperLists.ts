@@ -339,7 +339,7 @@ export async function listCustomersForBookkeeper(
     .orderBy(customersTable.id).limit(page.limit).offset(page.offset);
   const records = [];
   for (const row of rows) {
-    const presented = await presentAiCustomer(tenantId, row.id, { grants, dollars, related: false });
+    const presented = await presentAiCustomer(tenantId, row.id, { grants, dollars, related: false, recordKind: "customer" });
     if (presented) records.push(presented);
   }
   return pageResult(records, Number(totalRow?.n ?? 0), page);

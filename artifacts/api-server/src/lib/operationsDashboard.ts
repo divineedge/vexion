@@ -386,6 +386,7 @@ export function draftAlertTitle(kind: string, payload: Record<string, unknown>):
   const title = typeof payload.title === "string" ? payload.title.trim() : "";
   if (kind === "customer") return name ? `Add customer ${name}` : "Add a customer from an AI draft";
   if (kind === "customer_update") return name ? `Review customer change for ${name}` : "Review a customer change from an AI draft";
+  if (kind === "lead_update") return name ? `Review lead change for ${name}` : "Review a lead change from an AI draft";
   if (kind === "estimate") return description ? `Add quote ${description}` : "Add a quote from an AI draft";
   if (kind === "job") return title ? `Add job ${title}` : "Add a job from an AI draft";
   if (kind === "job_update") return title ? `Review job change ${title}` : "Review a job change from an AI draft";

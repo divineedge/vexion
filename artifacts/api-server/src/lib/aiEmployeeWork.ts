@@ -178,7 +178,9 @@ export async function prepareAiWork(input: {
   if (input.area === "customers") {
     return customerWork(input.tenantId, input.employeeId, recordId!, input.mode, change, dollars, input.grants);
   }
-  if (input.area === "leads") return leadWork(input.tenantId, recordId!, input.mode);
+  if (input.area === "leads") {
+    return leadWork(input.tenantId, input.employeeId, recordId!, input.mode, change, dollars, input.grants);
+  }
   if (input.area === "jobs") return jobWork(input.tenantId, recordId!, input.mode, change, dollars);
   if (input.area === "equipment") return equipmentWork(input.tenantId, recordId!, input.mode, change, dollars);
   if (input.area === "services") return serviceWork(input.tenantId, recordId!, input.mode, change);
@@ -256,12 +258,20 @@ async function listBroadcasts(tenantId: number) {
 
 async function listWork(tenantId: number, area: AiAreaId, dollars: boolean, grants?: Record<string, boolean>, change?: Record<string, unknown>): Promise<WorkResult> {
   if (area === "leads") {
+    const { presentAiCustomer } = await import("./aiCustomerRecord");
     const rows = await db.select({
-      id: customersTable.id, name: customersTable.name, engagement: customersTable.engagement,
+      id: customersTable.id,
     }).from(customersTable).where(and(
       eq(customersTable.tenantId, tenantId), eq(customersTable.recordKind, "lead"), isNull(customersTable.archivedAt),
     )).limit(40);
-    return { ok: true, data: { leads: rows } };
+    const leads: Array<Record<string, unknown>> = [];
+    for (const row of rows) {
+      const presented = await presentAiCustomer(tenantId, row.id, {
+        grants, dollars, related: false, recordKind: "lead",
+      });
+      if (presented) leads.push(presented);
+    }
+    return { ok: true, data: { leads } };
   }
   if (area === "estimates") {
     const rows = await db.select({
@@ -309,15 +319,29 @@ async function listWork(tenantId: number, area: AiAreaId, dollars: boolean, gran
   return { ok: true, data: { ...listed, prices: prices.map((row) => ({ id: row.id, name: row.name, parentCategory: row.parentCategory, description: row.description, active: row.active })) } };
 }
 
-async function leadWork(tenantId: number, recordId: number, mode: "view" | "edit"): Promise<WorkResult> {
-  if (mode === "edit") return { ok: false, status: 400, error: "Choose create to add a lead" };
-  const [row] = await db.select({
-    id: customersTable.id, name: customersTable.name, engagement: customersTable.engagement, recordKind: customersTable.recordKind,
-  }).from(customersTable).where(and(
-    eq(customersTable.id, recordId), eq(customersTable.tenantId, tenantId), eq(customersTable.recordKind, "lead"),
-  )).limit(1);
-  if (!row) return { ok: false, status: 404, error: "Record not found" };
-  return { ok: true, data: { id: row.id, name: row.name, engagement: row.engagement } };
+async function leadWork(
+  tenantId: number,
+  employeeId: number,
+  recordId: number,
+  mode: "view" | "edit",
+  change: Record<string, unknown> | undefined,
+  dollars: boolean,
+  grants?: Record<string, boolean>,
+): Promise<WorkResult> {
+  const data = await presentAiCustomer(tenantId, recordId, { grants, dollars, related: true, recordKind: "lead" });
+  if (!data) return { ok: false, status: 404, error: "Record not found" };
+  if (mode === "view") return { ok: true, data };
+  const picked = await readCustomerChange(tenantId, recordId, change);
+  if (!picked.ok) return picked;
+  return {
+    ok: true,
+    data: { ...data, ...customerChangePayload(recordId, picked.change) },
+    commit: async () => {
+      await applyCustomerChange(tenantId, recordId, employeeId, picked.change);
+      const next = await presentAiCustomer(tenantId, recordId, { grants, dollars, related: true, recordKind: "lead" });
+      return next ?? data;
+    },
+  };
 }
 
 async function pricingWork(tenantId: number, recordId: number, mode: "view" | "edit", dollars: boolean): Promise<WorkResult> {
@@ -433,7 +457,7 @@ async function customerWork(
   dollars: boolean,
   grants?: Record<string, boolean>,
 ): Promise<WorkResult> {
-  const data = await presentAiCustomer(tenantId, recordId, { grants, dollars, related: true });
+  const data = await presentAiCustomer(tenantId, recordId, { grants, dollars, related: true, recordKind: "customer" });
   if (!data) return { ok: false, status: 404, error: "Record not found" };
   if (mode === "view") return { ok: true, data };
   const picked = await readCustomerChange(tenantId, recordId, change);
@@ -443,7 +467,7 @@ async function customerWork(
     data: { ...data, ...customerChangePayload(recordId, picked.change) },
     commit: async () => {
       await applyCustomerChange(tenantId, recordId, employeeId, picked.change);
-      const next = await presentAiCustomer(tenantId, recordId, { grants, dollars, related: true });
+      const next = await presentAiCustomer(tenantId, recordId, { grants, dollars, related: true, recordKind: "customer" });
       return next ?? data;
     },
   };

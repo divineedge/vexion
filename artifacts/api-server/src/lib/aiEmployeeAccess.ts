@@ -134,7 +134,7 @@ export const AI_AREAS: ReadonlyArray<{
   {
     id: "leads",
     label: "Leads",
-    description: "People who asked for work and are not customers yet.",
+    description: "Lead records staff see, including phone, secondary phone, email, and other contact fields. Secrets stay off. Draft write waits for approval.",
     group: "Customers",
     view: ["ai.view.leads"],
     edit: ["ai.edit.leads"],

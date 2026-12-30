@@ -49,6 +49,8 @@ describe("reorder point of 0", () => {
     expect(parseReorderPoint(undefined)).toBe(5);
     expect(parseReorderPoint(null)).toBe(5);
     expect(parseReorderPoint(-1)).toBe("invalid");
+    expect(parseReorderPoint(0.25)).toBe(0.25);
+    expect(parseReorderPoint("12.5")).toBe(12.5);
     expect(stockNeedsReorder(0, 0)).toBe(true);
     expect(stockNeedsReorder(1, 0)).toBe(false);
   });
@@ -443,6 +445,6 @@ describe("job part wiring", () => {
     expect(chemicalSave.indexOf("quantity: next")).toBeGreaterThan(0);
     expect(chemicalSave.indexOf("await syncChemicalKitComponents")).toBeGreaterThan(chemicalSave.indexOf("quantity: next"));
     expect(chemicalSave.indexOf("if (!kits.ok) throw new ChemicalStockError")).toBeGreaterThan(chemicalSave.indexOf("await syncChemicalKitComponents"));
-    expect(readFileSync(new URL("./chemicalInventory.ts", import.meta.url), "utf8")).toContain("Pounds stay pounds");
+    expect(readFileSync(new URL("./chemicalInventory.ts", import.meta.url), "utf8")).toContain("16 weight ounces = 1 pound");
   });
 });

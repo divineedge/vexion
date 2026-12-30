@@ -2274,8 +2274,9 @@ router.post("/jobs/:id/parts", async (req, res): Promise<void> => {
   const tenantId = getTenantId(req);
   const id = parseInt(req.params.id, 10);
   const {inventoryItemId,quantity}=req.body;
-  if(!Number.isSafeInteger(inventoryItemId)||inventoryItemId<=0||!Number.isSafeInteger(quantity)||quantity<=0){res.status(400).json({error:'Choose a supply and enter a positive whole-number quantity'});return;}
-  try{res.json(formatJob(await setJobPart(tenantId,id,inventoryItemId,quantity)));}
+  const used = typeof quantity === "number" ? quantity : Number(quantity);
+  if(!Number.isSafeInteger(inventoryItemId)||inventoryItemId<=0||!Number.isFinite(used)||used<=0){res.status(400).json({error:'Choose a supply and enter a quantity greater than 0'});return;}
+  try{res.json(formatJob(await setJobPart(tenantId,id,inventoryItemId,used)));}
   catch(error:any){if(error.status){res.status(error.status).json({error:error.message});return;}throw error;}
 });
 

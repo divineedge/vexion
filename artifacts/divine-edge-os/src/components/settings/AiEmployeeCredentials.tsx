@@ -128,9 +128,8 @@ function InventoryCoverageExamples({ address }: { address: string }) {
     <div className="space-y-2 rounded-md border p-2" data-testid="ai-employee-inventory-coverage-examples">
       <p className="text-xs text-muted-foreground">
         Inventory needs Read, Draft write, or Write. Chemicals needs its own grant. POST {address}/work with Authorization Bearer API code and header x-access-code.
-        Create can set category, vendor, tax-inclusive unit cost, purchase size and unit, usage unit, coverage, application rate, epaRegNumber, activeIngredients, and labelSdsUrl.
-        View returns those label fields plus documents already stored for the product (id, documentType, fileName). PDF upload stays in the office Safety Sheets.
-        1 gal = 128 fl oz. Pounds are not converted to gallons or ounces. Draft write waits for approval.
+        Create can set category, vendor, tax-inclusive unit cost, purchase size and unit, usage unit, coverage, and application rate.
+        1 gal = 128 fl oz. 16 wt oz = 1 lb. Stored oz stays a fluid ounce. Weight is not converted to volume. Draft write waits for approval.
         A plain inventory or chemicals list returns every item for this business. Send page or limit only when you want one page; the reply then includes total and nextPage.
         Estimate uses the property lawn size from quoting measurements. Tax-inclusive unit cost stays off unless Include dollar amounts is on.
       </p>

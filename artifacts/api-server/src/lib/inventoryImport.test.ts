@@ -69,6 +69,14 @@ describe("inventory CSV import", () => {
     expect(parsed.values.reorderPoint).toBe(0);
   });
 
+  it("keeps a fractional quantity and reorder point", () => {
+    const parsed = parseInventoryImportRow({ name: "Seed", sku: "SEED-1", quantity: "12.5", reorderPoint: "0.25", unit: "lb" });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.values.quantity).toBe(12.5);
+    expect(parsed.values.reorderPoint).toBe(0.25);
+  });
+
   it("rejects a missing SKU and a negative pipe length", () => {
     expect(parseInventoryImportRow({ name: "Elbow", sku: "" }).ok).toBe(false);
     const feet = parseInventoryImportRow({ name: "Pipe", sku: "P-1", lengthReceived: "-3" });

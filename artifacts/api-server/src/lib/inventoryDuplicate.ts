@@ -74,10 +74,12 @@ export function applyQuantityDelta(
   quantity: number,
   delta: number,
 ): { ok: true; quantity: number } | { ok: false; error: string } {
-  if (!Number.isInteger(delta) || delta === 0) {
-    return { ok: false, error: "delta must be a non-zero integer" };
+  if (!Number.isFinite(delta) || delta === 0) {
+    return { ok: false, error: "delta must be a non-zero number" };
   }
-  const next = quantity + delta;
+  const change = Math.round(delta * 1_000_000) / 1_000_000;
+  if (change === 0) return { ok: false, error: "delta must be a non-zero number" };
+  const next = Math.round((quantity + change) * 1_000_000) / 1_000_000;
   if (next < 0) return { ok: false, error: "Stock adjustment would result in negative quantity" };
   return { ok: true, quantity: next };
 }

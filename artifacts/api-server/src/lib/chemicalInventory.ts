@@ -1,10 +1,13 @@
 /**
  * Spray applications draw from the linked inventory item.
- * US liquid: 1 gallon = 128 fluid ounces. Ounces and gallons convert.
- * Pounds stay pounds. Weight and volume never convert (no density).
+ * US liquid: 1 gallon = 128 fluid ounces. Fluid ounces and gallons convert.
+ * Weight: 16 weight ounces = 1 pound. Bare "oz" stays a fluid ounce, matching stored records.
+ * Weight and volume never convert (no density).
  */
 
 export const OUNCES_PER_GALLON = 128;
+/** Avoirdupois: 16 weight ounces = 1 pound. */
+export const WEIGHT_OUNCES_PER_POUND = 16;
 /** US liquid gallon is 3.785411784 liters. */
 export const OUNCES_PER_LITER = OUNCES_PER_GALLON / 3.785411784;
 export const INCHES_PER_FOOT = 12;
@@ -12,7 +15,7 @@ export const INCHES_PER_FOOT = 12;
 export const CHEMICAL_SIZE_NAMES = ["Gallons", "Ounces", "Pounds"] as const;
 
 export type StockFamily = "liquid" | "weight";
-export type CanonicalUnit = "gal" | "oz" | "lb" | "l";
+export type CanonicalUnit = "gal" | "oz" | "wt oz" | "lb" | "l";
 
 /** Chemical contained in one inventory unit of a size, such as a 2.5 gallon jug. */
 export type SizeVolume = { amount: number; unit: string };
@@ -73,6 +76,7 @@ export type DeductionPlan =
 
 const GALLONS = new Set(["gal", "gallon", "gallons"]);
 const OUNCES = new Set(["oz", "ounce", "ounces", "fl oz", "floz", "fl-oz", "fluid oz", "fluid ounce", "fluid ounces"]);
+const WEIGHT_OUNCES = new Set(["wt oz", "wt ounce", "wt ounces", "weight oz", "weight ounce", "weight ounces", "oz wt", "oz weight"]);
 const LITERS = new Set(["l", "liter", "liters", "litre", "litres"]);
 const POUNDS = new Set(["lb", "lbs", "pound", "pounds"]);
 const SQUARE_FEET = new Set(["sqft", "sq ft", "square feet", "square foot", "ft2", "ft²"]);
@@ -99,6 +103,7 @@ export function parseStockUnit(raw: string | null | undefined): ParsedStockUnit 
   const label = normalizeStockLabel(raw ?? "");
   if (!label) return null;
   if (GALLONS.has(label)) return { family: "liquid", canonical: "gal", toBase: OUNCES_PER_GALLON };
+  if (WEIGHT_OUNCES.has(label)) return { family: "weight", canonical: "wt oz", toBase: 1 / WEIGHT_OUNCES_PER_POUND };
   if (OUNCES.has(label)) return { family: "liquid", canonical: "oz", toBase: 1 };
   if (LITERS.has(label)) return { family: "liquid", canonical: "l", toBase: OUNCES_PER_LITER };
   if (POUNDS.has(label)) return { family: "weight", canonical: "lb", toBase: 1 };
@@ -186,7 +191,8 @@ export function displayInventoryUnit(
 export function unitLabel(raw: string | null | undefined): string {
   const parsed = parseStockUnit(raw);
   if (parsed?.canonical === "gal") return "gallons";
-  if (parsed?.canonical === "oz") return "ounces";
+  if (parsed?.canonical === "oz") return "fluid ounces";
+  if (parsed?.canonical === "wt oz") return "weight ounces";
   if (parsed?.canonical === "l") return "liters";
   if (parsed?.canonical === "lb") return "pounds";
   if (parseAreaUnit(raw)) return "sq ft";
@@ -218,7 +224,7 @@ export function convertStockAmount(
     const toLabel = unitLabel(to ? toUnit : toUnit);
     const cross = (from?.family === "weight" && to?.family === "liquid") || (from?.family === "liquid" && to?.family === "weight");
     const sentence = cross
-      ? " Pounds cannot be converted to gallons or ounces."
+      ? " Pounds and weight ounces cannot be converted to gallons or fluid ounces."
       : "";
     return {
       ok: false,
@@ -322,10 +328,10 @@ export function deductionForUse(line: Pick<SprayUsageLine, "amount" | "unit" | "
   if (volume && volumeUnit && !stockUnit) {
     const converted = convertStockAmount(line.amount, line.unit, volume.unit);
     if (!converted.ok) {
-      const pounds = converted.message.includes("Pounds cannot");
+      const pounds = converted.message.includes("Pounds");
       return {
         ok: false,
-        message: `Units do not match. This size is ${unitLabel(volume.unit)} per item and this application uses ${unitLabel(line.unit)}.${pounds ? " Pounds cannot be converted to gallons or ounces." : ""}`,
+        message: `Units do not match. This size is ${unitLabel(volume.unit)} per item and this application uses ${unitLabel(line.unit)}.${pounds ? " Pounds and weight ounces cannot be converted to gallons or fluid ounces." : ""}`,
       };
     }
     return {
@@ -351,7 +357,7 @@ export function planInventoryDeductions(lines: readonly SprayUsageLine[], action
         message: converted.message.includes("This size is")
           ? converted.message.replace("This size", name)
           : converted.message.includes("Units do not match")
-            ? `Units do not match. ${name} is stocked in ${unitLabel(inventoryUnit)} and this ${action} uses ${unitLabel(line.unit)}.${converted.message.includes("Pounds cannot") ? " Pounds cannot be converted to gallons or ounces." : ""}`
+            ? `Units do not match. ${name} is stocked in ${unitLabel(inventoryUnit)} and this ${action} uses ${unitLabel(line.unit)}.${converted.message.includes("Pounds") ? " Pounds and weight ounces cannot be converted to gallons or fluid ounces." : ""}`
             : converted.message,
       };
     }

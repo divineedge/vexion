@@ -69,8 +69,8 @@ export function parseInventoryImportRow(raw: ParsedRow): RowParseResult {
 
   putNumber(raw, "unitPrice", "Cost", errors, values);
   putNumber(raw, "markedUpPrice", "Sell Price", errors, values);
-  putNumber(raw, "quantity", "Quantity", errors, values, true);
-  putNumber(raw, "reorderPoint", "Reorder Point", errors, values, true);
+  putNumber(raw, "quantity", "Quantity", errors, values);
+  putNumber(raw, "reorderPoint", "Reorder Point", errors, values);
   putNumber(raw, "lengthReceived", "Pipe Feet", errors, values);
   putNumber(raw, "pricePerFoot", "Price Per Foot", errors, values);
 

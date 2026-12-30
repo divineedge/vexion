@@ -19,6 +19,13 @@ function isInvoiceId(value: unknown): value is string {
   return typeof value === "string" && INVOICE_ID.test(value.trim());
 }
 
+/** Keep a fractional received amount, such as 12.5 lb, instead of rounding to a whole unit. */
+function receivedQuantity(value: unknown): number {
+  const amount = Number(value);
+  if (!Number.isFinite(amount) || amount <= 0) return 0;
+  return Math.round(amount * 1_000_000) / 1_000_000;
+}
+
 type Queryable = { execute: typeof db.execute };
 
 type InvoiceLine = {
@@ -440,7 +447,7 @@ export async function createInventoryReceipt(companyId: number, invoiceId: strin
 
 async function applyReceiptStock(tx: Queryable, companyId: number, lines: ReceiptLine[]) {
   for (const line of lines) {
-    const quantity = Math.max(0, Math.round(Number(line.quantity)));
+    const quantity = receivedQuantity(line.quantity);
     const unitCost = asNumber(line.unitCost);
     if (quantity <= 0) continue;
     await tx.execute(sql`
@@ -458,7 +465,7 @@ export async function reverseReceiptStock(tx: Queryable, companyId: number, invo
   const receipt = await receiptForInvoice(companyId, invoiceId, true);
   if (!receipt) return;
   for (const line of receipt.lines) {
-    const quantity = Math.max(0, Math.round(Number(line.quantity)));
+    const quantity = receivedQuantity(line.quantity);
     if (quantity <= 0) continue;
     await tx.execute(sql`
       UPDATE inventory_items AS stock

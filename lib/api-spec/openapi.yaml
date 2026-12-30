@@ -14194,8 +14194,8 @@ components:
       required: [delta]
       properties:
         delta:
-          type: integer
-          description: "Positive to add stock, negative to remove stock"
+          type: number
+          description: "Positive to add stock, negative to remove stock. Partial pounds such as 0.25 are allowed."
         reason:
           type: string
 
@@ -14222,9 +14222,9 @@ components:
         markedUpPrice:
           type: number
         quantity:
-          type: integer
+          type: number
         reorderPoint:
-          type: integer
+          type: number
         unit:
           type: string
         isLowStock:
@@ -14294,9 +14294,9 @@ components:
           type: number
           description: "Quantity on hand. Chemical sizes can be fractional after gallon and ounce conversion."
         reorderPoint:
-          type: integer
+          type: number
           minimum: 0
-          description: "Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock."
+          description: "Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock. Partial pounds such as 0.25 are allowed."
         unit:
           type: string
         stockAlerts:
@@ -14375,9 +14375,9 @@ components:
           type: number
           description: "Quantity on hand. Chemical sizes can include a fraction of a gallon or ounce."
         reorderPoint:
-          type: integer
+          type: number
           minimum: 0
-          description: "Reorder when on hand is at or below this number. 0 is saved and is not the same as leaving the field blank."
+          description: "Reorder when on hand is at or below this number. 0 is saved and is not the same as leaving the field blank. Partial pounds such as 0.25 are allowed."
         unit:
           type: string
         stockAlerts:
@@ -14434,9 +14434,9 @@ components:
           type: number
           description: "Quantity on hand. Chemical sizes can include a fraction of a gallon or ounce."
         reorderPoint:
-          type: integer
+          type: number
           minimum: 0
-          description: "Reorder when on hand is at or below this number. 0 is saved and is not the same as leaving the field blank."
+          description: "Reorder when on hand is at or below this number. 0 is saved and is not the same as leaving the field blank. Partial pounds such as 0.25 are allowed."
         unit:
           type: string
         stockAlerts:
@@ -14712,9 +14712,9 @@ components:
                     sku:
                       type: string
                     quantity:
-                      type: integer
+                      type: number
                     reorderPoint:
-                      type: integer
+                      type: number
                     unit:
                       type: string
                     costPrice:
@@ -15597,9 +15597,9 @@ components:
         locationName:
           type: string
         quantity:
-          type: integer
+          type: number
         reorderPoint:
-          type: integer
+          type: number
         isLowStock:
           type: boolean
         unitPrice:
@@ -15614,8 +15614,8 @@ components:
         inventoryItemId:
           type: integer
         delta:
-          type: integer
-          description: Positive to add stock, negative to remove
+          type: number
+          description: Positive to add stock, negative to remove. Partial pounds such as 0.25 are allowed.
         reason:
           type: string
 
@@ -15626,9 +15626,9 @@ components:
         inventoryItemId:
           type: integer
         quantity:
-          type: integer
+          type: number
         reorderPoint:
-          type: integer
+          type: number
 
     StockTransferInput:
       type: object
@@ -15641,7 +15641,7 @@ components:
         toLocationId:
           type: integer
         quantity:
-          type: integer
+          type: number
         reason:
           type: string
 
@@ -15652,7 +15652,7 @@ components:
         inventoryItemId:
           type: integer
         quantity:
-          type: integer
+          type: number
         fromLocationId:
           type: ["integer", "null"]
         toLocationId:
@@ -19660,7 +19660,7 @@ components:
         landedUnitCost: {type: ["number", "null"]}
         inventoryItemId: { type: integer, minimum: 1 }
         locationId: { type: integer, minimum: 1 }
-        quantity: { type: integer, minimum: 1, maximum: 1000000 }
+        quantity: { type: number, exclusiveMinimum: 0, maximum: 1000000 }
         costPrice: { type: number, minimum: 0 }
         updatePrice: { type: boolean }
         markupPct: { type: number, minimum: 0 }

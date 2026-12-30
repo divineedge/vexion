@@ -389,7 +389,7 @@ function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
                 <div className="grid grid-cols-2 gap-2">
                   <label className="text-sm">Item<Input value={line.description} onChange={event => setInvoice({ ...invoice, lines: invoice.lines.map(row => row.id === line.id ? { ...row, description: event.target.value } : row) })} /></label>
                   <label className="text-sm">SKU<Input data-testid={`history-sku-${line.id}`} value={line.sku} onChange={event => setInvoice({ ...invoice, lines: invoice.lines.map(row => row.id === line.id ? { ...row, sku: event.target.value } : row) })} /></label>
-                  <label className="text-sm">Qty<Input type="number" value={line.quantity} onChange={event => setInvoice({ ...invoice, lines: invoice.lines.map(row => row.id === line.id ? { ...row, quantity: Number(event.target.value) } : row) })} /></label>
+                  <label className="text-sm">Qty<Input type="number" min={0} step="any" value={line.quantity} onChange={event => setInvoice({ ...invoice, lines: invoice.lines.map(row => row.id === line.id ? { ...row, quantity: Number(event.target.value) } : row) })} /></label>
                   <label className="text-sm">Unit cost<Input type="number" value={line.unitPrice} onChange={event => setInvoice({ ...invoice, lines: invoice.lines.map(row => row.id === line.id ? { ...row, unitPrice: Number(event.target.value) } : row) })} /></label>
                   <label className="text-sm">Total<Input type="number" value={line.totalPrice} onChange={event => setInvoice({ ...invoice, lines: invoice.lines.map(row => row.id === line.id ? { ...row, totalPrice: Number(event.target.value) } : row) })} /></label>
                 </div>

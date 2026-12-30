@@ -74,7 +74,7 @@ describe("size volume", () => {
     })]);
     expect(plan.ok).toBe(false);
     if (plan.ok) return;
-    expect(plan.message).toMatch(/Pounds cannot be converted/i);
+    expect(plan.message).toMatch(/Pounds and weight ounces cannot be converted/i);
   });
 
   it("counts a 5 pound bag from a 2 pound record", () => {
@@ -187,20 +187,32 @@ describe("pound deductions", () => {
     const toGallons = convertStockAmount(2, "lb", "gal");
     expect(toGallons.ok).toBe(false);
     if (!toGallons.ok) expect(toGallons.message).toMatch(/do not match/i);
-    if (!toGallons.ok) expect(toGallons.message).toMatch(/Pounds cannot be converted/i);
+    if (!toGallons.ok) expect(toGallons.message).toMatch(/Pounds and weight ounces cannot be converted/i);
 
     const plan = planInventoryDeductions([line({ amount: 1, unit: "gal", inventoryUnit: "Pounds", onHand: 10 })]);
     expect(plan.ok).toBe(false);
     if (!plan.ok) {
       expect(plan.message).toMatch(/do not match/i);
-      expect(plan.message).toMatch(/Pounds cannot be converted/i);
+      expect(plan.message).toMatch(/Pounds and weight ounces cannot be converted/i);
     }
     expect(quantityAfterReplacement(10, 0, 0)).toBe(10);
   });
 
-  it("refuses to convert gallons or ounces into pounds", () => {
+  it("refuses to convert gallons or fluid ounces into pounds", () => {
     expect(convertStockAmount(1, "gal", "pounds").ok).toBe(false);
     expect(convertStockAmount(16, "ounces", "lb").ok).toBe(false);
+    expect(convertStockAmount(16, "oz", "lb").ok).toBe(false);
+  });
+
+  it("converts 16 weight ounces to 1 pound and does not treat oz as weight", () => {
+    expect(convertStockAmount(16, "wt oz", "lb")).toEqual({ ok: true, amount: 1, unit: "lb" });
+    expect(convertStockAmount(0.5, "lb", "wt oz")).toEqual({ ok: true, amount: 8, unit: "wt oz" });
+    expect(convertStockAmount(8, "weight ounces", "lb")).toEqual({ ok: true, amount: 0.5, unit: "lb" });
+    expect(convertStockAmount(1, "wt oz", "fl oz").ok).toBe(false);
+    const plan = planInventoryDeductions([line({ amount: 8, unit: "wt oz", inventoryUnit: "lb", onHand: 1 })]);
+    expect(plan).toEqual({ ok: true, deductions: [{ inventoryItemId: 7, quantity: 0.5, unit: "lb" }] });
+    const fluid = planInventoryDeductions([line({ amount: 8, unit: "oz", inventoryUnit: "lb", onHand: 1 })]);
+    expect(fluid.ok).toBe(false);
   });
 });
 

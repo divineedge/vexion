@@ -1,6 +1,7 @@
 /**
  * Coverage and application-rate math for fertilizer, seed, and chemical products.
- * 1 gallon = 128 fluid ounces. Pounds stay weight and never convert to volume.
+ * 1 gallon = 128 fluid ounces. 16 weight ounces = 1 pound. Bare "oz" stays a fluid ounce.
+ * Weight never converts to volume.
  */
 import { areaInSquareFeet, convertStockAmount, parseAreaUnit, parseStockUnit, roundStock } from "./chemicalInventory";
 
@@ -267,23 +268,23 @@ export function unitsCompatible(fromUnit: string, toUnit: string): boolean {
 
 export function coverageFieldError(fields: CoverageFields): string | null {
   if (fields.purchaseUnit && !parseStockUnit(fields.purchaseUnit) && fields.purchaseUnit.toLowerCase() !== "each") {
-    return "Purchase unit must be a volume or weight, such as gal or lb.";
+    return "Purchase unit must be a volume or weight, such as gal, fl oz, lb, or wt oz.";
   }
   if (fields.usageUnit && fields.usageUnit.toLowerCase() !== "each" && !parseStockUnit(fields.usageUnit)) {
-    return "Usage unit must be oz, fl oz, lb, gal, or L.";
+    return "Usage unit must be wt oz, fl oz, lb, gal, or L.";
   }
   if (fields.purchaseUnit && fields.usageUnit && parseStockUnit(fields.purchaseUnit) && !unitsCompatible(fields.purchaseUnit, fields.usageUnit)) {
-    return "Pounds cannot be converted to gallons or ounces.";
+    return "Pounds and weight ounces cannot be converted to gallons or fluid ounces.";
   }
   if (fields.coverageUnit && !parseAreaUnit(fields.coverageUnit)) return "Coverage unit must be an area, such as sq ft.";
   if (fields.applicationRateUnit && !parseStockUnit(fields.applicationRateUnit)) {
-    return "Application rate unit must be oz, fl oz, lb, gal, or L.";
+    return "Application rate unit must be wt oz, fl oz, lb, gal, or L.";
   }
   if (fields.applicationRateAreaUnit && !parseAreaUnit(fields.applicationRateAreaUnit)) {
     return "Application rate area must be an area, such as sq ft.";
   }
   if (fields.applicationRateUnit && fields.usageUnit && !unitsCompatible(fields.applicationRateUnit, fields.usageUnit)) {
-    return "Pounds cannot be converted to gallons or ounces.";
+    return "Pounds and weight ounces cannot be converted to gallons or fluid ounces.";
   }
   return null;
 }

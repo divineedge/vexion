@@ -35,6 +35,17 @@ export function readInventorySearchQuery(input: Record<string, unknown> | undefi
   return textValue(input?.q) ?? textValue(input?.query) ?? textValue(input?.search) ?? textValue(input?.sku) ?? "";
 }
 
+/** SKU-like tokens from an invoice line, such as HDG-99 in "Hedge shears HDG-99". */
+export function skuHintsFromText(value: string | undefined): string[] {
+  if (!value) return [];
+  const hints: string[] = [];
+  for (const token of value.split(/[^A-Za-z0-9-]+/)) {
+    if (token.length < 3 || !/[0-9]/.test(token) || !/[A-Za-z]/.test(token)) continue;
+    if (!hints.some((hint) => hint.toLowerCase() === token.toLowerCase())) hints.push(token);
+  }
+  return hints;
+}
+
 export function readInventoryListFilter(input: Record<string, unknown> | undefined): string | undefined {
   return textValue(input?.inventory) ?? textValue(input?.inventoryItem) ?? textValue(input?.inventoryQuery);
 }
@@ -191,17 +202,16 @@ export async function searchInvoiceIntakeInventory(
 
   const suggestSku = (options.suggestSku ?? "").trim();
   const suggestName = (options.suggestName ?? "").trim();
-  const suggestionQuery = suggestSku || suggestName;
+  const suggestionQueries = [suggestSku, ...skuHintsFromText(suggestSku), ...skuHintsFromText(suggestName), suggestName]
+    .map((value) => value.trim())
+    .filter((value, index, all) => value && all.findIndex((item) => item.toLowerCase() === value.toLowerCase()) === index);
   let suggestions: InvoiceIntakeInventoryHit[] = [];
-  if (suggestionQuery) {
+  for (const suggestionQuery of suggestionQueries) {
+    if (suggestions.length >= 8) break;
     const suggested = await loadHits(tenantId, suggestionQuery, dollars, 8, 0);
-    suggestions = suggested.records;
-    if (suggestName && suggestSku && suggestions.length < 8) {
-      const extra = await loadHits(tenantId, suggestName, dollars, 8, 0);
-      for (const row of extra.records) {
-        if (!suggestions.some((item) => item.id === row.id)) suggestions.push(row);
-        if (suggestions.length >= 8) break;
-      }
+    for (const row of suggested.records) {
+      if (!suggestions.some((item) => item.id === row.id)) suggestions.push(row);
+      if (suggestions.length >= 8) break;
     }
   }
 

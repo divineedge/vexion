@@ -151,6 +151,9 @@ describe.skipIf(!RUN)("invoice intake inventory search", () => {
     const suggested = await request(app).get("/vendor-documents/inventory-search?suggestSku=HDG-99&suggestName=Hidden%20hedge%20shears");
     expect(suggested.body.suggestions.some((row: { id: number }) => row.id === hiddenItem)).toBe(true);
 
+    const fromLine = await request(app).get("/vendor-documents/inventory-search?suggestName=Hedge%20shears%20HDG-99");
+    expect(fromLine.body.suggestions.some((row: { id: number }) => row.id === hiddenItem)).toBe(true);
+
     const linked = await request(app).post(`/vendor-documents/${invoiceId}/lines/${lineId}/inventory-link`).send({ inventoryItemId: hiddenItem });
     expect(linked.status).toBe(200);
 

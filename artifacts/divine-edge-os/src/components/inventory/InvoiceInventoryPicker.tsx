@@ -53,6 +53,14 @@ function hitSub(item: InvoiceInventoryHit): string {
     .join(' · ');
 }
 
+function skuHint(value?: string): string {
+  if (!value) return '';
+  for (const token of value.split(/[^A-Za-z0-9-]+/)) {
+    if (token.length >= 3 && /[0-9]/.test(token) && /[A-Za-z]/.test(token)) return token;
+  }
+  return '';
+}
+
 function searchUrl(query: string, page: number, value: number | null | undefined, suggestName?: string, suggestSku?: string): string {
   const params = new URLSearchParams();
   if (query.trim()) params.set('q', query.trim());
@@ -60,7 +68,8 @@ function searchUrl(query: string, page: number, value: number | null | undefined
   params.set('limit', '50');
   if (value) params.set('id', String(value));
   if (suggestName?.trim()) params.set('suggestName', suggestName.trim());
-  if (suggestSku?.trim()) params.set('suggestSku', suggestSku.trim());
+  const sku = suggestSku?.trim() || skuHint(suggestName);
+  if (sku) params.set('suggestSku', sku);
   return `/api/vendor-documents/inventory-search?${params}`;
 }
 

@@ -41,10 +41,17 @@ type FormState = {
   availableForBlueprint: boolean;
 };
 
+function skuHint(value: string): string {
+  for (const token of value.split(/[^A-Za-z0-9-]+/)) {
+    if (token.length >= 3 && /[0-9]/.test(token) && /[A-Za-z]/.test(token)) return token;
+  }
+  return '';
+}
+
 function emptyForm(line: LinePrefill): FormState {
   return {
     name: line.description,
-    sku: line.sku,
+    sku: line.sku.trim() || skuHint(line.description),
     description: '',
     category: '',
     typeId: '',

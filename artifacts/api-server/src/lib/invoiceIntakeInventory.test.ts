@@ -3,6 +3,7 @@ import {
   invoiceMatchesLinkedInventory,
   readInventoryListFilter,
   readInventorySearchQuery,
+  skuHintsFromText,
 } from "./invoiceIntakeInventory";
 
 describe("invoice intake inventory search helpers", () => {
@@ -28,5 +29,11 @@ describe("invoice intake inventory search helpers", () => {
     expect(invoiceMatchesLinkedInventory(lines, "12")).toBe(true);
     expect(invoiceMatchesLinkedInventory(lines, "trimmer")).toBe(false);
     expect(invoiceMatchesLinkedInventory([{ inventoryItemId: null, inventoryItemName: "Mower blade", inventoryItemSku: "BLD-1" }], "blade")).toBe(false);
+  });
+
+  it("reads SKU-like tokens from an invoice line description", () => {
+    expect(skuHintsFromText("Hedge shears HDG-99")).toEqual(["HDG-99"]);
+    expect(skuHintsFromText("Spring fertilizer FERT-50")).toEqual(["FERT-50"]);
+    expect(skuHintsFromText("Mower blade")).toEqual([]);
   });
 });

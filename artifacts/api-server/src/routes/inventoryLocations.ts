@@ -4,6 +4,8 @@ import { eq, and, sql, inArray } from "drizzle-orm";
 import { getTenantId, getUserId } from "../lib/tenantHelper";
 import { resolveInventorySell } from "../lib/pipeStock";
 import { stockOwnerId } from "../lib/inventoryDuplicate";
+import { parseReorderPoint } from "../lib/reorderPoint";
+import { parseStockAmount, parseStockDelta } from "../lib/stockQuantity";
 
 const router: IRouter = Router();
 const LOCATION_TYPES = ["warehouse", "trailer", "other"] as const;
@@ -322,8 +324,10 @@ router.post("/inventory/locations/:id/stock", requireAdmin, async (req, res): Pr
   if (!inventoryItemId) { res.status(400).json({ error: "inventoryItemId is required" }); return; }
 
   const itemId = parseInt(String(inventoryItemId), 10);
-  const qty = parseInt(String(quantity), 10);
-  const reorder = reorderPoint !== undefined ? parseInt(String(reorderPoint), 10) : 5;
+  const qty = parseStockAmount(quantity);
+  const reorder = reorderPoint !== undefined ? parseReorderPoint(reorderPoint, 5) : 5;
+  if (qty == null) { res.status(400).json({ error: "quantity must be a non-negative number" }); return; }
+  if (reorder === "invalid") { res.status(400).json({ error: "reorderPoint must be a non-negative number" }); return; }
 
   // Verify location belongs to this tenant
   const [ownedLoc] = await db
@@ -389,8 +393,8 @@ router.post("/inventory/locations/:id/stock/adjust", requireAdmin, async (req, r
   const { inventoryItemId, delta } = req.body;
   if (!inventoryItemId) { res.status(400).json({ error: "inventoryItemId is required" }); return; }
   const itemId = parseInt(String(inventoryItemId), 10);
-  const d = parseInt(String(delta), 10);
-  if (isNaN(d) || d === 0) { res.status(400).json({ error: "delta must be a non-zero integer" }); return; }
+  const d = parseStockDelta(delta);
+  if (d == null) { res.status(400).json({ error: "delta must be a non-zero number" }); return; }
 
   // Pre-flight tenant ownership checks (read-only, outside transaction)
   const [[ownedLoc], [ownedItem]] = await Promise.all([
@@ -507,8 +511,9 @@ router.post("/inventory/transfer", requireAdmin, async (req, res): Promise<void>
 
   let itemId = parseInt(String(inventoryItemId), 10);
   const toLocId = parseInt(String(toLocationId), 10);
-  const qty = parseInt(String(quantity), 10);
+  const qty = parseStockAmount(quantity);
   const fromLocId = fromLocationId ? parseInt(String(fromLocationId), 10) : null;
+  if (qty == null || qty <= 0) { res.status(400).json({ error: "inventoryItemId, toLocationId, and positive quantity are required" }); return; }
 
   // Pre-flight tenant ownership checks (outside transaction — read-only, no contention)
   const [ownedItem] = await db.select().from(inventoryItemsTable)

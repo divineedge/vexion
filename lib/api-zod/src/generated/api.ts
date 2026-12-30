@@ -5580,7 +5580,7 @@ export const ListInventoryItemsResponseItem = zod.object({
   "markupPct": zod.number().optional().describe('Markup percentage applied to cost price.'),
   "markedUpPrice": zod.number().optional(),
   "quantity": zod.number().describe('Quantity on hand. Chemical sizes can be fractional after gallon and ounce conversion.'),
-  "reorderPoint": zod.int().min(listInventoryItemsResponseReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock.'),
+  "reorderPoint": zod.number().min(listInventoryItemsResponseReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock.'),
   "unit": zod.string().optional(),
   "stockAlerts": zod.boolean().optional().describe('When false, the item stays in inventory but is left out of low-stock and reorder alerts.'),
   "isLowStock": zod.boolean().optional(),
@@ -5624,7 +5624,7 @@ export const CreateInventoryItemBody = zod.object({
   "costPrice": zod.number().describe('What we pay for the item (buy price).'),
   "markupPct": zod.number().optional().describe('Override markup %. Defaults to tenant default if omitted.'),
   "quantity": zod.number().describe('Quantity on hand. Chemical sizes can include a fraction of a gallon or ounce.'),
-  "reorderPoint": zod.int().min(createInventoryItemBodyReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is saved and is not the same as leaving the field blank.'),
+  "reorderPoint": zod.number().min(createInventoryItemBodyReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is saved and is not the same as leaving the field blank.'),
   "unit": zod.string().optional(),
   "stockAlerts": zod.boolean().optional().describe('When false, the item is left out of low-stock and reorder alerts. Defaults to true.'),
   "availableForBlueprint": zod.boolean().optional().describe('When true, this item is offered as a pickable option in the Blueprint canvas palette.'),
@@ -5672,7 +5672,7 @@ export const CreateInventoryItemResponse = zod.object({
   "markupPct": zod.number().optional().describe('Markup percentage applied to cost price.'),
   "markedUpPrice": zod.number().optional(),
   "quantity": zod.number().describe('Quantity on hand. Chemical sizes can be fractional after gallon and ounce conversion.'),
-  "reorderPoint": zod.int().min(createInventoryItemResponseReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock.'),
+  "reorderPoint": zod.number().min(createInventoryItemResponseReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock.'),
   "unit": zod.string().optional(),
   "stockAlerts": zod.boolean().optional().describe('When false, the item stays in inventory but is left out of low-stock and reorder alerts.'),
   "isLowStock": zod.boolean().optional(),
@@ -5736,7 +5736,7 @@ export const DuplicateInventoryItemsResponse = zod.object({
   "markupPct": zod.number().optional().describe('Markup percentage applied to cost price.'),
   "markedUpPrice": zod.number().optional(),
   "quantity": zod.number().describe('Quantity on hand. Chemical sizes can be fractional after gallon and ounce conversion.'),
-  "reorderPoint": zod.int().min(duplicateInventoryItemsResponseItemsItemReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock.'),
+  "reorderPoint": zod.number().min(duplicateInventoryItemsResponseItemsItemReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock.'),
   "unit": zod.string().optional(),
   "stockAlerts": zod.boolean().optional().describe('When false, the item stays in inventory but is left out of low-stock and reorder alerts.'),
   "isLowStock": zod.boolean().optional(),
@@ -5950,7 +5950,7 @@ export const GetInventoryItemResponse = zod.object({
   "markupPct": zod.number().optional().describe('Markup percentage applied to cost price.'),
   "markedUpPrice": zod.number().optional(),
   "quantity": zod.number().describe('Quantity on hand. Chemical sizes can be fractional after gallon and ounce conversion.'),
-  "reorderPoint": zod.int().min(getInventoryItemResponseReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock.'),
+  "reorderPoint": zod.number().min(getInventoryItemResponseReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock.'),
   "unit": zod.string().optional(),
   "stockAlerts": zod.boolean().optional().describe('When false, the item stays in inventory but is left out of low-stock and reorder alerts.'),
   "isLowStock": zod.boolean().optional(),
@@ -5996,7 +5996,7 @@ export const UpdateInventoryItemBody = zod.object({
   "costPrice": zod.number().optional(),
   "markupPct": zod.number().optional(),
   "quantity": zod.number().optional().describe('Quantity on hand. Chemical sizes can include a fraction of a gallon or ounce.'),
-  "reorderPoint": zod.int().min(updateInventoryItemBodyReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is saved and is not the same as leaving the field blank.'),
+  "reorderPoint": zod.number().min(updateInventoryItemBodyReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is saved and is not the same as leaving the field blank.'),
   "unit": zod.string().optional(),
   "stockAlerts": zod.boolean().optional().describe('When false, the item is left out of low-stock and reorder alerts.'),
   "availableForBlueprint": zod.boolean().optional().describe('When true, this item is offered as a pickable option in the Blueprint canvas palette.'),
@@ -6044,7 +6044,7 @@ export const UpdateInventoryItemResponse = zod.object({
   "markupPct": zod.number().optional().describe('Markup percentage applied to cost price.'),
   "markedUpPrice": zod.number().optional(),
   "quantity": zod.number().describe('Quantity on hand. Chemical sizes can be fractional after gallon and ounce conversion.'),
-  "reorderPoint": zod.int().min(updateInventoryItemResponseReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock.'),
+  "reorderPoint": zod.number().min(updateInventoryItemResponseReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock.'),
   "unit": zod.string().optional(),
   "stockAlerts": zod.boolean().optional().describe('When false, the item stays in inventory but is left out of low-stock and reorder alerts.'),
   "isLowStock": zod.boolean().optional(),
@@ -6088,7 +6088,7 @@ export const AdjustInventoryStockParams = zod.object({
 })
 
 export const AdjustInventoryStockBody = zod.object({
-  "delta": zod.int().describe('Positive to add stock, negative to remove stock'),
+  "delta": zod.number().describe('Positive to add stock, negative to remove stock'),
   "reason": zod.string().optional()
 })
 
@@ -6116,7 +6116,7 @@ export const AdjustInventoryStockResponse = zod.object({
   "markupPct": zod.number().optional().describe('Markup percentage applied to cost price.'),
   "markedUpPrice": zod.number().optional(),
   "quantity": zod.number().describe('Quantity on hand. Chemical sizes can be fractional after gallon and ounce conversion.'),
-  "reorderPoint": zod.int().min(adjustInventoryStockResponseReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock.'),
+  "reorderPoint": zod.number().min(adjustInventoryStockResponseReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock.'),
   "unit": zod.string().optional(),
   "stockAlerts": zod.boolean().optional().describe('When false, the item stays in inventory but is left out of low-stock and reorder alerts.'),
   "isLowStock": zod.boolean().optional(),
@@ -6245,8 +6245,8 @@ export const GetLocationStockResponseItem = zod.object({
   "itemSku": zod.string().optional(),
   "locationId": zod.int(),
   "locationName": zod.string().optional(),
-  "quantity": zod.int(),
-  "reorderPoint": zod.int(),
+  "quantity": zod.number(),
+  "reorderPoint": zod.number(),
   "isLowStock": zod.boolean().optional(),
   "unitPrice": zod.number().optional(),
   "unit": zod.string().optional()
@@ -6263,8 +6263,8 @@ export const SetLocationStockParams = zod.object({
 
 export const SetLocationStockBody = zod.object({
   "inventoryItemId": zod.int(),
-  "quantity": zod.int(),
-  "reorderPoint": zod.int().optional()
+  "quantity": zod.number(),
+  "reorderPoint": zod.number().optional()
 })
 
 export const SetLocationStockResponse = zod.object({
@@ -6275,8 +6275,8 @@ export const SetLocationStockResponse = zod.object({
   "itemSku": zod.string().optional(),
   "locationId": zod.int(),
   "locationName": zod.string().optional(),
-  "quantity": zod.int(),
-  "reorderPoint": zod.int(),
+  "quantity": zod.number(),
+  "reorderPoint": zod.number(),
   "isLowStock": zod.boolean().optional(),
   "unitPrice": zod.number().optional(),
   "unit": zod.string().optional()
@@ -6290,13 +6290,13 @@ export const TransferInventoryStockBody = zod.object({
   "inventoryItemId": zod.int(),
   "fromLocationId": zod.int().optional(),
   "toLocationId": zod.int(),
-  "quantity": zod.int(),
+  "quantity": zod.number(),
   "reason": zod.string().optional()
 })
 
 export const TransferInventoryStockResponse = zod.object({
   "inventoryItemId": zod.int(),
-  "quantity": zod.int(),
+  "quantity": zod.number(),
   "fromLocationId": zod.int().nullable(),
   "toLocationId": zod.int(),
   "from": zod.object({
@@ -6307,8 +6307,8 @@ export const TransferInventoryStockResponse = zod.object({
   "itemSku": zod.string().optional(),
   "locationId": zod.int(),
   "locationName": zod.string().optional(),
-  "quantity": zod.int(),
-  "reorderPoint": zod.int(),
+  "quantity": zod.number(),
+  "reorderPoint": zod.number(),
   "isLowStock": zod.boolean().optional(),
   "unitPrice": zod.number().optional(),
   "unit": zod.string().optional()
@@ -6321,8 +6321,8 @@ export const TransferInventoryStockResponse = zod.object({
   "itemSku": zod.string().optional(),
   "locationId": zod.int(),
   "locationName": zod.string().optional(),
-  "quantity": zod.int(),
-  "reorderPoint": zod.int(),
+  "quantity": zod.number(),
+  "reorderPoint": zod.number(),
   "isLowStock": zod.boolean().optional(),
   "unitPrice": zod.number().optional(),
   "unit": zod.string().optional()
@@ -6339,7 +6339,7 @@ export const AdjustLocationStockParams = zod.object({
 
 export const AdjustLocationStockBody = zod.object({
   "inventoryItemId": zod.int(),
-  "delta": zod.int().describe('Positive to add stock, negative to remove'),
+  "delta": zod.number().describe('Positive to add stock, negative to remove'),
   "reason": zod.string().optional()
 })
 
@@ -6351,8 +6351,8 @@ export const AdjustLocationStockResponse = zod.object({
   "itemSku": zod.string().optional(),
   "locationId": zod.int(),
   "locationName": zod.string().optional(),
-  "quantity": zod.int(),
-  "reorderPoint": zod.int(),
+  "quantity": zod.number(),
+  "reorderPoint": zod.number(),
   "isLowStock": zod.boolean().optional(),
   "unitPrice": zod.number().optional(),
   "unit": zod.string().optional()
@@ -6374,8 +6374,8 @@ export const GetInventoryItemByLocationResponseItem = zod.object({
   "itemSku": zod.string().optional(),
   "locationId": zod.int(),
   "locationName": zod.string().optional(),
-  "quantity": zod.int(),
-  "reorderPoint": zod.int(),
+  "quantity": zod.number(),
+  "reorderPoint": zod.number(),
   "isLowStock": zod.boolean().optional(),
   "unitPrice": zod.number().optional(),
   "unit": zod.string().optional()
@@ -11303,8 +11303,8 @@ export const GetEquipmentLinkedPartsResponseItem = zod.object({
   "unitPrice": zod.number(),
   "markupPct": zod.number().optional(),
   "markedUpPrice": zod.number().optional(),
-  "quantity": zod.int(),
-  "reorderPoint": zod.int(),
+  "quantity": zod.number(),
+  "reorderPoint": zod.number(),
   "unit": zod.string(),
   "isLowStock": zod.boolean(),
   "availableForBlueprint": zod.boolean().optional(),
@@ -17050,8 +17050,8 @@ export const GetInventoryReorderListResponse = zod.object({
   "id": zod.int(),
   "name": zod.string(),
   "sku": zod.string(),
-  "quantity": zod.int(),
-  "reorderPoint": zod.int(),
+  "quantity": zod.number(),
+  "reorderPoint": zod.number(),
   "unit": zod.string(),
   "costPrice": zod.number().nullable(),
   "category": zod.string().nullish()
@@ -17547,7 +17547,7 @@ export const ListExpensesResponseItem = zod.object({
   "landedUnitCost": zod.number().nullish(),
   "inventoryItemId": zod.int().min(1),
   "locationId": zod.int().min(1).optional(),
-  "quantity": zod.int().min(1).max(listExpensesResponseInventoryReceiptsItemQuantityMax),
+  "quantity": zod.number().gt(0).max(listExpensesResponseInventoryReceiptsItemQuantityMax),
   "costPrice": zod.number().min(listExpensesResponseInventoryReceiptsItemCostPriceMin),
   "updatePrice": zod.boolean(),
   "markupPct": zod.number().min(listExpensesResponseInventoryReceiptsItemMarkupPctMin).optional(),
@@ -17611,7 +17611,7 @@ export const CreateExpenseBody = zod.object({
   "landedUnitCost": zod.number().nullish(),
   "inventoryItemId": zod.int().min(1),
   "locationId": zod.int().min(1).optional(),
-  "quantity": zod.int().min(1).max(createExpenseBodyInventoryReceiptsItemQuantityMax),
+  "quantity": zod.number().gt(0).max(createExpenseBodyInventoryReceiptsItemQuantityMax),
   "costPrice": zod.number().min(createExpenseBodyInventoryReceiptsItemCostPriceMin),
   "updatePrice": zod.boolean(),
   "markupPct": zod.number().min(createExpenseBodyInventoryReceiptsItemMarkupPctMin).optional(),
@@ -17653,7 +17653,7 @@ export const CreateExpenseResponse = zod.object({
   "landedUnitCost": zod.number().nullish(),
   "inventoryItemId": zod.int().min(1),
   "locationId": zod.int().min(1).optional(),
-  "quantity": zod.int().min(1).max(createExpenseResponseInventoryReceiptsItemQuantityMax),
+  "quantity": zod.number().gt(0).max(createExpenseResponseInventoryReceiptsItemQuantityMax),
   "costPrice": zod.number().min(createExpenseResponseInventoryReceiptsItemCostPriceMin),
   "updatePrice": zod.boolean(),
   "markupPct": zod.number().min(createExpenseResponseInventoryReceiptsItemMarkupPctMin).optional(),
@@ -17709,7 +17709,7 @@ export const GetExpenseResponse = zod.object({
   "landedUnitCost": zod.number().nullish(),
   "inventoryItemId": zod.int().min(1),
   "locationId": zod.int().min(1).optional(),
-  "quantity": zod.int().min(1).max(getExpenseResponseInventoryReceiptsItemQuantityMax),
+  "quantity": zod.number().gt(0).max(getExpenseResponseInventoryReceiptsItemQuantityMax),
   "costPrice": zod.number().min(getExpenseResponseInventoryReceiptsItemCostPriceMin),
   "updatePrice": zod.boolean(),
   "markupPct": zod.number().min(getExpenseResponseInventoryReceiptsItemMarkupPctMin).optional(),
@@ -17776,7 +17776,7 @@ export const UpdateExpenseBody = zod.object({
   "landedUnitCost": zod.number().nullish(),
   "inventoryItemId": zod.int().min(1),
   "locationId": zod.int().min(1).optional(),
-  "quantity": zod.int().min(1).max(updateExpenseBodyInventoryReceiptsItemQuantityMax),
+  "quantity": zod.number().gt(0).max(updateExpenseBodyInventoryReceiptsItemQuantityMax),
   "costPrice": zod.number().min(updateExpenseBodyInventoryReceiptsItemCostPriceMin),
   "updatePrice": zod.boolean(),
   "markupPct": zod.number().min(updateExpenseBodyInventoryReceiptsItemMarkupPctMin).optional(),
@@ -17818,7 +17818,7 @@ export const UpdateExpenseResponse = zod.object({
   "landedUnitCost": zod.number().nullish(),
   "inventoryItemId": zod.int().min(1),
   "locationId": zod.int().min(1).optional(),
-  "quantity": zod.int().min(1).max(updateExpenseResponseInventoryReceiptsItemQuantityMax),
+  "quantity": zod.number().gt(0).max(updateExpenseResponseInventoryReceiptsItemQuantityMax),
   "costPrice": zod.number().min(updateExpenseResponseInventoryReceiptsItemCostPriceMin),
   "updatePrice": zod.boolean(),
   "markupPct": zod.number().min(updateExpenseResponseInventoryReceiptsItemMarkupPctMin).optional(),

@@ -129,6 +129,17 @@ describe.skipIf(!RUN)("inventory and chemical coverage", () => {
     expect(created.body.record.category).toBe("Fertilizer");
     expect(created.body.record.purchaseSize).toBe(50);
     expect(created.body.record.usageUnit).toBe("lb");
+
+    const weightOunces = await asEmployee(writer.body.apiCode, writer.body.accessCode).post("/ai-employee-api/v1/work").send({
+      area: "inventory", mode: "edit", change: {
+        name: "Weight ounce seed", sku: `WT-OZ-${suffix}`, category: "Seed",
+        purchaseSize: 1, purchaseUnit: "lb", usageUnit: "wt oz",
+        applicationRate: 8, applicationRateUnit: "weight oz", quantity: 16,
+      },
+    });
+    expect(weightOunces.status, JSON.stringify(weightOunces.body)).toBe(200);
+    expect(weightOunces.body.record.usageUnit).toBe("wt oz");
+    expect(weightOunces.body.record.applicationRateUnit).toBe("weight oz");
     expect(created.body.record.taxInclusiveUnitCost).toBe(40);
     const stored = await db.execute(sql`SELECT unit_price AS cost, marked_up_price AS sell, markup_pct AS markup, quantity FROM inventory_items WHERE id=${itemId}`);
     expect(Number(stored.rows[0].cost)).toBe(40);
@@ -155,6 +166,19 @@ describe.skipIf(!RUN)("inventory and chemical coverage", () => {
     expect(chemical.status, JSON.stringify(chemical.body)).toBe(200);
     expect(chemical.body.record.usageUnit).toBe("fl oz");
     expect(chemical.body.record.purchaseSize).toBe(2.5);
+
+    const weightChemical = await asEmployee(writer.body.apiCode, writer.body.accessCode).post("/ai-employee-api/v1/work").send({
+      area: "chemicals",
+      mode: "edit",
+      change: {
+        name: "Granular fertilizer", category: "Chemical",
+        purchaseSize: 1, purchaseUnit: "lb", usageUnit: "wt oz",
+        applicationRate: 4, applicationRateUnit: "wt oz", applicationRateArea: 1000, applicationRateAreaUnit: "sqft",
+      },
+    });
+    expect(weightChemical.status, JSON.stringify(weightChemical.body)).toBe(200);
+    expect(weightChemical.body.record.usageUnit).toBe("wt oz");
+    expect(weightChemical.body.record.applicationRateUnit).toBe("wt oz");
 
     const cross = await asEmployee(writer.body.apiCode, writer.body.accessCode).post("/ai-employee-api/v1/work").send({
       area: "inventory", mode: "edit", change: { name: "Bad mix", sku: "BAD-1", purchaseSize: 50, purchaseUnit: "lb", usageUnit: "fl oz" },

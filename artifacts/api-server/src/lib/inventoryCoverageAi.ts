@@ -10,7 +10,7 @@ import {
 } from "@workspace/db";
 import { pageResult, readPage } from "./bookkeeperLists";
 import { priceWithMarkup, roundMoney } from "./pipeStock";
-import { stockNeedsReorder } from "./reorderPoint";
+import { parseReorderPoint, stockNeedsReorder } from "./reorderPoint";
 import {
   coverageFieldError,
   estimateCoverage,
@@ -42,6 +42,15 @@ function money(value: unknown): number | null {
   const amount = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(amount) || amount < 0 || amount > 1_000_000) return null;
   return Math.round(amount * 10000) / 10000;
+}
+
+function reorderFromInput(value: unknown, fallback: unknown): number {
+  if (value === undefined || value === null || value === "") {
+    const kept = parseReorderPoint(fallback, 5);
+    return kept === "invalid" ? 5 : kept;
+  }
+  const parsed = parseReorderPoint(value, 5);
+  return parsed === "invalid" ? (typeof fallback === "number" && Number.isFinite(fallback) ? fallback : 5) : parsed;
 }
 
 function quantity(value: unknown): number | null {
@@ -356,6 +365,7 @@ export async function buildInventoryDraft(
         vendorName: vendor.name,
         taxInclusiveUnitCost: cost ?? viewed.data.taxInclusiveUnitCost ?? viewed.data.costPrice ?? null,
         quantity: quantity(input.quantity) ?? viewed.data.quantity,
+        reorderPoint: reorderFromInput(input.reorderPoint, viewed.data.reorderPoint),
         ...coverage.fields,
         usageUnit: coverage.fields.usageUnit ?? viewed.data.usageUnit ?? viewed.data.unit,
       },
@@ -380,6 +390,7 @@ export async function buildInventoryDraft(
       vendorName: vendor.name,
       taxInclusiveUnitCost: money(input.taxInclusiveUnitCost ?? input.unitCost ?? input.costPrice),
       quantity: quantity(input.quantity) ?? 0,
+      reorderPoint: reorderFromInput(input.reorderPoint, 5),
       markupPct: money(input.markupPct),
       ...coverage.fields,
     },
@@ -460,6 +471,7 @@ export async function applyInventoryPayload(tenantId: number, payload: Record<st
   // Blank markup stays unmarked so the company standard applies live, matching office inventory saves.
   const sell = explicit != null ? roundMoney(priceWithMarkup(cost, explicit)) : cost;
   const vendorId = await ensureVendor(tenantId, id(payload.vendorId), text(payload.vendorName ?? payload.vendor, 120));
+  const reorderPoint = payload.reorderPoint === undefined ? undefined : reorderFromInput(payload.reorderPoint, 5);
   const values = {
     name,
     sku,
@@ -469,6 +481,7 @@ export async function applyInventoryPayload(tenantId: number, payload: Record<st
     markedUpPrice: sell,
     markupPct: explicit,
     quantity: qty,
+    ...(reorderPoint !== undefined ? { reorderPoint } : {}),
     unit: usageUnit,
     usageUnit,
     purchaseSize: coverage.purchaseSize,
@@ -479,14 +492,14 @@ export async function applyInventoryPayload(tenantId: number, payload: Record<st
     applicationRateUnit: coverage.applicationRateUnit,
     applicationRateArea: coverage.applicationRateArea,
     applicationRateAreaUnit: coverage.applicationRateAreaUnit,
-    isLowStock: stockNeedsReorder(qty, 5, true),
+    isLowStock: stockNeedsReorder(qty, reorderPoint ?? 5, true),
   };
   if (targetId) {
     const [row] = await db.update(inventoryItemsTable).set(values).where(and(eq(inventoryItemsTable.id, targetId), eq(inventoryItemsTable.tenantId, tenantId))).returning({ id: inventoryItemsTable.id });
     if (!row) throw new Error("Record not found");
     return row.id;
   }
-  const [created] = await db.insert(inventoryItemsTable).values({ tenantId, reorderPoint: 5, ...values }).returning({ id: inventoryItemsTable.id });
+  const [created] = await db.insert(inventoryItemsTable).values({ tenantId, reorderPoint: reorderPoint ?? 5, ...values }).returning({ id: inventoryItemsTable.id });
   return created.id;
 }
 

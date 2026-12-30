@@ -399,7 +399,8 @@ export default function InventoryPage() {
   };
 
   const handleTransfer = () => {
-    if (!transferForm.inventoryItemId || !transferForm.toLocationId || !transferForm.quantity) {
+    const transferQuantity = Number(transferForm.quantity);
+    if (!transferForm.inventoryItemId || !transferForm.toLocationId || !Number.isFinite(transferQuantity) || transferQuantity <= 0) {
       toast.error('Fill in all required transfer fields');
       return;
     }
@@ -409,7 +410,7 @@ export default function InventoryPage() {
         inventoryItemId: parseInt(transferForm.inventoryItemId, 10),
         fromLocationId: fromLocId,
         toLocationId: parseInt(transferForm.toLocationId, 10),
-        quantity: parseInt(transferForm.quantity, 10),
+        quantity: transferQuantity,
         reason: transferForm.reason || undefined,
       }
     }, {
@@ -444,8 +445,8 @@ export default function InventoryPage() {
 
   const handleLocAdjustStock = () => {
     if (!locAdjustLocationId || !locAdjustItemId || !locAdjustDelta) { toast.error('Enter a quantity change'); return; }
-    const delta = parseInt(locAdjustDelta, 10);
-    if (isNaN(delta) || delta === 0) { toast.error('Enter a non-zero quantity'); return; }
+    const delta = Number(locAdjustDelta);
+    if (!Number.isFinite(delta) || delta === 0) { toast.error('Enter a non-zero quantity'); return; }
     adjustLocationStockMutation.mutate(
       { id: locAdjustLocationId, data: { inventoryItemId: locAdjustItemId, delta, reason: locAdjustReason || undefined } },
       {
@@ -463,8 +464,8 @@ export default function InventoryPage() {
 
   const handleAdjustStock = () => {
     if (!adjustItemId || !adjustDelta) { toast.error('Enter a quantity change'); return; }
-    const delta = parseInt(adjustDelta, 10);
-    if (isNaN(delta) || delta === 0) { toast.error('Enter a non-zero quantity'); return; }
+    const delta = Number(adjustDelta);
+    if (!Number.isFinite(delta) || delta === 0) { toast.error('Enter a non-zero quantity'); return; }
     adjustStock.mutate({ id: adjustItemId, data: { delta, reason: adjustReason || undefined } }, {
       onSuccess: () => {
         toast.success(adjustIsKit && delta < 0
@@ -905,7 +906,7 @@ export default function InventoryPage() {
     const quantity = Number(form.quantity);
     if (!Number.isFinite(quantity) || quantity < 0) { toast.error('Quantity must be a non-negative number'); return; }
     const reorderPoint = parseReorderPoint(form.reorderPoint);
-    if (reorderPoint === 'invalid') { toast.error('Reorder point must be a whole number, 0 or more'); return; }
+    if (reorderPoint === 'invalid') { toast.error('Reorder point must be a number, 0 or more'); return; }
     const linked = parseLinkedPartsDraft(form.linkQuantity, form.links, form.linkCostOverride);
     if (!linked.ok) { toast.error(linked.error); return; }
     const data = {
@@ -1962,7 +1963,8 @@ export default function InventoryPage() {
                     <SelectItem value="gal">gal</SelectItem>
                     <SelectItem value="fl oz">fl oz</SelectItem>
                     <SelectItem value="lb">lb</SelectItem>
-                    <SelectItem value="oz">oz</SelectItem>
+                    <SelectItem value="wt oz">wt oz</SelectItem>
+                    <SelectItem value="oz">oz (fluid)</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -1972,13 +1974,14 @@ export default function InventoryPage() {
                   <SelectTrigger data-testid="select-usage-unit"><SelectValue placeholder="Same as unit" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">Same as unit</SelectItem>
-                    <SelectItem value="oz">oz</SelectItem>
                     <SelectItem value="fl oz">fl oz</SelectItem>
+                    <SelectItem value="wt oz">wt oz</SelectItem>
+                    <SelectItem value="oz">oz (fluid)</SelectItem>
                     <SelectItem value="lb">lb</SelectItem>
                     <SelectItem value="gal">gal</SelectItem>
                   </SelectContent>
                 </Select>
-                <p className="text-xs text-muted-foreground">Track use in small amounts. 1 gal = 128 fl oz. Pounds stay pounds.</p>
+                <p className="text-xs text-muted-foreground">Track use in small amounts. 1 gal = 128 fl oz. 16 wt oz = 1 lb. Stored oz stays a fluid ounce.</p>
               </div>
               <div className="space-y-1.5">
                 <label className="text-sm font-medium">Coverage (sq ft per purchase)</label>
@@ -1993,8 +1996,9 @@ export default function InventoryPage() {
                 <Select value={form.applicationRateUnit} onValueChange={applicationRateUnit => setForm(f => ({ ...f, applicationRateUnit }))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="oz">oz</SelectItem>
                     <SelectItem value="fl oz">fl oz</SelectItem>
+                    <SelectItem value="wt oz">wt oz</SelectItem>
+                    <SelectItem value="oz">oz (fluid)</SelectItem>
                     <SelectItem value="lb">lb</SelectItem>
                   </SelectContent>
                 </Select>
@@ -2011,7 +2015,7 @@ export default function InventoryPage() {
               </div>
               <div className="space-y-1.5">
                 <label className="text-sm font-medium">Reorder At</label>
-                <Input type="number" min={0} step={1} title="Reorder when on hand is at or below this number. 0 means only when out of stock." data-testid="input-reorder-point" value={form.reorderPoint} onChange={e => setForm(f => ({ ...f, reorderPoint: e.target.value }))} />
+                <Input type="number" min={0} step="any" title="Reorder when on hand is at or below this number. 0 means only when out of stock." data-testid="input-reorder-point" value={form.reorderPoint} onChange={e => setForm(f => ({ ...f, reorderPoint: e.target.value }))} />
                 <p className="text-xs text-muted-foreground">0 is saved. Reorder only when on hand is at or below it.</p>
               </div>
               <div className="space-y-1.5">
@@ -2295,7 +2299,7 @@ export default function InventoryPage() {
             </div>
             <div className="space-y-1.5">
               <label className="text-sm font-medium">Quantity <span className="text-destructive">*</span></label>
-              <Input type="number" min={1} value={transferForm.quantity} onChange={e => setTransferForm(f => ({ ...f, quantity: e.target.value }))} />
+              <Input type="number" min={0} step="any" value={transferForm.quantity} onChange={e => setTransferForm(f => ({ ...f, quantity: e.target.value }))} />
             </div>
             <div className="space-y-1.5">
               <label className="text-sm font-medium">Reason</label>
@@ -2325,23 +2329,24 @@ export default function InventoryPage() {
             <div className="space-y-1.5">
               <label className="text-sm font-medium">Quantity Change <span className="text-destructive">*</span></label>
               <div className="flex items-center gap-2">
-                <Button variant="outline" size="icon" onClick={() => setLocAdjustDelta(d => String((parseInt(d || '0', 10) - 1)))}>
+                <Button variant="outline" size="icon" onClick={() => setLocAdjustDelta(d => String((Number(d || '0') || 0) - 1))}>
                   <MinusCircle className="w-4 h-4" />
                 </Button>
                 <Input
                   type="number"
+                  step="any"
                   className="text-center font-bold text-lg"
                   value={locAdjustDelta}
                   onChange={e => setLocAdjustDelta(e.target.value)}
                   placeholder="0"
                 />
-                <Button variant="outline" size="icon" onClick={() => setLocAdjustDelta(d => String((parseInt(d || '0', 10) + 1)))}>
+                <Button variant="outline" size="icon" onClick={() => setLocAdjustDelta(d => String((Number(d || '0') || 0) + 1))}>
                   <PlusCircle className="w-4 h-4" />
                 </Button>
               </div>
-              {locAdjustDelta && !isNaN(parseInt(locAdjustDelta, 10)) && (
-                <p className={`text-xs font-medium ${parseInt(locAdjustDelta, 10) > 0 ? 'text-emerald-600' : 'text-destructive'}`}>
-                  {parseInt(locAdjustDelta, 10) > 0 ? `+${locAdjustDelta} units will be added at this location` : `${locAdjustDelta} units will be removed from this location`}
+              {locAdjustDelta && Number.isFinite(Number(locAdjustDelta)) && Number(locAdjustDelta) !== 0 && (
+                <p className={`text-xs font-medium ${Number(locAdjustDelta) > 0 ? 'text-emerald-600' : 'text-destructive'}`}>
+                  {Number(locAdjustDelta) > 0 ? `+${locAdjustDelta} units will be added at this location` : `${locAdjustDelta} units will be removed from this location`}
                 </p>
               )}
             </div>
@@ -2439,12 +2444,13 @@ export default function InventoryPage() {
                 <Button
                   variant="outline"
                   size="icon"
-                  onClick={() => setAdjustDelta(d => String((parseInt(d || '0', 10) - 1)))}
+                  onClick={() => setAdjustDelta(d => String((Number(d || '0') || 0) - 1))}
                 >
                   <MinusCircle className="w-4 h-4" />
                 </Button>
                 <Input
                   type="number"
+                  step="any"
                   className="text-center font-bold text-lg"
                   data-testid="input-adjust-delta"
                   value={adjustDelta}
@@ -2454,14 +2460,14 @@ export default function InventoryPage() {
                 <Button
                   variant="outline"
                   size="icon"
-                  onClick={() => setAdjustDelta(d => String((parseInt(d || '0', 10) + 1)))}
+                  onClick={() => setAdjustDelta(d => String((Number(d || '0') || 0) + 1))}
                 >
                   <PlusCircle className="w-4 h-4" />
                 </Button>
               </div>
-              {adjustDelta && !isNaN(parseInt(adjustDelta, 10)) && (
-                <p className={`text-xs font-medium ${parseInt(adjustDelta, 10) > 0 ? 'text-emerald-600' : 'text-destructive'}`}>
-                  {parseInt(adjustDelta, 10) > 0
+              {adjustDelta && Number.isFinite(Number(adjustDelta)) && Number(adjustDelta) !== 0 && (
+                <p className={`text-xs font-medium ${Number(adjustDelta) > 0 ? 'text-emerald-600' : 'text-destructive'}`}>
+                  {Number(adjustDelta) > 0
                     ? `+${adjustDelta} ${items?.find(item => item.id === adjustItemId)?.unit || 'units'} will be added`
                     : `${adjustDelta} ${items?.find(item => item.id === adjustItemId)?.unit || 'units'} will be removed`}
                 </p>

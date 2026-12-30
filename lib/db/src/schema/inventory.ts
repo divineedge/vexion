@@ -48,8 +48,8 @@ export const inventoryLocationStockTable = pgTable("inventory_location_stock", {
   tenantId: integer("tenant_id").notNull().references(() => tenantsTable.id),
   inventoryItemId: integer("inventory_item_id").notNull().references(() => inventoryItemsTable.id, { onDelete: "cascade" }),
   locationId: integer("location_id").notNull().references(() => inventoryLocationsTable.id, { onDelete: "cascade" }),
-  quantity: integer("quantity").notNull().default(0),
-  reorderPoint: integer("reorder_point").notNull().default(5),
+  quantity: doublePrecision("quantity").notNull().default(0),
+  reorderPoint: doublePrecision("reorder_point").notNull().default(5),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 }, (t) => [
@@ -68,7 +68,7 @@ export const inventoryTransfersTable = pgTable("inventory_transfers", {
   inventoryItemId: integer("inventory_item_id").notNull().references(() => inventoryItemsTable.id),
   fromLocationId: integer("from_location_id").references(() => inventoryLocationsTable.id),
   toLocationId: integer("to_location_id").references(() => inventoryLocationsTable.id),
-  quantity: integer("quantity").notNull(),
+  quantity: doublePrecision("quantity").notNull(),
   reason: text("reason"),
   transferredAt: timestamp("transferred_at", { withTimezone: true }).notNull().defaultNow(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -146,7 +146,7 @@ export const inventoryItemsTable = pgTable("inventory_items", {
    */
   markupPct: real("markup_pct"),
   quantity: doublePrecision("quantity").notNull().default(0),
-  reorderPoint: integer("reorder_point").notNull().default(5),
+  reorderPoint: doublePrecision("reorder_point").notNull().default(5),
   unit: text("unit").notNull().default("each"),
   /** When false, the item stays in inventory but is left out of low-stock and reorder alerts. */
   stockAlerts: boolean("stock_alerts").notNull().default(true),
@@ -186,7 +186,7 @@ export const inventoryItemsTable = pgTable("inventory_items", {
   purchaseSize: doublePrecision("purchase_size"),
   /** gal, fl oz, lb, or another stock unit for the purchase container. */
   purchaseUnit: text("purchase_unit"),
-  /** Small usage unit, such as oz, fl oz, or lb. Gallons and fluid ounces convert. Weight and volume do not. */
+  /** Small usage unit, such as fl oz, wt oz, or lb. Gallons and fluid ounces convert. 16 wt oz = 1 lb. Bare oz stays fluid. Weight and volume do not convert. */
   usageUnit: text("usage_unit"),
   /** Area one purchase unit covers, such as 5000 sq ft per 50 lb bag. */
   coverageAmount: doublePrecision("coverage_amount"),

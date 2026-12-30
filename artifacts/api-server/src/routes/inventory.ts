@@ -8,6 +8,7 @@ import { ensureInventoryKitIdentity } from "../lib/inventoryKitSchema";
 import { linkedPartsByParent, readKitRatio, saveLinkedPartsFromBody, writeLinkedParts, type LinkedPartsView } from "../lib/inventoryKitStore";
 import { consumeInventoryUnits } from "../lib/inventoryCosting";
 import { lowStockItems, parseReorderPoint, readStockAlerts, stockNeedsReorder } from "../lib/reorderPoint";
+import { parseStockDelta } from "../lib/stockQuantity";
 import { eq, and, or, ilike, sql, inArray, ne } from "drizzle-orm";
 import { getTenantId, getUserId } from "../lib/tenantHelper";
 import { applyArrival, isPipeTypeName, parseOptionalAmount, priceWithMarkup, resolveInventorySell } from "../lib/pipeStock";
@@ -617,7 +618,7 @@ router.post("/inventory", requireInventoryMutate, async (req, res): Promise<void
   const qtyInput = quantity == null || quantity === "" ? 0 : parseStockQuantity(quantity);
   if (qtyInput == null) { res.status(400).json({ error: "quantity must be a non-negative number" }); return; }
   const reorder = parseReorderPoint(reorderPoint, 5);
-  if (reorder === "invalid") { res.status(400).json({ error: "Reorder point must be a whole number, 0 or greater" }); return; }
+  if (reorder === "invalid") { res.status(400).json({ error: "Reorder point must be a number, 0 or greater" }); return; }
   const linkedBody = Object.prototype.hasOwnProperty.call(req.body, "linkedParts") ? req.body.linkedParts : undefined;
   let linkedHasComponents = false;
   if (linkedBody !== undefined) {
@@ -918,7 +919,7 @@ router.patch("/inventory/:id", requireInventoryMutate, async (req, res): Promise
   }
   if (reorderPoint !== undefined) {
     const reorder = parseReorderPoint(reorderPoint, 5);
-    if (reorder === "invalid") { res.status(400).json({ error: "Reorder point must be a whole number, 0 or greater" }); return; }
+    if (reorder === "invalid") { res.status(400).json({ error: "Reorder point must be a number, 0 or greater" }); return; }
     updates.reorderPoint = reorder;
   }
   const linkedBody = Object.prototype.hasOwnProperty.call(req.body, "linkedParts") ? req.body.linkedParts : undefined;
@@ -1095,7 +1096,7 @@ router.post("/inventory/:id/adjust-stock", requireInventoryMutate, async (req, r
   const id = parseInt(rawId, 10);
   if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
 
-  const delta = parseSafeInt(req.body.delta, NaN);
+  const delta = parseStockDelta(req.body.delta) ?? NaN;
   const [existing] = await db.select().from(inventoryItemsTable)
     .where(and(eq(inventoryItemsTable.id, id), eq(inventoryItemsTable.tenantId, tenantId)));
   if (!existing) { res.status(404).json({ error: "Not found" }); return; }
@@ -1110,8 +1111,8 @@ router.post("/inventory/:id/adjust-stock", requireInventoryMutate, async (req, r
   if (delta < 0) {
     const kit = await readKitRatio(db, tenantId, id);
     if (kit) {
-      if (!Number.isInteger(delta)) {
-        res.status(400).json({ error: "delta must be a non-zero integer" });
+      if (!Number.isFinite(delta) || delta === 0) {
+        res.status(400).json({ error: "delta must be a non-zero number" });
         return;
       }
       try {

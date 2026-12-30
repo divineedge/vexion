@@ -784,6 +784,8 @@ export default function ChemicalsPage() {
                         <SelectItem value="gal">gal</SelectItem>
                         <SelectItem value="fl oz">fl oz</SelectItem>
                         <SelectItem value="lb">lb</SelectItem>
+                        <SelectItem value="wt oz">wt oz</SelectItem>
+                        <SelectItem value="oz">oz (fluid)</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -792,8 +794,9 @@ export default function ChemicalsPage() {
                     <Select value={prodForm.usageUnit} onValueChange={usageUnit => setProdForm(f => ({ ...f, usageUnit, unit: usageUnit }))}>
                       <SelectTrigger data-testid="select-chemical-usage-unit"><SelectValue /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="oz">oz</SelectItem>
                         <SelectItem value="fl oz">fl oz</SelectItem>
+                        <SelectItem value="wt oz">wt oz</SelectItem>
+                        <SelectItem value="oz">oz (fluid)</SelectItem>
                         <SelectItem value="lb">lb</SelectItem>
                         <SelectItem value="gal">gal</SelectItem>
                       </SelectContent>
@@ -812,8 +815,9 @@ export default function ChemicalsPage() {
                     <Select value={prodForm.applicationRateUnit} onValueChange={applicationRateUnit => setProdForm(f => ({ ...f, applicationRateUnit }))}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="oz">oz</SelectItem>
                         <SelectItem value="fl oz">fl oz</SelectItem>
+                        <SelectItem value="wt oz">wt oz</SelectItem>
+                        <SelectItem value="oz">oz (fluid)</SelectItem>
                         <SelectItem value="lb">lb</SelectItem>
                       </SelectContent>
                     </Select>
@@ -821,7 +825,7 @@ export default function ChemicalsPage() {
                 </div>
                 <div className="space-y-1.5">
                   <label className="text-sm font-medium">Inventory chemical</label>
-                  <p className="text-xs text-muted-foreground">Optional. A linked product draws from that inventory item when it is sprayed. Ounces and gallons convert (128 fl oz = 1 gallon). Pounds stay in pounds and are not converted to volume.</p>
+                  <p className="text-xs text-muted-foreground">Optional. A linked product draws from that inventory item when it is sprayed. 1 gal = 128 fl oz. 16 wt oz = 1 lb. Stored oz stays a fluid ounce. Weight is not converted to volume.</p>
                   <Select value={prodForm.inventoryItemId || 'none'} onValueChange={value => setProdForm(current => ({ ...current, inventoryItemId: value === 'none' ? '' : value }))}>
                     <SelectTrigger data-testid="select-inventory-chemical" title="Inventory item this spray product draws from"><SelectValue placeholder="Not linked" /></SelectTrigger>
                     <SelectContent>
@@ -844,8 +848,9 @@ export default function ChemicalsPage() {
                     <Select value={prodForm.unit} onValueChange={v => setProdForm(f => ({ ...f, unit: v }))}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="oz">oz</SelectItem>
                         <SelectItem value="fl oz">fl oz</SelectItem>
+                        <SelectItem value="wt oz">wt oz</SelectItem>
+                        <SelectItem value="oz">oz (fluid)</SelectItem>
                         <SelectItem value="lb">lb</SelectItem>
                         <SelectItem value="gal">gal</SelectItem>
                         <SelectItem value="l">L</SelectItem>
@@ -1023,8 +1028,9 @@ export default function ChemicalsPage() {
                         <Select value={item.ratioUnit} onValueChange={v => setMixItems(items => items.map((x, j) => j === i ? { ...x, ratioUnit: v } : x))}>
                           <SelectTrigger className="h-8 text-sm"><SelectValue /></SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="oz">oz</SelectItem>
                             <SelectItem value="fl oz">fl oz</SelectItem>
+                            <SelectItem value="wt oz">wt oz</SelectItem>
+                            <SelectItem value="oz">oz (fluid)</SelectItem>
                             <SelectItem value="lb">lb</SelectItem>
                           </SelectContent>
                         </Select>

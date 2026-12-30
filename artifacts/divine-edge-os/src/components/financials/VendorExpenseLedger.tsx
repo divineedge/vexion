@@ -588,7 +588,7 @@ function ExpenseForm({ editing, defaults, vendors,categories,categoryName, inven
         if (!r.itemId) { toast.error(`Inventory row ${n}: choose an item`); return; }
         if (locationRequired && !r.locationId) { toast.error(`Inventory row ${n}: choose a receiving location`); return; }
         const qty = Number(r.quantity);
-        if (!Number.isInteger(qty) || qty <= 0) { toast.error(`Inventory row ${n}: quantity must be a whole number above 0`); return; }
+        if (!Number.isFinite(qty) || qty <= 0) { toast.error(`Inventory row ${n}: quantity must be greater than 0`); return; }
         const cost = Number(r.costPrice);
         if (r.costPrice.trim() === '' || !Number.isFinite(cost) || cost < 0) { toast.error(`Inventory row ${n}: unit cost must be 0 or more`); return; }
         let markup: number | undefined;
@@ -794,7 +794,7 @@ function ExpenseForm({ editing, defaults, vendors,categories,categoryName, inven
                   </SelectContent>
                 </Select>
                 <div className="grid grid-cols-2 gap-2">
-                  <Input type="number" min={1} step={1} className="h-8 text-xs" placeholder="Quantity" value={r.quantity} onChange={e => patchReceipt(r.key, { quantity: e.target.value })} data-testid={`input-receipt-qty-${i}`} />
+                  <Input type="number" min={0} step="any" className="h-8 text-xs" placeholder="Quantity" value={r.quantity} onChange={e => patchReceipt(r.key, { quantity: e.target.value })} data-testid={`input-receipt-qty-${i}`} />
                   <Input type="number" min={0} step="0.01" className="h-8 text-xs" placeholder="Unit cost" value={r.costPrice} onChange={e => patchReceipt(r.key, { costPrice: e.target.value })} data-testid={`input-receipt-cost-${i}`} />
                 </div>
                 <label className="flex items-center gap-2 text-xs">

@@ -228,4 +228,9 @@ describe("inventory duplicate", () => {
     expect(shown(rows, pipe.id)).toBe(36);
     expect(shown(rows, shared.id)).toBe(36);
   });
+
+  it("adjusts stock by a partial pound", () => {
+    expect(applyQuantityDelta(12.5, -0.25)).toEqual({ ok: true, quantity: 12.25 });
+    expect(applyQuantityDelta(12.5, 0)).toEqual({ ok: false, error: "delta must be a non-zero number" });
+  });
 });

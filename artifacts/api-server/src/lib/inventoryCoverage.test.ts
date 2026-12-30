@@ -8,7 +8,7 @@ describe("inventory coverage", () => {
     expect(convertStockAmount(2.5, "gal", "fl oz")).toEqual({ ok: true, amount: 320, unit: "oz" });
     const cross = convertStockAmount(50, "lb", "gal");
     expect(cross.ok).toBe(false);
-    if (!cross.ok) expect(cross.message).toContain("Pounds cannot be converted");
+    if (!cross.ok) expect(cross.message).toContain("Pounds and weight ounces cannot be converted");
   });
 
   it("reads lawn size from quoting measurements before property size", () => {
@@ -79,6 +79,39 @@ describe("inventory coverage", () => {
       purchaseSize: 50,
       purchaseUnit: "lb",
       usageUnit: "fl oz",
-    }))).toBe("Pounds cannot be converted to gallons or ounces.");
+    }))).toBe("Pounds and weight ounces cannot be converted to gallons or fluid ounces.");
+  });
+
+  it("converts weight ounces to pounds and keeps bare oz as fluid ounces", () => {
+    expect(convertStockAmount(16, "wt oz", "lb")).toEqual({ ok: true, amount: 1, unit: "lb" });
+    expect(convertStockAmount(1, "lb", "weight oz")).toEqual({ ok: true, amount: 16, unit: "wt oz" });
+    expect(convertStockAmount(16, "oz", "lb").ok).toBe(false);
+    expect(convertStockAmount(1, "wt oz", "fl oz").ok).toBe(false);
+    expect(coverageFieldError(readCoverageFields({
+      purchaseSize: 1,
+      purchaseUnit: "lb",
+      usageUnit: "wt oz",
+      applicationRate: 8,
+      applicationRateUnit: "wt oz",
+    }))).toBeNull();
+    const estimated = estimateCoverage({
+      lawn: { sqft: 2000, source: "property size" },
+      fields: readCoverageFields({
+        purchaseSize: 1,
+        purchaseUnit: "lb",
+        usageUnit: "wt oz",
+        applicationRate: 8,
+        applicationRateUnit: "wt oz",
+        applicationRateArea: 1000,
+        applicationRateAreaUnit: "sqft",
+      }),
+      onHand: 32,
+      stockUnit: "wt oz",
+      reorderPoint: 4,
+    });
+    expect(estimated.ok).toBe(true);
+    if (!estimated.ok) return;
+    expect(estimated.estimate.neededUsage).toBe(16);
+    expect(estimated.estimate.neededPurchase).toBe(1);
   });
 });

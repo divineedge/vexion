@@ -41,6 +41,11 @@ export async function installInventoryCostSchema(){
  await db.execute(sql`ALTER TABLE inventory_items ALTER COLUMN quantity TYPE double precision USING quantity::double precision`);
  await db.execute(sql`ALTER TABLE inventory_cost_lots ALTER COLUMN received_quantity TYPE double precision USING received_quantity::double precision`);
  await db.execute(sql`ALTER TABLE inventory_cost_lots ALTER COLUMN remaining_quantity TYPE double precision USING remaining_quantity::double precision`);
+ // Existing whole-number reorder points and location quantities stay the same numbers.
+ await db.execute(sql`ALTER TABLE inventory_items ALTER COLUMN reorder_point TYPE double precision USING reorder_point::double precision`);
+ await db.execute(sql`ALTER TABLE inventory_location_stock ALTER COLUMN quantity TYPE double precision USING quantity::double precision`);
+ await db.execute(sql`ALTER TABLE inventory_location_stock ALTER COLUMN reorder_point TYPE double precision USING reorder_point::double precision`);
+ await db.execute(sql`ALTER TABLE inventory_transfers ALTER COLUMN quantity TYPE double precision USING quantity::double precision`);
  await db.execute(sql.raw(`CREATE OR REPLACE FUNCTION inventory_cost_layers() RETURNS trigger LANGUAGE plpgsql AS $$
  DECLARE balance numeric; delta numeric; remaining numeric; taking numeric; lot record; highest double precision;
  BEGIN
@@ -316,7 +321,8 @@ async function commitLinkedUse(tx:HrDb,input:CommitUse){
 
 /** Replace the desired used quantity, not a delta; repeated submits cannot consume twice. */
 export async function setJobPart(tenantId:number,jobId:number,itemId:number,quantity:number):Promise<typeof jobsTable.$inferSelect>{
- if(!Number.isSafeInteger(quantity)||quantity<0||quantity>1000000)fail('Enter a whole-number supply quantity from 0 to 1,000,000');
+ if(!Number.isFinite(quantity)||quantity<0||quantity>1000000)fail('Enter a supply quantity from 0 to 1,000,000');
+ quantity=Math.round(quantity*1_000_000)/1_000_000;
  await installInventoryKitSchema();
  const job=await db.transaction(tx=>commitLinkedUse(tx,{tenantId,itemId,quantity,jobId,blueprintId:null,adjustmentId:null,reasonLabel:`Job #${jobId} supplies`}));
  if(job==null)fail('Job not found',404);

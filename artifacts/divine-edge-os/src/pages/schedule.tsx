@@ -2966,7 +2966,8 @@ export default function SchedulePage() {
                               <div className="flex items-center gap-1">
                                 <input
                                   type="number"
-                                  min={1}
+                                  min={0}
+                                  step="any"
                                   title={item.unit === 'ft' ? 'Feet to sell' : 'Quantity to add'}
                                   className="w-14 text-xs border rounded px-1.5 py-1 text-right"
                                   value={partQtys[item.id] ?? '1'}
@@ -2980,7 +2981,7 @@ export default function SchedulePage() {
                                   disabled={addJobPart.isPending}
                                   onClick={() => {
                                     if (!selectedJobId) return;
-                                    const qty = parseInt(partQtys[item.id] ?? '1', 10);
+                                    const qty = Number(partQtys[item.id] ?? '1');
                                     if (isNaN(qty) || qty <= 0) { toast.error('Enter a valid quantity'); return; }
                                     addJobPart.mutate(
                                       { id: selectedJobId, data: { inventoryItemId: item.id, quantity: qty } },
@@ -3227,7 +3228,8 @@ export default function SchedulePage() {
                               <div className="flex items-center gap-1">
                                 <input
                                   type="number"
-                                  min={1}
+                                  min={0}
+                                  step="any"
                                   title="Quantity needed"
                                   className="w-14 text-xs border rounded px-1.5 py-1 text-right"
                                   value={supplyQtys[item.id] ?? '1'}
@@ -3796,8 +3798,9 @@ export default function SchedulePage() {
                   <SelectTrigger title="Select volume unit"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="gal">Gallons</SelectItem>
-                    <SelectItem value="oz">Oz</SelectItem>
                     <SelectItem value="fl oz">Fl Oz</SelectItem>
+                    <SelectItem value="wt oz">Wt Oz</SelectItem>
+                    <SelectItem value="oz">Oz (fluid)</SelectItem>
                     <SelectItem value="lb">Lbs</SelectItem>
                     <SelectItem value="l">Liters</SelectItem>
                   </SelectContent>

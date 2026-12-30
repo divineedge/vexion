@@ -6,11 +6,9 @@
 export function parseReorderPoint(value: unknown, fallback = 5): number | "invalid" {
   if (value === undefined || value === null) return fallback;
   if (typeof value === "string" && value.trim() === "") return fallback;
-  const text = typeof value === "number" ? String(value) : String(value).trim();
-  if (!/^(?:0|[1-9]\d*)$/.test(text)) return "invalid";
-  const n = Number(text);
-  if (!Number.isSafeInteger(n) || n < 0) return "invalid";
-  return n;
+  const n = typeof value === "number" ? value : Number(String(value).trim());
+  if (!Number.isFinite(n) || n < 0) return "invalid";
+  return Math.round(n * 1_000_000) / 1_000_000;
 }
 
 /**

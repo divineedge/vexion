@@ -212,6 +212,9 @@ describe("reorder point of 0", () => {
     expect(parseReorderPoint(0)).toBe(0);
     expect(parseReorderPoint("0")).toBe(0);
     expect(parseReorderPoint("")).toBe(5);
+    expect(parseReorderPoint("0.25")).toBe(0.25);
+    expect(parseReorderPoint("12.5")).toBe(12.5);
+    expect(parseReorderPoint("12.5")).toBe(apiReorderPoint("12.5"));
     expect(parseReorderPoint(0)).toBe(apiReorderPoint(0));
     expect(parseReorderPoint("")).toBe(apiReorderPoint(""));
     expect(stockNeedsReorder(0, 0)).toBe(true);

@@ -15,6 +15,7 @@ import {
 import { invoiceBalance } from "./customerCredit";
 import { presentAutopay, readCustomerAutopay } from "./autopayStore";
 import { invoiceTermsView, matchesDueFilter, readDueFilter } from "./vendorInvoiceTerms";
+import { invoiceMatchesLinkedInventory, readInventoryListFilter } from "./invoiceIntakeInventory";
 import {
   endBoundSql,
   JOB_LIST_STATUSES,
@@ -429,11 +430,17 @@ export async function listInvoiceIntakeForBookkeeper(
       });
       return { row, terms };
     }).filter((item) => matchesDueFilter(item.terms, filter));
-    const total = matched.length;
-    const pageRows = matched.slice(page.offset, page.offset + page.limit);
-    const ids = pageRows.map((item) => String(item.row.id));
+    const inventory = readInventoryListFilter(change);
     const { invoiceIntakeLines } = await import("./vendorInvoiceHistory");
-    const lines = await invoiceIntakeLines(tenantId, ids, dollars);
+    const candidateIds = matched.map((item) => String(item.row.id));
+    const candidateLines = inventory ? await invoiceIntakeLines(tenantId, candidateIds, dollars) : null;
+    const filtered = inventory
+      ? matched.filter((item) => invoiceMatchesLinkedInventory(candidateLines?.get(String(item.row.id)) ?? [], inventory))
+      : matched;
+    const total = filtered.length;
+    const pageRows = filtered.slice(page.offset, page.offset + page.limit);
+    const ids = pageRows.map((item) => String(item.row.id));
+    const lines = candidateLines ?? await invoiceIntakeLines(tenantId, ids, dollars);
     const records = pageRows.map(({ row, terms }) => ({
       id: row.id,
       invoiceNumber: row.invoiceNumber ?? null,

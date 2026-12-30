@@ -11,6 +11,7 @@ import { bytesFromDataUrl, detectInvoiceFile, fuelCapacityCheck, invoiceDataUrl,
 import { vendorNameFromPdf } from "../lib/vendorInvoiceOcr";
 import { InvoiceHistoryError, deleteVendorInvoice, findDuplicateInvoices, listVendorInvoices, rememberInvoiceExpense, updateVendorInvoice, viewVendorInvoice } from "../lib/vendorInvoiceHistory";
 import { readDueFilter } from "../lib/vendorInvoiceTerms";
+import { readInventoryListFilter, readInventorySearchQuery, searchInvoiceIntakeInventory } from "../lib/invoiceIntakeInventory";
 import { InventoryReceiptError, createInventoryPartFromInvoiceLine, createInventoryReceipt, linkInvoiceLineToInventory, listInventoryReceipts, receiptAppliedStock, receiveInventoryReceipt } from "../lib/inventoryReceipts";
 
 const invoiceUpload = multer({
@@ -175,7 +176,11 @@ router.get("/vendor-documents", async (req, res): Promise<void> => {
   const companyId = await office(req, res);
   if (companyId == null) return;
   try {
-    res.json(await listVendorInvoices(companyId, { dollars: true, filter: readDueFilter(req.query as Record<string, unknown>) }));
+    res.json(await listVendorInvoices(companyId, {
+      dollars: true,
+      filter: readDueFilter(req.query as Record<string, unknown>),
+      inventory: readInventoryListFilter(req.query as Record<string, unknown>),
+    }));
   } catch (error) {
     if (schemaNotReady(error)) {
       res.status(503).json({ error: SCHEMA_NOT_READY });
@@ -184,6 +189,34 @@ router.get("/vendor-documents", async (req, res): Promise<void> => {
     const log = (req as Request & { log?: { error: (obj: unknown, msg?: string) => void } }).log;
     log?.error({ err: error }, "Vendor invoice list failed");
     res.status(500).json({ error: "Could not load uploaded invoices." });
+  }
+});
+
+router.get("/vendor-documents/inventory-search", async (req, res): Promise<void> => {
+  const companyId = await office(req, res);
+  if (companyId == null) return;
+  try {
+    const query = req.query as Record<string, unknown>;
+    const selected = Number(query.id);
+    const page = Number(query.page);
+    const limit = Number(query.limit);
+    res.json(await searchInvoiceIntakeInventory(companyId, {
+      q: readInventorySearchQuery(query),
+      id: Number.isInteger(selected) && selected > 0 ? selected : undefined,
+      page: Number.isInteger(page) && page > 0 ? page : undefined,
+      limit: Number.isInteger(limit) && limit > 0 ? limit : undefined,
+      suggestName: typeof query.suggestName === "string" ? query.suggestName : undefined,
+      suggestSku: typeof query.suggestSku === "string" ? query.suggestSku : undefined,
+      dollars: true,
+    }));
+  } catch (error) {
+    if (schemaNotReady(error)) {
+      res.status(503).json({ error: SCHEMA_NOT_READY });
+      return;
+    }
+    const log = (req as Request & { log?: { error: (obj: unknown, msg?: string) => void } }).log;
+    log?.error({ err: error }, "Vendor invoice inventory search failed");
+    res.status(500).json({ error: "Could not search inventory." });
   }
 });
 

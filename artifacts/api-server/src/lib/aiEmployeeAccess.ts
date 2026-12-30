@@ -228,7 +228,7 @@ export const AI_AREAS: ReadonlyArray<{
     draft: "ai.draftWrite.reports",
   },
   catalogArea("vendors", "Vendors", "Vendor name and category. Phone numbers stay off.", "Vendors"),
-  catalogArea("invoiceIntake", "Invoice intake", "Uploaded vendor invoices, including history, line items, and payment status.", "Vendors", "Invoice totals are included."),
+  catalogArea("invoiceIntake", "Invoice intake", "Uploaded vendor invoices, including history, line items, payment status, and inventory search to link a line.", "Vendors", "Invoice totals are included."),
   {
     id: "campaigns",
     label: "Campaigns",

@@ -764,7 +764,17 @@ export async function saveDraft(input: {
     payload: input.payload,
     targetId: input.targetId,
   }).returning();
-  if (!autoAdd) return present(created);
+  if (!autoAdd) {
+    const pending = present(created);
+    const { notifyPendingAiDraft } = await import("./aiDraftAlerts");
+    void notifyPendingAiDraft({
+      tenantId: input.tenantId,
+      draftId: pending.id,
+      kind: pending.kind,
+      payload: pending.payload,
+    });
+    return pending;
+  }
   return approveDraft(input.tenantId, created.id, input.reviewerId ?? input.employeeId);
 }
 

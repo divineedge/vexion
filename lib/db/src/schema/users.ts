@@ -20,6 +20,8 @@ export const usersTable = pgTable("users", {
   hourlyRate: real("hourly_rate"),
   /** Date this team member was hired. */
   hireDate: timestamp("hire_date", { withTimezone: true }),
+  /** When true, a pending AI draft opens the staff alert popup. The top banner still shows either way. */
+  aiDraftAlertPopup: boolean("ai_draft_alert_popup").notNull().default(true),
   /** Pesticide applicator license number. Required before the user can be assigned to a chemical application job. */
   applicatorLicense: text("applicator_license"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

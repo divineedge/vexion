@@ -380,7 +380,7 @@ export async function rainWarnings(tenantId: number, timeZone: string, threshold
   return tasks;
 }
 
-function draftAlertTitle(kind: string, payload: Record<string, unknown>): string {
+export function draftAlertTitle(kind: string, payload: Record<string, unknown>): string {
   const name = typeof payload.name === "string" ? payload.name.trim() : "";
   const description = typeof payload.description === "string" ? payload.description.trim() : "";
   const title = typeof payload.title === "string" ? payload.title.trim() : "";

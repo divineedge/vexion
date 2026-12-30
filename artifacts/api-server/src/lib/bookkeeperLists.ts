@@ -23,6 +23,7 @@ import {
   startBoundSql,
   tenantTimeZone,
 } from "./aiEmployeeListFilters";
+import { staffVisibleRecord, wantsPage } from "./staffVisibleRecord";
 
 export const INVOICE_LIST_STATUSES = ["draft", "sent", "paid", "overdue"] as const;
 
@@ -78,36 +79,16 @@ export function jobIsRecurring(job: {
   return Boolean(job.recurrenceRule || job.recurrenceParentId || job.planId);
 }
 
-export function presentJob(job: {
-  id: number;
-  title: string;
-  status: string;
-  scheduledAt: Date;
-  completedAt: Date | null;
-  customerId: number | null;
-  serviceId: number | null;
-  lineItems?: unknown;
-  totalAmount: number;
-  planId: number | null;
-  invoiceId: number | null;
-  recurrenceRule?: unknown;
-  recurrenceParentId?: number | null;
-}, dollars: boolean): Record<string, unknown> {
+export function presentJob(job: typeof jobsTable.$inferSelect, dollars: boolean): Record<string, unknown> {
   const recurring = jobIsRecurring(job);
-  return {
-    id: job.id,
-    title: job.title,
-    status: job.status,
-    scheduledAt: job.scheduledAt.toISOString(),
-    completedAt: job.completedAt ? job.completedAt.toISOString() : null,
-    customerId: job.customerId,
+  return staffVisibleRecord({
+    ...(job as unknown as Record<string, unknown>),
     serviceIds: jobServiceIds(job),
     billingKind: recurring ? "recurring" : "one_time",
-    planId: job.planId,
     invoiced: job.invoiceId != null,
-    invoiceId: job.invoiceId,
-    ...(dollars ? { amount: job.totalAmount, totalAmount: job.totalAmount } : {}),
-  };
+    amount: job.totalAmount,
+    totalAmount: job.totalAmount,
+  }, dollars);
 }
 
 export function invoiceAmountPaid(invoice: {
@@ -123,44 +104,21 @@ export function invoiceAmountPaid(invoice: {
   return Number(invoice.creditApplied ?? 0) + Number(invoice.depositApplied ?? 0);
 }
 
-export function presentInvoiceLine(line: unknown): { service: string | null; serviceId: number | null; amount: number | null; description: string | null } {
-  const row = line && typeof line === "object" ? line as Record<string, unknown> : {};
-  const amount = typeof row.total === "number" ? row.total : typeof row.amount === "number" ? row.amount : null;
-  return {
-    service: typeof row.serviceName === "string" ? row.serviceName : typeof row.description === "string" ? row.description : null,
-    serviceId: idValue(row.serviceId) ?? null,
-    amount,
-    description: typeof row.description === "string" ? row.description : null,
-  };
-}
-
 export function presentInvoice(invoice: typeof invoicesTable.$inferSelect, dollars: boolean, customerName?: string | null): Record<string, unknown> {
   const amountPaid = invoiceAmountPaid(invoice);
   const balance = invoiceBalance(invoice);
-  const data: Record<string, unknown> = {
-    id: invoice.id,
-    invoiceNumber: invoice.invoiceNumber,
-    customerId: invoice.customerId,
+  return staffVisibleRecord({
+    ...(invoice as unknown as Record<string, unknown>),
     customer: customerName ?? null,
     customerName: customerName ?? null,
     issueDate: invoice.invoiceDate ?? invoice.createdAt.toISOString().slice(0, 10),
-    dueDate: invoice.dueDate ? invoice.dueDate.toISOString() : null,
-    status: invoice.status,
-    jobId: invoice.jobId,
-    viewCount: invoice.viewCount ?? 0,
-    firstViewedAt: invoice.firstViewedAt ? invoice.firstViewedAt.toISOString() : null,
-    lastViewedAt: invoice.lastViewedAt ? invoice.lastViewedAt.toISOString() : null,
-  };
-  if (dollars) {
-    data.lineItems = (Array.isArray(invoice.lineItems) ? invoice.lineItems : []).map(presentInvoiceLine);
-    data.amountPaid = amountPaid;
-    data.balance = balance;
-    data.balanceDue = balance;
-    data.lateFee = invoice.lateFeeAmount ?? 0;
-    data.interest = invoice.interestAmount ?? 0;
-    data.total = invoice.total;
-  }
-  return data;
+    lineItems: Array.isArray(invoice.lineItems) ? invoice.lineItems : [],
+    amountPaid,
+    balance,
+    balanceDue: balance,
+    lateFee: invoice.lateFeeAmount ?? 0,
+    interest: invoice.interestAmount ?? 0,
+  }, dollars);
 }
 
 export async function listJobsForBookkeeper(
@@ -175,7 +133,7 @@ export async function listJobsForBookkeeper(
     endDate: change?.completedEndDate ?? change?.completedTo,
   }, JOB_LIST_STATUSES);
   if (!completed.ok) return { ok: false, status: 400, error: completed.error };
-  const page = readPage(change);
+  const page = wantsPage(change) ? readPage(change) : null;
   const { status, start, end } = parsed.filters;
   let where = and(eq(jobsTable.tenantId, tenantId), isNull(jobsTable.archivedAt));
   if (status) where = and(where, eq(jobsTable.status, status));
@@ -199,8 +157,10 @@ export async function listJobsForBookkeeper(
     if (completed.filters.end) where = and(where, endBoundSql(jobsTable.completedAt, completed.filters.end, zone));
   }
   const [totalRow] = await db.select({ n: count() }).from(jobsTable).where(where);
-  const rows = await db.select().from(jobsTable).where(where).orderBy(desc(jobsTable.scheduledAt)).limit(page.limit).offset(page.offset);
-  return { ok: true, data: pageResult(rows.map((row) => presentJob(row, dollars)), Number(totalRow?.n ?? 0), page) };
+  const query = db.select().from(jobsTable).where(where).orderBy(desc(jobsTable.scheduledAt));
+  const rows = page ? await query.limit(page.limit).offset(page.offset) : await query;
+  const records = rows.map((row) => presentJob(row, dollars));
+  return { ok: true, data: page ? pageResult(records, Number(totalRow?.n ?? 0), page) : { records, total: Number(totalRow?.n ?? 0) } };
 }
 
 export async function listInvoicesForBookkeeper(
@@ -210,7 +170,7 @@ export async function listInvoicesForBookkeeper(
 ): Promise<{ ok: true; data: Record<string, unknown> } | { ok: false; status: number; error: string }> {
   const parsed = parseListFilters(change, INVOICE_LIST_STATUSES);
   if (!parsed.ok) return { ok: false, status: 400, error: parsed.error };
-  const page = readPage(change);
+  const page = wantsPage(change) ? readPage(change) : null;
   let where = and(eq(invoicesTable.tenantId, tenantId), isNull(invoicesTable.archivedAt));
   if (parsed.filters.status) where = and(where, eq(invoicesTable.status, parsed.filters.status));
   const customerId = idValue(change?.customerId);
@@ -221,18 +181,18 @@ export async function listInvoicesForBookkeeper(
     if (parsed.filters.end) where = and(where, endBoundSql(sql`COALESCE(${invoicesTable.invoiceDate}::timestamp, ${invoicesTable.createdAt})`, parsed.filters.end, zone));
   }
   const [totalRow] = await db.select({ n: count() }).from(invoicesTable).where(where);
-  const rows = await db.select({
+  const query = db.select({
     invoice: invoicesTable,
     customerName: customersTable.name,
   }).from(invoicesTable)
     .leftJoin(customersTable, eq(invoicesTable.customerId, customersTable.id))
     .where(where)
-    .orderBy(desc(invoicesTable.createdAt))
-    .limit(page.limit)
-    .offset(page.offset);
+    .orderBy(desc(invoicesTable.createdAt));
+  const rows = page ? await query.limit(page.limit).offset(page.offset) : await query;
+  const records = rows.map((row) => presentInvoice(row.invoice, dollars, row.customerName));
   return {
     ok: true,
-    data: pageResult(rows.map((row) => presentInvoice(row.invoice, dollars, row.customerName)), Number(totalRow?.n ?? 0), page),
+    data: page ? pageResult(records, Number(totalRow?.n ?? 0), page) : { records, total: Number(totalRow?.n ?? 0) },
   };
 }
 
@@ -290,7 +250,7 @@ export async function listPropertiesForAi(
   change?: Record<string, unknown>,
   options: { includePin?: boolean } = {},
 ): Promise<Record<string, unknown>> {
-  const page = readPage(change);
+  const page = wantsPage(change) ? readPage(change) : null;
   const customerId = idValue(change?.customerId);
   const search = propertySearch(change?.q ?? change?.search ?? change?.address);
   const filters = [
@@ -308,19 +268,15 @@ export async function listPropertiesForAi(
   }
   const where = and(...filters);
   const [totalRow] = await db.select({ n: count() }).from(propertiesTable).where(where);
-  const rows = await db.select({
-    id: propertiesTable.id,
-    customerId: propertiesTable.customerId,
-    address: propertiesTable.address,
-    nickname: propertiesTable.nickname,
-    city: propertiesTable.city,
-    lat: propertiesTable.lat,
-    lng: propertiesTable.lng,
-  }).from(propertiesTable).where(where).orderBy(propertiesTable.id).limit(page.limit).offset(page.offset);
-  const records = rows.map((row) => options.includePin
-    ? row
-    : { id: row.id, customerId: row.customerId, address: row.address, nickname: row.nickname, city: row.city });
-  return pageResult(records, Number(totalRow?.n ?? 0), page);
+  const query = db.select().from(propertiesTable).where(where).orderBy(propertiesTable.id);
+  const rows = page ? await query.limit(page.limit).offset(page.offset) : await query;
+  const records = rows.map((row) => {
+    const visible = staffVisibleRecord(row as unknown as Record<string, unknown>, true);
+    if (options.includePin !== false) return visible;
+    const { lat: _lat, lng: _lng, ...rest } = visible;
+    return rest;
+  });
+  return page ? pageResult(records, Number(totalRow?.n ?? 0), page) : { records, total: Number(totalRow?.n ?? 0) };
 }
 
 export async function listCustomersForBookkeeper(
@@ -330,7 +286,7 @@ export async function listCustomersForBookkeeper(
   grants?: Record<string, boolean>,
 ): Promise<Record<string, unknown>> {
   const { presentAiCustomer } = await import("./aiCustomerRecord");
-  const page = readPage(change);
+  const page = wantsPage(change) ? readPage(change) : null;
   const where = and(
     eq(customersTable.tenantId, tenantId),
     eq(customersTable.recordKind, "customer"),
@@ -338,39 +294,32 @@ export async function listCustomersForBookkeeper(
     isNull(customersTable.mergedIntoCustomerId),
   );
   const [totalRow] = await db.select({ n: count() }).from(customersTable).where(where);
-  const rows = await db.select({ id: customersTable.id }).from(customersTable).where(where)
-    .orderBy(customersTable.id).limit(page.limit).offset(page.offset);
+  const query = db.select({ id: customersTable.id }).from(customersTable).where(where).orderBy(customersTable.id);
+  const rows = page ? await query.limit(page.limit).offset(page.offset) : await query;
   const records = [];
   for (const row of rows) {
     const presented = await presentAiCustomer(tenantId, row.id, { grants, dollars, related: false, recordKind: "customer" });
     if (presented) records.push(presented);
   }
-  return pageResult(records, Number(totalRow?.n ?? 0), page);
+  return page ? pageResult(records, Number(totalRow?.n ?? 0), page) : { records, total: Number(totalRow?.n ?? 0) };
 }
 
 export async function listServicesForBookkeeper(
   tenantId: number,
   change?: Record<string, unknown>,
+  dollars = false,
 ): Promise<Record<string, unknown>> {
-  const page = readPage(change);
+  const page = wantsPage(change) ? readPage(change) : null;
   const where = eq(servicesTable.tenantId, tenantId);
   const [totalRow] = await db.select({ n: count() }).from(servicesTable).where(where);
-  const rows = await db.select({
-    id: servicesTable.id,
-    name: servicesTable.name,
-    category: servicesTable.category,
-    description: servicesTable.description,
-    isActive: servicesTable.isActive,
-  }).from(servicesTable).where(where).orderBy(servicesTable.id).limit(page.limit).offset(page.offset);
-  return pageResult(rows.map((row) => ({
-    id: row.id,
-    name: row.name,
+  const query = db.select().from(servicesTable).where(where).orderBy(servicesTable.id);
+  const rows = page ? await query.limit(page.limit).offset(page.offset) : await query;
+  const records = rows.map((row) => staffVisibleRecord({
+    ...(row as unknown as Record<string, unknown>),
     parentCategory: row.category,
-    category: row.category,
-    description: row.description,
     active: row.isActive,
-    isActive: row.isActive,
-  })), Number(totalRow?.n ?? 0), page);
+  }, dollars));
+  return page ? pageResult(records, Number(totalRow?.n ?? 0), page) : { records, total: Number(totalRow?.n ?? 0) };
 }
 
 export async function listPlansForBookkeeper(
@@ -378,34 +327,26 @@ export async function listPlansForBookkeeper(
   dollars: boolean,
   change?: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
-  const page = readPage(change);
+  const page = wantsPage(change) ? readPage(change) : null;
   const templateWhere = eq(planTemplatesTable.tenantId, tenantId);
   const soldWhere = eq(customerPlansTable.tenantId, tenantId);
   const [templateTotal] = await db.select({ n: count() }).from(planTemplatesTable).where(templateWhere);
   const [soldTotal] = await db.select({ n: count() }).from(customerPlansTable).where(soldWhere);
-  const templates = await db.select({
-    id: planTemplatesTable.id, name: planTemplatesTable.name, billingCycle: planTemplatesTable.billingCycle, price: planTemplatesTable.price,
-  }).from(planTemplatesTable).where(templateWhere).orderBy(planTemplatesTable.id).limit(page.limit).offset(page.offset);
-  const sold = await db.select({
-    id: customerPlansTable.id, templateName: customerPlansTable.templateName, status: customerPlansTable.status,
-    customerId: customerPlansTable.customerId, billingPrice: customerPlansTable.billingPrice,
-    startDate: customerPlansTable.startDate, endDate: customerPlansTable.endDate,
-  }).from(customerPlansTable).where(soldWhere).orderBy(customerPlansTable.id).limit(page.limit).offset(page.offset);
-  return {
-    records: templates.map((row) => dollars ? row : { id: row.id, name: row.name, billingCycle: row.billingCycle }),
-    customerPlans: sold.map((row) => ({
-      id: row.id,
-      templateName: row.templateName,
-      status: row.status,
-      customerId: row.customerId,
-      startDate: row.startDate.toISOString(),
-      endDate: row.endDate.toISOString(),
-      ...(dollars ? { billingPrice: row.billingPrice } : {}),
-    })),
-    page: page.page,
-    limit: page.limit,
+  const templateQuery = db.select().from(planTemplatesTable).where(templateWhere).orderBy(planTemplatesTable.id);
+  const soldQuery = db.select().from(customerPlansTable).where(soldWhere).orderBy(customerPlansTable.id);
+  const templates = page ? await templateQuery.limit(page.limit).offset(page.offset) : await templateQuery;
+  const sold = page ? await soldQuery.limit(page.limit).offset(page.offset) : await soldQuery;
+  const listed = {
+    records: templates.map((row) => staffVisibleRecord(row as unknown as Record<string, unknown>, dollars)),
+    customerPlans: sold.map((row) => staffVisibleRecord(row as unknown as Record<string, unknown>, dollars)),
     total: Number(templateTotal?.n ?? 0),
     customerPlanTotal: Number(soldTotal?.n ?? 0),
+  };
+  if (!page) return listed;
+  return {
+    ...listed,
+    page: page.page,
+    limit: page.limit,
     nextPage: page.offset + templates.length < Number(templateTotal?.n ?? 0) ? page.page + 1 : null,
   };
 }

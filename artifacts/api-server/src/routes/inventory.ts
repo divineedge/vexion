@@ -1,11 +1,10 @@
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
 import { db, inventoryItemsTable, inventoryPartSizesTable, inventoryPartTypesTable, inventorySuppliersTable, tenantsTable, vendorsTable } from "@workspace/db";
-import { displayInventoryUnit } from "../lib/chemicalInventory";
-import { presentCoverage } from "../lib/inventoryCoverage";
+import { formatInventoryItem } from "../lib/inventoryPresent";
 import { coverageOfficeFields, estimateForProperty } from "../lib/inventoryCoverageAi";
 import { parseCatalogKind, parseLinkedPartsBody, resolveCatalogKind } from "../lib/inventoryKits";
 import { ensureInventoryKitIdentity } from "../lib/inventoryKitSchema";
-import { linkedPartsByParent, readKitRatio, saveLinkedPartsFromBody, writeLinkedParts, type LinkedPartsView } from "../lib/inventoryKitStore";
+import { linkedPartsByParent, readKitRatio, saveLinkedPartsFromBody, writeLinkedParts } from "../lib/inventoryKitStore";
 import { consumeInventoryUnits } from "../lib/inventoryCosting";
 import { lowStockItems, parseReorderPoint, readStockAlerts, stockNeedsReorder } from "../lib/reorderPoint";
 import { parseStockDelta } from "../lib/stockQuantity";
@@ -199,76 +198,7 @@ async function requireInventoryMutate(req: Request, res: Response, next: NextFun
   next();
 }
 
-function presentLinkedParts(links: LinkedPartsView | null | undefined, includeCost: boolean) {
-  if (!links) return null;
-  const components = links.components.map(component => ({
-    inventoryItemId: component.inventoryItemId,
-    name: component.name,
-    quantity: component.quantity,
-    unit: component.unit,
-    onHand: component.onHand,
-  }));
-  if (!includeCost) return { quantity: links.quantity, components, combinedCost: null, costOverride: null };
-  return { quantity: links.quantity, components, combinedCost: links.combinedCost, costOverride: links.costOverride };
-}
-
-function formatItem(
-  i: typeof inventoryItemsTable.$inferSelect,
-  tenantMarkupPct: number,
-  includeCostPrice: boolean,
-  supplierName?: string | null,
-  grouping?: { typeName: string | null; sizeName: string | null; lengthUnit?: string | null },
-  vendorName?: string | null,
-  linkedParts?: LinkedPartsView | null,
-) {
-  const costPrice = i.unitPrice;     // DB unitPrice = what we pay
-  const priced = resolveInventorySell({
-    cost: costPrice,
-    pricePerFoot: i.pricePerFoot,
-    markedUpPrice: i.markedUpPrice,
-    defaultMarkupPct: tenantMarkupPct,
-    itemMarkupPct: i.markupPct,
-  });
-  const sellPrice = priced.sellPrice;
-  const markup = priced.markupPct;
-  const resolvedVendor = vendorName ?? null;
-  return {
-    id: i.id,
-    tenantId: i.tenantId,
-    name: i.name,
-    sku: i.sku,
-    description: i.description,
-    category: i.category,
-    typeId: i.typeId ?? null,
-    typeName: grouping?.typeName ?? null,
-    sizeId: i.sizeId ?? null,
-    sizeName: grouping?.sizeName ?? null,
-    lengthReceived: i.lengthReceived ?? null,
-    pricePerFoot: priced.pricePerFoot,
-    vendorId: i.vendorId ?? null,
-    vendorName: resolvedVendor,
-    costPrice: includeCostPrice ? costPrice : null,
-    unitPrice: sellPrice,
-    markupPct: markup,
-    usesDefaultMarkup: priced.usesDefaultMarkup,
-    markedUpPrice: sellPrice,
-    quantity: i.quantity,
-    reorderPoint: i.reorderPoint,
-    unit: displayInventoryUnit(grouping?.sizeName, i.unit, i.pricePerFoot, grouping?.lengthUnit),
-    stockAlerts: i.stockAlerts !== false,
-    isLowStock: stockNeedsReorder(i.quantity, i.reorderPoint, i.stockAlerts !== false),
-    catalogKind: i.catalogKind === "kit" ? "kit" : "part",
-    linkedParts: presentLinkedParts(linkedParts, includeCostPrice),
-    availableForBlueprint: i.availableForBlueprint,
-    commissionPct: i.commissionPct ?? null,
-    supplierId: i.supplierId ?? null,
-    supplierName: resolvedVendor ?? supplierName ?? null,
-    stockItemId: i.stockItemId ?? null,
-    taxInclusiveUnitCost: includeCostPrice ? costPrice : null,
-    ...presentCoverage(i),
-    createdAt: i.createdAt.toISOString(),
-  };
-}
+const formatItem = formatInventoryItem;
 
 async function ownerQuantities(
   tenantId: number,

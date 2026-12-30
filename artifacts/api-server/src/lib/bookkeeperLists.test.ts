@@ -18,7 +18,7 @@ describe("bookkeeper list helpers", () => {
       id: 1, title: "Mow", status: "completed", scheduledAt: new Date("2026-12-02T15:00:00Z"),
       completedAt: new Date("2026-12-02T16:00:00Z"), customerId: 8, serviceId: 3, totalAmount: 80,
       planId: null, invoiceId: null,
-    }, false);
+    } as any, false);
     expect(job.amount).toBeUndefined();
     expect(job.invoiced).toBe(false);
     const invoice = presentInvoice({

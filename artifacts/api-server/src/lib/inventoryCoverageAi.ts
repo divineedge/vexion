@@ -22,6 +22,8 @@ import {
   type CoverageFields,
 } from "./inventoryCoverage";
 import { readChemicalLabelFields } from "./chemicalLabelFields";
+import { loadStaffInventoryCatalog, loadStaffInventoryLocations, loadStaffInventoryRecords } from "./inventoryPresent";
+import { staffVisibleRecord, wantsPage } from "./staffVisibleRecord";
 
 type CatalogResult =
   | { ok: true; data: Record<string, unknown>; commit?: () => Promise<Record<string, unknown>> }
@@ -92,37 +94,6 @@ async function ensureVendor(tenantId: number, vendorId: number | null, vendorNam
   return created.id;
 }
 
-function presentInventory(row: typeof inventoryItemsTable.$inferSelect, dollars: boolean, vendorName?: string | null) {
-  const coverage = presentCoverage(row);
-  return {
-    id: row.id,
-    name: row.name,
-    sku: row.sku,
-    category: row.category,
-    vendorId: row.vendorId ?? null,
-    vendorName: vendorName ?? null,
-    quantity: row.quantity,
-    unit: coverage.usageUnit ?? row.unit,
-    usageUnit: coverage.usageUnit,
-    purchaseSize: coverage.purchaseSize,
-    purchaseUnit: coverage.purchaseUnit,
-    coverageAmount: coverage.coverageAmount,
-    coverageUnit: coverage.coverageUnit,
-    applicationRate: coverage.applicationRate,
-    applicationRateUnit: coverage.applicationRateUnit,
-    applicationRateArea: coverage.applicationRateArea,
-    applicationRateAreaUnit: coverage.applicationRateAreaUnit,
-    reorderPoint: row.reorderPoint,
-    ...(dollars ? {
-      taxInclusiveUnitCost: row.unitPrice,
-      costPrice: row.unitPrice,
-      unitPrice: row.markedUpPrice,
-      markedUpPrice: row.markedUpPrice,
-      markupPct: row.markupPct,
-    } : {}),
-  };
-}
-
 const CHEMICAL_DOCUMENT_TYPES = ["chemical_sds", "chemical_msds", "chemical_label"] as const;
 
 export type ChemicalDocumentRef = {
@@ -166,13 +137,9 @@ function presentChemical(
   documents: ChemicalDocumentRef[] = [],
 ) {
   const coverage = presentCoverage({ ...row, unit: row.usageUnit ?? row.unit });
-  return {
-    id: row.id,
-    name: row.name,
-    category: row.category ?? null,
-    vendorId: row.vendorId ?? null,
+  return staffVisibleRecord({
+    ...(row as unknown as Record<string, unknown>),
     vendorName: vendorName ?? null,
-    quantityOnHand: row.quantityOnHand,
     unit: coverage.usageUnit ?? row.unit,
     usageUnit: coverage.usageUnit,
     purchaseSize: coverage.purchaseSize,
@@ -183,15 +150,10 @@ function presentChemical(
     applicationRateUnit: coverage.applicationRateUnit,
     applicationRateArea: coverage.applicationRateArea,
     applicationRateAreaUnit: coverage.applicationRateAreaUnit,
-    inventoryItemId: row.inventoryItemId ?? null,
-    isActive: row.isActive,
-    epaRegNumber: row.epaRegNumber ?? null,
-    activeIngredients: row.activeIngredients ?? null,
-    labelSdsUrl: row.labelSdsUrl ?? null,
-    labelPdfUrl: row.labelPdfUrl ?? null,
     documents,
-    ...(dollars && row.unitCost != null ? { taxInclusiveUnitCost: row.unitCost, unitCost: row.unitCost } : {}),
-  };
+    taxInclusiveUnitCost: row.unitCost,
+    unitCost: row.unitCost,
+  }, dollars);
 }
 
 async function vendorNames(tenantId: number, ids: Array<number | null | undefined>): Promise<Map<number, string>> {
@@ -203,10 +165,6 @@ async function vendorNames(tenantId: number, ids: Array<number | null | undefine
   return map;
 }
 
-function wantsPage(change: Record<string, unknown> | undefined): boolean {
-  return change != null && (change.page !== undefined || change.limit !== undefined);
-}
-
 export async function listInventoryCoverage(
   tenantId: number,
   dollars: boolean,
@@ -216,11 +174,12 @@ export async function listInventoryCoverage(
   const [totalRow] = await db.select({ n: count() }).from(inventoryItemsTable).where(where);
   const total = Number(totalRow?.n ?? 0);
   const page = wantsPage(change) ? readPage(change) : null;
-  const query = db.select().from(inventoryItemsTable).where(where).orderBy(inventoryItemsTable.id);
-  const records = page ? await query.limit(page.limit).offset(page.offset) : await query;
-  const vendors = await vendorNames(tenantId, records.map((row) => row.vendorId));
-  const presented = records.map((row) => presentInventory(row, dollars, row.vendorId ? vendors.get(row.vendorId) : null));
-  return page ? pageResult(presented, total, page) : { records: presented, total };
+  const loaded = await loadStaffInventoryRecords(tenantId, { includeCost: dollars });
+  const presented = loaded.map((row) => staffVisibleRecord(row, dollars));
+  const records = page ? presented.slice(page.offset, page.offset + page.limit) : presented;
+  const catalog = await loadStaffInventoryCatalog(tenantId);
+  const listed = page ? pageResult(records, total, page) : { records, total };
+  return { ...listed, ...catalog };
 }
 
 export async function listChemicalCoverage(
@@ -246,10 +205,16 @@ export async function listChemicalCoverage(
 }
 
 export async function viewInventoryCoverage(tenantId: number, recordId: number, dollars: boolean): Promise<CatalogResult> {
-  const [row] = await db.select().from(inventoryItemsTable).where(and(eq(inventoryItemsTable.id, recordId), eq(inventoryItemsTable.tenantId, tenantId))).limit(1);
+  const loaded = await loadStaffInventoryRecords(tenantId, { includeCost: dollars, itemId: recordId });
+  const row = loaded[0];
   if (!row) return { ok: false, status: 404, error: "Record not found" };
-  const vendors = await vendorNames(tenantId, [row.vendorId]);
-  return { ok: true, data: presentInventory(row, dollars, row.vendorId ? vendors.get(row.vendorId) : null) };
+  return {
+    ok: true,
+    data: {
+      ...staffVisibleRecord(row, dollars),
+      locationStock: await loadStaffInventoryLocations(tenantId, recordId),
+    },
+  };
 }
 
 export async function viewChemicalCoverage(tenantId: number, recordId: number, dollars: boolean): Promise<CatalogResult> {

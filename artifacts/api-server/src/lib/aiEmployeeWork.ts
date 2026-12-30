@@ -13,6 +13,8 @@ import {
   broadcastsTable,
   broadcastTemplatesTable,
   communicationTemplatesTable,
+  equipmentFuelLogsTable,
+  equipmentMaintenanceTable,
 } from "@workspace/db";
 import { aiEmployeeMay, reportAmountsOn, type AiAreaId } from "./aiEmployeeAccess";
 import { catalogWork, isCatalogArea, listCatalog, viewCatalog } from "./aiEmployeeCatalog";
@@ -38,6 +40,8 @@ import {
   presentAiCustomer,
   readCustomerChange,
 } from "./aiCustomerRecord";
+import { staffVisibleRecord } from "./staffVisibleRecord";
+import { listStaffTable, viewStaffTable } from "./staffVisibleList";
 
 type WorkResult = { ok: true; data: Record<string, unknown>; commit?: () => Promise<Record<string, unknown>> } | { ok: false; status: number; error: string };
 
@@ -49,8 +53,8 @@ function label(value: unknown): string | null {
 }
 
 /**
- * Read or prepare one change in a single area. The returned record is a
- * whitelist. commit() is the only write, and it targets the same tenant row.
+ * Read or prepare one change in a single area. View returns the staff record.
+ * commit() is the only write, and it targets the same tenant row.
  */
 export async function prepareAiWork(input: {
   tenantId: number;
@@ -132,7 +136,7 @@ export async function prepareAiWork(input: {
     return { ok: true, data: await listCustomersForBookkeeper(input.tenantId, input.change, dollars, input.grants) };
   }
   if (input.mode === "view" && input.area === "services" && (!Number.isInteger(recordId) || (recordId ?? 0) <= 0)) {
-    return { ok: true, data: await listServicesForBookkeeper(input.tenantId, input.change) };
+    return { ok: true, data: await listServicesForBookkeeper(input.tenantId, input.change, dollars) };
   }
   if (input.mode === "view" && input.area === "billing" && (!Number.isInteger(recordId) || (recordId ?? 0) <= 0)) {
     const kind = typeof input.change?.kind === "string" ? input.change.kind : typeof input.change?.list === "string" ? input.change.list : "";
@@ -171,6 +175,12 @@ export async function prepareAiWork(input: {
     const fromJob = invoiceFromJobId(recordId, change);
     if (fromJob) return invoiceFromJobWork(input.tenantId, fromJob, dollars);
   }
+  if (input.mode === "view" && input.area === "equipment" && (!Number.isInteger(recordId) || (recordId ?? 0) <= 0)) {
+    return { ok: true, data: await listStaffTable(equipmentTable, input.tenantId, dollars, input.change) };
+  }
+  if (input.mode === "view" && input.area === "tasks" && (!Number.isInteger(recordId) || (recordId ?? 0) <= 0)) {
+    return { ok: true, data: await listStaffTable(internalTasksTable, input.tenantId, dollars, input.change) };
+  }
   if (input.area !== "tasks" && (!Number.isInteger(recordId) || (recordId ?? 0) <= 0)) {
     return { ok: false, status: 400, error: "recordId is required" };
   }
@@ -183,14 +193,14 @@ export async function prepareAiWork(input: {
   }
   if (input.area === "jobs") return jobWork(input.tenantId, recordId!, input.mode, change, dollars);
   if (input.area === "equipment") return equipmentWork(input.tenantId, recordId!, input.mode, change, dollars);
-  if (input.area === "services") return serviceWork(input.tenantId, recordId!, input.mode, change);
+  if (input.area === "services") return serviceWork(input.tenantId, recordId!, input.mode, change, dollars);
   if (input.area === "pricing") return pricingWork(input.tenantId, recordId!, input.mode, dollars);
   if (input.area === "tasks") return taskWork(input.tenantId, input.employeeId, recordId, input.mode, change);
   if (input.area === "estimates") return estimateWork(input.tenantId, recordId!, input.mode, dollars);
-  if (input.area === "campaigns") return campaignWork(input.tenantId, recordId!, input.mode);
+  if (input.area === "campaigns") return campaignWork(input.tenantId, recordId!, input.mode, dollars);
   if (input.area === "broadcast") return broadcastWork(input.tenantId, recordId!, input.mode);
   if (input.area === "templates") return templateWork(input.tenantId, recordId!, input.mode);
-  if (input.area === "quoteLinks") return quoteLinkWork(input.tenantId, recordId!, input.mode);
+  if (input.area === "quoteLinks") return quoteLinkWork(input.tenantId, recordId!, input.mode, dollars);
   return billingWork(input.tenantId, recordId!, input.mode, dollars);
 }
 
@@ -248,42 +258,34 @@ function presentBroadcast(row: {
 }
 
 async function listBroadcasts(tenantId: number) {
-  const rows = await db.select({
-    id: broadcastsTable.id, channel: broadcastsTable.channel, subject: broadcastsTable.subject,
-    body: broadcastsTable.body, status: broadcastsTable.status, purpose: broadcastsTable.purpose,
-    audience: broadcastsTable.audience,
-  }).from(broadcastsTable).where(eq(broadcastsTable.tenantId, tenantId)).limit(40);
-  return rows.map(presentBroadcast);
+  const rows = await db.select().from(broadcastsTable).where(eq(broadcastsTable.tenantId, tenantId));
+  return rows.map((row) => ({
+    ...staffVisibleRecord(row as unknown as Record<string, unknown>, true),
+    ...presentBroadcast(row),
+  }));
 }
 
 async function listWork(tenantId: number, area: AiAreaId, dollars: boolean, grants?: Record<string, boolean>, change?: Record<string, unknown>): Promise<WorkResult> {
   if (area === "leads") {
-    const { presentAiCustomer } = await import("./aiCustomerRecord");
-    const rows = await db.select({
-      id: customersTable.id,
-    }).from(customersTable).where(and(
+    const rows = await db.select({ id: customersTable.id }).from(customersTable).where(and(
       eq(customersTable.tenantId, tenantId), eq(customersTable.recordKind, "lead"), isNull(customersTable.archivedAt),
-    )).limit(40);
-    const leads: Array<Record<string, unknown>> = [];
+    ));
+    const leads = [];
     for (const row of rows) {
-      const presented = await presentAiCustomer(tenantId, row.id, {
-        grants, dollars, related: false, recordKind: "lead",
-      });
+      const presented = await presentAiCustomer(tenantId, row.id, { grants, dollars, related: false, recordKind: "lead" });
       if (presented) leads.push(presented);
     }
-    return { ok: true, data: { leads } };
+    return { ok: true, data: { leads, records: leads, total: leads.length } };
   }
   if (area === "estimates") {
-    const rows = await db.select({
-      id: estimatesTable.id, status: estimatesTable.status, customerId: estimatesTable.customerId, total: estimatesTable.total,
-    }).from(estimatesTable).where(and(eq(estimatesTable.tenantId, tenantId), isNull(estimatesTable.archivedAt))).limit(40);
-    return { ok: true, data: { estimates: rows.map((row) => dollars ? row : { id: row.id, status: row.status, customerId: row.customerId }) } };
+    const rows = await db.select().from(estimatesTable).where(and(eq(estimatesTable.tenantId, tenantId), isNull(estimatesTable.archivedAt)));
+    const estimates = rows.map((row) => staffVisibleRecord(row as unknown as Record<string, unknown>, dollars));
+    return { ok: true, data: { estimates, records: estimates, total: estimates.length } };
   }
   if (area === "campaigns") {
-    const campaigns = await db.select({
-      id: marketingCampaignsTable.id, name: marketingCampaignsTable.name, channel: marketingCampaignsTable.channel,
-    }).from(marketingCampaignsTable).where(eq(marketingCampaignsTable.tenantId, tenantId)).limit(40);
-    const data: Record<string, unknown> = { campaigns };
+    const rows = await db.select().from(marketingCampaignsTable).where(eq(marketingCampaignsTable.tenantId, tenantId));
+    const campaigns = rows.map((row) => staffVisibleRecord(row as unknown as Record<string, unknown>, dollars));
+    const data: Record<string, unknown> = { campaigns, records: campaigns, total: campaigns.length };
     if (aiEmployeeMay(grants, "broadcast", "view")) data.broadcasts = await listBroadcasts(tenantId);
     return { ok: true, data };
   }
@@ -291,32 +293,24 @@ async function listWork(tenantId: number, area: AiAreaId, dollars: boolean, gran
     return { ok: true, data: { broadcasts: await listBroadcasts(tenantId) } };
   }
   if (area === "templates") {
-    const broadcastTemplates = await db.select({
-      id: broadcastTemplatesTable.id, name: broadcastTemplatesTable.name, channel: broadcastTemplatesTable.channel,
-      subject: broadcastTemplatesTable.subject, body: broadcastTemplatesTable.body,
-    }).from(broadcastTemplatesTable).where(eq(broadcastTemplatesTable.tenantId, tenantId)).limit(40);
-    const communicationTemplates = await db.select({
-      id: communicationTemplatesTable.id, name: communicationTemplatesTable.name, channel: communicationTemplatesTable.channel,
-      category: communicationTemplatesTable.category, subject: communicationTemplatesTable.subject, body: communicationTemplatesTable.body,
-    }).from(communicationTemplatesTable).where(eq(communicationTemplatesTable.tenantId, tenantId)).limit(40);
-    return { ok: true, data: { broadcastTemplates, communicationTemplates } };
+    const broadcastTemplates = await db.select().from(broadcastTemplatesTable).where(eq(broadcastTemplatesTable.tenantId, tenantId));
+    const communicationTemplates = await db.select().from(communicationTemplatesTable).where(eq(communicationTemplatesTable.tenantId, tenantId));
+    return {
+      ok: true,
+      data: {
+        broadcastTemplates: broadcastTemplates.map((row) => staffVisibleRecord(row as unknown as Record<string, unknown>, dollars)),
+        communicationTemplates: communicationTemplates.map((row) => staffVisibleRecord(row as unknown as Record<string, unknown>, dollars)),
+      },
+    };
   }
   if (area === "quoteLinks") {
-    const rows = await db.select({
-      id: quoteLinksTable.id, name: quoteLinksTable.name, channel: quoteLinksTable.channel, purpose: quoteLinksTable.purpose,
-    }).from(quoteLinksTable).where(eq(quoteLinksTable.tenantId, tenantId)).limit(40);
-    return { ok: true, data: { quoteLinks: rows } };
+    const rows = await db.select().from(quoteLinksTable).where(eq(quoteLinksTable.tenantId, tenantId));
+    const quoteLinks = rows.map((row) => staffVisibleRecord(row as unknown as Record<string, unknown>, dollars));
+    return { ok: true, data: { quoteLinks, records: quoteLinks, total: quoteLinks.length } };
   }
-  const listed = await listServicesForBookkeeper(tenantId, change);
+  const listed = await listServicesForBookkeeper(tenantId, change, dollars);
   const prices = Array.isArray(listed.records) ? listed.records as Array<Record<string, unknown>> : [];
-  if (dollars) {
-    const priced = await db.select({
-      id: servicesTable.id, name: servicesTable.name, basePrice: servicesTable.basePrice,
-    }).from(servicesTable).where(eq(servicesTable.tenantId, tenantId));
-    const byId = new Map(priced.map((row) => [row.id, row.basePrice]));
-    return { ok: true, data: { ...listed, prices: prices.map((row) => ({ ...row, basePrice: byId.get(Number(row.id)) ?? 0 })) } };
-  }
-  return { ok: true, data: { ...listed, prices: prices.map((row) => ({ id: row.id, name: row.name, parentCategory: row.parentCategory, description: row.description, active: row.active })) } };
+  return { ok: true, data: { ...listed, prices } };
 }
 
 async function leadWork(
@@ -346,44 +340,28 @@ async function leadWork(
 
 async function pricingWork(tenantId: number, recordId: number, mode: "view" | "edit", dollars: boolean): Promise<WorkResult> {
   if (mode === "edit") return { ok: false, status: 400, error: "basePrice is required" };
-  const [row] = await db.select({
-    id: servicesTable.id, name: servicesTable.name, basePrice: servicesTable.basePrice,
-  }).from(servicesTable).where(and(eq(servicesTable.id, recordId), eq(servicesTable.tenantId, tenantId))).limit(1);
+  const row = await viewStaffTable(servicesTable, tenantId, recordId, dollars);
   if (!row) return { ok: false, status: 404, error: "Record not found" };
-  return { ok: true, data: dollars ? row : { id: row.id, name: row.name } };
+  return { ok: true, data: row };
 }
 
 async function estimateWork(tenantId: number, recordId: number, mode: "view" | "edit", dollars: boolean): Promise<WorkResult> {
   if (mode === "edit") return { ok: false, status: 403, error: "Choose estimate to create" };
-  const [row] = await db.select({
-    id: estimatesTable.id, status: estimatesTable.status, customerId: estimatesTable.customerId, total: estimatesTable.total,
-    viewCount: estimatesTable.viewCount, firstViewedAt: estimatesTable.firstViewedAt, lastViewedAt: estimatesTable.lastViewedAt,
-  }).from(estimatesTable).where(and(eq(estimatesTable.id, recordId), eq(estimatesTable.tenantId, tenantId))).limit(1);
+  const row = await viewStaffTable(estimatesTable, tenantId, recordId, dollars);
   if (!row) return { ok: false, status: 404, error: "Record not found" };
-  const views = {
-    viewCount: row.viewCount ?? 0,
-    firstViewedAt: row.firstViewedAt?.toISOString() ?? null,
-    lastViewedAt: row.lastViewedAt?.toISOString() ?? null,
-  };
-  return { ok: true, data: dollars ? { ...row, ...views, firstViewedAt: views.firstViewedAt, lastViewedAt: views.lastViewedAt } : { id: row.id, status: row.status, customerId: row.customerId, ...views } };
+  return { ok: true, data: row };
 }
 
-async function campaignWork(tenantId: number, recordId: number, mode: "view" | "edit"): Promise<WorkResult> {
+async function campaignWork(tenantId: number, recordId: number, mode: "view" | "edit", dollars = false): Promise<WorkResult> {
   if (mode === "edit") return { ok: false, status: 400, error: "Choose create to add a campaign" };
-  const [row] = await db.select({
-    id: marketingCampaignsTable.id, name: marketingCampaignsTable.name, channel: marketingCampaignsTable.channel,
-  }).from(marketingCampaignsTable).where(and(eq(marketingCampaignsTable.id, recordId), eq(marketingCampaignsTable.tenantId, tenantId))).limit(1);
+  const row = await viewStaffTable(marketingCampaignsTable, tenantId, recordId, dollars);
   if (!row) return { ok: false, status: 404, error: "Record not found" };
   return { ok: true, data: row };
 }
 
 async function broadcastWork(tenantId: number, recordId: number, mode: "view" | "edit"): Promise<WorkResult> {
   if (mode === "edit") return { ok: false, status: 400, error: "Choose create to add a broadcast" };
-  const [broadcast] = await db.select({
-    id: broadcastsTable.id, channel: broadcastsTable.channel, subject: broadcastsTable.subject,
-    body: broadcastsTable.body, status: broadcastsTable.status, purpose: broadcastsTable.purpose,
-    audience: broadcastsTable.audience,
-  }).from(broadcastsTable).where(and(eq(broadcastsTable.id, recordId), eq(broadcastsTable.tenantId, tenantId))).limit(1);
+  const [broadcast] = await db.select().from(broadcastsTable).where(and(eq(broadcastsTable.id, recordId), eq(broadcastsTable.tenantId, tenantId))).limit(1);
   if (!broadcast) return { ok: false, status: 404, error: "Record not found" };
   const engagement = await db.execute(sql`SELECT
       COUNT(*) FILTER (WHERE c.open_count > 0)::int AS opened,
@@ -392,29 +370,29 @@ async function broadcastWork(tenantId: number, recordId: number, mode: "view" | 
     JOIN communications_log c ON c.tenant_id=r.tenant_id AND c.customer_id=r.customer_id AND c.direction='outbound'
       AND c.created_at BETWEEN r.created_at - interval '5 minutes' AND r.created_at + interval '5 minutes'
     WHERE r.tenant_id=${tenantId} AND r.broadcast_id=${recordId}`);
-  return { ok: true, data: { ...presentBroadcast(broadcast), openedCount: Number(engagement.rows[0]?.opened ?? 0), clickedCount: Number(engagement.rows[0]?.clicked ?? 0) } };
+  return {
+    ok: true,
+    data: {
+      ...staffVisibleRecord(broadcast as unknown as Record<string, unknown>, true),
+      ...presentBroadcast(broadcast),
+      openedCount: Number(engagement.rows[0]?.opened ?? 0),
+      clickedCount: Number(engagement.rows[0]?.clicked ?? 0),
+    },
+  };
 }
 
 async function templateWork(tenantId: number, recordId: number, mode: "view" | "edit"): Promise<WorkResult> {
   if (mode === "edit") return { ok: false, status: 400, error: "Choose create to add a template" };
-  const [broadcast] = await db.select({
-    id: broadcastTemplatesTable.id, name: broadcastTemplatesTable.name, channel: broadcastTemplatesTable.channel,
-    subject: broadcastTemplatesTable.subject, body: broadcastTemplatesTable.body,
-  }).from(broadcastTemplatesTable).where(and(eq(broadcastTemplatesTable.id, recordId), eq(broadcastTemplatesTable.tenantId, tenantId))).limit(1);
+  const broadcast = await viewStaffTable(broadcastTemplatesTable, tenantId, recordId, true);
   if (broadcast) return { ok: true, data: { ...broadcast, templateKind: "broadcast" } };
-  const [communication] = await db.select({
-    id: communicationTemplatesTable.id, name: communicationTemplatesTable.name, channel: communicationTemplatesTable.channel,
-    category: communicationTemplatesTable.category, subject: communicationTemplatesTable.subject, body: communicationTemplatesTable.body,
-  }).from(communicationTemplatesTable).where(and(eq(communicationTemplatesTable.id, recordId), eq(communicationTemplatesTable.tenantId, tenantId))).limit(1);
+  const communication = await viewStaffTable(communicationTemplatesTable, tenantId, recordId, true);
   if (!communication) return { ok: false, status: 404, error: "Record not found" };
   return { ok: true, data: { ...communication, templateKind: "communication" } };
 }
 
-async function quoteLinkWork(tenantId: number, recordId: number, mode: "view" | "edit"): Promise<WorkResult> {
+async function quoteLinkWork(tenantId: number, recordId: number, mode: "view" | "edit", dollars = false): Promise<WorkResult> {
   if (mode === "edit") return { ok: false, status: 400, error: "Choose create to add a quote link" };
-  const [row] = await db.select({
-    id: quoteLinksTable.id, name: quoteLinksTable.name, channel: quoteLinksTable.channel, purpose: quoteLinksTable.purpose,
-  }).from(quoteLinksTable).where(and(eq(quoteLinksTable.id, recordId), eq(quoteLinksTable.tenantId, tenantId))).limit(1);
+  const row = await viewStaffTable(quoteLinksTable, tenantId, recordId, dollars);
   if (!row) return { ok: false, status: 404, error: "Record not found" };
   return { ok: true, data: row };
 }
@@ -507,14 +485,18 @@ async function jobWork(tenantId: number, recordId: number, mode: "view" | "edit"
 }
 
 async function equipmentWork(tenantId: number, recordId: number, mode: "view" | "edit", change?: Record<string, unknown>, dollars = false): Promise<WorkResult> {
-  const [row] = await db.select({
-    id: equipmentTable.id, name: equipmentTable.name, type: equipmentTable.type,
-    purchasePrice: equipmentTable.purchasePrice, totalRepairCost: equipmentTable.totalRepairCost, totalFuelCost: equipmentTable.totalFuelCost,
-  }).from(equipmentTable).where(and(eq(equipmentTable.id, recordId), eq(equipmentTable.tenantId, tenantId))).limit(1);
+  const [row] = await db.select().from(equipmentTable).where(and(eq(equipmentTable.id, recordId), eq(equipmentTable.tenantId, tenantId))).limit(1);
   if (!row) return { ok: false, status: 404, error: "Record not found" };
+  const maintenance = await db.select().from(equipmentMaintenanceTable).where(and(
+    eq(equipmentMaintenanceTable.tenantId, tenantId), eq(equipmentMaintenanceTable.equipmentId, recordId),
+  ));
+  const fuel = await db.select().from(equipmentFuelLogsTable).where(and(
+    eq(equipmentFuelLogsTable.tenantId, tenantId), eq(equipmentFuelLogsTable.equipmentId, recordId),
+  ));
   const data = {
-    id: row.id, name: row.name, type: row.type,
-    ...(dollars ? { purchasePrice: row.purchasePrice, totalRepairCost: row.totalRepairCost, totalFuelCost: row.totalFuelCost } : {}),
+    ...staffVisibleRecord(row as unknown as Record<string, unknown>, dollars),
+    maintenance: maintenance.map((item) => staffVisibleRecord(item as unknown as Record<string, unknown>, dollars)),
+    fuelLogs: fuel.map((item) => staffVisibleRecord(item as unknown as Record<string, unknown>, dollars)),
   };
   if (mode === "view") return { ok: true, data };
   const name = label(change?.name);
@@ -531,16 +513,14 @@ async function equipmentWork(tenantId: number, recordId: number, mode: "view" | 
   };
 }
 
-async function serviceWork(tenantId: number, recordId: number, mode: "view" | "edit", change?: Record<string, unknown>): Promise<WorkResult> {
-  const [row] = await db.select({
-    id: servicesTable.id, name: servicesTable.name, category: servicesTable.category,
-    description: servicesTable.description, isActive: servicesTable.isActive,
-  }).from(servicesTable).where(and(eq(servicesTable.id, recordId), eq(servicesTable.tenantId, tenantId))).limit(1);
+async function serviceWork(tenantId: number, recordId: number, mode: "view" | "edit", change?: Record<string, unknown>, dollars = false): Promise<WorkResult> {
+  const [row] = await db.select().from(servicesTable).where(and(eq(servicesTable.id, recordId), eq(servicesTable.tenantId, tenantId))).limit(1);
   if (!row) return { ok: false, status: 404, error: "Record not found" };
-  const data = {
-    id: row.id, name: row.name, parentCategory: row.category, category: row.category,
-    description: row.description, active: row.isActive, isActive: row.isActive,
-  };
+  const data = staffVisibleRecord({
+    ...(row as unknown as Record<string, unknown>),
+    parentCategory: row.category,
+    active: row.isActive,
+  }, dollars);
   if (mode === "view") return { ok: true, data };
   const name = label(change?.name);
   if (!name) return { ok: false, status: 400, error: "name is required" };
@@ -558,10 +538,10 @@ async function serviceWork(tenantId: number, recordId: number, mode: "view" | "e
 
 async function taskWork(tenantId: number, employeeId: number, recordId: number | undefined, mode: "view" | "edit", change?: Record<string, unknown>): Promise<WorkResult> {
   if (mode === "view") {
-    if (!Number.isInteger(recordId) || (recordId ?? 0) <= 0) return { ok: false, status: 400, error: "recordId is required" };
-    const [row] = await db.select({
-      id: internalTasksTable.id, title: internalTasksTable.title, status: internalTasksTable.status,
-    }).from(internalTasksTable).where(and(eq(internalTasksTable.id, recordId!), eq(internalTasksTable.tenantId, tenantId))).limit(1);
+    if (!Number.isInteger(recordId) || (recordId ?? 0) <= 0) {
+      return { ok: true, data: await listStaffTable(internalTasksTable, tenantId, true) };
+    }
+    const row = await viewStaffTable(internalTasksTable, tenantId, recordId!, true);
     if (!row) return { ok: false, status: 404, error: "Record not found" };
     return { ok: true, data: row };
   }

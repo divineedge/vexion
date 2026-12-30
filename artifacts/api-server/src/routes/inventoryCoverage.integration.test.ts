@@ -201,11 +201,13 @@ describe.skipIf(!RUN)("inventory and chemical coverage", () => {
     const stillLive = await asEmployee(reader.body.apiCode, reader.body.accessCode).post("/ai-employee-api/v1/work").send({
       area: "chemicals", mode: "view", recordId: chemicalId,
     });
+    expect(stillLive.status, JSON.stringify(stillLive.body)).toBe(200);
     expect(stillLive.body.record.epaRegNumber).toBe("524-343");
     expect((await request(app).post(`/ai-employee-drafts/${draftedChemical.body.record.draftId}/approve`)).status).toBe(200);
     const approvedChemical = await asEmployee(reader.body.apiCode, reader.body.accessCode).post("/ai-employee-api/v1/work").send({
       area: "chemicals", mode: "view", recordId: chemicalId,
     });
+    expect(approvedChemical.status, JSON.stringify(approvedChemical.body)).toBe(200);
     expect(approvedChemical.body.record.epaRegNumber).toBe("100-200");
     expect(approvedChemical.body.record.activeIngredients).toBe("2,4-D 3%");
     expect(approvedChemical.body.record.labelSdsUrl).toBe("https://example.com/updated-sds");
@@ -336,5 +338,46 @@ describe.skipIf(!RUN)("inventory and chemical coverage", () => {
     expect(chemicalPage.body.record.page).toBe(2);
     expect(chemicalPage.body.record.total).toBe(chemicalTotal);
     expect(chemicalPage.body.record.nextPage).toBe(chemicalTotal > 40 ? 3 : null);
+  });
+
+  it("returns every staff inventory field, including size, and keeps later columns", async () => {
+    const reader = await request(app).post("/ai-employees").send({ name: "Field Reader" });
+    expect((await request(app).patch(`/ai-employees/${reader.body.id}`).send({ areas: { inventory: "view" } })).status).toBe(200);
+    const type = await db.execute(sql`INSERT INTO inventory_part_types (tenant_id, name) VALUES (${tenant}, ${`Type ${suffix}`}) RETURNING id`);
+    const typeId = Number(type.rows[0].id);
+    const size = await db.execute(sql`INSERT INTO inventory_part_sizes (tenant_id, type_id, name) VALUES (${tenant}, ${typeId}, ${"1 inch"}) RETURNING id`);
+    const sizeId = Number(size.rows[0].id);
+    const inserted = await db.execute(sql`INSERT INTO inventory_items (tenant_id, name, sku, description, category, type_id, size_id, quantity, unit, unit_price, marked_up_price)
+      VALUES (${tenant}, ${`Sized part ${suffix}`}, ${`SIZE-${suffix}`}, ${"Full description"}, ${"Pipe"}, ${typeId}, ${sizeId}, ${4}, ${"each"}, ${8}, ${10}) RETURNING id`);
+    const itemId = Number(inserted.rows[0].id);
+
+    const office = await request(app).get("/inventory");
+    expect(office.status).toBe(200);
+    const officeRow = (office.body as Array<Record<string, unknown>>).find((row) => row.id === itemId);
+    expect(officeRow?.sizeName).toBe("1 inch");
+    expect(officeRow?.typeName).toBe(`Type ${suffix}`);
+    expect(officeRow?.description).toBe("Full description");
+
+    const viewed = await asEmployee(reader.body.apiCode, reader.body.accessCode).post("/ai-employee-api/v1/work").send({
+      area: "inventory", mode: "view", recordId: itemId,
+    });
+    expect(viewed.status, JSON.stringify(viewed.body)).toBe(200);
+    expect(viewed.body.record.sizeName).toBe("1 inch");
+    expect(viewed.body.record.typeName).toBe(`Type ${suffix}`);
+    expect(viewed.body.record.sizeId).toBe(sizeId);
+    expect(viewed.body.record.description).toBe("Full description");
+    expect(viewed.body.record.quantity).toBe(4);
+    for (const key of Object.keys(officeRow ?? {})) {
+      if (["costPrice", "unitPrice", "markedUpPrice", "markupPct", "taxInclusiveUnitCost", "pricePerFoot", "commissionPct"].includes(key)) continue;
+      expect(viewed.body.record, `missing staff field ${key}`).toHaveProperty(key);
+    }
+
+    const listed = await asEmployee(reader.body.apiCode, reader.body.accessCode).post("/ai-employee-api/v1/work").send({
+      area: "inventory", mode: "view",
+    });
+    const listedRow = (listed.body.record.records as Array<Record<string, unknown>>).find((row) => row.id === itemId);
+    expect(listedRow?.sizeName).toBe("1 inch");
+    expect(listed.body.record.types).toEqual(expect.arrayContaining([expect.objectContaining({ id: typeId })]));
+    expect(listed.body.record.sizes).toEqual(expect.arrayContaining([expect.objectContaining({ id: sizeId, name: "1 inch" })]));
   });
 });

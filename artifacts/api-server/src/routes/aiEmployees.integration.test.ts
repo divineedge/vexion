@@ -228,19 +228,20 @@ describe("AI employee access", () => {
     calls.length = 0;
     const view = await act(employee, { area: "equipment", mode: "view", recordId: equipmentId });
     expect(view.status).toBe(200);
-    expect(view.body.record).toEqual({ id: equipmentId, name: "Mower One", type: "other" });
+    expect(view.body.record).toMatchObject({ id: equipmentId, name: "Mower One", type: "other", notes: "private equipment note" });
+    expect(view.body.record.purchasePrice).toBeUndefined();
     expect(view.body.reply).toBe("noted");
     expect(JSON.stringify(view.body)).not.toContain(SECRET);
     expect(JSON.stringify(view.body)).not.toContain("424242");
-    expect(JSON.stringify(view.body)).not.toContain("private equipment note");
+    expect(JSON.stringify(view.body)).toContain("private equipment note");
     expect(JSON.stringify(view.body)).not.toContain("Pat Secret");
     expect(calls).toHaveLength(1);
     expect(calls[0].authorization).toBe(`Bearer ${SECRET}`);
     expect(calls[0].body).toContain("Mower One");
+    expect(calls[0].body).toContain("private equipment note");
     expect(calls[0].body).not.toContain(SECRET);
     expect(calls[0].body).not.toContain("Pat Secret");
     expect(calls[0].body).not.toContain("424242");
-    expect(calls[0].body).not.toContain("private equipment note");
 
     calls.length = 0;
     const foreign = await act(employee, { area: "equipment", mode: "view", recordId: foreignEquipmentId });

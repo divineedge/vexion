@@ -1306,6 +1306,10 @@ export default function CustomerDetailPage() {
                 {(customer as any).servicePlanEnd && <Row label="Plan end" value={new Date((customer as any).servicePlanEnd).toLocaleDateString()} />}
                 <Row label="Billing address" value={[customer.billingAddress, (customer as any).billingCity, (customer as any).billingState, (customer as any).billingZip].filter(Boolean).join(', ') || null} />
                 <Row label="Card on file" value={(customer as any).cardOnFile || (customer as any).hasPaymentMethod ? 'Yes' : 'No'} />
+                <Row label="Autopay on file" value={(customer as any).autopayOnFile ? 'Yes' : 'No'} />
+                <Row label="Autopay method" value={(customer as any).autopayMethodType ? `${(customer as any).autopayMethodType}${(customer as any).autopayLast4 ? ` ···· ${(customer as any).autopayLast4}` : ''}` : 'None'} />
+                <Row label="Autopay consent date" value={(customer as any).autopayConsentAt ? new Date((customer as any).autopayConsentAt).toLocaleString() : 'None'} />
+                {(customer as any).autopayFailed && <Row label="Failed autopay charge" value="Yes" />}
                 {customer.customerType && <Row label="Customer Type" value={customer.customerType} />}
                 {customer.referralSource && (
                   <Row

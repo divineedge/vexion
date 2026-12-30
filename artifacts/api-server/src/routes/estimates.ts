@@ -2,6 +2,8 @@ import { sendDocumentEmail } from "../lib/documentDelivery";
 import { publicAppUrl } from "../lib/publicSite";
 import { companyDocumentLink } from "../lib/documentLinks";
 import { validCardChoice, authorizeSavedCard, CARD_AUTHORIZATION_VERSION } from "../lib/cardAuthorization";
+import { wordingForTenant, requireMatchingConsent } from "../lib/autopayStore";
+import { activeHostedProcessor } from "../lib/paymentProcessors/registry";
 import { payEstimateDeposit } from "./portal";
 import { paymentGuardedJobInsert, effectivePaymentPolicy, estimatePaymentTerms } from "../lib/paymentPolicy";
 import { acceptanceFlags, acceptancePaymentRequired, readEstimateDepositSettings } from "../lib/companyDepositRules";
@@ -1314,6 +1316,14 @@ router.get("/public/estimates/:token", async (req, res): Promise<void> => {
     requirePaymentOnAcceptance: acceptancePaymentRequired(readEstimateDepositSettings(tenant?.paymentPolicy), tenant),
     requireCardOnAcceptance: acceptanceFlags(readEstimateDepositSettings(tenant?.paymentPolicy), tenant).card,
     requirePrepaymentOnAcceptance: acceptanceFlags(readEstimateDepositSettings(tenant?.paymentPolicy), tenant).prepay,
+    autopay: await wordingForTenant(row.estimate.tenantId, {
+      businessName: tenant?.name ?? "the business",
+      planOrService: row.estimate.notes?.trim() || `estimate #${row.estimate.id}`,
+      amountText: row.estimate.total != null ? `$${Number(row.estimate.total).toFixed(2)} for this quote, then each invoice for the accepted work` : "the accepted quote amount, then each invoice for the accepted work",
+      frequency: "when an invoice is due, or as a prepay at acceptance",
+      methodPreference: "bank",
+    }),
+    hostedCheckout: Boolean(await activeHostedProcessor(row.estimate.tenantId)),
     businessProfile: {
       companyName: tenant?.name ?? null,
       logoUrl: tenant?.logoUrl ?? null,
@@ -1427,6 +1437,12 @@ router.post("/public/estimates/:token/respond", async (req, res): Promise<void> 
   const { token } = req.params;
   const { action, acceptedOptionalItemIds, declineReason, declineReasonChoice, paymentMethodId } = req.body;
   if(action==="approve" && req.body.saveCard===true && !validCardChoice(req.body)){res.status(400).json({error:"Accept the saved-card authorization or choose not to save the card."});return;}
+  if (action === "approve" && (req.body.autopay === true || req.body.prepay === true || req.body.saveCard === true)) {
+    if (req.body.authorizationAccepted !== true) {
+      res.status(400).json({ error: "Check the autopay authorization before choosing autopay or prepay." });
+      return;
+    }
+  }
 
   if (!["approve", "decline"].includes(action)) {
     res.status(400).json({ error: "action must be 'approve' or 'decline'" });
@@ -1469,6 +1485,19 @@ router.post("/public/estimates/:token/respond", async (req, res): Promise<void> 
     estimate = await estimatePaymentTerms(db, estimate, { total: selectedTotal, lineItems: selectedItems });
     const [tenant] = await db.select().from(tenantsTable).where(eq(tenantsTable.id, estimate.tenantId));
     const acceptance = acceptanceFlags(readEstimateDepositSettings(tenant?.paymentPolicy), tenant);
+    if ((req.body.autopay === true || req.body.prepay === true) && estimate.customerId) {
+      const wording = await wordingForTenant(estimate.tenantId, {
+        businessName: tenant?.name ?? "the business",
+        planOrService: estimate.notes?.trim() || `estimate #${estimate.id}`,
+        amountText: estimate.total != null ? `$${Number(estimate.total).toFixed(2)} for this quote, then each invoice for the accepted work` : "the accepted quote amount, then each invoice for the accepted work",
+        frequency: "when an invoice is due, or as a prepay at acceptance",
+        methodPreference: req.body.methodPreference === "card" ? "card" : "bank",
+      });
+      if (req.body.authorizationAccepted !== true || !(await requireMatchingConsent(estimate.tenantId, estimate.customerId, wording.wording))) {
+        res.status(400).json({ error: "Check the autopay authorization before choosing autopay or prepay." });
+        return;
+      }
+    }
     if (acceptance.card || acceptance.prepay) {
       if (!tenant?.stripeEnabled || !getStripeClient()) {
         res.status(503).json({ error: "This estimate requires payment setup before acceptance, but payment processing is not configured. Contact your service provider." });

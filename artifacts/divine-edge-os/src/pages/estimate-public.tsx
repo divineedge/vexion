@@ -3,6 +3,8 @@ import { EstimateNotesBlock, EstimateTermsBlock, estimateTerms } from '@/compone
 import { useParams } from 'wouter';
 import { useGetPublicEstimate, useRespondToEstimate, usePayPublicEstimateDeposit } from '@workspace/api-client-react';
 import { SaveCardConsent } from '@/components/payments/CardAuthorization';
+import { AutopayConsent } from '@/components/payments/AutopayConsent';
+import { openHostedCheckout } from '@/lib/hostedCheckout';
 import DeclineReasonPicker, { validateDeclineChoice } from '@/components/estimates/DeclineReasonPicker';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -219,6 +221,9 @@ export default function EstimatePublicPage() {
   const [showDeclineForm, setShowDeclineForm] = useState(false);
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [stripePromise, setStripePromise] = useState<Promise<StripeInstance | null> | null>(null);
+  const [autopayChecked, setAutopayChecked] = useState(false);
+  const [methodPreference, setMethodPreference] = useState<'bank' | 'card'>('bank');
+  const [autopayBusy, setAutopayBusy] = useState(false);
 
   const { data: estimate, isLoading, error } = useGetPublicEstimate(token!, {
     query: { enabled: !!token, queryKey: ['getPublicEstimate', token] },
@@ -588,6 +593,75 @@ export default function EstimatePublicPage() {
             </div>
             {!showDeclineForm ? (
               <>
+                {(estimate as any).autopay?.wording && (
+                  <div className="space-y-3">
+                    <AutopayConsent
+                      wording={(estimate as any).autopay.wording}
+                      checked={autopayChecked}
+                      onChange={setAutopayChecked}
+                      methodPreference={methodPreference}
+                      onMethodPreference={setMethodPreference}
+                      disabled={autopayBusy}
+                    />
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <Button
+                        type="button"
+                        disabled={!autopayChecked || autopayBusy}
+                        data-testid="button-choose-autopay"
+                        onClick={async () => {
+                          setAutopayBusy(true);
+                          try {
+                            const started = await fetch(`${apiBase}/public/estimates/${token}/autopay-consent`, {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ authorizationAccepted: true, purpose: 'autopay', methodPreference, wording: (estimate as any).autopay.wording }),
+                            });
+                            const body = await started.json();
+                            if (!started.ok) { toast.error(body.error ?? 'Could not record authorization'); return; }
+                            const opened = await openHostedCheckout(body, apiBase);
+                            if (opened === 'redirect') return;
+                            if (opened === 'saved') { toast.success('Payment method saved. Autopay is on file.'); return; }
+                            toast.success('Authorization saved. Continue with the card form below.');
+                          } catch {
+                            toast.error('Could not start payment checkout');
+                          } finally {
+                            setAutopayBusy(false);
+                          }
+                        }}
+                      >
+                        Choose autopay
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={!autopayChecked || autopayBusy}
+                        data-testid="button-choose-prepay"
+                        onClick={async () => {
+                          setAutopayBusy(true);
+                          try {
+                            const started = await fetch(`${apiBase}/public/estimates/${token}/autopay-consent`, {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ authorizationAccepted: true, purpose: 'prepay', methodPreference, wording: (estimate as any).autopay.wording }),
+                            });
+                            const body = await started.json();
+                            if (!started.ok) { toast.error(body.error ?? 'Could not record authorization'); return; }
+                            const opened = await openHostedCheckout(body, apiBase);
+                            if (opened === 'redirect') return;
+                            if (opened === 'saved') { toast.success('Payment method saved.'); return; }
+                            toast.success('Authorization saved. Continue to prepay below.');
+                          } catch {
+                            toast.error('Could not start payment checkout');
+                          } finally {
+                            setAutopayBusy(false);
+                          }
+                        }}
+                      >
+                        Choose prepay
+                      </Button>
+                    </div>
+                  </div>
+                )}
                 {stripeEnabled && stripePromise ? (
                   <Elements stripe={stripePromise}>
                     <PaymentForm

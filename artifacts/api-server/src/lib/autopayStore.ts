@@ -1,0 +1,210 @@
+import { pool } from "@workspace/db";
+import { AUTOPAY_AGREEMENT_VERSION, bankDiscountLabel, buildAutopayWording, type AutopayWordingInput } from "./autopayConsent";
+import { activeHostedProcessor, loadProcessor } from "./paymentProcessors/registry";
+import type { MethodType, ProcessorId } from "./paymentProcessors/types";
+
+export type AutopayPublic = {
+  autopayOnFile: boolean;
+  autopayMethodType: string | null;
+  autopayLast4: string | null;
+  autopayProcessor: string | null;
+  autopayConsentAt: string | null;
+  autopayFailed: boolean;
+};
+
+export async function readCustomerAutopay(tenantId: number, customerId: number): Promise<AutopayPublic & {
+  processorCustomerRef: string | null;
+  processorPaymentToken: string | null;
+}> {
+  const result = await pool.query<{
+    autopay_on_file: boolean;
+    autopay_method_type: string | null;
+    autopay_last4: string | null;
+    autopay_processor: string | null;
+    autopay_consent_at: Date | null;
+    autopay_failed_at: Date | null;
+    processor_customer_ref: string | null;
+    processor_payment_token: string | null;
+  }>(
+    `SELECT autopay_on_file, autopay_method_type, autopay_last4, autopay_processor, autopay_consent_at, autopay_failed_at, processor_customer_ref, processor_payment_token
+     FROM customers WHERE tenant_id = $1 AND id = $2`,
+    [tenantId, customerId],
+  ).catch(() => ({ rows: [] as Array<{
+    autopay_on_file: boolean;
+    autopay_method_type: string | null;
+    autopay_last4: string | null;
+    autopay_processor: string | null;
+    autopay_consent_at: Date | null;
+    autopay_failed_at: Date | null;
+    processor_customer_ref: string | null;
+    processor_payment_token: string | null;
+  }> }));
+  const row = result.rows[0];
+  return {
+    autopayOnFile: row?.autopay_on_file === true,
+    autopayMethodType: row?.autopay_method_type ?? null,
+    autopayLast4: row?.autopay_last4 ?? null,
+    autopayProcessor: row?.autopay_processor ?? null,
+    autopayConsentAt: row?.autopay_consent_at ? row.autopay_consent_at.toISOString() : null,
+    autopayFailed: Boolean(row?.autopay_failed_at),
+    processorCustomerRef: row?.processor_customer_ref ?? null,
+    processorPaymentToken: row?.processor_payment_token ?? null,
+  };
+}
+
+export function presentAutopay(row: AutopayPublic): AutopayPublic {
+  return {
+    autopayOnFile: row.autopayOnFile,
+    autopayMethodType: row.autopayMethodType,
+    autopayLast4: row.autopayLast4,
+    autopayProcessor: row.autopayProcessor,
+    autopayConsentAt: row.autopayConsentAt,
+    autopayFailed: row.autopayFailed,
+  };
+}
+
+export async function latestConsent(tenantId: number, customerId: number) {
+  const result = await pool.query(
+    `SELECT id, wording, agreement_version, plan_name, frequency, amount_text, method_preference, created_at
+     FROM customer_autopay_consents WHERE tenant_id = $1 AND customer_id = $2 ORDER BY id DESC LIMIT 1`,
+    [tenantId, customerId],
+  );
+  return result.rows[0] ?? null;
+}
+
+export async function listAutopayChanges(tenantId: number, customerId: number) {
+  const result = await pool.query(
+    `SELECT id, action, method_type, last4, actor, created_at FROM customer_autopay_changes
+     WHERE tenant_id = $1 AND customer_id = $2 ORDER BY id DESC LIMIT 50`,
+    [tenantId, customerId],
+  );
+  return result.rows.map((row: { id: number; action: string; method_type: string | null; last4: string | null; actor: string; created_at: Date }) => ({
+    id: row.id,
+    action: row.action,
+    methodType: row.method_type,
+    last4: row.last4,
+    actor: row.actor,
+    createdAt: row.created_at,
+  }));
+}
+
+export async function appendChange(input: {
+  tenantId: number;
+  customerId: number;
+  action: string;
+  methodType?: string | null;
+  last4?: string | null;
+  actor: string;
+  ipAddress?: string | null;
+  detail?: string | null;
+}): Promise<void> {
+  await pool.query(
+    `INSERT INTO customer_autopay_changes (tenant_id, customer_id, action, method_type, last4, actor, ip_address, detail)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+    [input.tenantId, input.customerId, input.action, input.methodType ?? null, input.last4 ?? null, input.actor, input.ipAddress ?? null, input.detail ?? null],
+  );
+}
+
+export async function recordConsent(input: {
+  tenantId: number;
+  customerId: number;
+  estimateId?: number | null;
+  planName: string;
+  frequency: string;
+  amountText: string;
+  wording: string;
+  ipAddress: string | null;
+  signature?: string | null;
+  methodPreference: MethodType;
+}): Promise<void> {
+  await pool.query(
+    `INSERT INTO customer_autopay_consents (
+      tenant_id, customer_id, estimate_id, plan_name, frequency, amount_text, wording, agreement_version, ip_address, signature, method_preference
+    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+    [
+      input.tenantId, input.customerId, input.estimateId ?? null, input.planName, input.frequency, input.amountText,
+      input.wording, AUTOPAY_AGREEMENT_VERSION, input.ipAddress, input.signature ?? null, input.methodPreference,
+    ],
+  );
+  await pool.query(
+    `UPDATE customers SET autopay_consent_at = now() WHERE tenant_id = $1 AND id = $2`,
+    [input.tenantId, input.customerId],
+  );
+}
+
+export async function saveAutopayMethod(input: {
+  tenantId: number;
+  customerId: number;
+  processor: ProcessorId;
+  customerRef: string;
+  paymentToken: string;
+  methodType: MethodType;
+  last4: string;
+  actor: string;
+  ipAddress?: string | null;
+}): Promise<void> {
+  await pool.query(
+    `UPDATE customers SET
+      autopay_on_file = true,
+      autopay_method_type = $3,
+      autopay_last4 = $4,
+      autopay_processor = $5,
+      processor_customer_ref = $6,
+      processor_payment_token = $7,
+      autopay_failed_at = NULL
+     WHERE tenant_id = $1 AND id = $2`,
+    [input.tenantId, input.customerId, input.methodType, input.last4, input.processor, input.customerRef, input.paymentToken],
+  );
+  await appendChange({
+    tenantId: input.tenantId,
+    customerId: input.customerId,
+    action: "enrolled",
+    methodType: input.methodType,
+    last4: input.last4,
+    actor: input.actor,
+    ipAddress: input.ipAddress,
+  });
+}
+
+export async function cancelAutopay(tenantId: number, customerId: number, actor: string, ipAddress?: string | null): Promise<void> {
+  const current = await readCustomerAutopay(tenantId, customerId);
+  await pool.query(
+    `UPDATE customers SET autopay_on_file = false, processor_payment_token = NULL, autopay_failed_at = NULL
+     WHERE tenant_id = $1 AND id = $2`,
+    [tenantId, customerId],
+  );
+  await appendChange({
+    tenantId, customerId, action: "cancelled", methodType: current.autopayMethodType, last4: current.autopayLast4, actor, ipAddress,
+  });
+}
+
+export async function markAutopayFailed(tenantId: number, customerId: number): Promise<void> {
+  await pool.query(`UPDATE customers SET autopay_failed_at = now() WHERE tenant_id = $1 AND id = $2`, [tenantId, customerId]);
+  await appendChange({ tenantId, customerId, action: "failed_charge", actor: "system" });
+}
+
+export async function wordingForTenant(tenantId: number, details: Omit<AutopayWordingInput, "businessName" | "bankDiscountText"> & { businessName: string }): Promise<{
+  wording: string;
+  version: string;
+  processor: ProcessorId | "stripe" | null;
+  bankDiscountText: string | null;
+  preferredMethod: MethodType;
+}> {
+  const hosted = await activeHostedProcessor(tenantId);
+  const stripe = await loadProcessor(tenantId, "stripe");
+  const discountSource = hosted ?? stripe;
+  const bankDiscountText = bankDiscountLabel(discountSource?.bankDiscountType, discountSource?.bankDiscountAmount);
+  const preferredMethod = discountSource?.preferredMethod ?? "bank";
+  return {
+    wording: buildAutopayWording({ ...details, methodPreference: details.methodPreference || preferredMethod, bankDiscountText }),
+    version: AUTOPAY_AGREEMENT_VERSION,
+    processor: hosted?.processor ?? "stripe",
+    bankDiscountText,
+    preferredMethod,
+  };
+}
+
+export async function requireMatchingConsent(tenantId: number, customerId: number, wording: string): Promise<boolean> {
+  const latest = await latestConsent(tenantId, customerId);
+  return Boolean(latest && latest.wording === wording && latest.agreement_version === AUTOPAY_AGREEMENT_VERSION);
+}

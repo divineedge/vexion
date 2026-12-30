@@ -97,6 +97,7 @@ function BotAddress() {
       <StaffMessageExamples address={address} />
       <CustomerReviewExamples address={address} />
       <JobsVisitsExamples address={address} />
+      <AutopayExamples address={address} />
       <InvoiceIntakeExamples address={address} />
       <PropertyListExamples address={address} />
       <PropertyMeasurementExamples address={address} />
@@ -176,6 +177,38 @@ function CustomerReviewExamples({ address }: { address: string }) {
         Customer reviews needs Read, Draft write, or Write. Customers can stay Read. POST {address}/work with Authorization Bearer API code and header x-access-code.
         This path changes only Google review left, Facebook review left, and the last review request date and channel. Draft write waits for approval.
         Replace recordId with the customer id.
+      </p>
+      {examples.map((example) => (
+        <div key={example.label} className="space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <Label className="text-xs">{example.label}</Label>
+            <Button type="button" variant="outline" size="sm" onClick={() => { void copy(example.body, example.label); }}>Copy</Button>
+          </div>
+          <pre className="overflow-x-auto rounded bg-muted p-2 font-mono text-[11px] leading-4">{example.body}</pre>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function AutopayExamples({ address }: { address: string }) {
+  const examples = [
+    { label: 'Read customer autopay', body: '{"area":"customers","mode":"view","recordId":1}' },
+    { label: 'List customers with autopay fields', body: '{"area":"customers","mode":"view","change":{"page":1,"limit":50}}' },
+  ];
+  const copy = async (value: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success(`${label} copied`);
+    } catch {
+      toast.error('Could not copy');
+    }
+  };
+  return (
+    <div className="space-y-2 rounded-md border p-2" data-testid="ai-employee-autopay-examples">
+      <p className="text-xs text-muted-foreground">
+        Customers View shows autopay on file, method type, last 4, consent date, and failed-charge flag. Tokens are never returned.
+        Charging, refunds, and sending invoices stay blocked. POST {address}/work with Authorization Bearer API code and header x-access-code.
       </p>
       {examples.map((example) => (
         <div key={example.label} className="space-y-1">

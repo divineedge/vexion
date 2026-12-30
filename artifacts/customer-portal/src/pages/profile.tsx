@@ -14,6 +14,9 @@ import { loadStripe, type Stripe as StripeInstance } from "@stripe/stripe-js";
 import { Elements, CardElement, useStripe, useElements } from "@stripe/react-stripe-js";
 import { PushReminders } from "@/components/notifications/PushReminders";
 import { CardAuthorizationTerms } from "@/components/payments/CardAuthorization";
+import { AutopayConsent } from "@/components/payments/AutopayConsent";
+import { openHostedCheckout } from "@/lib/hostedCheckout";
+import { portalApiUrl } from "@/lib/portalApi";
 
 // ── Stripe card setup sub-component ─────────────────────────────────────────
 
@@ -94,6 +97,64 @@ function CardFormInner({ onSuccess, onCancel }: CardFormProps) {
         </Button>
       </div>
     </div>
+  );
+}
+
+function PortalAutopayCard() {
+  const [autopay, setAutopay] = React.useState<any>(null);
+  const [checked, setChecked] = React.useState(false);
+  const [method, setMethod] = React.useState<'bank' | 'card'>('bank');
+  const reload = () => customFetch<any>("/api/portal/me/autopay").then(setAutopay).catch(() => setAutopay(null));
+  React.useEffect(() => { void reload(); }, []);
+  return (
+    <Card className="shadow-sm" data-testid="portal-autopay-card">
+      <CardHeader>
+        <CardTitle className="text-base">Autopay</CardTitle>
+        <CardDescription>Update or cancel autopay here. You enter payment details on the processor page. Staff never type them.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <p className="text-sm" data-testid="text-portal-autopay-status">
+          {autopay?.autopayOnFile
+            ? `Autopay is on file: ${autopay.autopayMethodType ?? "method"} ···· ${autopay.autopayLast4 ?? ""}`
+            : "Autopay is not on file"}
+        </p>
+        {autopay?.autopayConsentAt && <p className="text-xs text-muted-foreground">Consent recorded {new Date(autopay.autopayConsentAt).toLocaleString()}</p>}
+        {autopay?.wording && (
+          <AutopayConsent wording={autopay.wording} checked={checked} onChange={setChecked} methodPreference={method} onMethodPreference={setMethod} />
+        )}
+        <div className="flex gap-2">
+          <Button size="sm" disabled={!checked} data-testid="button-portal-update-autopay" onClick={async () => {
+            try {
+              const started = await customFetch<any>("/api/portal/me/autopay/consent", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ authorizationAccepted: true, purpose: autopay?.autopayOnFile ? "update" : "autopay", methodPreference: method }),
+              });
+              const opened = await openHostedCheckout(started, portalApiUrl("/api"));
+              if (opened === "redirect") return;
+              toast.success(opened === "saved" ? "Payment method saved" : "Authorization saved");
+              await reload();
+            } catch (error: any) {
+              toast.error(error?.message ?? "Could not update autopay");
+            }
+          }}>{autopay?.autopayOnFile ? "Update autopay" : "Set up autopay"}</Button>
+          {autopay?.autopayOnFile && (
+            <Button size="sm" variant="outline" data-testid="button-portal-cancel-autopay" onClick={async () => {
+              await customFetch("/api/portal/me/autopay/cancel", { method: "POST" });
+              toast.success("Autopay cancelled");
+              await reload();
+            }}>Cancel autopay</Button>
+          )}
+        </div>
+        {Array.isArray(autopay?.changes) && autopay.changes.length > 0 && (
+          <ul className="text-xs text-muted-foreground space-y-1" data-testid="list-autopay-changes">
+            {autopay.changes.map((change: any) => (
+              <li key={change.id}>{new Date(change.createdAt).toLocaleString()} · {change.action}</li>
+            ))}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -296,6 +357,8 @@ export default function Profile() {
       </Card>
 
       <PushReminders />
+
+      <PortalAutopayCard />
 
       {/* ── Payment Method ──────────────────────────────────────────────── */}
       <Card className="shadow-sm">

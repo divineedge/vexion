@@ -1277,6 +1277,12 @@ router.get("/customers/:id", async (req, res): Promise<void> => {
     servicePlanStart: billing?.servicePlanStart ?? null,
     servicePlanEnd: billing?.servicePlanEnd ?? null,
     cardOnFile: billing?.cardOnFile ?? false,
+    autopayOnFile: billing?.autopayOnFile ?? false,
+    autopayMethodType: billing?.autopayMethodType ?? null,
+    autopayLast4: billing?.autopayLast4 ?? null,
+    autopayProcessor: billing?.autopayProcessor ?? null,
+    autopayConsentAt: billing?.autopayConsentAt ?? null,
+    autopayFailed: billing?.autopayFailed ?? false,
   });
 });
 

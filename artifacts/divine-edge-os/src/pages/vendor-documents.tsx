@@ -187,23 +187,34 @@ export default function VendorDocumentsPage() {
     }
     setAddingLine(line.id);
     try {
-      const created = await createInventoryItem({
-        name,
-        sku: line.sku.trim() || `PART-${name.replace(/[^A-Za-z0-9]+/g, '').slice(0, 12) || 'NEW'}-${line.id.slice(0, 4)}`,
-        costPrice: Number(line.unitPrice) || 0,
-        quantity: 0,
-        unit: line.unit.trim() || 'each',
-      });
+      const created = invoice
+        ? await customFetch<{ inventoryItemId: number; name: string; sku: string; quantity: number; reused: boolean }>(`/api/vendor-documents/${invoice.id}/lines/${line.id}/inventory-part`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name,
+            sku: line.sku.trim() || `PART-${name.replace(/[^A-Za-z0-9]+/g, '').slice(0, 12) || 'NEW'}-${line.id.slice(0, 4)}`,
+            unit: line.unit.trim() || 'each',
+            unitCost: Number(line.unitPrice) || 0,
+          }),
+        })
+        : await createInventoryItem({
+          name,
+          sku: line.sku.trim() || `PART-${name.replace(/[^A-Za-z0-9]+/g, '').slice(0, 12) || 'NEW'}-${line.id.slice(0, 4)}`,
+          costPrice: Number(line.unitPrice) || 0,
+          quantity: 0,
+          unit: line.unit.trim() || 'each',
+        }).then(item => ({ inventoryItemId: item.id, name: item.name, sku: item.sku, quantity: item.quantity, reused: false }));
       setInvoice(current => {
         if (!current) return current;
-        const choice: Choice = { id: created.id, name: created.name, sku: created.sku, quantity: created.quantity, unit: created.unit, unitPrice: Number(created.costPrice ?? created.unitPrice ?? 0) };
+        const choice: Choice = { id: created.inventoryItemId, name: created.name, sku: created.sku, quantity: created.quantity, unit: line.unit.trim() || 'each', unitPrice: Number(line.unitPrice) || 0 };
         return {
           ...current,
-          items: [...current.items.filter(item => item.id !== created.id), choice],
-          lines: current.lines.map(row => row.id === line.id ? { ...row, destinationType: 'inventory', destinationId: String(created.id) } : row),
+          items: [...current.items.filter(item => item.id !== created.inventoryItemId), choice],
+          lines: current.lines.map(row => row.id === line.id ? { ...row, destinationType: 'inventory', destinationId: String(created.inventoryItemId) } : row),
         };
       });
-      toast.success(`Added ${created.name} as a new inventory part`);
+      toast.success(created.reused ? `Linked existing part ${created.name}` : `Added ${created.name} as a new inventory part`);
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'Could not add that inventory part';
       setError(message);

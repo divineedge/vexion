@@ -30,6 +30,15 @@ type Line = {
   unit: string;
   destinationType: string;
   destinationId: string | null;
+  inventoryItemId: number | null;
+  inventoryItemName: string | null;
+};
+
+type Receipt = {
+  id: string;
+  status: 'pending' | 'received';
+  stockApplied: boolean;
+  lines: { id: string; item: string; sku: string; quantity: number; inventoryItemId: number; unitCost?: number }[];
 };
 
 type InvoiceDetail = HistoryRow & {
@@ -43,6 +52,8 @@ type InvoiceDetail = HistoryRow & {
   inventoryWarning: string | null;
   lines: Line[];
   vendors: { id: number; name: string; isDraft?: boolean }[];
+  items?: { id: number; name: string; sku?: string | null }[];
+  receipt?: Receipt | null;
 };
 
 function money(value: number | undefined): string {
@@ -153,6 +164,8 @@ function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
         totalPrice: Number(line.totalPrice ?? 0),
         sku: line.sku ?? '',
         unit: line.unit ?? '',
+        inventoryItemId: line.inventoryItemId == null ? null : Number(line.inventoryItemId),
+        inventoryItemName: line.inventoryItemName ?? null,
       })),
     }))
     .catch(cause => setError(cause instanceof Error ? cause.message : 'Could not open that invoice.'));
@@ -184,6 +197,82 @@ function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
       const message = cause && typeof cause === 'object' && 'data' in cause && typeof (cause as { data?: { error?: string } }).data?.error === 'string'
         ? (cause as { data: { error: string } }).data.error
         : cause instanceof Error ? cause.message : 'Could not save the invoice';
+      setError(message);
+      toast.error(message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const addPart = async (line: Line) => {
+    if (!invoice) return;
+    setBusy(true);
+    setError('');
+    try {
+      const created = await customFetch<{ inventoryItemId: number; name: string; reused: boolean }>(`/api/vendor-documents/${invoice.id}/lines/${line.id}/inventory-part`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: line.description, sku: line.sku, unit: line.unit, unitCost: line.unitPrice }),
+      });
+      toast.success(created.reused ? `Linked ${created.name}` : `Added ${created.name} as a new inventory part`);
+      await load();
+    } catch (cause) {
+      const message = cause && typeof cause === 'object' && 'data' in cause && typeof (cause as { data?: { error?: string } }).data?.error === 'string'
+        ? (cause as { data: { error: string } }).data.error
+        : cause instanceof Error ? cause.message : 'Could not add that inventory part';
+      setError(message);
+      toast.error(message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const linkPart = async (line: Line, inventoryItemId: number) => {
+    if (!invoice) return;
+    setBusy(true);
+    try {
+      await customFetch(`/api/vendor-documents/${invoice.id}/lines/${line.id}/inventory-link`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ inventoryItemId }),
+      });
+      await load();
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Could not link that inventory part';
+      setError(message);
+      toast.error(message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const createReceipt = async () => {
+    if (!invoice) return;
+    setBusy(true);
+    try {
+      await customFetch(`/api/vendor-documents/${invoice.id}/receipt`, { method: 'POST' });
+      toast.success('Draft inventory receipt created. Stock stays the same until it is marked received.');
+      await load();
+    } catch (cause) {
+      const message = cause && typeof cause === 'object' && 'data' in cause && typeof (cause as { data?: { error?: string } }).data?.error === 'string'
+        ? (cause as { data: { error: string } }).data.error
+        : cause instanceof Error ? cause.message : 'Could not create the inventory receipt';
+      setError(message);
+      toast.error(message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const markReceived = async () => {
+    if (!invoice) return;
+    setBusy(true);
+    try {
+      await customFetch(`/api/vendor-documents/${invoice.id}/receipt/receive`, { method: 'POST' });
+      toast.success('Inventory receipt marked received');
+      await load();
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Could not mark the receipt received';
       setError(message);
       toast.error(message);
     } finally {
@@ -254,20 +343,40 @@ function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
               </select>
             </label>
           </div>
-          <h2 className="text-sm font-semibold">Line items</h2>
-          <table className="w-full text-sm">
-            <thead><tr className="text-left"><th>Item</th><th>Qty</th><th>Price</th><th>Total</th></tr></thead>
-            <tbody>
-              {invoice.lines.map(line => (
-                <tr key={line.id}>
-                  <td className="py-1 pr-2"><Input value={line.description} onChange={event => setInvoice({ ...invoice, lines: invoice.lines.map(row => row.id === line.id ? { ...row, description: event.target.value } : row) })} /></td>
-                  <td><Input type="number" value={line.quantity} onChange={event => setInvoice({ ...invoice, lines: invoice.lines.map(row => row.id === line.id ? { ...row, quantity: Number(event.target.value) } : row) })} /></td>
-                  <td><Input type="number" value={line.unitPrice} onChange={event => setInvoice({ ...invoice, lines: invoice.lines.map(row => row.id === line.id ? { ...row, unitPrice: Number(event.target.value) } : row) })} /></td>
-                  <td><Input type="number" value={line.totalPrice} onChange={event => setInvoice({ ...invoice, lines: invoice.lines.map(row => row.id === line.id ? { ...row, totalPrice: Number(event.target.value) } : row) })} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <h2 className="text-sm font-semibold">Line items</h2>
+            <div className="flex gap-2">
+              {!invoice.receipt && <Button type="button" variant="outline" size="sm" data-testid="invoice-create-receipt" disabled={busy} onClick={() => void createReceipt()}>Create inventory receipt</Button>}
+              {invoice.receipt?.status === 'pending' && <Button type="button" size="sm" data-testid="invoice-receive-receipt" disabled={busy} onClick={() => void markReceived()}>Mark receipt received</Button>}
+            </div>
+          </div>
+          {invoice.receipt && (
+            <div className="rounded-md border p-3 text-sm" data-testid="invoice-receipt-status">
+              Inventory receipt is {invoice.receipt.status}.
+              {invoice.receipt.status === 'pending' ? ' Stock and unit cost stay the same until this receipt is marked received.' : invoice.receipt.stockApplied ? ' Stock was added from this receipt.' : ' Stock was already pulled from this invoice, so receiving did not add it again.'}
+            </div>
+          )}
+          <div className="space-y-3">
+            {invoice.lines.map(line => (
+              <div key={line.id} className="space-y-2 rounded-md border p-3" data-testid={`history-line-${line.id}`}>
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="text-sm">Item<Input value={line.description} onChange={event => setInvoice({ ...invoice, lines: invoice.lines.map(row => row.id === line.id ? { ...row, description: event.target.value } : row) })} /></label>
+                  <label className="text-sm">SKU<Input data-testid={`history-sku-${line.id}`} value={line.sku} onChange={event => setInvoice({ ...invoice, lines: invoice.lines.map(row => row.id === line.id ? { ...row, sku: event.target.value } : row) })} /></label>
+                  <label className="text-sm">Qty<Input type="number" value={line.quantity} onChange={event => setInvoice({ ...invoice, lines: invoice.lines.map(row => row.id === line.id ? { ...row, quantity: Number(event.target.value) } : row) })} /></label>
+                  <label className="text-sm">Unit cost<Input type="number" value={line.unitPrice} onChange={event => setInvoice({ ...invoice, lines: invoice.lines.map(row => row.id === line.id ? { ...row, unitPrice: Number(event.target.value) } : row) })} /></label>
+                  <label className="text-sm">Total<Input type="number" value={line.totalPrice} onChange={event => setInvoice({ ...invoice, lines: invoice.lines.map(row => row.id === line.id ? { ...row, totalPrice: Number(event.target.value) } : row) })} /></label>
+                </div>
+                <label className="block text-sm">Inventory part
+                  <select className="mt-1 w-full rounded border p-2" data-testid={`history-inventory-${line.id}`} value={line.inventoryItemId ?? ''} onChange={event => { const id = Number(event.target.value); if (id) void linkPart(line, id); }}>
+                    <option value="">Unmatched</option>
+                    {(invoice.items ?? []).map(item => <option key={item.id} value={item.id}>{item.name}{item.sku ? ` (${item.sku})` : ''}</option>)}
+                  </select>
+                </label>
+                {!line.inventoryItemId && <Button type="button" variant="outline" size="sm" data-testid={`history-add-part-${line.id}`} disabled={busy} onClick={() => void addPart(line)}>Add as new inventory part</Button>}
+                {line.inventoryItemName && <p className="text-xs text-muted-foreground">Linked to {line.inventoryItemName}</p>}
+              </div>
+            ))}
+          </div>
         </div>
       </div>
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>

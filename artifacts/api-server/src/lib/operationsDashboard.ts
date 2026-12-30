@@ -400,6 +400,7 @@ export function draftAlertTitle(kind: string, payload: Record<string, unknown>):
   if (kind === "message_template") return name ? `Add template ${name}` : "Add a message template from an AI draft";
   if (kind === "quote_link") return name ? `Add quote link ${name}` : "Add a quote link from an AI draft";
   if (kind === "pricing_update") return name ? `Review price change for ${name}` : "Review a price change from an AI draft";
+  if (kind === "property_measurement") return name ? `Review property measurements for ${name}` : "Review property measurements from an AI draft";
   if (kind === "area_change") {
     const area = typeof payload.area === "string" ? payload.area : "";
     const label = name || title || (typeof payload.purpose === "string" ? payload.purpose.trim() : "") || (typeof payload.reason === "string" ? payload.reason.trim() : "");
@@ -427,7 +428,7 @@ async function pendingDraftTasks(tenantId: number): Promise<TaskItem[]> {
       sourceId: row.id,
       title: draftAlertTitle(row.kind, payload),
       detail: "Waiting for Approve and Convert. This record is not live yet.",
-      href: "/ai-employees?tab=drafts",
+      href: `/ai-employees?tab=drafts&draftId=${row.id}`,
       createdAt: row.createdAt.toISOString(),
     };
   });

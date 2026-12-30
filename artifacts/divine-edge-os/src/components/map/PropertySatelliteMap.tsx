@@ -60,6 +60,8 @@ interface PropertySatelliteMapProps {
   onMeasurementsChange?: (zones: MeasurementZone[], totalSqft: number, totalPerimeterFt?: number) => void;
   onGeofenceChange?: (lat: number, lng: number, radius: number) => void;
   readonly?: boolean;
+  /** Keep the property pin and geofence as they are. Measurement drawing stays available. */
+  lockLocation?: boolean;
 }
 
 const ZONE_COLORS = [
@@ -124,6 +126,7 @@ export default function PropertySatelliteMap({
   onMeasurementsChange,
   onGeofenceChange,
   readonly = false,
+  lockLocation = false,
 }: PropertySatelliteMapProps) {
   // Resolve effective zone types: prefer structured zoneTypes, fall back to legacy labels, then built-in defaults.
   // Legacy labels carry no mode info, so they always resolve to 'area'.
@@ -285,7 +288,7 @@ export default function PropertySatelliteMap({
       addStreetNameLayer(L, map);
 
       // Property pin stays draggable. Street names are a non-interactive overlay.
-      const pin = L.marker([initLat, initLng], { draggable: !readonly })
+      const pin = L.marker([initLat, initLng], { draggable: !readonly && !lockLocation })
         .addTo(map)
         .bindPopup(address ?? 'Property');
       markersRef.current.pin = pin;
@@ -878,13 +881,15 @@ export default function PropertySatelliteMap({
               Start Over
             </button>
           )}
-          <button
-            className="ml-auto shrink-0 whitespace-nowrap rounded border px-3 py-1.5 text-sm transition hover:bg-muted"
-            title={editingGeofence ? 'Cancel geofence editing' : 'Edit the property geofence radius'}
-            onClick={() => { cancelDrawing(); setEditingGeofence(v => !v); }}
-          >
-            {editingGeofence ? 'Cancel Geofence' : 'Edit Geofence'}
-          </button>
+          {!lockLocation && (
+            <button
+              className="ml-auto shrink-0 whitespace-nowrap rounded border px-3 py-1.5 text-sm transition hover:bg-muted"
+              title={editingGeofence ? 'Cancel geofence editing' : 'Edit the property geofence radius'}
+              onClick={() => { cancelDrawing(); setEditingGeofence(v => !v); }}
+            >
+              {editingGeofence ? 'Cancel Geofence' : 'Edit Geofence'}
+            </button>
+          )}
         </div>
       )}
 

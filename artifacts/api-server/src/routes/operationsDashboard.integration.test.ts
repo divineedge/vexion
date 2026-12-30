@@ -249,7 +249,7 @@ describe.skipIf(!RUN)("operations dashboard", () => {
     expect(owner.status).toBe(200);
     const alert = owner.body.tasks.find((task: { source: string; sourceId: number }) => task.source === "ai_draft" && task.sourceId === draft.id);
     expect(alert?.title).toBe("Add customer Draft Alert Pat");
-    expect(alert?.href).toBe("/ai-employees?tab=drafts");
+    expect(alert?.href).toBe(`/ai-employees?tab=drafts&draftId=${draft.id}`);
 
     const office = await request(app).get("/dashboard/operations").set(auth(otherToken));
     expect(office.body.tasks.some((task: { source: string; sourceId: number }) => task.source === "ai_draft" && task.sourceId === draft.id)).toBe(true);

@@ -840,7 +840,9 @@ export async function updateDraft(
   const kind = row.kind as DraftKind;
   if (!isDraftKind(kind)) throw Object.assign(new Error("Unknown draft"), { status: 400 });
   const current = (row.payload && typeof row.payload === "object" && !Array.isArray(row.payload) ? row.payload : {}) as Record<string, unknown>;
-  const built = await buildDraftPayload(tenantId, kind, { ...current, ...change }, row.targetId ?? undefined);
+  const merged = { ...current, ...change };
+  if (kind === "property_measurement") merged.replace = true;
+  const built = await buildDraftPayload(tenantId, kind, merged, row.targetId ?? undefined);
   if (!built.ok) throw Object.assign(new Error(built.error), { status: built.status });
   const [updated] = await db.update(aiEmployeeDraftsTable).set({
     payload: built.payload,

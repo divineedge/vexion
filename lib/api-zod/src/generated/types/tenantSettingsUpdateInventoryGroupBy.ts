@@ -7,7 +7,7 @@
  */
 
 /**
- * Organize the inventory list by Type or by Size.
+ * Organize the inventory list by Type, Size, or Material.
  */
 export type TenantSettingsUpdateInventoryGroupBy = typeof TenantSettingsUpdateInventoryGroupBy[keyof typeof TenantSettingsUpdateInventoryGroupBy];
 
@@ -15,4 +15,5 @@ export type TenantSettingsUpdateInventoryGroupBy = typeof TenantSettingsUpdateIn
 export const TenantSettingsUpdateInventoryGroupBy = {
   type: 'type',
   size: 'size',
+  material: 'material',
 } as const;

@@ -8,5 +8,5 @@
 
 export type CreateAiEmployeeBody = {
   name: string;
-  email: string;
+  email?: string;
 };

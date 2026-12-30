@@ -8,19 +8,19 @@ import { paymentGuardedJobInsert, ensureScheduledJobPayment, jobScheduleDepositW
 import { capacityCheckedJobUpdate } from "../lib/crewCapacity";
 import { creditedInvoiceInsert } from "../lib/customerCredit";
 import { Router, type IRouter } from "express";
-import {publicParts,setJobPart} from '../lib/inventoryCosting';
+import {publicParts,setJobPart,withInventoryIdentity} from '../lib/inventoryCosting';
 import { getStripeClient } from "../lib/stripeClient";
 import { logger } from "../lib/logger";
 import { applyCallContacts } from "../lib/customerContacts";
 
 // Supply item validation — strips items that could not have come from a
 // legitimate picker (non-integer ID, non-positive quantity, empty name).
-function normaliseSupplies(raw: unknown): { inventoryItemId: number; name: string; quantity: number; unit: string }[] {
+function normaliseSupplies(raw: unknown): { inventoryItemId: number; name: string; quantity: number; unit: string; sizeName: string | null; material: string | null; scheduleRating: string | null }[] {
   if (!Array.isArray(raw)) return [];
-  const out: { inventoryItemId: number; name: string; quantity: number; unit: string }[] = [];
+  const out: { inventoryItemId: number; name: string; quantity: number; unit: string; sizeName: string | null; material: string | null; scheduleRating: string | null }[] = [];
   for (const s of raw) {
     if (typeof s !== "object" || s === null) continue;
-    const { inventoryItemId, name, quantity, unit } = s as Record<string, unknown>;
+    const { inventoryItemId, name, quantity, unit, sizeName, material, scheduleRating } = s as Record<string, unknown>;
     // Reject any non-integer value — parseInt("1.5") → 1 and parseInt("1abc") → 1
     // would both pass an isInteger check, so we only accept already-integer numbers.
     if (!Number.isInteger(inventoryItemId) || (inventoryItemId as number) <= 0) continue;
@@ -28,7 +28,15 @@ function normaliseSupplies(raw: unknown): { inventoryItemId: number; name: strin
     const qty = typeof quantity === "number" ? quantity : (typeof quantity === "string" && /^\d+(\.\d+)?$/.test(quantity.trim()) ? parseFloat(quantity) : NaN);
     if (!isFinite(qty) || qty <= 0) continue;
     if (typeof name !== "string" || !name.trim()) continue;
-    out.push({ inventoryItemId: id, name: String(name).trim(), quantity: qty, unit: typeof unit === "string" ? unit.trim() : "" });
+    out.push({
+      inventoryItemId: id,
+      name: String(name).trim(),
+      quantity: qty,
+      unit: typeof unit === "string" ? unit.trim() : "",
+      sizeName: typeof sizeName === "string" && sizeName.trim() ? sizeName.trim() : null,
+      material: typeof material === "string" && material.trim() ? material.trim() : null,
+      scheduleRating: typeof scheduleRating === "string" && scheduleRating.trim() ? scheduleRating.trim() : null,
+    });
   }
   return out;
 }
@@ -986,7 +994,12 @@ router.get("/jobs/:id", requireVerifiedStaff, async (req, res): Promise<void> =>
   if (!row) { res.status(404).json({ error: "Not found" }); return; }
   const scheduleDeposit = await jobScheduleDepositWarning(tenantId, row.job);
   const jobPayload = formatJob(row.job, { customerName: row.customerName, customerPhone: row.customerPhone, customerNotes: row.customerNotes, assigneeName: row.assigneeName, propertyAddress: row.propertyAddress, propertyLat:row.propertyLat,propertyLng:row.propertyLng,propertyNotes: row.propertyNotes, crewName: row.crewName, planName: row.planName, routeName: row.routeName, serviceName: row.serviceName, fieldRequirements: row.fieldRequirements, scheduleDepositWarning: scheduleDeposit?.message ?? null, scheduleDepositInvoiceId: scheduleDeposit?.invoiceId ?? null, scheduleDepositAmount: scheduleDeposit?.amount ?? null });
-  res.json((await applyCallContacts(tenantId, [jobPayload]))[0]);
+  const [enriched] = await applyCallContacts(tenantId, [jobPayload]);
+  res.json({
+    ...enriched,
+    jobParts: await withInventoryIdentity(tenantId, enriched.jobParts),
+    suppliesNeeded: await withInventoryIdentity(tenantId, enriched.suppliesNeeded),
+  });
 });
 
 router.patch("/jobs/:id", async (req, res): Promise<void> => {

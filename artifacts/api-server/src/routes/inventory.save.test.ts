@@ -178,6 +178,32 @@ describe("inventory create and update", () => {
     expect(reread.body.markupPct).toBe(30);
     expect(reread.body.quantity).toBe(7);
 
+    const fitting = await request(app).post("/inventory").set(authed()).send({
+      name: "Male Adapter",
+      sku: "MA-34",
+      category: "Irrigation",
+      typeId: type.body.id,
+      sizeId: null,
+      material: "PVC",
+      scheduleRating: "Sch 40",
+      costPrice: 1.25,
+      markupPct: null,
+      quantity: 12,
+      reorderPoint: 2,
+      unit: "each",
+    });
+    expect(fitting.status, JSON.stringify(fitting.body)).toBe(201);
+    expect(fitting.body.material).toBe("PVC");
+    expect(fitting.body.scheduleRating).toBe("Sch 40");
+
+    const searched = await request(app).get("/inventory").query({ q: "male adapter PVC" }).set(authed());
+    expect(searched.status).toBe(200);
+    expect(searched.body.some((row: { id: number }) => row.id === fitting.body.id)).toBe(true);
+
+    const filtered = await request(app).get("/inventory").query({ material: "pvc", scheduleRating: "sch 40" }).set(authed());
+    expect(filtered.status).toBe(200);
+    expect(filtered.body.map((row: { id: number }) => row.id)).toEqual([fitting.body.id]);
+
     await db.insert(inventoryCostLotsTable).values({
       tenantId,
       inventoryItemId: part.body.id,

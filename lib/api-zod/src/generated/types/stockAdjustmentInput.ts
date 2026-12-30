@@ -7,7 +7,7 @@
  */
 
 export interface StockAdjustmentInput {
-  /** Positive to add stock, negative to remove stock */
+  /** Positive to add stock, negative to remove stock. Partial pounds such as 0.25 are allowed. */
   delta: number;
   reason?: string;
 }

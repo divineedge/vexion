@@ -340,24 +340,26 @@ export async function createInventoryPartFromInvoiceLine(
   const pricePerFoot = optionalNumber(overrides.pricePerFoot);
   const description = textField(overrides.description, 500);
   const category = textField(overrides.category, 80);
+  const material = textField(overrides.material, 80);
+  const scheduleRating = textField(overrides.scheduleRating, 80);
   const stockAlerts = overrides.stockAlerts === false || overrides.stockAlerts === "false" ? false : true;
   const availableForBlueprint = overrides.availableForBlueprint === true || overrides.availableForBlueprint === "true";
   const usageUnit = coverage.fields.usageUnit ?? unit;
   const created = await db.execute(sql`
     INSERT INTO inventory_items (
-      tenant_id, name, sku, description, category, type_id, size_id, vendor_id,
+      tenant_id, name, sku, description, category, material, schedule_rating, type_id, size_id, vendor_id,
       unit_price, marked_up_price, markup_pct, quantity, reorder_point, unit, usage_unit,
       purchase_size, purchase_unit, coverage_amount, coverage_unit,
       application_rate, application_rate_unit, application_rate_area, application_rate_area_unit,
       stock_alerts, available_for_blueprint, commission_pct, length_received, price_per_foot
     ) VALUES (
-      ${companyId}, ${name}, ${sku}, ${description}, ${category}, ${grouping.typeId}, ${grouping.sizeId}, ${vendorId},
+      ${companyId}, ${name}, ${sku}, ${description}, ${category}, ${material}, ${scheduleRating}, ${grouping.typeId}, ${grouping.sizeId}, ${vendorId},
       ${unitCost}, ${sellPrice}, ${markup}, ${0}, ${reorderPoint}, ${usageUnit}, ${coverage.fields.usageUnit},
       ${coverage.fields.purchaseSize}, ${coverage.fields.purchaseUnit}, ${coverage.fields.coverageAmount}, ${coverage.fields.coverageUnit},
       ${coverage.fields.applicationRate}, ${coverage.fields.applicationRateUnit}, ${coverage.fields.applicationRateArea}, ${coverage.fields.applicationRateAreaUnit},
       ${stockAlerts}, ${availableForBlueprint}, ${commission}, ${lengthReceived}, ${pricePerFoot}
     )
-    RETURNING id, name, sku, quantity, unit, unit_price AS "unitPrice", category, type_id AS "typeId", size_id AS "sizeId"
+    RETURNING id, name, sku, quantity, unit, unit_price AS "unitPrice", category, material, schedule_rating AS "scheduleRating", type_id AS "typeId", size_id AS "sizeId"
   `);
   const item = created.rows[0] as Record<string, unknown>;
   await persistLineLink(companyId, invoiceId, lineId, Number(item.id), invoice.rows[0].vendorConfirmed === true);
@@ -368,6 +370,8 @@ export async function createInventoryPartFromInvoiceLine(
     name: String(item.name),
     sku: String(item.sku),
     category: item.category == null ? null : String(item.category),
+    material: item.material == null || item.material === "" ? null : String(item.material),
+    scheduleRating: item.scheduleRating == null || item.scheduleRating === "" ? null : String(item.scheduleRating),
     typeId: item.typeId == null ? null : Number(item.typeId),
     sizeId: item.sizeId == null ? null : Number(item.sizeId),
     reused: false,

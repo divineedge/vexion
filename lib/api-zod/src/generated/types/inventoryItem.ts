@@ -38,6 +38,16 @@ export interface InventoryItem {
      */
   sizeName?: string | null;
   /**
+     * Fitting material, such as PVC, Poly, Brass, Galvanized, Drip, or Other. Null when the part has no material.
+     * @nullable
+     */
+  material?: string | null;
+  /**
+     * Schedule or pressure rating, such as Sch 40, Sch 80, Class 200, or Class 315. Null when the part has none.
+     * @nullable
+     */
+  scheduleRating?: string | null;
+  /**
      * Feet of pipe recorded when stock arrived. Null when length is not tracked.
      * @nullable
      */
@@ -70,7 +80,7 @@ export interface InventoryItem {
   /** Quantity on hand. Chemical sizes can be fractional after gallon and ounce conversion. */
   quantity: number;
   /**
-     * Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock.
+     * Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock. Partial pounds such as 0.25 are allowed.
      * @minimum 0
      */
   reorderPoint?: number;

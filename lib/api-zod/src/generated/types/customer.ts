@@ -125,13 +125,13 @@ export interface Customer {
   /** Staff marked that this customer left a Google review */
   googleReviewLeft?: boolean;
   /** @nullable */
-  googleReviewLeftAt?: string | null;
+  googleReviewLeftAt?: Date | null;
   /** Staff marked that this customer left a Facebook review */
   facebookReviewLeft?: boolean;
   /** @nullable */
-  facebookReviewLeftAt?: string | null;
+  facebookReviewLeftAt?: Date | null;
   /** @nullable */
-  lastReviewRequestSentAt?: string | null;
+  lastReviewRequestSentAt?: Date | null;
   /**
      * email, sms, or both
      * @nullable

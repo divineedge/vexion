@@ -5,7 +5,7 @@ import { inventoryImportFields, parseInventoryImportRow } from "./inventoryImpor
 describe("inventory CSV import", () => {
   it("suggests a mapping for inventory columns and leaves extra columns unused", () => {
     const mapping = suggestMapping(
-      ["Name", "SKU", "Type", "Size", "Category", "Quantity", "Cost", "Sell Price", "Supplier", "Pipe Feet", "Price Per Foot", "Warehouse note"],
+      ["Name", "SKU", "Type", "Size", "Material", "Schedule/Rating", "Category", "Quantity", "Cost", "Sell Price", "Supplier", "Pipe Feet", "Price Per Foot", "Warehouse note"],
       inventoryImportFields,
     );
     expect(mapping).toMatchObject({
@@ -13,6 +13,8 @@ describe("inventory CSV import", () => {
       sku: "SKU",
       typeName: "Type",
       sizeName: "Size",
+      material: "Material",
+      scheduleRating: "Schedule/Rating",
       category: "Category",
       quantity: "Quantity",
       unitPrice: "Cost",
@@ -31,6 +33,8 @@ describe("inventory CSV import", () => {
       sku: "PIPE-100",
       typeName: "Pipe",
       sizeName: "1 inch",
+      material: "PVC",
+      scheduleRating: "Sch 40",
       category: "Irrigation",
       quantity: "0",
       unitPrice: "1.25",
@@ -49,6 +53,8 @@ describe("inventory CSV import", () => {
       sku: "PIPE-100",
       typeName: "Pipe",
       sizeName: "1 inch",
+      material: "PVC",
+      scheduleRating: "Sch 40",
       category: "Irrigation",
       quantity: 0,
       unitPrice: 1.25,

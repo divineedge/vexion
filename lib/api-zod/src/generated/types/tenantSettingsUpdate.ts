@@ -48,7 +48,7 @@ export interface TenantSettingsUpdate {
   taxRate?: number;
   defaultMarkupPct?: number;
   showCostPriceToTech?: boolean;
-  /** Organize the inventory list by Type or by Size. */
+  /** Organize the inventory list by Type, Size, or Material. */
   inventoryGroupBy?: TenantSettingsUpdateInventoryGroupBy;
   ownersSchedulable?: boolean;
   durationUnit?: TenantSettingsUpdateDurationUnit;

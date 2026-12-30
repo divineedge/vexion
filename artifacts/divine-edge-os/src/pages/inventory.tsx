@@ -16,6 +16,8 @@ import {
   useGetInventoryItemByLocation, getGetInventoryItemByLocationQueryKey,
   useListInventoryTypes, getListInventoryTypesQueryKey, getListInventoryTypesQueryOptions,
   useListInventorySizes, getListInventorySizesQueryKey, getListInventorySizesQueryOptions,
+  useListInventoryMaterials, getListInventoryMaterialsQueryKey,
+  useListInventoryScheduleRatings, getListInventoryScheduleRatingsQueryKey,
   useCreateInventoryType,
   useCreateInventorySize,
   useListVendors, getListVendorsQueryKey,
@@ -52,6 +54,7 @@ import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescript
 import { useDebounce } from '@/hooks/use-debounce';
 import { inventoryLocationError, removeInventoryLocation, upsertInventoryLocation } from '@/lib/inventoryLocations';
 import { groupInventoryItems, type InventoryGroupBy } from '@/lib/inventoryGrouping';
+import { MATERIAL_PRESETS, SCHEDULE_PRESETS } from '@/lib/inventoryIdentity';
 import { categoryChoices, feetFromLength, formatInventoryQuantity, formatSizeCoverage, formatSizeLength, formatSizeVolume, inventoryListFigures, inventorySizeOptions, isInventoryKit, isPipeTypeName, namedId, onHandQuantityLabel, parseLinkedPartsDraft, parseReorderPoint, pipeSellPerFoot, readUsesDefaultMarkup, rewriteCategory, showsStockAlert, sizeIdAcrossTypes, unitForChemicalSize } from '@/lib/inventoryPartForm';
 import { LinkedPartsEditor, type LinkRow } from '@/components/inventory/LinkedPartsEditor';
 import { KitForm } from '@/components/inventory/KitForm';
@@ -216,6 +219,8 @@ type ItemForm = {
   category: string;
   typeId: string;
   sizeId: string;
+  material: string;
+  scheduleRating: string;
   costPrice: string;
   markupPct: string;
   quantity: string;
@@ -242,7 +247,7 @@ type ItemForm = {
 };
 
 const EMPTY_FORM: ItemForm = {
-  name: '', sku: '', description: '', category: '', typeId: '', sizeId: '',
+  name: '', sku: '', description: '', category: '', typeId: '', sizeId: '', material: '', scheduleRating: '',
   costPrice: '', markupPct: '', quantity: '0', reorderPoint: '5', unit: 'each',
   lengthReceived: '', pricePerFoot: '',
   availableForBlueprint: false, commissionPct: '', vendorId: '', stockAlerts: true, sprayProductId: '',
@@ -265,6 +270,10 @@ export default function InventoryPage() {
   const debouncedSearch = useDebounce(search, 300);
   const [typeFilter, setTypeFilter] = useState('');
   const [sizeFilter, setSizeFilter] = useState('');
+  const [materialFilter, setMaterialFilter] = useState('');
+  const [scheduleFilter, setScheduleFilter] = useState('');
+  const [sortKey, setSortKey] = useState<'name' | 'sizeName' | 'material' | 'scheduleRating' | null>(null);
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [sheetMode, setSheetMode] = useState<'create' | 'edit' | 'view' | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [form, setForm] = useState<ItemForm>(EMPTY_FORM);
@@ -485,6 +494,8 @@ export default function InventoryPage() {
     q: debouncedSearch || undefined,
     typeId: typeFilter ? Number(typeFilter) : undefined,
     sizeId: sizeFilter ? Number(sizeFilter) : undefined,
+    material: materialFilter || undefined,
+    scheduleRating: scheduleFilter || undefined,
   };
   const { data: items, isLoading } = useListInventoryItems(
     listParams,
@@ -493,16 +504,25 @@ export default function InventoryPage() {
   const { data: partTypes = [] } = useListInventoryTypes({ query: { queryKey: getListInventoryTypesQueryKey() } });
   const { data: partSizes = [] } = useListInventorySizes(undefined, { query: { queryKey: getListInventorySizesQueryKey() } });
   const updateSettings = useUpdateTenantSettings();
-  const groupBy: InventoryGroupBy = settings?.inventoryGroupBy === 'size' ? 'size' : 'type';
+  const groupBy: InventoryGroupBy = settings?.inventoryGroupBy === 'size' || settings?.inventoryGroupBy === 'material' ? settings.inventoryGroupBy : 'type';
   const listedItems = useMemo(() => {
     const list = items ?? [];
-    if (catalogFilter === 'kit') return list.filter(item => isInventoryKit(item));
-    if (catalogFilter === 'part') return list.filter(item => !isInventoryKit(item));
-    return list;
-  }, [items, catalogFilter]);
+    const filtered = catalogFilter === 'kit'
+      ? list.filter(item => isInventoryKit(item))
+      : catalogFilter === 'part'
+        ? list.filter(item => !isInventoryKit(item))
+        : list;
+    if (!sortKey) return filtered;
+    return [...filtered].sort((a, b) => {
+      const left = String((sortKey === 'name' ? a.name : a[sortKey]) ?? '');
+      const right = String((sortKey === 'name' ? b.name : b[sortKey]) ?? '');
+      const compared = left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' });
+      return sortDir === 'asc' ? compared : -compared;
+    });
+  }, [items, catalogFilter, sortKey, sortDir]);
   const groupedItems = useMemo(() => groupInventoryItems(listedItems, groupBy), [listedItems, groupBy]);
   const visibleIds = listedItems.map(item => item.id);
-  const listColumnCount = (canSeeCost ? 11 : 10) + (canManage ? 1 : 0);
+  const listColumnCount = (canSeeCost ? 13 : 12) + (canManage ? 1 : 0);
   const sizeOptions = useMemo(() => inventorySizeOptions(partSizes).map(option => {
     const size = partSizes.find(row => String(row.id) === option.value);
     return {
@@ -520,6 +540,23 @@ export default function InventoryPage() {
     queryKey: ['inventory-categories'],
     queryFn: () => customFetch<{ names: string[] }>('/api/inventory/categories'),
   });
+  const { data: storedMaterials } = useListInventoryMaterials({ query: { queryKey: getListInventoryMaterialsQueryKey() } });
+  const { data: storedScheduleRatings } = useListInventoryScheduleRatings({ query: { queryKey: getListInventoryScheduleRatingsQueryKey() } });
+  const materialChoices = useMemo(() => {
+    const names = new Set<string>([...MATERIAL_PRESETS, ...(storedMaterials?.names ?? [])]);
+    return [...names];
+  }, [storedMaterials]);
+  const scheduleChoices = useMemo(() => {
+    const names = new Set<string>([...SCHEDULE_PRESETS, ...(storedScheduleRatings?.names ?? [])]);
+    return [...names];
+  }, [storedScheduleRatings]);
+  const toggleSort = (key: 'name' | 'sizeName' | 'material' | 'scheduleRating') => {
+    if (sortKey === key) setSortDir(current => current === 'asc' ? 'desc' : 'asc');
+    else {
+      setSortKey(key);
+      setSortDir('asc');
+    }
+  };
   const { data: selectedItem } = useGetInventoryItem(selectedId!, {
     query: { enabled: selectedId != null, queryKey: getGetInventoryItemQueryKey(selectedId!) },
   });
@@ -862,6 +899,8 @@ export default function InventoryPage() {
       category: item.category ?? '',
       typeId: item.typeId != null ? String(item.typeId) : '',
       sizeId: item.sizeId != null ? String(item.sizeId) : '',
+      material: item.material ?? '',
+      scheduleRating: item.scheduleRating ?? '',
       costPrice: costVal,
       markupPct: mPct,
       quantity: String(item.quantity),
@@ -916,6 +955,8 @@ export default function InventoryPage() {
       category: form.category.trim(),
       typeId: form.typeId ? parseInt(form.typeId, 10) : null,
       sizeId: form.sizeId ? parseInt(form.sizeId, 10) : null,
+      material: form.material.trim() || null,
+      scheduleRating: form.scheduleRating.trim() || null,
       costPrice: parseFloat(form.costPrice) || 0,
       markupPct: form.markupPct.trim() === '' ? null : parseFloat(form.markupPct),
       quantity,
@@ -1297,8 +1338,8 @@ export default function InventoryPage() {
             <div className="relative flex-1 min-w-[220px] max-w-md">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input
-                title="Search inventory by SKU, name, type, or size"
-                placeholder="Search by SKU, name, type, or size..."
+                title="Search inventory by SKU, name, type, size, material, or schedule"
+                placeholder="Search by SKU, name, type, size, material, or schedule..."
                 className="pl-9"
                 data-testid="input-inventory-search"
                 value={search}
@@ -1336,6 +1377,30 @@ export default function InventoryPage() {
                 ))}
               </SelectContent>
             </Select>
+            <Select
+              value={materialFilter || '__all__'}
+              onValueChange={value => setMaterialFilter(value === '__all__' ? '' : value)}
+            >
+              <SelectTrigger className="w-[160px]" title="Filter the list by material" data-testid="select-filter-material">
+                <SelectValue placeholder="All materials" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">All materials</SelectItem>
+                {materialChoices.map(name => <SelectItem key={name} value={name}>{name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Select
+              value={scheduleFilter || '__all__'}
+              onValueChange={value => setScheduleFilter(value === '__all__' ? '' : value)}
+            >
+              <SelectTrigger className="w-[180px]" title="Filter the list by schedule or rating" data-testid="select-filter-schedule">
+                <SelectValue placeholder="All schedules" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">All schedules</SelectItem>
+                {scheduleChoices.map(name => <SelectItem key={name} value={name}>{name}</SelectItem>)}
+              </SelectContent>
+            </Select>
             {canManageOffice && (
               <div className="flex items-center rounded-md border p-1 bg-muted/50 gap-1">
                 <Button
@@ -1362,6 +1427,18 @@ export default function InventoryPage() {
                     onError: () => toast.error('Could not save the organize-by setting'),
                   })}
                 >By size</Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={groupBy === 'material' ? 'secondary' : 'ghost'}
+                  className="h-8 px-3 text-xs"
+                  data-testid="button-organize-by-material"
+                  title="Organize this list by material"
+                  onClick={() => updateSettings.mutate({ data: { inventoryGroupBy: 'material' } }, {
+                    onSuccess: () => qc.invalidateQueries({ queryKey: getGetTenantSettingsQueryKey() }),
+                    onError: () => toast.error('Could not save the organize-by setting'),
+                  })}
+                >By material</Button>
               </div>
             )}
             {canManage && selectedIds.length > 0 && (
@@ -1395,10 +1472,20 @@ export default function InventoryPage() {
                     />
                   </TableHead>
                 )}
-                <TableHead>Item</TableHead>
+                <TableHead>
+                  <button type="button" className="font-medium" title="Sort by name" onClick={() => toggleSort('name')}>Item</button>
+                </TableHead>
                 <TableHead>SKU</TableHead>
                 <TableHead>Type</TableHead>
-                <TableHead>Size</TableHead>
+                <TableHead>
+                  <button type="button" className="font-medium" title="Sort by size" data-testid="sort-inventory-size" onClick={() => toggleSort('sizeName')}>Size</button>
+                </TableHead>
+                <TableHead>
+                  <button type="button" className="font-medium" title="Sort by material" data-testid="sort-inventory-material" onClick={() => toggleSort('material')}>Material</button>
+                </TableHead>
+                <TableHead>
+                  <button type="button" className="font-medium" title="Sort by schedule or rating" data-testid="sort-inventory-schedule" onClick={() => toggleSort('scheduleRating')}>Schedule/Rating</button>
+                </TableHead>
                 <TableHead>Category</TableHead>
                 {canSeeCost && <TableHead className="text-right">Tax-inclusive unit cost</TableHead>}
                 <TableHead className="text-right">Price / ft</TableHead>
@@ -1422,7 +1509,7 @@ export default function InventoryPage() {
                   <React.Fragment key={group.key}>
                     <TableRow className="bg-muted/40 hover:bg-muted/40" data-testid={`inventory-group-${group.key}`}>
                       <TableCell colSpan={listColumnCount} className="py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                        {groupBy === 'type' ? 'Type' : 'Size'}: {group.label}
+                        {groupBy === 'type' ? 'Type' : groupBy === 'size' ? 'Size' : 'Material'}: {group.label}
                         <span className="ml-2 font-normal normal-case">{group.items.length} item{group.items.length === 1 ? '' : 's'}</span>
                       </TableCell>
                     </TableRow>
@@ -1463,6 +1550,8 @@ export default function InventoryPage() {
                     <TableCell className="font-mono text-xs text-muted-foreground" title={item.sku ? `SKU: ${item.sku}` : undefined}>{item.sku}</TableCell>
                     <TableCell>{item.typeName ? <Badge variant="outline" title={`Type: ${item.typeName}`}>{item.typeName}</Badge> : <span className="text-xs text-muted-foreground">—</span>}</TableCell>
                     <TableCell>{item.sizeName ? <Badge variant="secondary" title={`Size: ${item.sizeName}`}>{item.sizeName}</Badge> : <span className="text-xs text-muted-foreground">—</span>}</TableCell>
+                    <TableCell>{item.material ? <Badge variant="outline" title={`Material: ${item.material}`}>{item.material}</Badge> : <span className="text-xs text-muted-foreground">—</span>}</TableCell>
+                    <TableCell>{item.scheduleRating ? <Badge variant="outline" title={`Schedule/Rating: ${item.scheduleRating}`}>{item.scheduleRating}</Badge> : <span className="text-xs text-muted-foreground">—</span>}</TableCell>
                     <TableCell>
                       {item.category && <Badge variant="outline" title={`Category: ${item.category}`}>{item.category}</Badge>}
                     </TableCell>
@@ -1628,6 +1717,14 @@ export default function InventoryPage() {
                     <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Size</p>
                     <p className="text-sm font-medium">{selectedItem.sizeName || 'None'}</p>
                   </div>
+                  <div className="space-y-1">
+                    <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Material</p>
+                    <p className="text-sm font-medium" data-testid="text-inventory-material">{selectedItem.material || 'None'}</p>
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Schedule/Rating</p>
+                    <p className="text-sm font-medium" data-testid="text-inventory-schedule">{selectedItem.scheduleRating || 'None'}</p>
+                  </div>
                   {selectedItem.category && (
                     <div className="space-y-1">
                       <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Category</p>
@@ -1779,7 +1876,7 @@ export default function InventoryPage() {
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1.5 col-span-2">
                 <label className="text-sm font-medium">Name <span className="text-destructive">*</span></label>
-                <Input title="Item name as it appears in inventory and on invoices" placeholder="e.g. Brass Gate Valve 1in" data-testid="input-inventory-name" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />
+                <Input title="Item name as it appears in inventory and on invoices. Put the fitting name here; size, material, and schedule are separate fields." placeholder="e.g. Male Adapter" data-testid="input-inventory-name" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />
               </div>
               <div className="space-y-1.5 col-span-2">
                 <label className="text-sm font-medium">SKU <span className="text-destructive">*</span></label>
@@ -1834,6 +1931,34 @@ export default function InventoryPage() {
                   onAdd={addSize}
                   manage={canManage ? { noun: 'size', volume: true, onRename: renameSize, onMerge: mergeSize, onDelete: deleteSize } : undefined}
                 />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium">Material</label>
+                <Input
+                  list="inventory-material-presets"
+                  title="Material, such as PVC, Poly, or Brass. Blank is allowed."
+                  placeholder="PVC, Poly, Brass..."
+                  data-testid="input-part-material"
+                  value={form.material}
+                  onChange={e => setForm(f => ({ ...f, material: e.target.value }))}
+                />
+                <datalist id="inventory-material-presets">
+                  {materialChoices.map(name => <option key={name} value={name} />)}
+                </datalist>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium">Schedule/Rating</label>
+                <Input
+                  list="inventory-schedule-presets"
+                  title="Schedule or rating, such as Sch 40 or Class 200. Blank is allowed."
+                  placeholder="Sch 40, Class 200..."
+                  data-testid="input-part-schedule"
+                  value={form.scheduleRating}
+                  onChange={e => setForm(f => ({ ...f, scheduleRating: e.target.value }))}
+                />
+                <datalist id="inventory-schedule-presets">
+                  {scheduleChoices.map(name => <option key={name} value={name} />)}
+                </datalist>
               </div>
               <div className="space-y-1.5 col-span-2">
                 <label className="text-sm font-medium">Category</label>

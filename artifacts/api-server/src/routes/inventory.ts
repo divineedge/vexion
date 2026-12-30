@@ -12,6 +12,7 @@ import { parseStockDelta } from "../lib/stockQuantity";
 import { eq, and, or, ilike, sql, inArray, ne } from "drizzle-orm";
 import { getTenantId, getUserId } from "../lib/tenantHelper";
 import { applyArrival, isPipeTypeName, parseOptionalAmount, priceWithMarkup, resolveInventorySell } from "../lib/pipeStock";
+import { categoryNames, inventorySearchTokens, readInventoryLabel } from "../lib/inventoryCatalog";
 import { applyQuantityDelta, planDuplicates, stockOwnerId, withSharedQuantity } from "../lib/inventoryDuplicate";
 import { inventoryImportFields, inventoryRecordFromImport, parseInventoryImportRow } from "../lib/inventoryImport";
 import { usersTable } from "@workspace/db";
@@ -48,6 +49,8 @@ const inventoryImportExportConfig: ImportExportEntityConfig = {
     { key: "sku", header: "SKU" },
     { key: "typeName", header: "Type" },
     { key: "sizeName", header: "Size" },
+    { key: "material", header: "Material" },
+    { key: "scheduleRating", header: "Schedule/Rating" },
     { key: "category", header: "Category" },
     { key: "quantity", header: "Quantity" },
     { key: "unitPrice", header: "Cost" },
@@ -84,6 +87,8 @@ const inventoryImportExportConfig: ImportExportEntityConfig = {
       sku: item.sku,
       typeName: typeName ?? "",
       sizeName: sizeName ?? "",
+      material: item.material ?? "",
+      scheduleRating: item.scheduleRating ?? "",
       description: item.description ?? "",
       category: item.category ?? "",
       unitPrice: item.unitPrice,
@@ -243,6 +248,8 @@ function formatItem(
     typeName: grouping?.typeName ?? null,
     sizeId: i.sizeId ?? null,
     sizeName: grouping?.sizeName ?? null,
+    material: i.material ?? null,
+    scheduleRating: i.scheduleRating ?? null,
     lengthReceived: i.lengthReceived ?? null,
     pricePerFoot: priced.pricePerFoot,
     vendorId: i.vendorId ?? null,
@@ -521,18 +528,25 @@ router.delete("/inventory/suppliers/:id", requireInventoryMutate, async (req, re
 router.get("/inventory", async (req, res): Promise<void> => {
   const tenantId = getTenantId(req);
   const userId = getUserId(req);
-  const { q, category, lowStock, availableForBlueprint, typeId: typeIdQuery, sizeId: sizeIdQuery } = req.query as Record<string, string>;
+  const { q, category, lowStock, availableForBlueprint, typeId: typeIdQuery, sizeId: sizeIdQuery, material: materialQuery, scheduleRating: scheduleQuery } = req.query as Record<string, string>;
 
   let where = eq(inventoryItemsTable.tenantId, tenantId) as ReturnType<typeof eq>;
   if (q) {
-    where = and(where, or(
-      ilike(inventoryItemsTable.name, `%${q}%`),
-      ilike(inventoryItemsTable.sku, `%${q}%`),
-      ilike(inventoryPartTypesTable.name, `%${q}%`),
-      ilike(inventoryPartSizesTable.name, `%${q}%`),
-    )) as typeof where;
+    for (const token of inventorySearchTokens(q)) {
+      const needle = `%${token}%`;
+      where = and(where, or(
+        ilike(inventoryItemsTable.name, needle),
+        ilike(inventoryItemsTable.sku, needle),
+        ilike(inventoryPartTypesTable.name, needle),
+        ilike(inventoryPartSizesTable.name, needle),
+        ilike(inventoryItemsTable.material, needle),
+        ilike(inventoryItemsTable.scheduleRating, needle),
+      )) as typeof where;
+    }
   }
   if (category) where = and(where, eq(inventoryItemsTable.category, category)) as typeof where;
+  if (materialQuery) where = and(where, sql`lower(${inventoryItemsTable.material}) = ${materialQuery.trim().toLowerCase()}`) as typeof where;
+  if (scheduleQuery) where = and(where, sql`lower(${inventoryItemsTable.scheduleRating}) = ${scheduleQuery.trim().toLowerCase()}`) as typeof where;
   if (typeIdQuery) {
     const typeId = parseSafeInt(typeIdQuery, NaN);
     if (Number.isNaN(typeId)) { res.status(400).json({ error: "Invalid typeId" }); return; }
@@ -654,6 +668,10 @@ router.post("/inventory", requireInventoryMutate, async (req, res): Promise<void
 
   const grouping = await resolveGrouping(tenantId, reqTypeId ?? null, reqSizeId ?? null);
   if (!grouping.ok) { res.status(400).json({ error: grouping.error }); return; }
+  const materialRead = readInventoryLabel(req.body.material, "material");
+  if (!materialRead.ok) { res.status(400).json({ error: materialRead.error }); return; }
+  const scheduleRead = readInventoryLabel(req.body.scheduleRating, "scheduleRating");
+  if (!scheduleRead.ok) { res.status(400).json({ error: scheduleRead.error }); return; }
 
   const arrival = applyArrival({
     quantity: qtyInput,
@@ -673,6 +691,8 @@ router.post("/inventory", requireInventoryMutate, async (req, res): Promise<void
     category: category ? String(category) : null,
     typeId: grouping.value.typeId,
     sizeId: grouping.value.sizeId,
+    material: materialRead.value,
+    scheduleRating: scheduleRead.value,
     unitPrice: costVal,
     markedUpPrice: arrival.sellPrice,
     quantity: arrival.quantity,
@@ -868,6 +888,16 @@ router.patch("/inventory/:id", requireInventoryMutate, async (req, res): Promise
   if (name !== undefined) updates.name = String(name);
   if (description !== undefined) updates.description = description ? String(description) : null;
   if (category !== undefined) updates.category = category ? String(category) : null;
+  if (req.body.material !== undefined) {
+    const materialRead = readInventoryLabel(req.body.material, "material");
+    if (!materialRead.ok) { res.status(400).json({ error: materialRead.error }); return; }
+    updates.material = materialRead.value;
+  }
+  if (req.body.scheduleRating !== undefined) {
+    const scheduleRead = readInventoryLabel(req.body.scheduleRating, "scheduleRating");
+    if (!scheduleRead.ok) { res.status(400).json({ error: scheduleRead.error }); return; }
+    updates.scheduleRating = scheduleRead.value;
+  }
   if (req.body.purchaseSize !== undefined) updates.purchaseSize = coveragePatch.fields.purchaseSize;
   if (req.body.purchaseUnit !== undefined) updates.purchaseUnit = coveragePatch.fields.purchaseUnit;
   if (req.body.usageUnit !== undefined) {

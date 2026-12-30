@@ -2231,7 +2231,7 @@ paths:
     get:
       operationId: listInventoryItems
       tags: [inventory]
-      summary: List all inventory items. Search matches name, SKU, type, and size.
+      summary: List all inventory items. Search matches name, SKU, type, size, material, and schedule/rating.
       parameters:
         - name: q
           in: query
@@ -2251,6 +2251,16 @@ paths:
           description: "Only parts stored with this size."
           schema:
             type: integer
+        - name: material
+          in: query
+          description: "Only parts stored with this material."
+          schema:
+            type: string
+        - name: scheduleRating
+          in: query
+          description: "Only parts stored with this schedule or rating."
+          schema:
+            type: string
         - name: lowStock
           in: query
           schema:
@@ -2458,6 +2468,44 @@ paths:
       responses:
         "204":
           description: Deleted
+
+  /inventory/materials:
+    get:
+      operationId: listInventoryMaterials
+      tags: [inventory]
+      summary: List material names already stored on inventory parts
+      responses:
+        "200":
+          description: Material names
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [names]
+                properties:
+                  names:
+                    type: array
+                    items:
+                      type: string
+
+  /inventory/schedule-ratings:
+    get:
+      operationId: listInventoryScheduleRatings
+      tags: [inventory]
+      summary: List schedule or rating names already stored on inventory parts
+      responses:
+        "200":
+          description: Schedule or rating names
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [names]
+                properties:
+                  names:
+                    type: array
+                    items:
+                      type: string
 
   /inventory/{id}:
     get:
@@ -13936,6 +13984,15 @@ components:
         total:
           type: number
           description: "Customer price for this line. A linked part uses one combined total, the sum of each component's sell price for the quantity used."
+        sizeName:
+          type: ["string", "null"]
+          description: "Size of the inventory part when it was added to the job."
+        material:
+          type: ["string", "null"]
+          description: "Material of the inventory part when it was added to the job."
+        scheduleRating:
+          type: ["string", "null"]
+          description: "Schedule or rating of the inventory part when it was added to the job."
         kitComponents:
           type: array
           description: "Other inventory items deducted with this line. Each is counted once, in its own unit."
@@ -14267,6 +14324,12 @@ components:
         sizeName:
           type: ["string", "null"]
           description: "Name of the stored size."
+        material:
+          type: ["string", "null"]
+          description: "Fitting material, such as PVC, Poly, Brass, Galvanized, Drip, or Other. Null when the part has no material."
+        scheduleRating:
+          type: ["string", "null"]
+          description: "Schedule or pressure rating, such as Sch 40, Sch 80, Class 200, or Class 315. Null when the part has none."
         lengthReceived:
           type: ["number", "null"]
           description: "Feet of pipe recorded when stock arrived. Null when length is not tracked."
@@ -14365,6 +14428,12 @@ components:
         sizeId:
           type: ["integer", "null"]
           description: "Size under typeId. Must belong to that type."
+        material:
+          type: ["string", "null"]
+          description: "Fitting material. Null or blank leaves the part with no material."
+        scheduleRating:
+          type: ["string", "null"]
+          description: "Schedule or pressure rating. Null or blank leaves the part with none."
         costPrice:
           type: number
           description: "What we pay for the item (buy price)."
@@ -14426,6 +14495,12 @@ components:
         sizeId:
           type: ["integer", "null"]
           description: "Size under the part's type. Null clears the size."
+        material:
+          type: ["string", "null"]
+          description: "Fitting material. Null or blank clears it."
+        scheduleRating:
+          type: ["string", "null"]
+          description: "Schedule or pressure rating. Null or blank clears it."
         costPrice:
           type: number
         markupPct:
@@ -16005,8 +16080,8 @@ components:
           description: "When true, technicians can see the cost/buy price of inventory items."
         inventoryGroupBy:
           type: string
-          enum: [type, size]
-          description: "Whether the inventory list is organized by Type or by Size."
+          enum: [type, size, material]
+          description: "Whether the inventory list is organized by Type, Size, or Material."
         ownersSchedulable:
           type: boolean
           description: "When true, company owners can be assigned jobs individually and added to crews."
@@ -16609,8 +16684,8 @@ components:
           type: boolean
         inventoryGroupBy:
           type: string
-          enum: [type, size]
-          description: "Organize the inventory list by Type or by Size."
+          enum: [type, size, material]
+          description: "Organize the inventory list by Type, Size, or Material."
         ownersSchedulable:
           type: boolean
         durationUnit:

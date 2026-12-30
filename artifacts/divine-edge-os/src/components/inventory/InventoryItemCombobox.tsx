@@ -27,8 +27,8 @@ export function InventoryItemCombobox({ onSelect, value, items, excludeIds, clas
     .map(i => ({
       value: String(i.id),
       label: i.name,
-      keywords: [i.sku, i.category ?? '', i.supplierName ?? ''].filter(Boolean),
-      sub: [i.sku && `SKU ${i.sku}`, `${i.quantity} ${i.unit ?? ''} in stock`.trim(), i.isLowStock ? 'low' : '']
+      keywords: [i.sku, i.category ?? '', i.supplierName ?? '', i.sizeName ?? '', i.material ?? '', i.scheduleRating ?? ''].filter(Boolean),
+      sub: [i.sku && `SKU ${i.sku}`, i.sizeName, i.material, i.scheduleRating, `${i.quantity} ${i.unit ?? ''} in stock`.trim(), i.isLowStock ? 'low' : '']
         .filter(Boolean).join(' · '),
       hint: <>
         ${Number(i.unitPrice ?? 0).toFixed(2)}
@@ -43,7 +43,7 @@ export function InventoryItemCombobox({ onSelect, value, items, excludeIds, clas
       onChange={v => { const it = list.find(i => String(i.id) === v); if (it) onSelect(it); }}
       triggerIcon={<Boxes className="w-3 h-3 text-muted-foreground" />}
       placeholder={placeholder}
-      searchPlaceholder="Search name, SKU, part number..."
+      searchPlaceholder="Search name, SKU, size, material, schedule..."
       emptyText={list.length ? 'No parts match that search.' : 'No inventory items yet.'}
       ariaLabel="Inventory part"
       disabled={disabled}

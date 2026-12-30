@@ -2461,10 +2461,10 @@ export const ListCustomersResponse = zod.object({
   "hasPaymentMethod": zod.boolean().optional().describe('True when a Stripe payment method is saved for this customer'),
   "noCardAlertSilenced": zod.boolean().optional().describe('When true, the no-card-on-file alert is suppressed for this customer'),
   "googleReviewLeft": zod.boolean().optional().describe('Staff marked that this customer left a Google review'),
-  "googleReviewLeftAt": zod.string().nullish(),
+  "googleReviewLeftAt": zod.coerce.date().nullish(),
   "facebookReviewLeft": zod.boolean().optional().describe('Staff marked that this customer left a Facebook review'),
-  "facebookReviewLeftAt": zod.string().nullish(),
-  "lastReviewRequestSentAt": zod.string().nullish(),
+  "facebookReviewLeftAt": zod.coerce.date().nullish(),
+  "lastReviewRequestSentAt": zod.coerce.date().nullish(),
   "lastReviewRequestChannel": zod.string().nullish().describe('email, sms, or both'),
   "archivedAt": zod.coerce.date().nullish().describe('Timestamp when the customer was archived; null when active'),
   "hiddenAt": zod.coerce.date().nullish().describe('Timestamp when the customer was hidden from the default list; null when visible. Hiding does not change jobs, invoices, or blueprints.')
@@ -2586,10 +2586,10 @@ export const CreateCustomerResponse = zod.object({
   "hasPaymentMethod": zod.boolean().optional().describe('True when a Stripe payment method is saved for this customer'),
   "noCardAlertSilenced": zod.boolean().optional().describe('When true, the no-card-on-file alert is suppressed for this customer'),
   "googleReviewLeft": zod.boolean().optional().describe('Staff marked that this customer left a Google review'),
-  "googleReviewLeftAt": zod.string().nullish(),
+  "googleReviewLeftAt": zod.coerce.date().nullish(),
   "facebookReviewLeft": zod.boolean().optional().describe('Staff marked that this customer left a Facebook review'),
-  "facebookReviewLeftAt": zod.string().nullish(),
-  "lastReviewRequestSentAt": zod.string().nullish(),
+  "facebookReviewLeftAt": zod.coerce.date().nullish(),
+  "lastReviewRequestSentAt": zod.coerce.date().nullish(),
   "lastReviewRequestChannel": zod.string().nullish().describe('email, sms, or both'),
   "archivedAt": zod.coerce.date().nullish().describe('Timestamp when the customer was archived; null when active'),
   "hiddenAt": zod.coerce.date().nullish().describe('Timestamp when the customer was hidden from the default list; null when visible. Hiding does not change jobs, invoices, or blueprints.')
@@ -2675,10 +2675,10 @@ export const GetCustomerResponse = zod.object({
   "hasPaymentMethod": zod.boolean().optional().describe('True when a Stripe payment method is saved for this customer'),
   "noCardAlertSilenced": zod.boolean().optional().describe('When true, the no-card-on-file alert is suppressed for this customer'),
   "googleReviewLeft": zod.boolean().optional().describe('Staff marked that this customer left a Google review'),
-  "googleReviewLeftAt": zod.string().nullish(),
+  "googleReviewLeftAt": zod.coerce.date().nullish(),
   "facebookReviewLeft": zod.boolean().optional().describe('Staff marked that this customer left a Facebook review'),
-  "facebookReviewLeftAt": zod.string().nullish(),
-  "lastReviewRequestSentAt": zod.string().nullish(),
+  "facebookReviewLeftAt": zod.coerce.date().nullish(),
+  "lastReviewRequestSentAt": zod.coerce.date().nullish(),
   "lastReviewRequestChannel": zod.string().nullish().describe('email, sms, or both'),
   "archivedAt": zod.coerce.date().nullish().describe('Timestamp when the customer was archived; null when active'),
   "hiddenAt": zod.coerce.date().nullish().describe('Timestamp when the customer was hidden from the default list; null when visible. Hiding does not change jobs, invoices, or blueprints.')
@@ -2728,10 +2728,10 @@ export const UpdateCustomerBody = zod.object({
   "requirePrepayment": zod.boolean().optional().describe('When true, this customer\'s jobs require prepayment even under the company job amount. Office only.'),
   "noCardAlertSilenced": zod.boolean().optional(),
   "googleReviewLeft": zod.boolean().optional(),
-  "googleReviewLeftAt": zod.string().nullish(),
+  "googleReviewLeftAt": zod.coerce.date().nullish(),
   "facebookReviewLeft": zod.boolean().optional(),
-  "facebookReviewLeftAt": zod.string().nullish(),
-  "lastReviewRequestSentAt": zod.string().nullish(),
+  "facebookReviewLeftAt": zod.coerce.date().nullish(),
+  "lastReviewRequestSentAt": zod.coerce.date().nullish(),
   "lastReviewRequestChannel": zod.string().nullish().describe('email, sms, or both'),
   "archivedAt": zod.coerce.date().nullish().describe('Admin-only archive timestamp; set null to restore')
 })
@@ -2808,10 +2808,10 @@ export const UpdateCustomerResponse = zod.object({
   "hasPaymentMethod": zod.boolean().optional().describe('True when a Stripe payment method is saved for this customer'),
   "noCardAlertSilenced": zod.boolean().optional().describe('When true, the no-card-on-file alert is suppressed for this customer'),
   "googleReviewLeft": zod.boolean().optional().describe('Staff marked that this customer left a Google review'),
-  "googleReviewLeftAt": zod.string().nullish(),
+  "googleReviewLeftAt": zod.coerce.date().nullish(),
   "facebookReviewLeft": zod.boolean().optional().describe('Staff marked that this customer left a Facebook review'),
-  "facebookReviewLeftAt": zod.string().nullish(),
-  "lastReviewRequestSentAt": zod.string().nullish(),
+  "facebookReviewLeftAt": zod.coerce.date().nullish(),
+  "lastReviewRequestSentAt": zod.coerce.date().nullish(),
   "lastReviewRequestChannel": zod.string().nullish().describe('email, sms, or both'),
   "archivedAt": zod.coerce.date().nullish().describe('Timestamp when the customer was archived; null when active'),
   "hiddenAt": zod.coerce.date().nullish().describe('Timestamp when the customer was hidden from the default list; null when visible. Hiding does not change jobs, invoices, or blueprints.')
@@ -2959,10 +2959,10 @@ export const AttachCustomerPaymentMethodResponse = zod.object({
   "hasPaymentMethod": zod.boolean().optional().describe('True when a Stripe payment method is saved for this customer'),
   "noCardAlertSilenced": zod.boolean().optional().describe('When true, the no-card-on-file alert is suppressed for this customer'),
   "googleReviewLeft": zod.boolean().optional().describe('Staff marked that this customer left a Google review'),
-  "googleReviewLeftAt": zod.string().nullish(),
+  "googleReviewLeftAt": zod.coerce.date().nullish(),
   "facebookReviewLeft": zod.boolean().optional().describe('Staff marked that this customer left a Facebook review'),
-  "facebookReviewLeftAt": zod.string().nullish(),
-  "lastReviewRequestSentAt": zod.string().nullish(),
+  "facebookReviewLeftAt": zod.coerce.date().nullish(),
+  "lastReviewRequestSentAt": zod.coerce.date().nullish(),
   "lastReviewRequestChannel": zod.string().nullish().describe('email, sms, or both'),
   "archivedAt": zod.coerce.date().nullish().describe('Timestamp when the customer was archived; null when active'),
   "hiddenAt": zod.coerce.date().nullish().describe('Timestamp when the customer was hidden from the default list; null when visible. Hiding does not change jobs, invoices, or blueprints.')
@@ -3162,6 +3162,7 @@ export const UpdatePropertyBody = zod.object({
   "serviceableAreaSqft": zod.number().optional(),
   "size": zod.number().optional().describe('Property size for chemical rate calculations'),
   "sizeUnit": zod.string().optional().describe('Unit of property size (sqft or acres)'),
+  "tags": zod.array(zod.string()).optional().describe('Tag names from the tenant Settings tag list'),
   "archivedAt": zod.coerce.date().nullish().describe('Admin-only archive timestamp; set null to restore')
 })
 
@@ -3510,6 +3511,8 @@ export const listJobsResponseOffSeasonEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
 export const listJobsResponseWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const listJobsResponseWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const listJobsResponseWaitlistReminderSentOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const listJobsResponseWaitlistWindowStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const listJobsResponseWaitlistWindowEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
 
 
 export const ListJobsResponseItem = zod.object({
@@ -3560,6 +3563,9 @@ export const ListJobsResponseItem = zod.object({
   "unit": zod.string().optional(),
   "unitPrice": zod.number().describe('For a linked part, the combined price divided by the quantity used.'),
   "total": zod.number().describe('Customer price for this line. A linked part uses one combined total, the sum of each component\'s sell price for the quantity used.'),
+  "sizeName": zod.string().nullish().describe('Size of the inventory part when it was added to the job.'),
+  "material": zod.string().nullish().describe('Material of the inventory part when it was added to the job.'),
+  "scheduleRating": zod.string().nullish().describe('Schedule or rating of the inventory part when it was added to the job.'),
   "kitComponents": zod.array(zod.object({
   "inventoryItemId": zod.int(),
   "name": zod.string(),
@@ -3615,6 +3621,10 @@ export const ListJobsResponseItem = zod.object({
   "waitlistCompleteAfter": zod.string().regex(listJobsResponseWaitlistCompleteAfterRegExp).nullish().describe('YYYY-MM-DD earliest day this waitlist job may be scheduled or completed.'),
   "waitlistRemindDaysBefore": zod.int().nullish().describe('Days before the waitlist deadline to remind office staff.'),
   "waitlistReminderSentOn": zod.string().regex(listJobsResponseWaitlistReminderSentOnRegExp).nullish().describe('YYYY-MM-DD the waitlist deadline reminder was sent.'),
+  "waitlistRecursYearly": zod.boolean().nullish().describe('True when this waitlist job should return every year.'),
+  "waitlistWindowStart": zod.string().regex(listJobsResponseWaitlistWindowStartRegExp).nullish().describe('Yearly window start as MM-DD.'),
+  "waitlistWindowEnd": zod.string().regex(listJobsResponseWaitlistWindowEndRegExp).nullish().describe('Yearly window end as MM-DD. May wrap into the next calendar year.'),
+  "waitlistSeriesId": zod.int().nullish().describe('Series root job id for a yearly waitlist job.'),
   "createdAt": zod.string()
 })
 export const ListJobsResponse = zod.array(ListJobsResponseItem)
@@ -3625,6 +3635,8 @@ export const ListJobsResponse = zod.array(ListJobsResponseItem)
  */
 export const createJobBodyWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const createJobBodyWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const createJobBodyWaitlistWindowStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const createJobBodyWaitlistWindowEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
 export const createJobBodyOffSeasonStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
 export const createJobBodyOffSeasonEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
 
@@ -3646,6 +3658,9 @@ export const CreateJobBody = zod.object({
   "waitlistDeadline": zod.string().regex(createJobBodyWaitlistDeadlineRegExp).nullish(),
   "waitlistCompleteAfter": zod.string().regex(createJobBodyWaitlistCompleteAfterRegExp).nullish(),
   "waitlistRemindDaysBefore": zod.int().nullish(),
+  "waitlistRecursYearly": zod.boolean().optional(),
+  "waitlistWindowStart": zod.string().regex(createJobBodyWaitlistWindowStartRegExp).nullish(),
+  "waitlistWindowEnd": zod.string().regex(createJobBodyWaitlistWindowEndRegExp).nullish(),
   "lineItems": zod.array(zod.object({
   "serviceId": zod.int().optional(),
   "chemicalTracking": zod.boolean().optional(),
@@ -3686,6 +3701,8 @@ export const createJobResponseOffSeasonEndRegExp = new RegExp('^\\d{2}-\\d{2}$')
 export const createJobResponseWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const createJobResponseWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const createJobResponseWaitlistReminderSentOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const createJobResponseWaitlistWindowStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const createJobResponseWaitlistWindowEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
 
 
 export const CreateJobResponse = zod.object({
@@ -3736,6 +3753,9 @@ export const CreateJobResponse = zod.object({
   "unit": zod.string().optional(),
   "unitPrice": zod.number().describe('For a linked part, the combined price divided by the quantity used.'),
   "total": zod.number().describe('Customer price for this line. A linked part uses one combined total, the sum of each component\'s sell price for the quantity used.'),
+  "sizeName": zod.string().nullish().describe('Size of the inventory part when it was added to the job.'),
+  "material": zod.string().nullish().describe('Material of the inventory part when it was added to the job.'),
+  "scheduleRating": zod.string().nullish().describe('Schedule or rating of the inventory part when it was added to the job.'),
   "kitComponents": zod.array(zod.object({
   "inventoryItemId": zod.int(),
   "name": zod.string(),
@@ -3791,6 +3811,10 @@ export const CreateJobResponse = zod.object({
   "waitlistCompleteAfter": zod.string().regex(createJobResponseWaitlistCompleteAfterRegExp).nullish().describe('YYYY-MM-DD earliest day this waitlist job may be scheduled or completed.'),
   "waitlistRemindDaysBefore": zod.int().nullish().describe('Days before the waitlist deadline to remind office staff.'),
   "waitlistReminderSentOn": zod.string().regex(createJobResponseWaitlistReminderSentOnRegExp).nullish().describe('YYYY-MM-DD the waitlist deadline reminder was sent.'),
+  "waitlistRecursYearly": zod.boolean().nullish().describe('True when this waitlist job should return every year.'),
+  "waitlistWindowStart": zod.string().regex(createJobResponseWaitlistWindowStartRegExp).nullish().describe('Yearly window start as MM-DD.'),
+  "waitlistWindowEnd": zod.string().regex(createJobResponseWaitlistWindowEndRegExp).nullish().describe('Yearly window end as MM-DD. May wrap into the next calendar year.'),
+  "waitlistSeriesId": zod.int().nullish().describe('Series root job id for a yearly waitlist job.'),
   "createdAt": zod.string()
 })
 
@@ -3807,6 +3831,8 @@ export const getJobResponseOffSeasonEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
 export const getJobResponseWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const getJobResponseWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const getJobResponseWaitlistReminderSentOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const getJobResponseWaitlistWindowStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const getJobResponseWaitlistWindowEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
 
 
 export const GetJobResponse = zod.object({
@@ -3857,6 +3883,9 @@ export const GetJobResponse = zod.object({
   "unit": zod.string().optional(),
   "unitPrice": zod.number().describe('For a linked part, the combined price divided by the quantity used.'),
   "total": zod.number().describe('Customer price for this line. A linked part uses one combined total, the sum of each component\'s sell price for the quantity used.'),
+  "sizeName": zod.string().nullish().describe('Size of the inventory part when it was added to the job.'),
+  "material": zod.string().nullish().describe('Material of the inventory part when it was added to the job.'),
+  "scheduleRating": zod.string().nullish().describe('Schedule or rating of the inventory part when it was added to the job.'),
   "kitComponents": zod.array(zod.object({
   "inventoryItemId": zod.int(),
   "name": zod.string(),
@@ -3912,6 +3941,10 @@ export const GetJobResponse = zod.object({
   "waitlistCompleteAfter": zod.string().regex(getJobResponseWaitlistCompleteAfterRegExp).nullish().describe('YYYY-MM-DD earliest day this waitlist job may be scheduled or completed.'),
   "waitlistRemindDaysBefore": zod.int().nullish().describe('Days before the waitlist deadline to remind office staff.'),
   "waitlistReminderSentOn": zod.string().regex(getJobResponseWaitlistReminderSentOnRegExp).nullish().describe('YYYY-MM-DD the waitlist deadline reminder was sent.'),
+  "waitlistRecursYearly": zod.boolean().nullish().describe('True when this waitlist job should return every year.'),
+  "waitlistWindowStart": zod.string().regex(getJobResponseWaitlistWindowStartRegExp).nullish().describe('Yearly window start as MM-DD.'),
+  "waitlistWindowEnd": zod.string().regex(getJobResponseWaitlistWindowEndRegExp).nullish().describe('Yearly window end as MM-DD. May wrap into the next calendar year.'),
+  "waitlistSeriesId": zod.int().nullish().describe('Series root job id for a yearly waitlist job.'),
   "createdAt": zod.string()
 })
 
@@ -3927,6 +3960,8 @@ export const updateJobBodyRescheduleFeeAmountMin = 0;
 
 export const updateJobBodyWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const updateJobBodyWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const updateJobBodyWaitlistWindowStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const updateJobBodyWaitlistWindowEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
 export const updateJobBodyOffSeasonStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
 export const updateJobBodyOffSeasonEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
 
@@ -3946,6 +3981,9 @@ export const UpdateJobBody = zod.object({
   "waitlistDeadline": zod.string().regex(updateJobBodyWaitlistDeadlineRegExp).nullish(),
   "waitlistCompleteAfter": zod.string().regex(updateJobBodyWaitlistCompleteAfterRegExp).nullish(),
   "waitlistRemindDaysBefore": zod.int().nullish(),
+  "waitlistRecursYearly": zod.boolean().nullish(),
+  "waitlistWindowStart": zod.string().regex(updateJobBodyWaitlistWindowStartRegExp).nullish(),
+  "waitlistWindowEnd": zod.string().regex(updateJobBodyWaitlistWindowEndRegExp).nullish(),
   "estimatedDuration": zod.int().optional(),
   "totalAmount": zod.number().optional().describe('Customer price for this job. An edited price is kept.'),
   "invoiceFrequency": zod.enum(['each_time', 'weekly', 'monthly']).optional().describe('How often this job is invoiced.'),
@@ -3978,6 +4016,8 @@ export const updateJobResponseOffSeasonEndRegExp = new RegExp('^\\d{2}-\\d{2}$')
 export const updateJobResponseWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const updateJobResponseWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const updateJobResponseWaitlistReminderSentOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const updateJobResponseWaitlistWindowStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const updateJobResponseWaitlistWindowEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
 
 
 export const UpdateJobResponse = zod.object({
@@ -4028,6 +4068,9 @@ export const UpdateJobResponse = zod.object({
   "unit": zod.string().optional(),
   "unitPrice": zod.number().describe('For a linked part, the combined price divided by the quantity used.'),
   "total": zod.number().describe('Customer price for this line. A linked part uses one combined total, the sum of each component\'s sell price for the quantity used.'),
+  "sizeName": zod.string().nullish().describe('Size of the inventory part when it was added to the job.'),
+  "material": zod.string().nullish().describe('Material of the inventory part when it was added to the job.'),
+  "scheduleRating": zod.string().nullish().describe('Schedule or rating of the inventory part when it was added to the job.'),
   "kitComponents": zod.array(zod.object({
   "inventoryItemId": zod.int(),
   "name": zod.string(),
@@ -4083,6 +4126,10 @@ export const UpdateJobResponse = zod.object({
   "waitlistCompleteAfter": zod.string().regex(updateJobResponseWaitlistCompleteAfterRegExp).nullish().describe('YYYY-MM-DD earliest day this waitlist job may be scheduled or completed.'),
   "waitlistRemindDaysBefore": zod.int().nullish().describe('Days before the waitlist deadline to remind office staff.'),
   "waitlistReminderSentOn": zod.string().regex(updateJobResponseWaitlistReminderSentOnRegExp).nullish().describe('YYYY-MM-DD the waitlist deadline reminder was sent.'),
+  "waitlistRecursYearly": zod.boolean().nullish().describe('True when this waitlist job should return every year.'),
+  "waitlistWindowStart": zod.string().regex(updateJobResponseWaitlistWindowStartRegExp).nullish().describe('Yearly window start as MM-DD.'),
+  "waitlistWindowEnd": zod.string().regex(updateJobResponseWaitlistWindowEndRegExp).nullish().describe('Yearly window end as MM-DD. May wrap into the next calendar year.'),
+  "waitlistSeriesId": zod.int().nullish().describe('Series root job id for a yearly waitlist job.'),
   "createdAt": zod.string()
 })
 
@@ -4148,6 +4195,8 @@ export const skipNextOccurrenceResponseOffSeasonEndRegExp = new RegExp('^\\d{2}-
 export const skipNextOccurrenceResponseWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const skipNextOccurrenceResponseWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const skipNextOccurrenceResponseWaitlistReminderSentOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const skipNextOccurrenceResponseWaitlistWindowStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const skipNextOccurrenceResponseWaitlistWindowEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
 
 
 export const SkipNextOccurrenceResponse = zod.object({
@@ -4198,6 +4247,9 @@ export const SkipNextOccurrenceResponse = zod.object({
   "unit": zod.string().optional(),
   "unitPrice": zod.number().describe('For a linked part, the combined price divided by the quantity used.'),
   "total": zod.number().describe('Customer price for this line. A linked part uses one combined total, the sum of each component\'s sell price for the quantity used.'),
+  "sizeName": zod.string().nullish().describe('Size of the inventory part when it was added to the job.'),
+  "material": zod.string().nullish().describe('Material of the inventory part when it was added to the job.'),
+  "scheduleRating": zod.string().nullish().describe('Schedule or rating of the inventory part when it was added to the job.'),
   "kitComponents": zod.array(zod.object({
   "inventoryItemId": zod.int(),
   "name": zod.string(),
@@ -4253,6 +4305,10 @@ export const SkipNextOccurrenceResponse = zod.object({
   "waitlistCompleteAfter": zod.string().regex(skipNextOccurrenceResponseWaitlistCompleteAfterRegExp).nullish().describe('YYYY-MM-DD earliest day this waitlist job may be scheduled or completed.'),
   "waitlistRemindDaysBefore": zod.int().nullish().describe('Days before the waitlist deadline to remind office staff.'),
   "waitlistReminderSentOn": zod.string().regex(skipNextOccurrenceResponseWaitlistReminderSentOnRegExp).nullish().describe('YYYY-MM-DD the waitlist deadline reminder was sent.'),
+  "waitlistRecursYearly": zod.boolean().nullish().describe('True when this waitlist job should return every year.'),
+  "waitlistWindowStart": zod.string().regex(skipNextOccurrenceResponseWaitlistWindowStartRegExp).nullish().describe('Yearly window start as MM-DD.'),
+  "waitlistWindowEnd": zod.string().regex(skipNextOccurrenceResponseWaitlistWindowEndRegExp).nullish().describe('Yearly window end as MM-DD. May wrap into the next calendar year.'),
+  "waitlistSeriesId": zod.int().nullish().describe('Series root job id for a yearly waitlist job.'),
   "createdAt": zod.string()
 })
 
@@ -4274,6 +4330,8 @@ export const pauseRecurringSeriesResponseOffSeasonEndRegExp = new RegExp('^\\d{2
 export const pauseRecurringSeriesResponseWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const pauseRecurringSeriesResponseWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const pauseRecurringSeriesResponseWaitlistReminderSentOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const pauseRecurringSeriesResponseWaitlistWindowStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const pauseRecurringSeriesResponseWaitlistWindowEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
 
 
 export const PauseRecurringSeriesResponse = zod.object({
@@ -4324,6 +4382,9 @@ export const PauseRecurringSeriesResponse = zod.object({
   "unit": zod.string().optional(),
   "unitPrice": zod.number().describe('For a linked part, the combined price divided by the quantity used.'),
   "total": zod.number().describe('Customer price for this line. A linked part uses one combined total, the sum of each component\'s sell price for the quantity used.'),
+  "sizeName": zod.string().nullish().describe('Size of the inventory part when it was added to the job.'),
+  "material": zod.string().nullish().describe('Material of the inventory part when it was added to the job.'),
+  "scheduleRating": zod.string().nullish().describe('Schedule or rating of the inventory part when it was added to the job.'),
   "kitComponents": zod.array(zod.object({
   "inventoryItemId": zod.int(),
   "name": zod.string(),
@@ -4379,6 +4440,10 @@ export const PauseRecurringSeriesResponse = zod.object({
   "waitlistCompleteAfter": zod.string().regex(pauseRecurringSeriesResponseWaitlistCompleteAfterRegExp).nullish().describe('YYYY-MM-DD earliest day this waitlist job may be scheduled or completed.'),
   "waitlistRemindDaysBefore": zod.int().nullish().describe('Days before the waitlist deadline to remind office staff.'),
   "waitlistReminderSentOn": zod.string().regex(pauseRecurringSeriesResponseWaitlistReminderSentOnRegExp).nullish().describe('YYYY-MM-DD the waitlist deadline reminder was sent.'),
+  "waitlistRecursYearly": zod.boolean().nullish().describe('True when this waitlist job should return every year.'),
+  "waitlistWindowStart": zod.string().regex(pauseRecurringSeriesResponseWaitlistWindowStartRegExp).nullish().describe('Yearly window start as MM-DD.'),
+  "waitlistWindowEnd": zod.string().regex(pauseRecurringSeriesResponseWaitlistWindowEndRegExp).nullish().describe('Yearly window end as MM-DD. May wrap into the next calendar year.'),
+  "waitlistSeriesId": zod.int().nullish().describe('Series root job id for a yearly waitlist job.'),
   "createdAt": zod.string()
 })
 
@@ -4409,6 +4474,8 @@ export const completeJobResponseOffSeasonEndRegExp = new RegExp('^\\d{2}-\\d{2}$
 export const completeJobResponseWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const completeJobResponseWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const completeJobResponseWaitlistReminderSentOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const completeJobResponseWaitlistWindowStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const completeJobResponseWaitlistWindowEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
 
 
 export const CompleteJobResponse = zod.object({
@@ -4459,6 +4526,9 @@ export const CompleteJobResponse = zod.object({
   "unit": zod.string().optional(),
   "unitPrice": zod.number().describe('For a linked part, the combined price divided by the quantity used.'),
   "total": zod.number().describe('Customer price for this line. A linked part uses one combined total, the sum of each component\'s sell price for the quantity used.'),
+  "sizeName": zod.string().nullish().describe('Size of the inventory part when it was added to the job.'),
+  "material": zod.string().nullish().describe('Material of the inventory part when it was added to the job.'),
+  "scheduleRating": zod.string().nullish().describe('Schedule or rating of the inventory part when it was added to the job.'),
   "kitComponents": zod.array(zod.object({
   "inventoryItemId": zod.int(),
   "name": zod.string(),
@@ -4514,6 +4584,10 @@ export const CompleteJobResponse = zod.object({
   "waitlistCompleteAfter": zod.string().regex(completeJobResponseWaitlistCompleteAfterRegExp).nullish().describe('YYYY-MM-DD earliest day this waitlist job may be scheduled or completed.'),
   "waitlistRemindDaysBefore": zod.int().nullish().describe('Days before the waitlist deadline to remind office staff.'),
   "waitlistReminderSentOn": zod.string().regex(completeJobResponseWaitlistReminderSentOnRegExp).nullish().describe('YYYY-MM-DD the waitlist deadline reminder was sent.'),
+  "waitlistRecursYearly": zod.boolean().nullish().describe('True when this waitlist job should return every year.'),
+  "waitlistWindowStart": zod.string().regex(completeJobResponseWaitlistWindowStartRegExp).nullish().describe('Yearly window start as MM-DD.'),
+  "waitlistWindowEnd": zod.string().regex(completeJobResponseWaitlistWindowEndRegExp).nullish().describe('Yearly window end as MM-DD. May wrap into the next calendar year.'),
+  "waitlistSeriesId": zod.int().nullish().describe('Series root job id for a yearly waitlist job.'),
   "createdAt": zod.string()
 })
 
@@ -4530,6 +4604,8 @@ export const reopenJobResponseOffSeasonEndRegExp = new RegExp('^\\d{2}-\\d{2}$')
 export const reopenJobResponseWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const reopenJobResponseWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const reopenJobResponseWaitlistReminderSentOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const reopenJobResponseWaitlistWindowStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const reopenJobResponseWaitlistWindowEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
 
 
 export const ReopenJobResponse = zod.object({
@@ -4580,6 +4656,9 @@ export const ReopenJobResponse = zod.object({
   "unit": zod.string().optional(),
   "unitPrice": zod.number().describe('For a linked part, the combined price divided by the quantity used.'),
   "total": zod.number().describe('Customer price for this line. A linked part uses one combined total, the sum of each component\'s sell price for the quantity used.'),
+  "sizeName": zod.string().nullish().describe('Size of the inventory part when it was added to the job.'),
+  "material": zod.string().nullish().describe('Material of the inventory part when it was added to the job.'),
+  "scheduleRating": zod.string().nullish().describe('Schedule or rating of the inventory part when it was added to the job.'),
   "kitComponents": zod.array(zod.object({
   "inventoryItemId": zod.int(),
   "name": zod.string(),
@@ -4635,6 +4714,10 @@ export const ReopenJobResponse = zod.object({
   "waitlistCompleteAfter": zod.string().regex(reopenJobResponseWaitlistCompleteAfterRegExp).nullish().describe('YYYY-MM-DD earliest day this waitlist job may be scheduled or completed.'),
   "waitlistRemindDaysBefore": zod.int().nullish().describe('Days before the waitlist deadline to remind office staff.'),
   "waitlistReminderSentOn": zod.string().regex(reopenJobResponseWaitlistReminderSentOnRegExp).nullish().describe('YYYY-MM-DD the waitlist deadline reminder was sent.'),
+  "waitlistRecursYearly": zod.boolean().nullish().describe('True when this waitlist job should return every year.'),
+  "waitlistWindowStart": zod.string().regex(reopenJobResponseWaitlistWindowStartRegExp).nullish().describe('Yearly window start as MM-DD.'),
+  "waitlistWindowEnd": zod.string().regex(reopenJobResponseWaitlistWindowEndRegExp).nullish().describe('Yearly window end as MM-DD. May wrap into the next calendar year.'),
+  "waitlistSeriesId": zod.int().nullish().describe('Series root job id for a yearly waitlist job.'),
   "createdAt": zod.string()
 })
 
@@ -4712,6 +4795,9 @@ export const GetJobPartsResponseItem = zod.object({
   "unit": zod.string().optional(),
   "unitPrice": zod.number().describe('For a linked part, the combined price divided by the quantity used.'),
   "total": zod.number().describe('Customer price for this line. A linked part uses one combined total, the sum of each component\'s sell price for the quantity used.'),
+  "sizeName": zod.string().nullish().describe('Size of the inventory part when it was added to the job.'),
+  "material": zod.string().nullish().describe('Material of the inventory part when it was added to the job.'),
+  "scheduleRating": zod.string().nullish().describe('Schedule or rating of the inventory part when it was added to the job.'),
   "kitComponents": zod.array(zod.object({
   "inventoryItemId": zod.int(),
   "name": zod.string(),
@@ -4739,6 +4825,8 @@ export const addJobPartResponseOffSeasonEndRegExp = new RegExp('^\\d{2}-\\d{2}$'
 export const addJobPartResponseWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const addJobPartResponseWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const addJobPartResponseWaitlistReminderSentOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const addJobPartResponseWaitlistWindowStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const addJobPartResponseWaitlistWindowEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
 
 
 export const AddJobPartResponse = zod.object({
@@ -4789,6 +4877,9 @@ export const AddJobPartResponse = zod.object({
   "unit": zod.string().optional(),
   "unitPrice": zod.number().describe('For a linked part, the combined price divided by the quantity used.'),
   "total": zod.number().describe('Customer price for this line. A linked part uses one combined total, the sum of each component\'s sell price for the quantity used.'),
+  "sizeName": zod.string().nullish().describe('Size of the inventory part when it was added to the job.'),
+  "material": zod.string().nullish().describe('Material of the inventory part when it was added to the job.'),
+  "scheduleRating": zod.string().nullish().describe('Schedule or rating of the inventory part when it was added to the job.'),
   "kitComponents": zod.array(zod.object({
   "inventoryItemId": zod.int(),
   "name": zod.string(),
@@ -4844,6 +4935,10 @@ export const AddJobPartResponse = zod.object({
   "waitlistCompleteAfter": zod.string().regex(addJobPartResponseWaitlistCompleteAfterRegExp).nullish().describe('YYYY-MM-DD earliest day this waitlist job may be scheduled or completed.'),
   "waitlistRemindDaysBefore": zod.int().nullish().describe('Days before the waitlist deadline to remind office staff.'),
   "waitlistReminderSentOn": zod.string().regex(addJobPartResponseWaitlistReminderSentOnRegExp).nullish().describe('YYYY-MM-DD the waitlist deadline reminder was sent.'),
+  "waitlistRecursYearly": zod.boolean().nullish().describe('True when this waitlist job should return every year.'),
+  "waitlistWindowStart": zod.string().regex(addJobPartResponseWaitlistWindowStartRegExp).nullish().describe('Yearly window start as MM-DD.'),
+  "waitlistWindowEnd": zod.string().regex(addJobPartResponseWaitlistWindowEndRegExp).nullish().describe('Yearly window end as MM-DD. May wrap into the next calendar year.'),
+  "waitlistSeriesId": zod.int().nullish().describe('Series root job id for a yearly waitlist job.'),
   "createdAt": zod.string()
 })
 
@@ -4861,6 +4956,8 @@ export const removeJobPartResponseOffSeasonEndRegExp = new RegExp('^\\d{2}-\\d{2
 export const removeJobPartResponseWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const removeJobPartResponseWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const removeJobPartResponseWaitlistReminderSentOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const removeJobPartResponseWaitlistWindowStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const removeJobPartResponseWaitlistWindowEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
 
 
 export const RemoveJobPartResponse = zod.object({
@@ -4911,6 +5008,9 @@ export const RemoveJobPartResponse = zod.object({
   "unit": zod.string().optional(),
   "unitPrice": zod.number().describe('For a linked part, the combined price divided by the quantity used.'),
   "total": zod.number().describe('Customer price for this line. A linked part uses one combined total, the sum of each component\'s sell price for the quantity used.'),
+  "sizeName": zod.string().nullish().describe('Size of the inventory part when it was added to the job.'),
+  "material": zod.string().nullish().describe('Material of the inventory part when it was added to the job.'),
+  "scheduleRating": zod.string().nullish().describe('Schedule or rating of the inventory part when it was added to the job.'),
   "kitComponents": zod.array(zod.object({
   "inventoryItemId": zod.int(),
   "name": zod.string(),
@@ -4966,6 +5066,10 @@ export const RemoveJobPartResponse = zod.object({
   "waitlistCompleteAfter": zod.string().regex(removeJobPartResponseWaitlistCompleteAfterRegExp).nullish().describe('YYYY-MM-DD earliest day this waitlist job may be scheduled or completed.'),
   "waitlistRemindDaysBefore": zod.int().nullish().describe('Days before the waitlist deadline to remind office staff.'),
   "waitlistReminderSentOn": zod.string().regex(removeJobPartResponseWaitlistReminderSentOnRegExp).nullish().describe('YYYY-MM-DD the waitlist deadline reminder was sent.'),
+  "waitlistRecursYearly": zod.boolean().nullish().describe('True when this waitlist job should return every year.'),
+  "waitlistWindowStart": zod.string().regex(removeJobPartResponseWaitlistWindowStartRegExp).nullish().describe('Yearly window start as MM-DD.'),
+  "waitlistWindowEnd": zod.string().regex(removeJobPartResponseWaitlistWindowEndRegExp).nullish().describe('Yearly window end as MM-DD. May wrap into the next calendar year.'),
+  "waitlistSeriesId": zod.int().nullish().describe('Series root job id for a yearly waitlist job.'),
   "createdAt": zod.string()
 })
 
@@ -5545,13 +5649,15 @@ export const RemoveCrewMemberResponse = zod.void()
 
 
 /**
- * @summary List all inventory items. Search matches name, SKU, type, and size.
+ * @summary List all inventory items. Search matches name, SKU, type, size, material, and schedule/rating.
  */
 export const ListInventoryItemsQueryParams = zod.object({
   "q": zod.coerce.string().optional(),
   "category": zod.coerce.string().optional(),
   "typeId": zod.coerce.number().int().optional().describe('Only parts stored with this type.'),
   "sizeId": zod.coerce.number().int().optional().describe('Only parts stored with this size.'),
+  "material": zod.coerce.string().optional().describe('Only parts stored with this material.'),
+  "scheduleRating": zod.coerce.string().optional().describe('Only parts stored with this schedule or rating.'),
   "lowStock": zod.coerce.boolean().optional(),
   "availableForBlueprint": zod.coerce.boolean().optional().describe('When true, only return items flagged as usable in the Blueprint canvas palette.')
 })
@@ -5571,6 +5677,8 @@ export const ListInventoryItemsResponseItem = zod.object({
   "typeName": zod.string().nullish().describe('Name of the stored type.'),
   "sizeId": zod.int().nullish().describe('Size under the part\'s type. Null when the part has no size.'),
   "sizeName": zod.string().nullish().describe('Name of the stored size.'),
+  "material": zod.string().nullish().describe('Fitting material, such as PVC, Poly, Brass, Galvanized, Drip, or Other. Null when the part has no material.'),
+  "scheduleRating": zod.string().nullish().describe('Schedule or pressure rating, such as Sch 40, Sch 80, Class 200, or Class 315. Null when the part has none.'),
   "lengthReceived": zod.number().nullish().describe('Feet of pipe recorded when stock arrived. Null when length is not tracked.'),
   "pricePerFoot": zod.number().nullish().describe('Sell price per foot. When set, this is the price used when the part is sold.'),
   "vendorId": zod.int().nullish().describe('Supplier chosen from existing vendors. Null when no vendor is assigned.'),
@@ -5580,7 +5688,7 @@ export const ListInventoryItemsResponseItem = zod.object({
   "markupPct": zod.number().optional().describe('Markup percentage applied to cost price.'),
   "markedUpPrice": zod.number().optional(),
   "quantity": zod.number().describe('Quantity on hand. Chemical sizes can be fractional after gallon and ounce conversion.'),
-  "reorderPoint": zod.number().min(listInventoryItemsResponseReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock.'),
+  "reorderPoint": zod.number().min(listInventoryItemsResponseReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock. Partial pounds such as 0.25 are allowed.'),
   "unit": zod.string().optional(),
   "stockAlerts": zod.boolean().optional().describe('When false, the item stays in inventory but is left out of low-stock and reorder alerts.'),
   "isLowStock": zod.boolean().optional(),
@@ -5621,10 +5729,12 @@ export const CreateInventoryItemBody = zod.object({
   "category": zod.string().optional(),
   "typeId": zod.int().nullish().describe('Type to store on the part. Null leaves the part untyped.'),
   "sizeId": zod.int().nullish().describe('Size under typeId. Must belong to that type.'),
+  "material": zod.string().nullish().describe('Fitting material. Null or blank leaves the part with no material.'),
+  "scheduleRating": zod.string().nullish().describe('Schedule or pressure rating. Null or blank leaves the part with none.'),
   "costPrice": zod.number().describe('What we pay for the item (buy price).'),
   "markupPct": zod.number().optional().describe('Override markup %. Defaults to tenant default if omitted.'),
   "quantity": zod.number().describe('Quantity on hand. Chemical sizes can include a fraction of a gallon or ounce.'),
-  "reorderPoint": zod.number().min(createInventoryItemBodyReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is saved and is not the same as leaving the field blank.'),
+  "reorderPoint": zod.number().min(createInventoryItemBodyReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is saved and is not the same as leaving the field blank. Partial pounds such as 0.25 are allowed.'),
   "unit": zod.string().optional(),
   "stockAlerts": zod.boolean().optional().describe('When false, the item is left out of low-stock and reorder alerts. Defaults to true.'),
   "availableForBlueprint": zod.boolean().optional().describe('When true, this item is offered as a pickable option in the Blueprint canvas palette.'),
@@ -5663,6 +5773,8 @@ export const CreateInventoryItemResponse = zod.object({
   "typeName": zod.string().nullish().describe('Name of the stored type.'),
   "sizeId": zod.int().nullish().describe('Size under the part\'s type. Null when the part has no size.'),
   "sizeName": zod.string().nullish().describe('Name of the stored size.'),
+  "material": zod.string().nullish().describe('Fitting material, such as PVC, Poly, Brass, Galvanized, Drip, or Other. Null when the part has no material.'),
+  "scheduleRating": zod.string().nullish().describe('Schedule or pressure rating, such as Sch 40, Sch 80, Class 200, or Class 315. Null when the part has none.'),
   "lengthReceived": zod.number().nullish().describe('Feet of pipe recorded when stock arrived. Null when length is not tracked.'),
   "pricePerFoot": zod.number().nullish().describe('Sell price per foot. When set, this is the price used when the part is sold.'),
   "vendorId": zod.int().nullish().describe('Supplier chosen from existing vendors. Null when no vendor is assigned.'),
@@ -5672,7 +5784,7 @@ export const CreateInventoryItemResponse = zod.object({
   "markupPct": zod.number().optional().describe('Markup percentage applied to cost price.'),
   "markedUpPrice": zod.number().optional(),
   "quantity": zod.number().describe('Quantity on hand. Chemical sizes can be fractional after gallon and ounce conversion.'),
-  "reorderPoint": zod.number().min(createInventoryItemResponseReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock.'),
+  "reorderPoint": zod.number().min(createInventoryItemResponseReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock. Partial pounds such as 0.25 are allowed.'),
   "unit": zod.string().optional(),
   "stockAlerts": zod.boolean().optional().describe('When false, the item stays in inventory but is left out of low-stock and reorder alerts.'),
   "isLowStock": zod.boolean().optional(),
@@ -5727,6 +5839,8 @@ export const DuplicateInventoryItemsResponse = zod.object({
   "typeName": zod.string().nullish().describe('Name of the stored type.'),
   "sizeId": zod.int().nullish().describe('Size under the part\'s type. Null when the part has no size.'),
   "sizeName": zod.string().nullish().describe('Name of the stored size.'),
+  "material": zod.string().nullish().describe('Fitting material, such as PVC, Poly, Brass, Galvanized, Drip, or Other. Null when the part has no material.'),
+  "scheduleRating": zod.string().nullish().describe('Schedule or pressure rating, such as Sch 40, Sch 80, Class 200, or Class 315. Null when the part has none.'),
   "lengthReceived": zod.number().nullish().describe('Feet of pipe recorded when stock arrived. Null when length is not tracked.'),
   "pricePerFoot": zod.number().nullish().describe('Sell price per foot. When set, this is the price used when the part is sold.'),
   "vendorId": zod.int().nullish().describe('Supplier chosen from existing vendors. Null when no vendor is assigned.'),
@@ -5736,7 +5850,7 @@ export const DuplicateInventoryItemsResponse = zod.object({
   "markupPct": zod.number().optional().describe('Markup percentage applied to cost price.'),
   "markedUpPrice": zod.number().optional(),
   "quantity": zod.number().describe('Quantity on hand. Chemical sizes can be fractional after gallon and ounce conversion.'),
-  "reorderPoint": zod.number().min(duplicateInventoryItemsResponseItemsItemReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock.'),
+  "reorderPoint": zod.number().min(duplicateInventoryItemsResponseItemsItemReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock. Partial pounds such as 0.25 are allowed.'),
   "unit": zod.string().optional(),
   "stockAlerts": zod.boolean().optional().describe('When false, the item stays in inventory but is left out of low-stock and reorder alerts.'),
   "isLowStock": zod.boolean().optional(),
@@ -5920,6 +6034,22 @@ export const DeleteInventorySizeResponse = zod.void()
 
 
 /**
+ * @summary List material names already stored on inventory parts
+ */
+export const ListInventoryMaterialsResponse = zod.object({
+  "names": zod.array(zod.string())
+})
+
+
+/**
+ * @summary List schedule or rating names already stored on inventory parts
+ */
+export const ListInventoryScheduleRatingsResponse = zod.object({
+  "names": zod.array(zod.string())
+})
+
+
+/**
  * @summary Get an inventory item
  */
 export const GetInventoryItemParams = zod.object({
@@ -5941,6 +6071,8 @@ export const GetInventoryItemResponse = zod.object({
   "typeName": zod.string().nullish().describe('Name of the stored type.'),
   "sizeId": zod.int().nullish().describe('Size under the part\'s type. Null when the part has no size.'),
   "sizeName": zod.string().nullish().describe('Name of the stored size.'),
+  "material": zod.string().nullish().describe('Fitting material, such as PVC, Poly, Brass, Galvanized, Drip, or Other. Null when the part has no material.'),
+  "scheduleRating": zod.string().nullish().describe('Schedule or pressure rating, such as Sch 40, Sch 80, Class 200, or Class 315. Null when the part has none.'),
   "lengthReceived": zod.number().nullish().describe('Feet of pipe recorded when stock arrived. Null when length is not tracked.'),
   "pricePerFoot": zod.number().nullish().describe('Sell price per foot. When set, this is the price used when the part is sold.'),
   "vendorId": zod.int().nullish().describe('Supplier chosen from existing vendors. Null when no vendor is assigned.'),
@@ -5950,7 +6082,7 @@ export const GetInventoryItemResponse = zod.object({
   "markupPct": zod.number().optional().describe('Markup percentage applied to cost price.'),
   "markedUpPrice": zod.number().optional(),
   "quantity": zod.number().describe('Quantity on hand. Chemical sizes can be fractional after gallon and ounce conversion.'),
-  "reorderPoint": zod.number().min(getInventoryItemResponseReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock.'),
+  "reorderPoint": zod.number().min(getInventoryItemResponseReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock. Partial pounds such as 0.25 are allowed.'),
   "unit": zod.string().optional(),
   "stockAlerts": zod.boolean().optional().describe('When false, the item stays in inventory but is left out of low-stock and reorder alerts.'),
   "isLowStock": zod.boolean().optional(),
@@ -5993,10 +6125,12 @@ export const UpdateInventoryItemBody = zod.object({
   "category": zod.string().optional(),
   "typeId": zod.int().nullish().describe('Type to store. Null clears the type and its size.'),
   "sizeId": zod.int().nullish().describe('Size under the part\'s type. Null clears the size.'),
+  "material": zod.string().nullish().describe('Fitting material. Null or blank clears it.'),
+  "scheduleRating": zod.string().nullish().describe('Schedule or pressure rating. Null or blank clears it.'),
   "costPrice": zod.number().optional(),
   "markupPct": zod.number().optional(),
   "quantity": zod.number().optional().describe('Quantity on hand. Chemical sizes can include a fraction of a gallon or ounce.'),
-  "reorderPoint": zod.number().min(updateInventoryItemBodyReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is saved and is not the same as leaving the field blank.'),
+  "reorderPoint": zod.number().min(updateInventoryItemBodyReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is saved and is not the same as leaving the field blank. Partial pounds such as 0.25 are allowed.'),
   "unit": zod.string().optional(),
   "stockAlerts": zod.boolean().optional().describe('When false, the item is left out of low-stock and reorder alerts.'),
   "availableForBlueprint": zod.boolean().optional().describe('When true, this item is offered as a pickable option in the Blueprint canvas palette.'),
@@ -6035,6 +6169,8 @@ export const UpdateInventoryItemResponse = zod.object({
   "typeName": zod.string().nullish().describe('Name of the stored type.'),
   "sizeId": zod.int().nullish().describe('Size under the part\'s type. Null when the part has no size.'),
   "sizeName": zod.string().nullish().describe('Name of the stored size.'),
+  "material": zod.string().nullish().describe('Fitting material, such as PVC, Poly, Brass, Galvanized, Drip, or Other. Null when the part has no material.'),
+  "scheduleRating": zod.string().nullish().describe('Schedule or pressure rating, such as Sch 40, Sch 80, Class 200, or Class 315. Null when the part has none.'),
   "lengthReceived": zod.number().nullish().describe('Feet of pipe recorded when stock arrived. Null when length is not tracked.'),
   "pricePerFoot": zod.number().nullish().describe('Sell price per foot. When set, this is the price used when the part is sold.'),
   "vendorId": zod.int().nullish().describe('Supplier chosen from existing vendors. Null when no vendor is assigned.'),
@@ -6044,7 +6180,7 @@ export const UpdateInventoryItemResponse = zod.object({
   "markupPct": zod.number().optional().describe('Markup percentage applied to cost price.'),
   "markedUpPrice": zod.number().optional(),
   "quantity": zod.number().describe('Quantity on hand. Chemical sizes can be fractional after gallon and ounce conversion.'),
-  "reorderPoint": zod.number().min(updateInventoryItemResponseReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock.'),
+  "reorderPoint": zod.number().min(updateInventoryItemResponseReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock. Partial pounds such as 0.25 are allowed.'),
   "unit": zod.string().optional(),
   "stockAlerts": zod.boolean().optional().describe('When false, the item stays in inventory but is left out of low-stock and reorder alerts.'),
   "isLowStock": zod.boolean().optional(),
@@ -6088,7 +6224,7 @@ export const AdjustInventoryStockParams = zod.object({
 })
 
 export const AdjustInventoryStockBody = zod.object({
-  "delta": zod.number().describe('Positive to add stock, negative to remove stock'),
+  "delta": zod.number().describe('Positive to add stock, negative to remove stock. Partial pounds such as 0.25 are allowed.'),
   "reason": zod.string().optional()
 })
 
@@ -6107,6 +6243,8 @@ export const AdjustInventoryStockResponse = zod.object({
   "typeName": zod.string().nullish().describe('Name of the stored type.'),
   "sizeId": zod.int().nullish().describe('Size under the part\'s type. Null when the part has no size.'),
   "sizeName": zod.string().nullish().describe('Name of the stored size.'),
+  "material": zod.string().nullish().describe('Fitting material, such as PVC, Poly, Brass, Galvanized, Drip, or Other. Null when the part has no material.'),
+  "scheduleRating": zod.string().nullish().describe('Schedule or pressure rating, such as Sch 40, Sch 80, Class 200, or Class 315. Null when the part has none.'),
   "lengthReceived": zod.number().nullish().describe('Feet of pipe recorded when stock arrived. Null when length is not tracked.'),
   "pricePerFoot": zod.number().nullish().describe('Sell price per foot. When set, this is the price used when the part is sold.'),
   "vendorId": zod.int().nullish().describe('Supplier chosen from existing vendors. Null when no vendor is assigned.'),
@@ -6116,7 +6254,7 @@ export const AdjustInventoryStockResponse = zod.object({
   "markupPct": zod.number().optional().describe('Markup percentage applied to cost price.'),
   "markedUpPrice": zod.number().optional(),
   "quantity": zod.number().describe('Quantity on hand. Chemical sizes can be fractional after gallon and ounce conversion.'),
-  "reorderPoint": zod.number().min(adjustInventoryStockResponseReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock.'),
+  "reorderPoint": zod.number().min(adjustInventoryStockResponseReorderPointMin).optional().describe('Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock. Partial pounds such as 0.25 are allowed.'),
   "unit": zod.string().optional(),
   "stockAlerts": zod.boolean().optional().describe('When false, the item stays in inventory but is left out of low-stock and reorder alerts.'),
   "isLowStock": zod.boolean().optional(),
@@ -6339,7 +6477,7 @@ export const AdjustLocationStockParams = zod.object({
 
 export const AdjustLocationStockBody = zod.object({
   "inventoryItemId": zod.int(),
-  "delta": zod.number().describe('Positive to add stock, negative to remove'),
+  "delta": zod.number().describe('Positive to add stock, negative to remove. Partial pounds such as 0.25 are allowed.'),
   "reason": zod.string().optional()
 })
 
@@ -8414,7 +8552,7 @@ export const GetTenantSettingsResponse = zod.object({
   "taxRate": zod.number().optional(),
   "defaultMarkupPct": zod.number().optional().describe('Default markup percentage applied to inventory cost prices.'),
   "showCostPriceToTech": zod.boolean().optional().describe('When true, technicians can see the cost/buy price of inventory items.'),
-  "inventoryGroupBy": zod.enum(['type', 'size']).optional().describe('Whether the inventory list is organized by Type or by Size.'),
+  "inventoryGroupBy": zod.enum(['type', 'size', 'material']).optional().describe('Whether the inventory list is organized by Type, Size, or Material.'),
   "ownersSchedulable": zod.boolean().optional().describe('When true, company owners can be assigned jobs individually and added to crews.'),
   "durationUnit": zod.enum(['minutes', 'hours']).optional().describe('Whether job duration is displayed/entered in minutes or hours'),
   "invoiceDeliveryMode": zod.enum(['review', 'automatic']).optional(),
@@ -8569,7 +8707,7 @@ export const UpdateTenantSettingsBody = zod.object({
   "taxRate": zod.number().optional(),
   "defaultMarkupPct": zod.number().optional(),
   "showCostPriceToTech": zod.boolean().optional(),
-  "inventoryGroupBy": zod.enum(['type', 'size']).optional().describe('Organize the inventory list by Type or by Size.'),
+  "inventoryGroupBy": zod.enum(['type', 'size', 'material']).optional().describe('Organize the inventory list by Type, Size, or Material.'),
   "ownersSchedulable": zod.boolean().optional(),
   "durationUnit": zod.enum(['minutes', 'hours']).optional(),
   "autoInvoiceFrequency": zod.enum(['off', 'daily', 'weekly', 'bi_monthly', 'monthly']).optional(),
@@ -8703,7 +8841,7 @@ export const UpdateTenantSettingsResponse = zod.object({
   "taxRate": zod.number().optional(),
   "defaultMarkupPct": zod.number().optional().describe('Default markup percentage applied to inventory cost prices.'),
   "showCostPriceToTech": zod.boolean().optional().describe('When true, technicians can see the cost/buy price of inventory items.'),
-  "inventoryGroupBy": zod.enum(['type', 'size']).optional().describe('Whether the inventory list is organized by Type or by Size.'),
+  "inventoryGroupBy": zod.enum(['type', 'size', 'material']).optional().describe('Whether the inventory list is organized by Type, Size, or Material.'),
   "ownersSchedulable": zod.boolean().optional().describe('When true, company owners can be assigned jobs individually and added to crews.'),
   "durationUnit": zod.enum(['minutes', 'hours']).optional().describe('Whether job duration is displayed/entered in minutes or hours'),
   "invoiceDeliveryMode": zod.enum(['review', 'automatic']).optional(),
@@ -11430,6 +11568,8 @@ export const PortalGetMeResponse = zod.object({
  */
 export const portalGetSummaryResponseUpcomingJobsItemWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const portalGetSummaryResponseUpcomingJobsItemWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const portalGetSummaryResponseUpcomingJobsItemWaitlistWindowStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const portalGetSummaryResponseUpcomingJobsItemWaitlistWindowEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
 
 
 export const PortalGetSummaryResponse = zod.object({
@@ -11451,7 +11591,11 @@ export const PortalGetSummaryResponse = zod.object({
   "serviceName": zod.string().nullish(),
   "waitlistDeadline": zod.string().regex(portalGetSummaryResponseUpcomingJobsItemWaitlistDeadlineRegExp).nullish(),
   "waitlistCompleteAfter": zod.string().regex(portalGetSummaryResponseUpcomingJobsItemWaitlistCompleteAfterRegExp).nullish(),
-  "waitlistRemindDaysBefore": zod.int().nullish()
+  "waitlistRemindDaysBefore": zod.int().nullish(),
+  "waitlistRecursYearly": zod.boolean().nullish(),
+  "waitlistWindowStart": zod.string().regex(portalGetSummaryResponseUpcomingJobsItemWaitlistWindowStartRegExp).nullish(),
+  "waitlistWindowEnd": zod.string().regex(portalGetSummaryResponseUpcomingJobsItemWaitlistWindowEndRegExp).nullish(),
+  "waitlistSeriesId": zod.int().nullish()
 })),
   "recentInvoices": zod.array(zod.object({
   "depositApplied": zod.number().optional(),
@@ -11486,6 +11630,9 @@ export const PortalGetSummaryResponse = zod.object({
   "unit": zod.string().optional(),
   "unitPrice": zod.number().describe('For a linked part, the combined price divided by the quantity used.'),
   "total": zod.number().describe('Customer price for this line. A linked part uses one combined total, the sum of each component\'s sell price for the quantity used.'),
+  "sizeName": zod.string().nullish().describe('Size of the inventory part when it was added to the job.'),
+  "material": zod.string().nullish().describe('Material of the inventory part when it was added to the job.'),
+  "scheduleRating": zod.string().nullish().describe('Schedule or rating of the inventory part when it was added to the job.'),
   "kitComponents": zod.array(zod.object({
   "inventoryItemId": zod.int(),
   "name": zod.string(),
@@ -11524,6 +11671,8 @@ export const PortalListServicesResponse = zod.array(PortalListServicesResponseIt
  */
 export const portalListWaitlistResponseWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const portalListWaitlistResponseWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const portalListWaitlistResponseWaitlistWindowStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const portalListWaitlistResponseWaitlistWindowEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
 
 
 export const PortalListWaitlistResponseItem = zod.object({
@@ -11544,7 +11693,11 @@ export const PortalListWaitlistResponseItem = zod.object({
   "serviceName": zod.string().nullish(),
   "waitlistDeadline": zod.string().regex(portalListWaitlistResponseWaitlistDeadlineRegExp).nullish(),
   "waitlistCompleteAfter": zod.string().regex(portalListWaitlistResponseWaitlistCompleteAfterRegExp).nullish(),
-  "waitlistRemindDaysBefore": zod.int().nullish()
+  "waitlistRemindDaysBefore": zod.int().nullish(),
+  "waitlistRecursYearly": zod.boolean().nullish(),
+  "waitlistWindowStart": zod.string().regex(portalListWaitlistResponseWaitlistWindowStartRegExp).nullish(),
+  "waitlistWindowEnd": zod.string().regex(portalListWaitlistResponseWaitlistWindowEndRegExp).nullish(),
+  "waitlistSeriesId": zod.int().nullish()
 })
 export const PortalListWaitlistResponse = zod.array(PortalListWaitlistResponseItem)
 
@@ -11554,6 +11707,8 @@ export const PortalListWaitlistResponse = zod.array(PortalListWaitlistResponseIt
  */
 export const portalCreateWaitlistJobBodyWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const portalCreateWaitlistJobBodyWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const portalCreateWaitlistJobBodyWaitlistWindowStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const portalCreateWaitlistJobBodyWaitlistWindowEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
 
 
 export const PortalCreateWaitlistJobBody = zod.object({
@@ -11563,11 +11718,16 @@ export const PortalCreateWaitlistJobBody = zod.object({
   "serviceId": zod.int().optional(),
   "waitlistDeadline": zod.string().regex(portalCreateWaitlistJobBodyWaitlistDeadlineRegExp).optional(),
   "waitlistCompleteAfter": zod.string().regex(portalCreateWaitlistJobBodyWaitlistCompleteAfterRegExp).optional(),
-  "waitlistRemindDaysBefore": zod.int().optional()
+  "waitlistRemindDaysBefore": zod.int().optional(),
+  "waitlistRecursYearly": zod.boolean().optional(),
+  "waitlistWindowStart": zod.string().regex(portalCreateWaitlistJobBodyWaitlistWindowStartRegExp).optional(),
+  "waitlistWindowEnd": zod.string().regex(portalCreateWaitlistJobBodyWaitlistWindowEndRegExp).optional()
 })
 
 export const portalCreateWaitlistJobResponseWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const portalCreateWaitlistJobResponseWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const portalCreateWaitlistJobResponseWaitlistWindowStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const portalCreateWaitlistJobResponseWaitlistWindowEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
 
 
 export const PortalCreateWaitlistJobResponse = zod.object({
@@ -11588,7 +11748,11 @@ export const PortalCreateWaitlistJobResponse = zod.object({
   "serviceName": zod.string().nullish(),
   "waitlistDeadline": zod.string().regex(portalCreateWaitlistJobResponseWaitlistDeadlineRegExp).nullish(),
   "waitlistCompleteAfter": zod.string().regex(portalCreateWaitlistJobResponseWaitlistCompleteAfterRegExp).nullish(),
-  "waitlistRemindDaysBefore": zod.int().nullish()
+  "waitlistRemindDaysBefore": zod.int().nullish(),
+  "waitlistRecursYearly": zod.boolean().nullish(),
+  "waitlistWindowStart": zod.string().regex(portalCreateWaitlistJobResponseWaitlistWindowStartRegExp).nullish(),
+  "waitlistWindowEnd": zod.string().regex(portalCreateWaitlistJobResponseWaitlistWindowEndRegExp).nullish(),
+  "waitlistSeriesId": zod.int().nullish()
 })
 
 
@@ -11597,6 +11761,8 @@ export const PortalCreateWaitlistJobResponse = zod.object({
  */
 export const portalListJobsResponseWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const portalListJobsResponseWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const portalListJobsResponseWaitlistWindowStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const portalListJobsResponseWaitlistWindowEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
 
 
 export const PortalListJobsResponseItem = zod.object({
@@ -11617,7 +11783,11 @@ export const PortalListJobsResponseItem = zod.object({
   "serviceName": zod.string().nullish(),
   "waitlistDeadline": zod.string().regex(portalListJobsResponseWaitlistDeadlineRegExp).nullish(),
   "waitlistCompleteAfter": zod.string().regex(portalListJobsResponseWaitlistCompleteAfterRegExp).nullish(),
-  "waitlistRemindDaysBefore": zod.int().nullish()
+  "waitlistRemindDaysBefore": zod.int().nullish(),
+  "waitlistRecursYearly": zod.boolean().nullish(),
+  "waitlistWindowStart": zod.string().regex(portalListJobsResponseWaitlistWindowStartRegExp).nullish(),
+  "waitlistWindowEnd": zod.string().regex(portalListJobsResponseWaitlistWindowEndRegExp).nullish(),
+  "waitlistSeriesId": zod.int().nullish()
 })
 export const PortalListJobsResponse = zod.array(PortalListJobsResponseItem)
 
@@ -11667,6 +11837,8 @@ export const dismissJobRescheduleRequestResponseOffSeasonEndRegExp = new RegExp(
 export const dismissJobRescheduleRequestResponseWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const dismissJobRescheduleRequestResponseWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const dismissJobRescheduleRequestResponseWaitlistReminderSentOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const dismissJobRescheduleRequestResponseWaitlistWindowStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const dismissJobRescheduleRequestResponseWaitlistWindowEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
 
 
 export const DismissJobRescheduleRequestResponse = zod.object({
@@ -11717,6 +11889,9 @@ export const DismissJobRescheduleRequestResponse = zod.object({
   "unit": zod.string().optional(),
   "unitPrice": zod.number().describe('For a linked part, the combined price divided by the quantity used.'),
   "total": zod.number().describe('Customer price for this line. A linked part uses one combined total, the sum of each component\'s sell price for the quantity used.'),
+  "sizeName": zod.string().nullish().describe('Size of the inventory part when it was added to the job.'),
+  "material": zod.string().nullish().describe('Material of the inventory part when it was added to the job.'),
+  "scheduleRating": zod.string().nullish().describe('Schedule or rating of the inventory part when it was added to the job.'),
   "kitComponents": zod.array(zod.object({
   "inventoryItemId": zod.int(),
   "name": zod.string(),
@@ -11772,6 +11947,10 @@ export const DismissJobRescheduleRequestResponse = zod.object({
   "waitlistCompleteAfter": zod.string().regex(dismissJobRescheduleRequestResponseWaitlistCompleteAfterRegExp).nullish().describe('YYYY-MM-DD earliest day this waitlist job may be scheduled or completed.'),
   "waitlistRemindDaysBefore": zod.int().nullish().describe('Days before the waitlist deadline to remind office staff.'),
   "waitlistReminderSentOn": zod.string().regex(dismissJobRescheduleRequestResponseWaitlistReminderSentOnRegExp).nullish().describe('YYYY-MM-DD the waitlist deadline reminder was sent.'),
+  "waitlistRecursYearly": zod.boolean().nullish().describe('True when this waitlist job should return every year.'),
+  "waitlistWindowStart": zod.string().regex(dismissJobRescheduleRequestResponseWaitlistWindowStartRegExp).nullish().describe('Yearly window start as MM-DD.'),
+  "waitlistWindowEnd": zod.string().regex(dismissJobRescheduleRequestResponseWaitlistWindowEndRegExp).nullish().describe('Yearly window end as MM-DD. May wrap into the next calendar year.'),
+  "waitlistSeriesId": zod.int().nullish().describe('Series root job id for a yearly waitlist job.'),
   "createdAt": zod.string()
 })
 
@@ -11788,6 +11967,8 @@ export const approveJobCancellationResponseOffSeasonEndRegExp = new RegExp('^\\d
 export const approveJobCancellationResponseWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const approveJobCancellationResponseWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const approveJobCancellationResponseWaitlistReminderSentOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const approveJobCancellationResponseWaitlistWindowStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const approveJobCancellationResponseWaitlistWindowEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
 
 
 export const ApproveJobCancellationResponse = zod.object({
@@ -11838,6 +12019,9 @@ export const ApproveJobCancellationResponse = zod.object({
   "unit": zod.string().optional(),
   "unitPrice": zod.number().describe('For a linked part, the combined price divided by the quantity used.'),
   "total": zod.number().describe('Customer price for this line. A linked part uses one combined total, the sum of each component\'s sell price for the quantity used.'),
+  "sizeName": zod.string().nullish().describe('Size of the inventory part when it was added to the job.'),
+  "material": zod.string().nullish().describe('Material of the inventory part when it was added to the job.'),
+  "scheduleRating": zod.string().nullish().describe('Schedule or rating of the inventory part when it was added to the job.'),
   "kitComponents": zod.array(zod.object({
   "inventoryItemId": zod.int(),
   "name": zod.string(),
@@ -11893,6 +12077,10 @@ export const ApproveJobCancellationResponse = zod.object({
   "waitlistCompleteAfter": zod.string().regex(approveJobCancellationResponseWaitlistCompleteAfterRegExp).nullish().describe('YYYY-MM-DD earliest day this waitlist job may be scheduled or completed.'),
   "waitlistRemindDaysBefore": zod.int().nullish().describe('Days before the waitlist deadline to remind office staff.'),
   "waitlistReminderSentOn": zod.string().regex(approveJobCancellationResponseWaitlistReminderSentOnRegExp).nullish().describe('YYYY-MM-DD the waitlist deadline reminder was sent.'),
+  "waitlistRecursYearly": zod.boolean().nullish().describe('True when this waitlist job should return every year.'),
+  "waitlistWindowStart": zod.string().regex(approveJobCancellationResponseWaitlistWindowStartRegExp).nullish().describe('Yearly window start as MM-DD.'),
+  "waitlistWindowEnd": zod.string().regex(approveJobCancellationResponseWaitlistWindowEndRegExp).nullish().describe('Yearly window end as MM-DD. May wrap into the next calendar year.'),
+  "waitlistSeriesId": zod.int().nullish().describe('Series root job id for a yearly waitlist job.'),
   "createdAt": zod.string()
 })
 
@@ -11913,6 +12101,8 @@ export const denyJobCancellationResponseOffSeasonEndRegExp = new RegExp('^\\d{2}
 export const denyJobCancellationResponseWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const denyJobCancellationResponseWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const denyJobCancellationResponseWaitlistReminderSentOnRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const denyJobCancellationResponseWaitlistWindowStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const denyJobCancellationResponseWaitlistWindowEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
 
 
 export const DenyJobCancellationResponse = zod.object({
@@ -11963,6 +12153,9 @@ export const DenyJobCancellationResponse = zod.object({
   "unit": zod.string().optional(),
   "unitPrice": zod.number().describe('For a linked part, the combined price divided by the quantity used.'),
   "total": zod.number().describe('Customer price for this line. A linked part uses one combined total, the sum of each component\'s sell price for the quantity used.'),
+  "sizeName": zod.string().nullish().describe('Size of the inventory part when it was added to the job.'),
+  "material": zod.string().nullish().describe('Material of the inventory part when it was added to the job.'),
+  "scheduleRating": zod.string().nullish().describe('Schedule or rating of the inventory part when it was added to the job.'),
   "kitComponents": zod.array(zod.object({
   "inventoryItemId": zod.int(),
   "name": zod.string(),
@@ -12018,6 +12211,10 @@ export const DenyJobCancellationResponse = zod.object({
   "waitlistCompleteAfter": zod.string().regex(denyJobCancellationResponseWaitlistCompleteAfterRegExp).nullish().describe('YYYY-MM-DD earliest day this waitlist job may be scheduled or completed.'),
   "waitlistRemindDaysBefore": zod.int().nullish().describe('Days before the waitlist deadline to remind office staff.'),
   "waitlistReminderSentOn": zod.string().regex(denyJobCancellationResponseWaitlistReminderSentOnRegExp).nullish().describe('YYYY-MM-DD the waitlist deadline reminder was sent.'),
+  "waitlistRecursYearly": zod.boolean().nullish().describe('True when this waitlist job should return every year.'),
+  "waitlistWindowStart": zod.string().regex(denyJobCancellationResponseWaitlistWindowStartRegExp).nullish().describe('Yearly window start as MM-DD.'),
+  "waitlistWindowEnd": zod.string().regex(denyJobCancellationResponseWaitlistWindowEndRegExp).nullish().describe('Yearly window end as MM-DD. May wrap into the next calendar year.'),
+  "waitlistSeriesId": zod.int().nullish().describe('Series root job id for a yearly waitlist job.'),
   "createdAt": zod.string()
 })
 
@@ -12058,6 +12255,9 @@ export const PortalListInvoicesResponseItem = zod.object({
   "unit": zod.string().optional(),
   "unitPrice": zod.number().describe('For a linked part, the combined price divided by the quantity used.'),
   "total": zod.number().describe('Customer price for this line. A linked part uses one combined total, the sum of each component\'s sell price for the quantity used.'),
+  "sizeName": zod.string().nullish().describe('Size of the inventory part when it was added to the job.'),
+  "material": zod.string().nullish().describe('Material of the inventory part when it was added to the job.'),
+  "scheduleRating": zod.string().nullish().describe('Schedule or rating of the inventory part when it was added to the job.'),
   "kitComponents": zod.array(zod.object({
   "inventoryItemId": zod.int(),
   "name": zod.string(),
@@ -12118,6 +12318,9 @@ export const PortalGetInvoiceResponse = zod.object({
   "unit": zod.string().optional(),
   "unitPrice": zod.number().describe('For a linked part, the combined price divided by the quantity used.'),
   "total": zod.number().describe('Customer price for this line. A linked part uses one combined total, the sum of each component\'s sell price for the quantity used.'),
+  "sizeName": zod.string().nullish().describe('Size of the inventory part when it was added to the job.'),
+  "material": zod.string().nullish().describe('Material of the inventory part when it was added to the job.'),
+  "scheduleRating": zod.string().nullish().describe('Schedule or rating of the inventory part when it was added to the job.'),
   "kitComponents": zod.array(zod.object({
   "inventoryItemId": zod.int(),
   "name": zod.string(),
@@ -12235,6 +12438,8 @@ export const PortalRespondToAlertResponse = zod.object({
  */
 export const portalListServiceRequestsResponseWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const portalListServiceRequestsResponseWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const portalListServiceRequestsResponseWaitlistWindowStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const portalListServiceRequestsResponseWaitlistWindowEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
 
 
 export const PortalListServiceRequestsResponseItem = zod.object({
@@ -12255,7 +12460,11 @@ export const PortalListServiceRequestsResponseItem = zod.object({
   "serviceName": zod.string().nullish(),
   "waitlistDeadline": zod.string().regex(portalListServiceRequestsResponseWaitlistDeadlineRegExp).nullish(),
   "waitlistCompleteAfter": zod.string().regex(portalListServiceRequestsResponseWaitlistCompleteAfterRegExp).nullish(),
-  "waitlistRemindDaysBefore": zod.int().nullish()
+  "waitlistRemindDaysBefore": zod.int().nullish(),
+  "waitlistRecursYearly": zod.boolean().nullish(),
+  "waitlistWindowStart": zod.string().regex(portalListServiceRequestsResponseWaitlistWindowStartRegExp).nullish(),
+  "waitlistWindowEnd": zod.string().regex(portalListServiceRequestsResponseWaitlistWindowEndRegExp).nullish(),
+  "waitlistSeriesId": zod.int().nullish()
 })
 export const PortalListServiceRequestsResponse = zod.array(PortalListServiceRequestsResponseItem)
 
@@ -12272,6 +12481,8 @@ export const PortalCreateServiceRequestBody = zod.object({
 
 export const portalCreateServiceRequestResponseWaitlistDeadlineRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const portalCreateServiceRequestResponseWaitlistCompleteAfterRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const portalCreateServiceRequestResponseWaitlistWindowStartRegExp = new RegExp('^\\d{2}-\\d{2}$');
+export const portalCreateServiceRequestResponseWaitlistWindowEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
 
 
 export const PortalCreateServiceRequestResponse = zod.object({
@@ -12292,7 +12503,11 @@ export const PortalCreateServiceRequestResponse = zod.object({
   "serviceName": zod.string().nullish(),
   "waitlistDeadline": zod.string().regex(portalCreateServiceRequestResponseWaitlistDeadlineRegExp).nullish(),
   "waitlistCompleteAfter": zod.string().regex(portalCreateServiceRequestResponseWaitlistCompleteAfterRegExp).nullish(),
-  "waitlistRemindDaysBefore": zod.int().nullish()
+  "waitlistRemindDaysBefore": zod.int().nullish(),
+  "waitlistRecursYearly": zod.boolean().nullish(),
+  "waitlistWindowStart": zod.string().regex(portalCreateServiceRequestResponseWaitlistWindowStartRegExp).nullish(),
+  "waitlistWindowEnd": zod.string().regex(portalCreateServiceRequestResponseWaitlistWindowEndRegExp).nullish(),
+  "waitlistSeriesId": zod.int().nullish()
 })
 
 
@@ -12439,10 +12654,10 @@ export const ResumeCustomerServiceResponse = zod.object({
   "hasPaymentMethod": zod.boolean().optional().describe('True when a Stripe payment method is saved for this customer'),
   "noCardAlertSilenced": zod.boolean().optional().describe('When true, the no-card-on-file alert is suppressed for this customer'),
   "googleReviewLeft": zod.boolean().optional().describe('Staff marked that this customer left a Google review'),
-  "googleReviewLeftAt": zod.string().nullish(),
+  "googleReviewLeftAt": zod.coerce.date().nullish(),
   "facebookReviewLeft": zod.boolean().optional().describe('Staff marked that this customer left a Facebook review'),
-  "facebookReviewLeftAt": zod.string().nullish(),
-  "lastReviewRequestSentAt": zod.string().nullish(),
+  "facebookReviewLeftAt": zod.coerce.date().nullish(),
+  "lastReviewRequestSentAt": zod.coerce.date().nullish(),
   "lastReviewRequestChannel": zod.string().nullish().describe('email, sms, or both'),
   "archivedAt": zod.coerce.date().nullish().describe('Timestamp when the customer was archived; null when active'),
   "hiddenAt": zod.coerce.date().nullish().describe('Timestamp when the customer was hidden from the default list; null when visible. Hiding does not change jobs, invoices, or blueprints.')
@@ -14184,13 +14399,13 @@ export const CreateEstimateSetupIntentResponse = zod.object({
  * @summary List visits
  */
 export const ListVisitsQueryParams = zod.object({
-  "propertyId": zod.coerce.number().optional(),
-  "status": zod.coerce.string().optional(),
-  "startDate": zod.coerce.string().optional(),
-  "endDate": zod.coerce.string().optional(),
   "date": zod.coerce.string().optional(),
   "assigneeId": zod.coerce.number().int().optional(),
-  "customerId": zod.coerce.number().int().optional()
+  "customerId": zod.coerce.number().int().optional(),
+  "propertyId": zod.coerce.number().int().optional(),
+  "status": zod.coerce.string().optional().describe('upcoming or completed. Visits use completedAt; they have no cancelled status.'),
+  "startDate": zod.coerce.string().optional().describe('Inclusive YYYY-MM-DD calendar day or ISO-8601 timestamp for scheduledAt.'),
+  "endDate": zod.coerce.string().optional().describe('Inclusive YYYY-MM-DD calendar day, or exclusive ISO-8601 timestamp, for scheduledAt.')
 })
 
 export const ListVisitsResponseItem = zod.object({
@@ -17530,6 +17745,7 @@ export const ListExpensesQueryParams = zod.object({
 
 
 
+export const listExpensesResponseInventoryReceiptsItemQuantityExclusiveMin = 0;
 export const listExpensesResponseInventoryReceiptsItemQuantityMax = 1000000;
 
 export const listExpensesResponseInventoryReceiptsItemCostPriceMin = 0;
@@ -17547,7 +17763,7 @@ export const ListExpensesResponseItem = zod.object({
   "landedUnitCost": zod.number().nullish(),
   "inventoryItemId": zod.int().min(1),
   "locationId": zod.int().min(1).optional(),
-  "quantity": zod.number().gt(0).max(listExpensesResponseInventoryReceiptsItemQuantityMax),
+  "quantity": zod.number().gt(listExpensesResponseInventoryReceiptsItemQuantityExclusiveMin).max(listExpensesResponseInventoryReceiptsItemQuantityMax),
   "costPrice": zod.number().min(listExpensesResponseInventoryReceiptsItemCostPriceMin),
   "updatePrice": zod.boolean(),
   "markupPct": zod.number().min(listExpensesResponseInventoryReceiptsItemMarkupPctMin).optional(),
@@ -17586,6 +17802,7 @@ export const createExpenseBodyRequestIdMax = 128;
 
 
 
+export const createExpenseBodyInventoryReceiptsItemQuantityExclusiveMin = 0;
 export const createExpenseBodyInventoryReceiptsItemQuantityMax = 1000000;
 
 export const createExpenseBodyInventoryReceiptsItemCostPriceMin = 0;
@@ -17611,7 +17828,7 @@ export const CreateExpenseBody = zod.object({
   "landedUnitCost": zod.number().nullish(),
   "inventoryItemId": zod.int().min(1),
   "locationId": zod.int().min(1).optional(),
-  "quantity": zod.number().gt(0).max(createExpenseBodyInventoryReceiptsItemQuantityMax),
+  "quantity": zod.number().gt(createExpenseBodyInventoryReceiptsItemQuantityExclusiveMin).max(createExpenseBodyInventoryReceiptsItemQuantityMax),
   "costPrice": zod.number().min(createExpenseBodyInventoryReceiptsItemCostPriceMin),
   "updatePrice": zod.boolean(),
   "markupPct": zod.number().min(createExpenseBodyInventoryReceiptsItemMarkupPctMin).optional(),
@@ -17636,6 +17853,7 @@ export const CreateExpenseBody = zod.object({
 
 
 
+export const createExpenseResponseInventoryReceiptsItemQuantityExclusiveMin = 0;
 export const createExpenseResponseInventoryReceiptsItemQuantityMax = 1000000;
 
 export const createExpenseResponseInventoryReceiptsItemCostPriceMin = 0;
@@ -17653,7 +17871,7 @@ export const CreateExpenseResponse = zod.object({
   "landedUnitCost": zod.number().nullish(),
   "inventoryItemId": zod.int().min(1),
   "locationId": zod.int().min(1).optional(),
-  "quantity": zod.number().gt(0).max(createExpenseResponseInventoryReceiptsItemQuantityMax),
+  "quantity": zod.number().gt(createExpenseResponseInventoryReceiptsItemQuantityExclusiveMin).max(createExpenseResponseInventoryReceiptsItemQuantityMax),
   "costPrice": zod.number().min(createExpenseResponseInventoryReceiptsItemCostPriceMin),
   "updatePrice": zod.boolean(),
   "markupPct": zod.number().min(createExpenseResponseInventoryReceiptsItemMarkupPctMin).optional(),
@@ -17692,6 +17910,7 @@ export const GetExpenseParams = zod.object({
 
 
 
+export const getExpenseResponseInventoryReceiptsItemQuantityExclusiveMin = 0;
 export const getExpenseResponseInventoryReceiptsItemQuantityMax = 1000000;
 
 export const getExpenseResponseInventoryReceiptsItemCostPriceMin = 0;
@@ -17709,7 +17928,7 @@ export const GetExpenseResponse = zod.object({
   "landedUnitCost": zod.number().nullish(),
   "inventoryItemId": zod.int().min(1),
   "locationId": zod.int().min(1).optional(),
-  "quantity": zod.number().gt(0).max(getExpenseResponseInventoryReceiptsItemQuantityMax),
+  "quantity": zod.number().gt(getExpenseResponseInventoryReceiptsItemQuantityExclusiveMin).max(getExpenseResponseInventoryReceiptsItemQuantityMax),
   "costPrice": zod.number().min(getExpenseResponseInventoryReceiptsItemCostPriceMin),
   "updatePrice": zod.boolean(),
   "markupPct": zod.number().min(getExpenseResponseInventoryReceiptsItemMarkupPctMin).optional(),
@@ -17751,6 +17970,7 @@ export const updateExpenseBodyRequestIdMax = 128;
 
 
 
+export const updateExpenseBodyInventoryReceiptsItemQuantityExclusiveMin = 0;
 export const updateExpenseBodyInventoryReceiptsItemQuantityMax = 1000000;
 
 export const updateExpenseBodyInventoryReceiptsItemCostPriceMin = 0;
@@ -17776,7 +17996,7 @@ export const UpdateExpenseBody = zod.object({
   "landedUnitCost": zod.number().nullish(),
   "inventoryItemId": zod.int().min(1),
   "locationId": zod.int().min(1).optional(),
-  "quantity": zod.number().gt(0).max(updateExpenseBodyInventoryReceiptsItemQuantityMax),
+  "quantity": zod.number().gt(updateExpenseBodyInventoryReceiptsItemQuantityExclusiveMin).max(updateExpenseBodyInventoryReceiptsItemQuantityMax),
   "costPrice": zod.number().min(updateExpenseBodyInventoryReceiptsItemCostPriceMin),
   "updatePrice": zod.boolean(),
   "markupPct": zod.number().min(updateExpenseBodyInventoryReceiptsItemMarkupPctMin).optional(),
@@ -17801,6 +18021,7 @@ export const UpdateExpenseBody = zod.object({
 
 
 
+export const updateExpenseResponseInventoryReceiptsItemQuantityExclusiveMin = 0;
 export const updateExpenseResponseInventoryReceiptsItemQuantityMax = 1000000;
 
 export const updateExpenseResponseInventoryReceiptsItemCostPriceMin = 0;
@@ -17818,7 +18039,7 @@ export const UpdateExpenseResponse = zod.object({
   "landedUnitCost": zod.number().nullish(),
   "inventoryItemId": zod.int().min(1),
   "locationId": zod.int().min(1).optional(),
-  "quantity": zod.number().gt(0).max(updateExpenseResponseInventoryReceiptsItemQuantityMax),
+  "quantity": zod.number().gt(updateExpenseResponseInventoryReceiptsItemQuantityExclusiveMin).max(updateExpenseResponseInventoryReceiptsItemQuantityMax),
   "costPrice": zod.number().min(updateExpenseResponseInventoryReceiptsItemCostPriceMin),
   "updatePrice": zod.boolean(),
   "markupPct": zod.number().min(updateExpenseResponseInventoryReceiptsItemMarkupPctMin).optional(),
@@ -18683,7 +18904,9 @@ export const ListExternalConnectionsResponseItem = zod.object({
   "lastUsedAt": zod.coerce.date().nullable(),
   "createdAt": zod.coerce.date(),
   "tokenPrefix": zod.string(),
-  "webhookSecretConfigured": zod.boolean()
+  "webhookSecretConfigured": zod.boolean(),
+  "employeeId": zod.int().nullish(),
+  "employeeName": zod.string().nullish()
 })
 export const ListExternalConnectionsResponse = zod.array(ListExternalConnectionsResponseItem)
 
@@ -18750,7 +18973,9 @@ export const CreateExternalConnectionResponse = zod.object({
   "lastUsedAt": zod.coerce.date().nullable(),
   "createdAt": zod.coerce.date(),
   "tokenPrefix": zod.string(),
-  "webhookSecretConfigured": zod.boolean()
+  "webhookSecretConfigured": zod.boolean(),
+  "employeeId": zod.int().nullish(),
+  "employeeName": zod.string().nullish()
 }),
   "token": zod.string()
 })
@@ -18825,7 +19050,9 @@ export const UpdateExternalConnectionResponse = zod.object({
   "lastUsedAt": zod.coerce.date().nullable(),
   "createdAt": zod.coerce.date(),
   "tokenPrefix": zod.string(),
-  "webhookSecretConfigured": zod.boolean()
+  "webhookSecretConfigured": zod.boolean(),
+  "employeeId": zod.int().nullish(),
+  "employeeName": zod.string().nullish()
 })
 
 
@@ -18869,7 +19096,9 @@ export const RotateExternalConnectionResponse = zod.object({
   "lastUsedAt": zod.coerce.date().nullable(),
   "createdAt": zod.coerce.date(),
   "tokenPrefix": zod.string(),
-  "webhookSecretConfigured": zod.boolean()
+  "webhookSecretConfigured": zod.boolean(),
+  "employeeId": zod.int().nullish(),
+  "employeeName": zod.string().nullish()
 }),
   "token": zod.string()
 })
@@ -18914,7 +19143,9 @@ export const RevokeExternalConnectionResponse = zod.object({
   "lastUsedAt": zod.coerce.date().nullable(),
   "createdAt": zod.coerce.date(),
   "tokenPrefix": zod.string(),
-  "webhookSecretConfigured": zod.boolean()
+  "webhookSecretConfigured": zod.boolean(),
+  "employeeId": zod.int().nullish(),
+  "employeeName": zod.string().nullish()
 })
 
 
@@ -18966,7 +19197,9 @@ export const SetExternalWebhookSecretResponse = zod.object({
   "lastUsedAt": zod.coerce.date().nullable(),
   "createdAt": zod.coerce.date(),
   "tokenPrefix": zod.string(),
-  "webhookSecretConfigured": zod.boolean()
+  "webhookSecretConfigured": zod.boolean(),
+  "employeeId": zod.int().nullish(),
+  "employeeName": zod.string().nullish()
 })
 
 
@@ -20204,7 +20437,12 @@ export const ListAiEmployeesResponse = zod.object({
   "email": zod.string(),
   "isActive": zod.boolean(),
   "role": zod.enum(['ai_employee']),
-  "areas": zod.record(zod.string(), zod.enum(['none', 'view', 'draft', 'edit']))
+  "areas": zod.record(zod.string(), zod.enum(['none', 'view', 'draft', 'edit'])),
+  "credentials": zod.object({
+  "apiCodePrefix": zod.string().optional(),
+  "accessCodePrefix": zod.string().optional(),
+  "active": zod.boolean().optional()
+}).nullish()
 })),
   "providers": zod.object({
   "available": zod.array(zod.object({
@@ -20225,11 +20463,11 @@ export const ListAiEmployeesResponse = zod.object({
 
 
 /**
- * @summary Add an AI employee with no area access and no password
+ * @summary Add an AI employee with no area access and no password. The API code and access code are returned once.
  */
 export const CreateAiEmployeeBody = zod.object({
   "name": zod.string(),
-  "email": zod.string()
+  "email": zod.string().optional()
 })
 
 export const CreateAiEmployeeResponse = zod.object({
@@ -20238,7 +20476,12 @@ export const CreateAiEmployeeResponse = zod.object({
   "email": zod.string(),
   "isActive": zod.boolean(),
   "role": zod.enum(['ai_employee']),
-  "areas": zod.record(zod.string(), zod.enum(['none', 'view', 'draft', 'edit']))
+  "areas": zod.record(zod.string(), zod.enum(['none', 'view', 'draft', 'edit'])),
+  "credentials": zod.object({
+  "apiCodePrefix": zod.string().optional(),
+  "accessCodePrefix": zod.string().optional(),
+  "active": zod.boolean().optional()
+}).nullish()
 })
 
 
@@ -20260,7 +20503,12 @@ export const UpdateAiEmployeeResponse = zod.object({
   "email": zod.string(),
   "isActive": zod.boolean(),
   "role": zod.enum(['ai_employee']),
-  "areas": zod.record(zod.string(), zod.enum(['none', 'view', 'draft', 'edit']))
+  "areas": zod.record(zod.string(), zod.enum(['none', 'view', 'draft', 'edit'])),
+  "credentials": zod.object({
+  "apiCodePrefix": zod.string().optional(),
+  "accessCodePrefix": zod.string().optional(),
+  "active": zod.boolean().optional()
+}).nullish()
 })
 
 

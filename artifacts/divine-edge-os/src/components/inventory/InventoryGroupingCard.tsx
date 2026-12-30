@@ -36,7 +36,7 @@ export function InventoryGroupingCard() {
   const updateSize = useUpdateInventorySize();
   const deleteSize = useDeleteInventorySize();
 
-  const groupBy: InventoryGroupBy = settings?.inventoryGroupBy === 'size' ? 'size' : 'type';
+  const groupBy: InventoryGroupBy = settings?.inventoryGroupBy === 'size' || settings?.inventoryGroupBy === 'material' ? settings.inventoryGroupBy : 'type';
   const [newTypeName, setNewTypeName] = useState('');
   const [editingTypeId, setEditingTypeId] = useState<number | null>(null);
   const [editingTypeName, setEditingTypeName] = useState('');
@@ -54,7 +54,7 @@ export function InventoryGroupingCard() {
     updateSettings.mutate({ data: { inventoryGroupBy: next } }, {
       onSuccess: () => {
         void qc.invalidateQueries({ queryKey: getGetTenantSettingsQueryKey() });
-        toast.success(next === 'type' ? 'Inventory is organized by type' : 'Inventory is organized by size');
+        toast.success(next === 'type' ? 'Inventory is organized by type' : next === 'size' ? 'Inventory is organized by size' : 'Inventory is organized by material');
       },
       onError: () => toast.error('Could not save the organize-by setting'),
     });
@@ -131,6 +131,15 @@ export function InventoryGroupingCard() {
               title="Group the inventory list by size"
               onClick={() => saveGroupBy('size')}
             >Size</Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={groupBy === 'material' ? 'secondary' : 'ghost'}
+              className="h-8 px-4 text-sm"
+              data-testid="button-organize-by-material"
+              title="Group the inventory list by material"
+              onClick={() => saveGroupBy('material')}
+            >Material</Button>
           </div>
         </div>
 

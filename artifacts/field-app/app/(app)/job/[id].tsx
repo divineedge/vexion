@@ -1023,7 +1023,7 @@ export default function JobDetailScreen() {
               ) : (
                 [...((displayJob as any).suppliesNeeded ?? []), ...((displayJob as any).jobParts ?? [])].map((item: any, index: number) => (
                   <Text key={`${item.id ?? item.inventoryItemId ?? index}`} style={{ color: colors.foreground, fontFamily: 'Inter_400Regular', fontSize: 14, marginBottom: 5 }}>
-                    {item.name ?? item.itemName ?? 'Material'}{item.quantity ? ` · ${item.quantity}${item.unit ? ` ${item.unit}` : ''}` : ''}
+                    {item.name ?? item.itemName ?? 'Material'}{[item.sizeName, item.material, item.scheduleRating].filter(Boolean).length ? ` · ${[item.sizeName, item.material, item.scheduleRating].filter(Boolean).join(' · ')}` : ''}{item.quantity ? ` · ${item.quantity}${item.unit ? ` ${item.unit}` : ''}` : ''}
                   </Text>
                 ))
               )}

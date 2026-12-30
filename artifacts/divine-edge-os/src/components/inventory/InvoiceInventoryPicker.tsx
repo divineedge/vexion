@@ -15,6 +15,8 @@ export type InvoiceInventoryHit = {
   description?: string | null;
   typeName?: string | null;
   sizeName?: string | null;
+  material?: string | null;
+  scheduleRating?: string | null;
   supplierName?: string | null;
   vendorName?: string | null;
   unitPrice?: number;
@@ -48,7 +50,7 @@ function hitLabel(item: InvoiceInventoryHit): string {
 }
 
 function hitSub(item: InvoiceInventoryHit): string {
-  return [item.sku && `SKU ${item.sku}`, item.category, item.typeName, item.sizeName, item.supplierName || item.vendorName, `${item.quantity} ${item.unit}`.trim()]
+  return [item.sku && `SKU ${item.sku}`, item.category, item.typeName, item.sizeName, item.material, item.scheduleRating, item.supplierName || item.vendorName, `${item.quantity} ${item.unit}`.trim()]
     .filter(Boolean)
     .join(' · ');
 }
@@ -76,7 +78,7 @@ function searchUrl(query: string, page: number, value: number | null | undefined
 /** Tenant-wide inventory picker. Staff can search or page through every existing part. */
 export function InvoiceInventoryPicker({
   value, selectedName, selectedSku, suggestName, suggestSku, onSelect, onCreateNew,
-  placeholder = 'Search inventory by name or SKU', disabled, testId, className,
+  placeholder = 'Search inventory by name, SKU, size, material, or schedule', disabled, testId, className,
 }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');

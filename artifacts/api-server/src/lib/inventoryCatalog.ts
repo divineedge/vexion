@@ -25,6 +25,21 @@ export function rewriteCategory(value: string | null | undefined, from: string, 
   return next.length ? next.join(", ") : null;
 }
 
+/** Optional inventory text such as material or schedule. Blank or null clears it. */
+export function readInventoryLabel(value: unknown, field: string): { ok: true; value: string | null } | { ok: false; error: string } {
+  if (value == null || value === "") return { ok: true, value: null };
+  if (typeof value !== "string") return { ok: false, error: `${field} must be text` };
+  const trimmed = value.trim();
+  if (!trimmed) return { ok: true, value: null };
+  if (trimmed.length > 80) return { ok: false, error: `${field} must be 80 characters or fewer` };
+  return { ok: true, value: trimmed };
+}
+
+/** Words in an inventory search. Each word can match a different field, so "3/4 male adapter" finds that fitting. */
+export function inventorySearchTokens(query: string): string[] {
+  return query.trim().split(/\s+/).filter(Boolean);
+}
+
 export function categoryNames(values: readonly (string | null | undefined)[]): string[] {
   const seen = new Map<string, string>();
   for (const value of values) {

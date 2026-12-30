@@ -297,6 +297,9 @@ function InvoiceIntakeExamples({ address }: { address: string }) {
     { label: 'Page invoice intake', body: '{"area":"invoiceIntake","mode":"view","change":{"page":1,"limit":50}}' },
     { label: 'Open one invoice', body: '{"area":"invoiceIntake","mode":"view","change":{"invoiceId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}}' },
     { label: 'Edit an invoice', body: '{"area":"invoiceIntake","mode":"edit","change":{"invoiceId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","invoiceNumber":"480584","totalAmount":40,"paymentStatus":"paid"}}' },
+    { label: 'Set invoice terms', body: '{"area":"invoiceIntake","mode":"edit","change":{"invoiceId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","terms":"Net 30"}}' },
+    { label: 'List overdue invoices', body: '{"area":"invoiceIntake","mode":"view","change":{"overdue":true}}' },
+    { label: 'List invoices due in a range', body: '{"area":"invoiceIntake","mode":"view","change":{"dueFrom":"2026-12-01","dueTo":"2026-12-31"}}' },
     { label: 'Archive an invoice', body: '{"area":"invoiceIntake","mode":"edit","recordId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","change":{"action":"archive"}}' },
     { label: 'Delete an invoice', body: '{"area":"invoiceIntake","mode":"edit","change":{"invoiceId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","action":"delete","confirm":true}}' },
     { label: 'Create a draft inventory receipt', body: '{"area":"invoiceIntake","mode":"edit","change":{"invoiceId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","action":"create_receipt"}}' },
@@ -315,7 +318,8 @@ function InvoiceIntakeExamples({ address }: { address: string }) {
     <div className="space-y-2 rounded-md border p-2" data-testid="ai-employee-invoice-intake-examples">
       <p className="text-xs text-muted-foreground">
         Invoice intake needs Read, Draft write, or Write. POST {address}/work with Authorization Bearer API code and header x-access-code.
-        List shows date uploaded, vendor, invoice number, payment status, inventory import, duplicate flags, and line items with item, SKU, quantity, and inventory part.
+        List shows date uploaded, vendor, invoice number, payment status, terms, due date, overdue, inventory import, duplicate flags, and line items with item, SKU, quantity, and inventory part.
+        Filter with overdue true, or dueFrom and dueTo. Terms such as Net 30 set the due date from the invoice date when a due date is not given.
         Page and limit return a shorter bookkeeper list and hide archived invoices.
         Archive by UUID needs Write or Draft write. Amounts stay off unless Include dollar amounts is on. Draft write waits for approval.
         Replace invoiceId with the id from the list. Open the original file at {address}/invoice-intake/invoiceId/file.

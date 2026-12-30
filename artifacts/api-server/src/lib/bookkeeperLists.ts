@@ -13,6 +13,7 @@ import {
   tenantsTable,
 } from "@workspace/db";
 import { invoiceBalance } from "./customerCredit";
+import { invoiceTermsView, matchesDueFilter, readDueFilter } from "./vendorInvoiceTerms";
 import {
   endBoundSql,
   JOB_LIST_STATUSES,
@@ -406,28 +407,41 @@ export async function listInvoiceIntakeForBookkeeper(
   change?: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
   const page = readPage(change);
+  const filter = readDueFilter(change);
   try {
-    const totalResult = await db.execute(sql`
-      SELECT count(*)::int AS n FROM vendor_invoice_records
-      WHERE company_id = ${tenantId} AND archived_at IS NULL
-    `);
     const result = await db.execute(sql`
-      SELECT id, invoice_number AS "invoiceNumber", payment_status AS "paymentStatus", vendor_id AS "vendorId"
+      SELECT id, invoice_number AS "invoiceNumber", payment_status AS "paymentStatus", vendor_id AS "vendorId",
+        invoice_date AS "invoiceDate", payment_terms AS "terms", payment_terms_days AS "paymentTermsDays", due_date AS "dueDate"
       ${dollars ? sql`, total_amount AS "totalAmount"` : sql``}
       FROM vendor_invoice_records
       WHERE company_id = ${tenantId} AND archived_at IS NULL
       ORDER BY created_at DESC
-      LIMIT ${page.limit} OFFSET ${page.offset}
     `);
-    const total = Number((totalResult.rows[0] as { n?: number } | undefined)?.n ?? 0);
-    const ids = (result.rows as Array<Record<string, unknown>>).map((row) => String(row.id));
+    const matched = (result.rows as Array<Record<string, unknown>>).map((row) => {
+      const terms = invoiceTermsView({
+        terms: row.terms == null ? null : String(row.terms),
+        paymentTermsDays: row.paymentTermsDays == null ? null : Number(row.paymentTermsDays),
+        dueDate: row.dueDate == null ? null : String(row.dueDate).slice(0, 10),
+        invoiceDate: row.invoiceDate == null ? null : String(row.invoiceDate).slice(0, 10),
+        paymentStatus: row.paymentStatus == null ? null : String(row.paymentStatus),
+      });
+      return { row, terms };
+    }).filter((item) => matchesDueFilter(item.terms, filter));
+    const total = matched.length;
+    const pageRows = matched.slice(page.offset, page.offset + page.limit);
+    const ids = pageRows.map((item) => String(item.row.id));
     const { invoiceIntakeLines } = await import("./vendorInvoiceHistory");
     const lines = await invoiceIntakeLines(tenantId, ids, dollars);
-    const records = (result.rows as Array<Record<string, unknown>>).map((row) => ({
+    const records = pageRows.map(({ row, terms }) => ({
       id: row.id,
       invoiceNumber: row.invoiceNumber ?? null,
+      invoiceDate: row.invoiceDate == null ? null : String(row.invoiceDate).slice(0, 10),
       paymentStatus: row.paymentStatus ?? null,
       vendorId: row.vendorId == null ? null : Number(row.vendorId),
+      terms: terms.terms,
+      paymentTermsDays: terms.paymentTermsDays,
+      dueDate: terms.dueDate,
+      overdue: terms.overdue,
       lines: lines.get(String(row.id)) ?? [],
       ...(dollars ? { totalAmount: Number(row.totalAmount ?? 0) } : {}),
     }));

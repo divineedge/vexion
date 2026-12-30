@@ -10,6 +10,7 @@ import { isMissingColumnError } from "../lib/settingsFallback";
 import { bytesFromDataUrl, detectInvoiceFile, fuelCapacityCheck, invoiceDataUrl, matchInventoryItem, MAX_VENDOR_INVOICE_BYTES, pdfText, readInvoiceText, resolveInvoiceVendor, rollingAverageCost, sanitizeUploadName, sellerBesidesCustomer } from "../lib/vendorInvoiceIntake";
 import { vendorNameFromPdf } from "../lib/vendorInvoiceOcr";
 import { InvoiceHistoryError, deleteVendorInvoice, findDuplicateInvoices, listVendorInvoices, rememberInvoiceExpense, updateVendorInvoice, viewVendorInvoice } from "../lib/vendorInvoiceHistory";
+import { readDueFilter } from "../lib/vendorInvoiceTerms";
 import { InventoryReceiptError, createInventoryPartFromInvoiceLine, createInventoryReceipt, linkInvoiceLineToInventory, listInventoryReceipts, receiptAppliedStock, receiveInventoryReceipt } from "../lib/inventoryReceipts";
 
 const invoiceUpload = multer({
@@ -174,7 +175,7 @@ router.get("/vendor-documents", async (req, res): Promise<void> => {
   const companyId = await office(req, res);
   if (companyId == null) return;
   try {
-    res.json(await listVendorInvoices(companyId, { dollars: true }));
+    res.json(await listVendorInvoices(companyId, { dollars: true, filter: readDueFilter(req.query as Record<string, unknown>) }));
   } catch (error) {
     if (schemaNotReady(error)) {
       res.status(503).json({ error: SCHEMA_NOT_READY });
@@ -232,6 +233,10 @@ router.get("/vendor-documents/:invoiceId", async (req, res): Promise<void> => {
       duplicateOf: history.duplicateOf,
       inventoryWarning: history.inventoryWarning,
       receipt: history.receipt ?? null,
+      terms: history.terms ?? null,
+      paymentTermsDays: history.paymentTermsDays ?? null,
+      dueDate: history.dueDate ?? null,
+      overdue: history.overdue === true,
       lines: (invoice.lines ?? []).map((line: Record<string, unknown>) => {
         const extra = historyLines.get(String(line.id)) as Record<string, unknown> | undefined;
         return extra ? { ...line, item: extra.item, inventoryItemId: extra.inventoryItemId, inventoryItemName: extra.inventoryItemName, unitCost: extra.unitCost } : line;
@@ -259,6 +264,10 @@ router.patch("/vendor-documents/:invoiceId", async (req, res): Promise<void> => 
       duplicateOf: history.duplicateOf,
       inventoryWarning: history.inventoryWarning,
       receipt: history.receipt ?? null,
+      terms: history.terms ?? null,
+      paymentTermsDays: history.paymentTermsDays ?? null,
+      dueDate: history.dueDate ?? null,
+      overdue: history.overdue === true,
       lines: (invoice.lines ?? []).map((line: Record<string, unknown>) => {
         const extra = historyLines.get(String(line.id)) as Record<string, unknown> | undefined;
         return extra ? { ...line, item: extra.item, inventoryItemId: extra.inventoryItemId, inventoryItemName: extra.inventoryItemName, unitCost: extra.unitCost } : line;

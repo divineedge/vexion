@@ -3,6 +3,8 @@ import { InventoryGroupingCard } from '@/components/inventory/InventoryGroupingC
 import { DefaultWordingCard } from '@/components/settings/DefaultWordingCard';
 import { DepositPrepaymentRules } from '@/components/billing/DepositPrepaymentRules';
 import { AchPaymentRules } from '@/components/billing/AchPaymentRules';
+import { PaymentProcessorSettings } from '@/components/billing/PaymentProcessorSettings';
+import { AutopayAgreementEditor } from '@/components/billing/AutopayAgreementEditor';
 import { EstimateReminderSettings } from '@/components/billing/EstimateReminderSettings';
 import { ChemicalComplianceSettings } from '@/components/settings/ChemicalComplianceSettings';
 import { useLocation } from 'wouter';
@@ -1347,6 +1349,10 @@ export default function SettingsPage() {
               </div>
             </CardContent>
           </Card>
+
+          <PaymentProcessorSettings isOwner={isOwner} />
+
+          <AutopayAgreementEditor />
 
           <Card>
             <CardHeader>

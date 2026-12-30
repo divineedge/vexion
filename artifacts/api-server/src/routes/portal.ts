@@ -13,8 +13,14 @@ import { settleInvoiceCheckout } from "../lib/invoiceSettlement";
 import { recordInvoiceBankEvent, recordInvoiceBankReturn } from "../lib/invoiceBankEvents";
 import { invoicePaymentOptions } from "../lib/invoicePaymentOptions";
 import { validCardChoice, authorizeSavedCard, CARD_AUTHORIZATION_VERSION } from "../lib/cardAuthorization";
+import { portalAutopayLocals } from "./autopay";
+import { cancelAutopay, recordConsent, wordingForTenant } from "../lib/autopayStore";
+import { clientIp } from "../lib/autopayConsent";
+import { activeHostedProcessor, processorAdapter } from "../lib/paymentProcessors/registry";
+import { mockCheckout } from "../lib/paymentProcessors/mock";
+import { mockProcessorsEnabled } from "../lib/paymentProcessors/http";
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
-import { db, customersTable, propertiesTable, jobsTable, invoicesTable, customerOtpSessionsTable, customerAlertsTable, mediaAttachmentsTable, tenantsTable, communicationsLogTable, customerPlansTable, usersTable, planCancelRequestsTable, estimatesTable, taskNotificationsTable, portalMessagesTable, internalTasksTable, chemicalApplicationsTable, activityLogTable, servicesTable } from "@workspace/db";
+import { db, pool, customersTable, propertiesTable, jobsTable, invoicesTable, customerOtpSessionsTable, customerAlertsTable, mediaAttachmentsTable, tenantsTable, communicationsLogTable, customerPlansTable, usersTable, planCancelRequestsTable, estimatesTable, taskNotificationsTable, portalMessagesTable, internalTasksTable, chemicalApplicationsTable, activityLogTable, servicesTable } from "@workspace/db";
 import { calendarDateInZone, parseOptionalCalendarDate, parseOptionalMonthDay, parseOptionalRemindDays, yearlyWindowForDate } from "../lib/waitlistDates";
 import { invoiceMeasurementNote, measuredPropertiesForInvoice, measurementNote, usableMeasuredZones } from "../lib/customerMeasurements";
 import { eq, and, gt, desc, lte, isNotNull, ne, sql, isNull, inArray, or } from "drizzle-orm";
@@ -3204,5 +3210,81 @@ function formatPortalAlert(alert: typeof customerAlertsTable.$inferSelect, jobTi
     createdAt: alert.createdAt.toISOString(),
   };
 }
+
+router.get("/portal/me/autopay", requirePortalAuth, async (req: any, res): Promise<void> => {
+  const { portalCustomerId, portalTenantId } = req.portalLocals as PortalLocals;
+  res.json(await portalAutopayLocals(portalTenantId, portalCustomerId));
+});
+
+router.post("/portal/me/autopay/consent", requirePortalAuth, async (req: any, res): Promise<void> => {
+  const { portalCustomerId, portalTenantId } = req.portalLocals as PortalLocals;
+  if (req.body?.authorizationAccepted !== true) {
+    res.status(400).json({ error: "Check the autopay authorization before choosing autopay or prepay." });
+    return;
+  }
+  const [customer] = await db.select().from(customersTable)
+    .where(and(eq(customersTable.id, portalCustomerId), eq(customersTable.tenantId, portalTenantId)));
+  if (!customer) { res.status(404).json({ error: "Not found" }); return; }
+  const methodPreference = req.body?.methodPreference === "card" ? "card" : "bank";
+  const purpose = req.body?.purpose === "prepay" ? "prepay" : req.body?.purpose === "update" ? "update" : "autopay";
+  const wording = await wordingForTenant(portalTenantId, {
+    businessName: (await pool.query<{ name: string }>(`SELECT name FROM tenants WHERE id = $1`, [portalTenantId])).rows[0]?.name ?? "the business",
+    planOrService: "your service plan or invoices",
+    amountText: "each invoice amount, or the prepaid amount shown at checkout",
+    frequency: "when an invoice is due, or when you prepay",
+    methodPreference,
+  });
+  await recordConsent({
+    tenantId: portalTenantId,
+    customerId: portalCustomerId,
+    planName: "your service plan or invoices",
+    frequency: "when an invoice is due, or when you prepay",
+    amountText: "each invoice amount, or the prepaid amount shown at checkout",
+    wording: wording.wording,
+    agreementVersion: wording.version,
+    ipAddress: clientIp(req),
+    signature: typeof req.body?.signature === "string" ? req.body.signature.slice(0, 200) : null,
+    methodPreference,
+  });
+  const hosted = await activeHostedProcessor(portalTenantId);
+  if (!hosted) {
+    res.json({ recorded: true, processor: "stripe", checkoutUrl: null, hosted: "stripe" });
+    return;
+  }
+  const sessionId = crypto.randomUUID();
+  const adapter = processorAdapter(hosted.processor);
+  if (!adapter) { res.status(503).json({ error: "Payment processor is not available" }); return; }
+  const requestOrigin = typeof req.get("origin") === "string" && /^https?:\/\//i.test(req.get("origin")!)
+    ? req.get("origin")!.replace(/\/$/, "")
+    : null;
+  const origin = requestOrigin ?? `${(req.headers["x-forwarded-proto"] as string | undefined) ?? req.protocol ?? "http"}://${req.get("host") ?? "localhost:4000"}`;
+  const checkoutRequest = {
+    tenantId: portalTenantId,
+    customerId: portalCustomerId,
+    customerName: customer.name,
+    customerEmail: customer.email,
+    amountCents: 0,
+    currency: "USD",
+    purpose: purpose === "prepay" ? "prepay" as const : purpose === "update" ? "update" as const : "autopay" as const,
+    methodPreference: methodPreference as "card" | "bank",
+    returnUrl: `${origin}/api/public/payments/return/${sessionId}`,
+    sessionId,
+  };
+  const session = mockProcessorsEnabled()
+    ? mockCheckout(hosted.processor, checkoutRequest, origin)
+    : await adapter.createCheckout(hosted.credentials, checkoutRequest);
+  await pool.query(
+    `INSERT INTO payment_checkout_sessions (id, tenant_id, customer_id, processor, purpose, method_preference, amount_cents, checkout_token, secret_token, processor_checkout_id)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+    [sessionId, portalTenantId, portalCustomerId, hosted.processor, purpose, methodPreference, 0, session.checkoutToken, session.secretToken, session.processorCheckoutId],
+  );
+  res.json({ recorded: true, processor: hosted.processor, sessionId, checkoutUrl: session.checkoutUrl, checkoutToken: session.checkoutToken, hosted: session.hosted });
+});
+
+router.post("/portal/me/autopay/cancel", requirePortalAuth, async (req: any, res): Promise<void> => {
+  const { portalCustomerId, portalTenantId } = req.portalLocals as PortalLocals;
+  await cancelAutopay(portalTenantId, portalCustomerId, "customer", clientIp(req));
+  res.json(await portalAutopayLocals(portalTenantId, portalCustomerId));
+});
 
 export default router;

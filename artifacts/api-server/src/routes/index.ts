@@ -115,6 +115,7 @@ import experienceRouter from "./experience";
 import accountSecurityRouter,{publicAccountSecurityRouter} from "./accountSecurity";
 import reviewPhotosRouter,{publicReviewPhotosRouter} from "./reviewPhotos";
 import { SoftwareCapacityError } from "../lib/experienceCore";
+import autopayRouter from "./autopay";
 
 const router: IRouter = Router();
 router.use(kpisRouter);
@@ -166,6 +167,7 @@ router.use((req, res, next) => {
   void requireVerifiedStaff(req, res, next);
 });
 
+router.use(autopayRouter);
 router.use(storageRouter);
 router.use(platformBillingRouter);
 router.use(enforceSoftwareFeatures);

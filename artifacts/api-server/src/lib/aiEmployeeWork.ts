@@ -158,9 +158,11 @@ export async function prepareAiWork(input: {
   if (input.mode === "edit" && input.area === "services" && (!Number.isInteger(recordId) || (recordId ?? 0) <= 0)) {
     return createServiceWork(input.tenantId, change);
   }
-  if (input.mode === "edit" && input.area === "billing") {
+  if (input.mode === "edit" && (input.area === "billing" || input.area === "customers")) {
     const blocked = blockedBillingAction(change);
     if (blocked) return blocked;
+  }
+  if (input.mode === "edit" && input.area === "billing") {
     const fromJob = invoiceFromJobId(recordId, change);
     if (fromJob) return invoiceFromJobWork(input.tenantId, fromJob, dollars);
   }
@@ -606,7 +608,7 @@ async function billingWork(tenantId: number, recordId: number, mode: "view" | "e
 
 function blockedBillingAction(change?: Record<string, unknown>): WorkResult | null {
   const action = typeof change?.action === "string" ? change.action : typeof change?.kind === "string" ? change.kind : "";
-  if (["send", "send_invoice", "charge", "charge_card", "refund"].includes(action)) {
+  if (["send", "send_invoice", "charge", "charge_card", "refund", "charge_autopay"].includes(action)) {
     return { ok: false, status: 403, error: "Sending invoices, charging cards, and refunds stay with office staff" };
   }
   return null;

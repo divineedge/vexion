@@ -15,6 +15,9 @@ import { toast } from "sonner";
 import { loadStripe, type Stripe as StripeInstance } from "@stripe/stripe-js";
 import { Elements, CardElement, useStripe, useElements } from "@stripe/react-stripe-js";
 import { SaveCardConsent } from "@/components/payments/CardAuthorization";
+import { AutopayConsent } from "@/components/payments/AutopayConsent";
+import { openHostedCheckout } from "@/lib/hostedCheckout";
+import { portalApiUrl } from "@/lib/portalApi";
 
 interface PortalEstimate {
   id: number;
@@ -196,6 +199,9 @@ export default function Estimates() {
   const [payStep, setPayStep] = useState<null | "confirm" | "add-card">(null);
   const [savedCard, setSavedCard] = useState<SavedCard | null | undefined>(undefined);
   const [payingDeposit, setPayingDeposit] = useState(false);
+  const [autopayInfo, setAutopayInfo] = useState<{ wording: string } | null>(null);
+  const [autopayChecked, setAutopayChecked] = useState(false);
+  const [methodPreference, setMethodPreference] = useState<'bank' | 'card'>('bank');
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [stripePromise, setStripePromise] = useState<Promise<StripeInstance | null> | null>(null);
   const [cardSetupSecret, setCardSetupSecret] = useState<string | null>(null);
@@ -225,6 +231,12 @@ export default function Estimates() {
       const data = await customFetch<EstimateDetail>(`/api/portal/estimates/${id}`);
       setDetail(data);
       setReviewToken(data.publicToken);
+      setAutopayChecked(false);
+      if (data.publicToken) {
+        customFetch<{ wording: string }>(`/api/public/estimates/${data.publicToken}/autopay`)
+          .then(info => setAutopayInfo(info))
+          .catch(() => setAutopayInfo(null));
+      }
       // Initialise optional selections from server state
       const init: Record<number, boolean> = {};
       data.lineItems.forEach(item => {
@@ -428,10 +440,17 @@ export default function Estimates() {
             .filter(li => li.isOptional && li.itemId && (optionalSelections[li.idx] ?? li.acceptedByCustomer))
             .map(li => li.itemId!)
         : [];
+      if (action === "approve" && autopayChecked && autopayInfo) {
+        await customFetch(`/api/public/estimates/${reviewToken}/autopay-consent`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ authorizationAccepted: true, purpose: "autopay", methodPreference, wording: autopayInfo.wording }),
+        });
+      }
       await customFetch(`/api/public/estimates/${reviewToken}/respond`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, acceptedOptionalItemIds, ...(action === "decline" ? { ...(declineChoice ? { declineReasonChoice: declineChoice } : {}), ...(declineReason.trim() ? { declineReason: declineReason.trim() } : {}) } : {}) }),
+        body: JSON.stringify({ action, acceptedOptionalItemIds, ...(action === "approve" && autopayChecked ? { autopay: true, authorizationAccepted: true, methodPreference } : {}), ...(action === "decline" ? { ...(declineChoice ? { declineReasonChoice: declineChoice } : {}), ...(declineReason.trim() ? { declineReason: declineReason.trim() } : {}) } : {}) }),
       });
       toast.success(action === "approve" ? "Estimate approved!" : "Estimate declined.");
       queryClient.invalidateQueries({ queryKey: ["portal-estimates"] });
@@ -859,6 +878,32 @@ export default function Estimates() {
                   {acting === "decline" ? <Loader2 className="w-4 h-4 animate-spin" /> : <ThumbsDown className="w-4 h-4" />}
                   Confirm Decline
                 </Button>
+              </div>
+            </div>
+          )}
+
+          {detail?.status === "sent" && autopayInfo?.wording && !payStep && !declineOpen && (
+            <div className="space-y-2">
+              <AutopayConsent wording={autopayInfo.wording} checked={autopayChecked} onChange={setAutopayChecked} methodPreference={methodPreference} onMethodPreference={setMethodPreference} />
+              <div className="flex gap-2">
+                <Button type="button" size="sm" disabled={!autopayChecked} data-testid="button-portal-choose-autopay" onClick={async () => {
+                  if (!reviewToken) return;
+                  const started = await customFetch<any>(`/api/public/estimates/${reviewToken}/autopay-consent`, {
+                    method: "POST", headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ authorizationAccepted: true, purpose: "autopay", methodPreference, wording: autopayInfo.wording }),
+                  });
+                  const opened = await openHostedCheckout(started, portalApiUrl("/api"));
+                  if (opened !== "redirect") toast.success(opened === "saved" ? "Payment method saved" : "Authorization saved");
+                }}>Choose autopay</Button>
+                <Button type="button" size="sm" variant="outline" disabled={!autopayChecked} data-testid="button-portal-choose-prepay" onClick={async () => {
+                  if (!reviewToken) return;
+                  const started = await customFetch<any>(`/api/public/estimates/${reviewToken}/autopay-consent`, {
+                    method: "POST", headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ authorizationAccepted: true, purpose: "prepay", methodPreference, wording: autopayInfo.wording }),
+                  });
+                  const opened = await openHostedCheckout(started, portalApiUrl("/api"));
+                  if (opened !== "redirect") toast.success(opened === "saved" ? "Payment method saved" : "Authorization saved");
+                }}>Choose prepay</Button>
               </div>
             </div>
           )}

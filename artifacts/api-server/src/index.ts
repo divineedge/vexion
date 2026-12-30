@@ -20,6 +20,7 @@ import { installJobEconomicsSchema } from "./lib/jobEconomicsSchema";
 import { installBlueprintPlanningSchema } from "./lib/blueprintPlanningSchema";
 import { installDailyRouteSchema } from "./lib/dailyRouteSchema";
 import { installAdditiveSettingsSchema, runStartupSchemaStep } from "./lib/schemaSafety";
+import { installAutopaySchema } from "./lib/autopaySchema";
 import { ensureAiEmployeeAccessSchema } from "@workspace/db";
 import { installWhiteboardOperatingSchema } from "./lib/whiteboardOperatingSchema";
 import { installPropertyMeasurementSchema } from "./lib/propertyMeasurementSchema";
@@ -39,6 +40,7 @@ try {
 
 const PORT = process.env.PORT || 4000;
 await installAdditiveSettingsSchema();
+await runStartupSchemaStep("autopay", installAutopaySchema);
 await runStartupSchemaStep("ai employee access codes", ensureAiEmployeeAccessSchema);
 await runStartupSchemaStep("document reminders", installDocumentReminderSchema);
 await runStartupSchemaStep("kpi", installKpiSchema);

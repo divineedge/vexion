@@ -13,6 +13,7 @@ import {
   tenantsTable,
 } from "@workspace/db";
 import { invoiceBalance } from "./customerCredit";
+import { presentAutopay, readCustomerAutopay } from "./autopayStore";
 import { invoiceTermsView, matchesDueFilter, readDueFilter } from "./vendorInvoiceTerms";
 import {
   endBoundSql,
@@ -269,6 +270,7 @@ export async function presentCustomerBilling(tenantId: number, customerId: numbe
     billingState: customer.billingState,
     billingZip: customer.billingZip,
     cardOnFile: Boolean(customer.stripeDefaultPaymentMethodId),
+    ...presentAutopay(await readCustomerAutopay(tenantId, customerId)),
   };
 }
 

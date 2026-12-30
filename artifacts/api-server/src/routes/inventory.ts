@@ -1,6 +1,8 @@
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
 import { db, inventoryItemsTable, inventoryPartSizesTable, inventoryPartTypesTable, inventorySuppliersTable, tenantsTable, vendorsTable } from "@workspace/db";
 import { displayInventoryUnit } from "../lib/chemicalInventory";
+import { presentCoverage } from "../lib/inventoryCoverage";
+import { coverageOfficeFields, estimateForProperty } from "../lib/inventoryCoverageAi";
 import { parseCatalogKind, parseLinkedPartsBody, resolveCatalogKind } from "../lib/inventoryKits";
 import { ensureInventoryKitIdentity } from "../lib/inventoryKitSchema";
 import { linkedPartsByParent, readKitRatio, saveLinkedPartsFromBody, writeLinkedParts, type LinkedPartsView } from "../lib/inventoryKitStore";
@@ -261,6 +263,8 @@ function formatItem(
     supplierId: i.supplierId ?? null,
     supplierName: resolvedVendor ?? supplierName ?? null,
     stockItemId: i.stockItemId ?? null,
+    taxInclusiveUnitCost: includeCostPrice ? costPrice : null,
+    ...presentCoverage(i),
     createdAt: i.createdAt.toISOString(),
   };
 }
@@ -597,7 +601,9 @@ router.post("/inventory", requireInventoryMutate, async (req, res): Promise<void
   const tenantMarkupPct = await getTenantMarkupPct(tenantId);
   const explicitMarkup = reqMarkupPct != null;
   const effectiveMarkupPct = explicitMarkup ? parseSafeFloat(reqMarkupPct, tenantMarkupPct) : tenantMarkupPct;
-  const costVal = parseSafeFloat(costPrice, 0);
+  const costVal = parseSafeFloat(costPrice ?? req.body.taxInclusiveUnitCost, 0);
+  const coverageRead = coverageOfficeFields(req.body as Record<string, unknown>);
+  if (!coverageRead.ok) { res.status(400).json({ error: coverageRead.error }); return; }
   if (costVal < 0) { res.status(400).json({ error: "costPrice must be >= 0" }); return; }
   if (effectiveMarkupPct < 0) { res.status(400).json({ error: "markupPct must be >= 0" }); return; }
   // A blank markup stays unmarked in storage so the company standard applies live.
@@ -670,7 +676,16 @@ router.post("/inventory", requireInventoryMutate, async (req, res): Promise<void
     markedUpPrice: arrival.sellPrice,
     quantity: arrival.quantity,
     reorderPoint: reorder,
-    unit: arrival.unit,
+    unit: coverageRead.fields.usageUnit ?? arrival.unit,
+    usageUnit: coverageRead.fields.usageUnit,
+    purchaseSize: coverageRead.fields.purchaseSize,
+    purchaseUnit: coverageRead.fields.purchaseUnit,
+    coverageAmount: coverageRead.fields.coverageAmount,
+    coverageUnit: coverageRead.fields.coverageUnit,
+    applicationRate: coverageRead.fields.applicationRate,
+    applicationRateUnit: coverageRead.fields.applicationRateUnit,
+    applicationRateArea: coverageRead.fields.applicationRateArea,
+    applicationRateAreaUnit: coverageRead.fields.applicationRateAreaUnit,
     stockAlerts: stockAlerts !== false,
     isLowStock: stockNeedsReorder(arrival.quantity, reorder, stockAlerts !== false),
     availableForBlueprint: availableForBlueprint === true || availableForBlueprint === "true",
@@ -777,6 +792,22 @@ router.post("/inventory/duplicate", requireInventoryMutate, async (req, res): Pr
   res.status(201).json({ items });
 });
 
+router.get("/inventory/coverage-estimates", async (req, res): Promise<void> => {
+  const tenantId = getTenantId(req);
+  const userId = getUserId(req);
+  const propertyId = parseSafeInt(req.query.propertyId, NaN);
+  const jobId = parseSafeInt(req.query.jobId, NaN);
+  const showCost = await canSeeCostPrice(tenantId, userId);
+  const estimated = await estimateForProperty({
+    tenantId,
+    propertyId: Number.isInteger(propertyId) && propertyId > 0 ? propertyId : null,
+    jobId: Number.isInteger(jobId) && jobId > 0 ? jobId : null,
+    dollars: showCost,
+  });
+  if (!estimated.ok) { res.status(estimated.status).json({ error: estimated.error }); return; }
+  res.json(estimated.data);
+});
+
 router.get("/inventory/:id", async (req, res, next): Promise<void> => {
   const tenantId = getTenantId(req);
   const userId = getUserId(req);
@@ -816,16 +847,19 @@ router.patch("/inventory/:id", requireInventoryMutate, async (req, res): Promise
   const id = parseInt(rawId, 10);
   if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
 
-  if (req.body.costPrice !== undefined) {
-    const c = parseSafeFloat(req.body.costPrice, NaN);
+  if (req.body.costPrice !== undefined || req.body.taxInclusiveUnitCost !== undefined) {
+    const c = parseSafeFloat(req.body.costPrice ?? req.body.taxInclusiveUnitCost, NaN);
     if (isNaN(c) || c < 0) { res.status(400).json({ error: "costPrice must be a non-negative number" }); return; }
   }
+  const coveragePatch = coverageOfficeFields(req.body as Record<string, unknown>);
+  if (!coveragePatch.ok) { res.status(400).json({ error: coveragePatch.error }); return; }
   if (req.body.markupPct !== undefined && req.body.markupPct !== null) {
     const m = parseSafeFloat(req.body.markupPct, NaN);
     if (isNaN(m) || m < 0) { res.status(400).json({ error: "markupPct must be a non-negative number" }); return; }
   }
 
-  const { name, description, category, costPrice, markupPct: reqMarkupPct, quantity, reorderPoint, unit, availableForBlueprint, commissionPct: reqCommissionPct, supplierId: reqSupplierId, typeId: reqTypeId, sizeId: reqSizeId } = req.body;
+  const { name, description, category, markupPct: reqMarkupPct, quantity, reorderPoint, unit, availableForBlueprint, commissionPct: reqCommissionPct, supplierId: reqSupplierId, typeId: reqTypeId, sizeId: reqSizeId } = req.body;
+  const costPrice = req.body.costPrice !== undefined ? req.body.costPrice : req.body.taxInclusiveUnitCost;
   const stockAlerts = readStockAlerts(req.body?.stockAlerts);
   if (stockAlerts === "invalid") { res.status(400).json({ error: "stockAlerts must be true or false" }); return; }
   const updates: Partial<typeof inventoryItemsTable.$inferInsert> = {};
@@ -833,6 +867,18 @@ router.patch("/inventory/:id", requireInventoryMutate, async (req, res): Promise
   if (name !== undefined) updates.name = String(name);
   if (description !== undefined) updates.description = description ? String(description) : null;
   if (category !== undefined) updates.category = category ? String(category) : null;
+  if (req.body.purchaseSize !== undefined) updates.purchaseSize = coveragePatch.fields.purchaseSize;
+  if (req.body.purchaseUnit !== undefined) updates.purchaseUnit = coveragePatch.fields.purchaseUnit;
+  if (req.body.usageUnit !== undefined) {
+    updates.usageUnit = coveragePatch.fields.usageUnit;
+    if (coveragePatch.fields.usageUnit) updates.unit = coveragePatch.fields.usageUnit;
+  }
+  if (req.body.coverageAmount !== undefined) updates.coverageAmount = coveragePatch.fields.coverageAmount;
+  if (req.body.coverageUnit !== undefined) updates.coverageUnit = coveragePatch.fields.coverageUnit;
+  if (req.body.applicationRate !== undefined) updates.applicationRate = coveragePatch.fields.applicationRate;
+  if (req.body.applicationRateUnit !== undefined) updates.applicationRateUnit = coveragePatch.fields.applicationRateUnit;
+  if (req.body.applicationRateArea !== undefined) updates.applicationRateArea = coveragePatch.fields.applicationRateArea;
+  if (req.body.applicationRateAreaUnit !== undefined) updates.applicationRateAreaUnit = coveragePatch.fields.applicationRateAreaUnit;
   let sharedQuantity: number | undefined;
   if (req.body.sku !== undefined || quantity !== undefined) {
     const [current] = await db.select().from(inventoryItemsTable)

@@ -99,13 +99,23 @@ export async function prepareAiWork(input: {
       return { ok: false, status: 403, error: "This AI employee cannot use Broadcast" };
     }
     const draftChange = input.recordKey && change ? { ...change, recordKey: input.recordKey } : input.recordKey ? { recordKey: input.recordKey } : change;
-    return draftWork(input.tenantId, input.employeeId, draftKind, recordId, draftChange, true);
+    const drafted = await draftWork(input.tenantId, input.employeeId, draftKind, recordId, draftChange, true);
+    if (drafted.ok && (input.area === "inventory" || input.area === "chemicals") && !dollars) {
+      const { withoutDollarFields } = await import("./inventoryCoverageAi");
+      const commit = drafted.commit;
+      return {
+        ok: true,
+        data: withoutDollarFields(drafted.data),
+        commit: commit ? async () => withoutDollarFields(await commit()) : undefined,
+      };
+    }
+    return drafted;
   }
   const createKind = input.mode === "edit" ? createKindFor(input.area, change, recordId) : null;
   if (createKind === "broadcast" && input.area === "campaigns" && !aiEmployeeMay(input.grants, "broadcast", "edit")) {
     return { ok: false, status: 403, error: "This AI employee cannot use Broadcast" };
   }
-  if (createKind) return draftWork(input.tenantId, input.employeeId, createKind, recordId, change);
+  if (createKind && input.area !== "inventory" && input.area !== "chemicals") return draftWork(input.tenantId, input.employeeId, createKind, recordId, change);
   if (input.mode === "edit" && input.area === "pricing") {
     return pricingWrite(input.tenantId, recordId, input.change, dollars);
   }

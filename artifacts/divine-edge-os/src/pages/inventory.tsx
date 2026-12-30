@@ -231,6 +231,14 @@ type ItemForm = {
   linkQuantity: string;
   links: LinkRow[];
   linkCostOverride: string;
+  purchaseSize: string;
+  purchaseUnit: string;
+  usageUnit: string;
+  coverageAmount: string;
+  coverageUnit: string;
+  applicationRate: string;
+  applicationRateUnit: string;
+  applicationRateArea: string;
 };
 
 const EMPTY_FORM: ItemForm = {
@@ -239,6 +247,8 @@ const EMPTY_FORM: ItemForm = {
   lengthReceived: '', pricePerFoot: '',
   availableForBlueprint: false, commissionPct: '', vendorId: '', stockAlerts: true, sprayProductId: '',
   linkQuantity: '', links: [], linkCostOverride: '',
+  purchaseSize: '', purchaseUnit: 'gal', usageUnit: '', coverageAmount: '', coverageUnit: 'sqft',
+  applicationRate: '', applicationRateUnit: 'oz', applicationRateArea: '1000',
 };
 
 export default function InventoryPage() {
@@ -870,6 +880,14 @@ export default function InventoryPage() {
         quantity: String(component.quantity),
       })) ?? [],
       linkCostOverride: item.linkedParts?.costOverride != null ? String(item.linkedParts.costOverride) : '',
+      purchaseSize: (item as InventoryItem & { purchaseSize?: number | null }).purchaseSize != null ? String((item as InventoryItem & { purchaseSize?: number | null }).purchaseSize) : '',
+      purchaseUnit: (item as InventoryItem & { purchaseUnit?: string | null }).purchaseUnit ?? 'gal',
+      usageUnit: (item as InventoryItem & { usageUnit?: string | null }).usageUnit ?? '',
+      coverageAmount: (item as InventoryItem & { coverageAmount?: number | null }).coverageAmount != null ? String((item as InventoryItem & { coverageAmount?: number | null }).coverageAmount) : '',
+      coverageUnit: (item as InventoryItem & { coverageUnit?: string | null }).coverageUnit ?? 'sqft',
+      applicationRate: (item as InventoryItem & { applicationRate?: number | null }).applicationRate != null ? String((item as InventoryItem & { applicationRate?: number | null }).applicationRate) : '',
+      applicationRateUnit: (item as InventoryItem & { applicationRateUnit?: string | null }).applicationRateUnit ?? 'oz',
+      applicationRateArea: (item as InventoryItem & { applicationRateArea?: number | null }).applicationRateArea != null ? String((item as InventoryItem & { applicationRateArea?: number | null }).applicationRateArea) : '1000',
     });
     setDraftCategories([]);
     updateSellPreview(costVal, mPct);
@@ -901,7 +919,17 @@ export default function InventoryPage() {
       markupPct: form.markupPct.trim() === '' ? null : parseFloat(form.markupPct),
       quantity,
       reorderPoint,
-      unit: pipePart ? 'ft' : (form.unit || 'each'),
+      unit: pipePart ? 'ft' : (form.usageUnit || form.unit || 'each'),
+      usageUnit: form.usageUnit || undefined,
+      purchaseSize: form.purchaseSize ? Number(form.purchaseSize) : null,
+      purchaseUnit: form.purchaseSize ? form.purchaseUnit : null,
+      coverageAmount: form.coverageAmount ? Number(form.coverageAmount) : null,
+      coverageUnit: form.coverageAmount ? form.coverageUnit : null,
+      applicationRate: form.applicationRate ? Number(form.applicationRate) : null,
+      applicationRateUnit: form.applicationRate ? form.applicationRateUnit : null,
+      applicationRateArea: form.applicationRate ? Number(form.applicationRateArea || 1000) : null,
+      applicationRateAreaUnit: form.applicationRate ? 'sqft' : null,
+      taxInclusiveUnitCost: parseFloat(form.costPrice) || 0,
       lengthReceived: length ? Number(length) : null,
       pricePerFoot: perFoot ? Number(perFoot) : null,
       availableForBlueprint: form.availableForBlueprint,
@@ -1371,7 +1399,7 @@ export default function InventoryPage() {
                 <TableHead>Type</TableHead>
                 <TableHead>Size</TableHead>
                 <TableHead>Category</TableHead>
-                {canSeeCost && <TableHead className="text-right">Buy Price</TableHead>}
+                {canSeeCost && <TableHead className="text-right">Tax-inclusive unit cost</TableHead>}
                 <TableHead className="text-right">Price / ft</TableHead>
                 <TableHead className="text-right">
                   <span className="flex items-center justify-end gap-1">
@@ -1549,7 +1577,7 @@ export default function InventoryPage() {
                       <div className="flex items-center justify-between px-4 py-3">
                         <div className="flex items-center gap-2 text-sm">
                           {canSeeCost ? <Eye className="w-4 h-4 text-muted-foreground" /> : <EyeOff className="w-4 h-4 text-muted-foreground" />}
-                          <span className="text-muted-foreground">Buy Price</span>
+                          <span className="text-muted-foreground">Tax-inclusive unit cost</span>
                         </div>
                         <span className="font-medium" title={`Buy/cost price: $${selectedItem.costPrice.toFixed(2)}`}>${selectedItem.costPrice.toFixed(2)}</span>
                       </div>
@@ -1603,6 +1631,30 @@ export default function InventoryPage() {
                     <div className="space-y-1">
                       <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Category</p>
                       <Badge variant="outline" title={`Category: ${selectedItem.category}`}>{selectedItem.category}</Badge>
+                    </div>
+                  )}
+                  {(selectedItem as InventoryItem & { purchaseSize?: number | null; purchaseUnit?: string | null }).purchaseSize != null && (
+                    <div className="space-y-1">
+                      <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Purchase size</p>
+                      <p className="text-sm font-medium" data-testid="text-purchase-size">{(selectedItem as InventoryItem & { purchaseSize?: number | null }).purchaseSize} {(selectedItem as InventoryItem & { purchaseUnit?: string | null }).purchaseUnit}</p>
+                    </div>
+                  )}
+                  {(selectedItem as InventoryItem & { usageUnit?: string | null }).usageUnit && (
+                    <div className="space-y-1">
+                      <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Usage unit</p>
+                      <p className="text-sm font-medium">{(selectedItem as InventoryItem & { usageUnit?: string | null }).usageUnit}</p>
+                    </div>
+                  )}
+                  {(selectedItem as InventoryItem & { coverageAmount?: number | null }).coverageAmount != null && (
+                    <div className="space-y-1">
+                      <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Coverage</p>
+                      <p className="text-sm font-medium" data-testid="text-coverage-amount">{(selectedItem as InventoryItem & { coverageAmount?: number | null }).coverageAmount} sq ft per purchase</p>
+                    </div>
+                  )}
+                  {(selectedItem as InventoryItem & { applicationRate?: number | null }).applicationRate != null && (
+                    <div className="space-y-1">
+                      <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Application rate</p>
+                      <p className="text-sm font-medium">{(selectedItem as InventoryItem & { applicationRate?: number | null }).applicationRate} {(selectedItem as InventoryItem & { applicationRateUnit?: string | null }).applicationRateUnit} per {(selectedItem as InventoryItem & { applicationRateArea?: number | null }).applicationRateArea ?? 1000} sq ft</p>
                     </div>
                   )}
                   {selectedItem.lengthReceived != null && (
@@ -1808,7 +1860,7 @@ export default function InventoryPage() {
               <p className="text-sm font-semibold">Pricing</p>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label className="text-sm font-medium">Buy Price ($)</label>
+                  <label className="text-sm font-medium">Tax-inclusive unit cost ($)</label>
                   <Input
                     type="number"
                     step="0.01"
@@ -1896,6 +1948,58 @@ export default function InventoryPage() {
             </div>
 
             <Separator />
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium">Purchase size</label>
+                <Input type="number" min={0} step="any" placeholder="e.g. 2.5" data-testid="input-purchase-size" value={form.purchaseSize} onChange={e => setForm(f => ({ ...f, purchaseSize: e.target.value }))} />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium">Purchase unit</label>
+                <Select value={form.purchaseUnit} onValueChange={purchaseUnit => setForm(f => ({ ...f, purchaseUnit }))}>
+                  <SelectTrigger data-testid="select-purchase-unit"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="gal">gal</SelectItem>
+                    <SelectItem value="fl oz">fl oz</SelectItem>
+                    <SelectItem value="lb">lb</SelectItem>
+                    <SelectItem value="oz">oz</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium">Usage unit</label>
+                <Select value={form.usageUnit || 'none'} onValueChange={usageUnit => setForm(f => ({ ...f, usageUnit: usageUnit === 'none' ? '' : usageUnit, unit: usageUnit === 'none' ? f.unit : usageUnit }))}>
+                  <SelectTrigger data-testid="select-usage-unit"><SelectValue placeholder="Same as unit" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Same as unit</SelectItem>
+                    <SelectItem value="oz">oz</SelectItem>
+                    <SelectItem value="fl oz">fl oz</SelectItem>
+                    <SelectItem value="lb">lb</SelectItem>
+                    <SelectItem value="gal">gal</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">Track use in small amounts. 1 gal = 128 fl oz. Pounds stay pounds.</p>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium">Coverage (sq ft per purchase)</label>
+                <Input type="number" min={0} step="any" placeholder="e.g. 5000" data-testid="input-coverage-amount" value={form.coverageAmount} onChange={e => setForm(f => ({ ...f, coverageAmount: e.target.value }))} />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium">Application rate</label>
+                <Input type="number" min={0} step="any" placeholder="e.g. 4" data-testid="input-application-rate" value={form.applicationRate} onChange={e => setForm(f => ({ ...f, applicationRate: e.target.value }))} />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium">Rate unit / 1,000 sq ft</label>
+                <Select value={form.applicationRateUnit} onValueChange={applicationRateUnit => setForm(f => ({ ...f, applicationRateUnit }))}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="oz">oz</SelectItem>
+                    <SelectItem value="fl oz">fl oz</SelectItem>
+                    <SelectItem value="lb">lb</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
 
             <div className="grid grid-cols-3 gap-4">
               <div className="space-y-1.5">

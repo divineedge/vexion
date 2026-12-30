@@ -1,0 +1,199 @@
+import { randomBytes } from "node:crypto";
+import express from "express";
+import request from "supertest";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { sql } from "drizzle-orm";
+
+const holder = vi.hoisted(() => ({ connection: null as any }));
+vi.mock("@workspace/db", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@workspace/db")>();
+  return {
+    ...original,
+    db: new Proxy(original.db, { get(target, key) {
+      const current = holder.connection ?? target;
+      const value = current[key];
+      return typeof value === "function" ? value.bind(current) : value;
+    } }),
+  };
+});
+
+import { db, pool, tenantsTable, usersTable } from "@workspace/db";
+import { installAdditiveSettingsSchema } from "../lib/schemaSafety";
+import { installInventoryCostSchema } from "../lib/inventoryCosting";
+import aiRouter from "./aiEmployees";
+import apiRouter from "./aiEmployeeApi";
+import inventoryRouter from "./inventory";
+import chemicalsRouter from "./chemicals";
+
+const RUN = !!process.env.DATABASE_URL;
+
+describe.skipIf(!RUN)("inventory and chemical coverage", () => {
+  const app = express();
+  app.use(express.json());
+  let client: { query: (text: string) => Promise<unknown>; release: () => void };
+  let tenant = 0;
+  let otherTenant = 0;
+  let owner = 0;
+  let propertyId = 0;
+  let otherPropertyId = 0;
+  const suffix = randomBytes(4).toString("hex");
+
+  app.use((req, _res, next) => {
+    Object.assign(req, { verifiedTenantId: tenant, verifiedUserId: owner });
+    next();
+  });
+  app.use(aiRouter);
+  app.use(apiRouter);
+  app.use(inventoryRouter);
+  app.use(chemicalsRouter);
+
+  const asEmployee = (apiCode: string, accessCode: string) => ({
+    post: (path: string) => request(app).post(path).set("authorization", `Bearer ${apiCode}`).set("x-access-code", accessCode),
+  });
+
+  beforeAll(async () => {
+    await installInventoryCostSchema();
+    await installAdditiveSettingsSchema();
+    client = await pool.connect() as unknown as typeof client;
+    await client.query("BEGIN");
+    let savepoint = 0;
+    const base = drizzle(client as never);
+    holder.connection = new Proxy(base, { get(target, key) {
+      if (key === "transaction") return async (fn: (tx: unknown) => Promise<unknown>) => {
+        const name = `inventory_coverage_${++savepoint}`;
+        await client.query(`SAVEPOINT ${name}`);
+        try {
+          const result = await fn(holder.connection);
+          await client.query(`RELEASE SAVEPOINT ${name}`);
+          return result;
+        } catch (error) {
+          await client.query(`ROLLBACK TO SAVEPOINT ${name}`);
+          await client.query(`RELEASE SAVEPOINT ${name}`);
+          throw error;
+        }
+      };
+      const value = (target as unknown as Record<PropertyKey, unknown>)[key];
+      return typeof value === "function" ? value.bind(target) : value;
+    } });
+
+    tenant = (await db.insert(tenantsTable).values({ name: `Coverage ${suffix}`, timezone: "America/Denver", defaultMarkupPct: 20 }).returning())[0].id;
+    otherTenant = (await db.insert(tenantsTable).values({ name: `Other coverage ${suffix}` }).returning())[0].id;
+    owner = (await db.insert(usersTable).values({
+      tenantId: tenant, role: "company_owner", name: "owner", email: `owner-coverage-${suffix}@example.invalid`, passwordHash: "mock",
+    }).returning())[0].id;
+    const customer = await db.execute(sql`INSERT INTO customers (tenant_id, name, email, phone, record_kind) VALUES (${tenant}, ${"Lawn Customer"}, ${`lawn-${suffix}@example.invalid`}, ${"555-0100"}, ${"customer"}) RETURNING id`);
+    const otherCustomer = await db.execute(sql`INSERT INTO customers (tenant_id, name, email, phone, record_kind) VALUES (${otherTenant}, ${"Other Customer"}, ${`other-${suffix}@example.invalid`}, ${"555-0101"}, ${"customer"}) RETURNING id`);
+    const property = await db.execute(sql`INSERT INTO properties (tenant_id, customer_id, address, size, size_unit, serviceable_area_sqft, measurement_polygons)
+      VALUES (${tenant}, ${Number(customer.rows[0].id)}, ${"10 Main"}, ${1000}, ${"sqft"}, ${2000}, ${JSON.stringify([{ label: "Front Lawn", areaSqft: 8000, enabled: true }])}::jsonb) RETURNING id`);
+    propertyId = Number(property.rows[0].id);
+    const otherProperty = await db.execute(sql`INSERT INTO properties (tenant_id, customer_id, address, size, size_unit)
+      VALUES (${otherTenant}, ${Number(otherCustomer.rows[0].id)}, ${"99 Other"}, ${5000}, ${"sqft"}) RETURNING id`);
+    otherPropertyId = Number(otherProperty.rows[0].id);
+  });
+
+  afterAll(async () => {
+    if (client) {
+      try { await client.query("ROLLBACK"); } finally {
+        holder.connection = null;
+        client.release();
+        await pool.end();
+      }
+    }
+  });
+
+  it("saves inventory and chemical fields, drafts until approval, estimates lawn coverage, and hides cost", async () => {
+    const reader = await request(app).post("/ai-employees").send({ name: "Coverage Reader" });
+    const writer = await request(app).post("/ai-employees").send({ name: "Coverage Writer" });
+    const drafter = await request(app).post("/ai-employees").send({ name: "Coverage Drafter" });
+    const closed = await request(app).post("/ai-employees").send({ name: "Coverage Closed" });
+    expect((await request(app).patch(`/ai-employees/${reader.body.id}`).send({ areas: { inventory: "view", chemicals: "view" } })).status).toBe(200);
+    expect((await request(app).patch(`/ai-employees/${writer.body.id}`).send({ areas: { inventory: "edit", chemicals: "edit" }, reportAmounts: true })).status).toBe(200);
+    expect((await request(app).patch(`/ai-employees/${drafter.body.id}`).send({ areas: { inventory: "draft", chemicals: "draft" }, reportAmounts: true })).status).toBe(200);
+
+    expect((await asEmployee(closed.body.apiCode, closed.body.accessCode).post("/ai-employee-api/v1/work").send({
+      area: "inventory", mode: "view",
+    })).status).toBe(403);
+
+    const created = await asEmployee(writer.body.apiCode, writer.body.accessCode).post("/ai-employee-api/v1/work").send({
+      area: "inventory",
+      mode: "edit",
+      change: {
+        name: "Spring fertilizer", sku: "FERT-50", category: "Fertilizer", vendor: "SiteOne",
+        taxInclusiveUnitCost: 40, purchaseSize: 50, purchaseUnit: "lb", usageUnit: "lb",
+        coverageAmount: 5000, coverageUnit: "sqft", quantity: 40,
+      },
+    });
+    expect(created.status, JSON.stringify(created.body)).toBe(200);
+    const itemId = Number(created.body.record.id);
+    expect(created.body.record.category).toBe("Fertilizer");
+    expect(created.body.record.purchaseSize).toBe(50);
+    expect(created.body.record.usageUnit).toBe("lb");
+    expect(created.body.record.taxInclusiveUnitCost).toBe(40);
+    const stored = await db.execute(sql`SELECT unit_price AS cost, marked_up_price AS sell, markup_pct AS markup, quantity FROM inventory_items WHERE id=${itemId}`);
+    expect(Number(stored.rows[0].cost)).toBe(40);
+    expect(Number(stored.rows[0].sell)).toBe(40);
+    expect(stored.rows[0].markup).toBeNull();
+    expect(Number(stored.rows[0].quantity)).toBe(40);
+
+    const hidden = await asEmployee(reader.body.apiCode, reader.body.accessCode).post("/ai-employee-api/v1/work").send({
+      area: "inventory", mode: "view", recordId: itemId,
+    });
+    expect(hidden.status).toBe(200);
+    expect(hidden.body.record.taxInclusiveUnitCost).toBeUndefined();
+    expect(hidden.body.record.purchaseUnit).toBe("lb");
+
+    const chemical = await asEmployee(writer.body.apiCode, writer.body.accessCode).post("/ai-employee-api/v1/work").send({
+      area: "chemicals",
+      mode: "edit",
+      change: {
+        name: "Broadleaf weed control", category: "Chemical", vendor: "SiteOne",
+        taxInclusiveUnitCost: 68, purchaseSize: 2.5, purchaseUnit: "gal", usageUnit: "fl oz",
+        applicationRate: 4, applicationRateUnit: "fl oz", applicationRateArea: 1000, applicationRateAreaUnit: "sqft",
+      },
+    });
+    expect(chemical.status, JSON.stringify(chemical.body)).toBe(200);
+    expect(chemical.body.record.usageUnit).toBe("fl oz");
+    expect(chemical.body.record.purchaseSize).toBe(2.5);
+
+    const cross = await asEmployee(writer.body.apiCode, writer.body.accessCode).post("/ai-employee-api/v1/work").send({
+      area: "inventory", mode: "edit", change: { name: "Bad mix", sku: "BAD-1", purchaseSize: 50, purchaseUnit: "lb", usageUnit: "fl oz" },
+    });
+    expect(cross.status).toBe(400);
+
+    const drafted = await asEmployee(drafter.body.apiCode, drafter.body.accessCode).post("/ai-employee-api/v1/work").send({
+      area: "inventory",
+      mode: "edit",
+      change: { name: "Bluegrass seed", sku: "SEED-25", category: "Seed", purchaseSize: 25, purchaseUnit: "lb", usageUnit: "lb", coverageAmount: 4000, coverageUnit: "sqft" },
+    });
+    expect(drafted.status).toBe(200);
+    expect(drafted.body.record.status).toBe("pending");
+    const pendingList = await request(app).get("/inventory");
+    expect(pendingList.body.some((row: { sku: string }) => row.sku === "SEED-25")).toBe(false);
+    expect((await request(app).post(`/ai-employee-drafts/${drafted.body.record.draftId}/approve`)).status).toBe(200);
+    const live = await request(app).get("/inventory");
+    const seed = live.body.find((row: { sku: string }) => row.sku === "SEED-25");
+    expect(seed.coverageAmount).toBe(4000);
+    expect(seed.purchaseSize).toBe(25);
+
+    const estimate = await asEmployee(reader.body.apiCode, reader.body.accessCode).post("/ai-employee-api/v1/work").send({
+      area: "inventory", mode: "view", change: { action: "estimate", propertyId },
+    });
+    expect(estimate.status, JSON.stringify(estimate.body)).toBe(200);
+    expect(estimate.body.record.lawnSqft).toBe(8000);
+    expect(estimate.body.record.lawnSource).toBe("lawn measurements");
+    const fert = estimate.body.record.products.find((row: { sku?: string }) => row.sku === "FERT-50");
+    expect(fert.neededPurchase).toBe(1.6);
+    expect(fert.neededUsage).toBe(80);
+    expect(fert.reorder).toBe(true);
+
+    const foreign = await asEmployee(reader.body.apiCode, reader.body.accessCode).post("/ai-employee-api/v1/work").send({
+      area: "inventory", mode: "view", change: { action: "estimate", propertyId: otherPropertyId },
+    });
+    expect(foreign.status).toBe(404);
+
+    const office = await request(app).get(`/inventory/coverage-estimates?propertyId=${propertyId}`);
+    expect(office.status).toBe(200);
+    expect(office.body.products.length).toBeGreaterThan(0);
+  });
+});

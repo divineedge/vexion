@@ -9,6 +9,7 @@ import {
   useListChemicalDocuments, getListChemicalDocumentsQueryKey,
   useUploadChemicalDocument, useDeleteChemicalDocument, useGetChemicalDocumentReadUrl,
   useListInventoryItems, getListInventoryItemsQueryKey,
+  useListVendors, getListVendorsQueryKey,
   customFetch,
 } from '@workspace/api-client-react';
 import type { ChemicalProduct, ChemicalMixture, ChemicalMixtureItem, ChemicalDocument } from '@workspace/api-client-react';
@@ -295,17 +296,19 @@ export default function ChemicalsPage() {
   const [prodFormOpen, setProdFormOpen] = useState(false);
   const [editingProd, setEditingProd] = useState<ChemicalProduct | null>(null);
   const [safetyProd, setSafetyProd] = useState<ChemicalProduct | null>(null);
-  const [prodForm, setProdForm] = useState({ name: '', epaRegNumber: '', activeIngredients: '', signalWord: '', rei: '', phi: '', labelSdsUrl: '', unit: 'oz', rainfastHours: '', safetyNotes: '', inventoryItemId: '' });
+  const [prodForm, setProdForm] = useState({ name: '', epaRegNumber: '', activeIngredients: '', signalWord: '', rei: '', phi: '', labelSdsUrl: '', unit: 'oz', rainfastHours: '', safetyNotes: '', inventoryItemId: '', category: '', vendorId: '', taxInclusiveUnitCost: '', purchaseSize: '', purchaseUnit: 'gal', usageUnit: 'oz', coverageAmount: '', applicationRate: '', applicationRateUnit: 'fl oz' });
   const { data: inventoryItems = [] } = useListInventoryItems(undefined, { query: { queryKey: getListInventoryItemsQueryKey() } });
+  const { data: vendors = [] } = useListVendors({ query: { queryKey: getListVendorsQueryKey() } });
 
   const openAddProd = () => {
     setEditingProd(null);
-    setProdForm({ name: '', epaRegNumber: '', activeIngredients: '', signalWord: '', rei: '', phi: '', labelSdsUrl: '', unit: 'oz', rainfastHours: '', safetyNotes: '', inventoryItemId: '' });
+    setProdForm({ name: '', epaRegNumber: '', activeIngredients: '', signalWord: '', rei: '', phi: '', labelSdsUrl: '', unit: 'oz', rainfastHours: '', safetyNotes: '', inventoryItemId: '', category: '', vendorId: '', taxInclusiveUnitCost: '', purchaseSize: '', purchaseUnit: 'gal', usageUnit: 'oz', coverageAmount: '', applicationRate: '', applicationRateUnit: 'fl oz' });
     setProdFormOpen(true);
   };
   const openEditProd = (p: ChemicalProduct) => {
+    const extra = p as ChemicalProduct & { category?: string | null; vendorId?: number | null; taxInclusiveUnitCost?: number | null; unitCost?: number | null; purchaseSize?: number | null; purchaseUnit?: string | null; usageUnit?: string | null; coverageAmount?: number | null; applicationRate?: number | null; applicationRateUnit?: string | null };
     setEditingProd(p);
-    setProdForm({ name: p.name, epaRegNumber: p.epaRegNumber ?? '', activeIngredients: p.activeIngredients ?? '', signalWord: p.signalWord ?? '', rei: p.rei != null ? String(p.rei) : '', phi: p.phi != null ? String(p.phi) : '', labelSdsUrl: p.labelSdsUrl ?? '', unit: p.unit, rainfastHours: (p as any).rainfastHours != null ? String((p as any).rainfastHours) : '', safetyNotes: (p as any).safetyNotes ?? '', inventoryItemId: p.inventoryItemId != null ? String(p.inventoryItemId) : '' });
+    setProdForm({ name: p.name, epaRegNumber: p.epaRegNumber ?? '', activeIngredients: p.activeIngredients ?? '', signalWord: p.signalWord ?? '', rei: p.rei != null ? String(p.rei) : '', phi: p.phi != null ? String(p.phi) : '', labelSdsUrl: p.labelSdsUrl ?? '', unit: extra.usageUnit ?? p.unit, rainfastHours: (p as any).rainfastHours != null ? String((p as any).rainfastHours) : '', safetyNotes: (p as any).safetyNotes ?? '', inventoryItemId: p.inventoryItemId != null ? String(p.inventoryItemId) : '', category: extra.category ?? '', vendorId: extra.vendorId != null ? String(extra.vendorId) : '', taxInclusiveUnitCost: extra.taxInclusiveUnitCost != null ? String(extra.taxInclusiveUnitCost) : extra.unitCost != null ? String(extra.unitCost) : '', purchaseSize: extra.purchaseSize != null ? String(extra.purchaseSize) : '', purchaseUnit: extra.purchaseUnit ?? 'gal', usageUnit: extra.usageUnit ?? p.unit, coverageAmount: extra.coverageAmount != null ? String(extra.coverageAmount) : '', applicationRate: extra.applicationRate != null ? String(extra.applicationRate) : '', applicationRateUnit: extra.applicationRateUnit ?? 'fl oz' });
     setProdFormOpen(true);
   };
   const saveProd = () => {
@@ -318,10 +321,22 @@ export default function ChemicalsPage() {
       rei: prodForm.rei ? parseInt(prodForm.rei, 10) : undefined,
       phi: prodForm.phi ? parseInt(prodForm.phi, 10) : undefined,
       labelSdsUrl: prodForm.labelSdsUrl.trim() || (editingProd ? null : undefined),
-      unit: prodForm.unit,
+      unit: prodForm.usageUnit || prodForm.unit,
+      usageUnit: prodForm.usageUnit || prodForm.unit,
       rainfastHours: prodForm.rainfastHours ? parseFloat(prodForm.rainfastHours) : undefined,
       safetyNotes: prodForm.safetyNotes,
       inventoryItemId: prodForm.inventoryItemId ? Number(prodForm.inventoryItemId) : null,
+      category: prodForm.category || null,
+      vendorId: prodForm.vendorId ? Number(prodForm.vendorId) : null,
+      taxInclusiveUnitCost: prodForm.taxInclusiveUnitCost ? Number(prodForm.taxInclusiveUnitCost) : null,
+      purchaseSize: prodForm.purchaseSize ? Number(prodForm.purchaseSize) : null,
+      purchaseUnit: prodForm.purchaseSize ? prodForm.purchaseUnit : null,
+      coverageAmount: prodForm.coverageAmount ? Number(prodForm.coverageAmount) : null,
+      coverageUnit: prodForm.coverageAmount ? 'sqft' : null,
+      applicationRate: prodForm.applicationRate ? Number(prodForm.applicationRate) : null,
+      applicationRateUnit: prodForm.applicationRate ? prodForm.applicationRateUnit : null,
+      applicationRateArea: prodForm.applicationRate ? 1000 : null,
+      applicationRateAreaUnit: prodForm.applicationRate ? 'sqft' : null,
     } as any;
     if (editingProd) {
       updateChemProduct.mutate({ id: editingProd.id, data }, {
@@ -655,7 +670,17 @@ export default function ChemicalsPage() {
                         {p.epaRegNumber && <p className="text-xs text-muted-foreground mt-0.5">EPA #{p.epaRegNumber}</p>}
                         {p.activeIngredients && <p className="text-xs text-muted-foreground">{p.activeIngredients}</p>}
                         <div className="flex items-center gap-3 mt-0.5 text-xs text-muted-foreground">
-                          <span>Unit: {p.unit}</span>
+                          <span>Unit: {(p as ChemicalProduct & { usageUnit?: string | null }).usageUnit ?? p.unit}</span>
+                          {(p as ChemicalProduct & { category?: string | null }).category && <span>{(p as ChemicalProduct & { category?: string | null }).category}</span>}
+                          {(p as ChemicalProduct & { purchaseSize?: number | null; purchaseUnit?: string | null }).purchaseSize != null && (
+                            <span>{(p as ChemicalProduct & { purchaseSize?: number | null }).purchaseSize} {(p as ChemicalProduct & { purchaseUnit?: string | null }).purchaseUnit} purchase</span>
+                          )}
+                          {(p as ChemicalProduct & { applicationRate?: number | null; applicationRateUnit?: string | null }).applicationRate != null && (
+                            <span data-testid={`chemical-rate-${p.id}`}>{(p as ChemicalProduct & { applicationRate?: number | null }).applicationRate} {(p as ChemicalProduct & { applicationRateUnit?: string | null }).applicationRateUnit} / 1,000 sq ft</span>
+                          )}
+                          {(p as ChemicalProduct & { coverageAmount?: number | null }).coverageAmount != null && (
+                            <span>{(p as ChemicalProduct & { coverageAmount?: number | null }).coverageAmount} sq ft coverage</span>
+                          )}
                           {p.inventoryItemName ? (
                             <span data-testid={`chemical-inventory-link-${p.id}`}>Inventory: {p.inventoryItemName} ({formatInventoryQuantity(p.inventoryQuantity ?? 0)} {p.inventoryUnit ?? ''})</span>
                           ) : (
@@ -720,6 +745,76 @@ export default function ChemicalsPage() {
                         <SelectItem value="CAUTION">CAUTION</SelectItem>
                         <SelectItem value="WARNING">WARNING</SelectItem>
                         <SelectItem value="DANGER">DANGER</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium">Category</label>
+                    <Input placeholder="Chemical" data-testid="input-chemical-category" value={prodForm.category} onChange={e => setProdForm(f => ({ ...f, category: e.target.value }))} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium">Vendor</label>
+                    <Select value={prodForm.vendorId || 'none'} onValueChange={vendorId => setProdForm(f => ({ ...f, vendorId: vendorId === 'none' ? '' : vendorId }))}>
+                      <SelectTrigger data-testid="select-chemical-vendor"><SelectValue placeholder="No vendor" /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">No vendor</SelectItem>
+                        {(Array.isArray(vendors) ? vendors : (vendors as { items?: { id: number; name: string }[] })?.items ?? []).map((vendor: { id: number; name: string }) => (
+                          <SelectItem key={vendor.id} value={String(vendor.id)}>{vendor.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-sm font-medium">Tax-inclusive unit cost ($)</label>
+                  <Input type="number" min={0} step="0.01" data-testid="input-chemical-cost" value={prodForm.taxInclusiveUnitCost} onChange={e => setProdForm(f => ({ ...f, taxInclusiveUnitCost: e.target.value }))} />
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium">Purchase size</label>
+                    <Input type="number" min={0} step="any" placeholder="2.5" data-testid="input-chemical-purchase-size" value={prodForm.purchaseSize} onChange={e => setProdForm(f => ({ ...f, purchaseSize: e.target.value }))} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium">Purchase unit</label>
+                    <Select value={prodForm.purchaseUnit} onValueChange={purchaseUnit => setProdForm(f => ({ ...f, purchaseUnit }))}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="gal">gal</SelectItem>
+                        <SelectItem value="fl oz">fl oz</SelectItem>
+                        <SelectItem value="lb">lb</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium">Usage unit</label>
+                    <Select value={prodForm.usageUnit} onValueChange={usageUnit => setProdForm(f => ({ ...f, usageUnit, unit: usageUnit }))}>
+                      <SelectTrigger data-testid="select-chemical-usage-unit"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="oz">oz</SelectItem>
+                        <SelectItem value="fl oz">fl oz</SelectItem>
+                        <SelectItem value="lb">lb</SelectItem>
+                        <SelectItem value="gal">gal</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium">Coverage sq ft</label>
+                    <Input type="number" min={0} step="any" value={prodForm.coverageAmount} onChange={e => setProdForm(f => ({ ...f, coverageAmount: e.target.value }))} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium">Rate per 1,000 sq ft</label>
+                    <Input type="number" min={0} step="any" data-testid="input-chemical-rate" value={prodForm.applicationRate} onChange={e => setProdForm(f => ({ ...f, applicationRate: e.target.value }))} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium">Rate unit</label>
+                    <Select value={prodForm.applicationRateUnit} onValueChange={applicationRateUnit => setProdForm(f => ({ ...f, applicationRateUnit }))}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="oz">oz</SelectItem>
+                        <SelectItem value="fl oz">fl oz</SelectItem>
+                        <SelectItem value="lb">lb</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>

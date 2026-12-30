@@ -182,6 +182,21 @@ export const inventoryItemsTable = pgTable("inventory_items", {
    * Existing rows stay parts. Rows that already have links are classified as kits.
    */
   catalogKind: text("catalog_kind").notNull().default("part"),
+  /** Purchase container size, such as 2.5 for a 2.5 gallon jug or 50 for a 50 lb bag. */
+  purchaseSize: doublePrecision("purchase_size"),
+  /** gal, fl oz, lb, or another stock unit for the purchase container. */
+  purchaseUnit: text("purchase_unit"),
+  /** Small usage unit, such as oz, fl oz, or lb. Gallons and fluid ounces convert. Weight and volume do not. */
+  usageUnit: text("usage_unit"),
+  /** Area one purchase unit covers, such as 5000 sq ft per 50 lb bag. */
+  coverageAmount: doublePrecision("coverage_amount"),
+  coverageUnit: text("coverage_unit"),
+  /** Application rate amount, such as 4 oz. */
+  applicationRate: doublePrecision("application_rate"),
+  applicationRateUnit: text("application_rate_unit"),
+  /** Area the application rate is measured against, such as 1000 sq ft. */
+  applicationRateArea: doublePrecision("application_rate_area"),
+  applicationRateAreaUnit: text("application_rate_area_unit"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 });

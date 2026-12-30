@@ -328,7 +328,7 @@ function DraftsTab({ drafts, employees, onChanged }: { drafts: Draft[]; employee
         {drafts.map((draft) => (
           <div key={draft.id} className="rounded-lg border p-3 space-y-2" data-testid={`hub-draft-${draft.id}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-medium">{KIND_LABEL[draft.kind] ?? draft.kind}</p>
+              <p className="font-medium">{draft.kind === 'area_change' && draft.payload.area === 'inventory' ? 'Inventory item' : draft.kind === 'area_change' && draft.payload.area === 'chemicals' ? 'Chemical product' : (KIND_LABEL[draft.kind] ?? draft.kind)}</p>
               <Badge variant="secondary">Waiting for approval</Badge>
             </div>
             <p className="text-xs text-muted-foreground">{names.get(draft.employeeId) ?? 'AI employee'}</p>

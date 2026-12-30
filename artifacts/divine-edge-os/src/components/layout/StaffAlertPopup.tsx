@@ -294,7 +294,10 @@ export function StaffAlertPopup() {
           <Button
             variant="outline"
             data-testid="staff-alert-open"
-            onClick={() => setLocation(popupAlert.href)}
+            onClick={() => {
+              dismissPopup();
+              setLocation(popupAlert.href);
+            }}
           >
             {isDraft ? 'Review' : 'Open'}
           </Button>

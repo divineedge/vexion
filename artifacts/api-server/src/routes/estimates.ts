@@ -20,6 +20,7 @@ import { sendReviewRequest } from "../lib/reviewService";
 import { sendEmail, buildEstimateResponseNotificationHtml, type EmailProviderConfig } from "../lib/emailProvider";
 import { logger } from "../lib/logger";
 import { chargeDeliveryMethod } from "../lib/deliveryFee";
+import { omitViewFields, recordDocumentView } from "../lib/customerViewTracking";
 import crypto from "crypto";
 import {
   importUpload,
@@ -348,6 +349,9 @@ function formatEstimate(
     depositPaidAt: e.depositPaidAt?.toISOString() ?? null,
     createdAt: e.createdAt.toISOString(),
     updatedAt: e.updatedAt.toISOString(),
+    viewCount: e.viewCount ?? 0,
+    firstViewedAt: e.firstViewedAt?.toISOString() ?? null,
+    lastViewedAt: e.lastViewedAt?.toISOString() ?? null,
     customerName: extras?.customerName ?? null,
     assigneeName: extras?.assigneeName ?? null,
     propertyAddress: extras?.propertyAddress ?? null,
@@ -1095,7 +1099,7 @@ router.post("/estimates/:id/resend", async (req, res): Promise<void> => {
           fromAddress: tenant.businessEmail ?? (tenant.emailProviderConfig as Record<string, string>)?.["fromAddress"] ?? null,
         };
 
-        const result = await sendEmail(emailProviderConfig, customer.email, subject, body);
+        const result = await sendDocumentEmail(emailProviderConfig, customer.email, subject, body, undefined, { tenantId, documentType: "estimate", documentId: id });
         emailSent = result.success;
         emailError = result.error;
 
@@ -1282,6 +1286,7 @@ router.get("/public/estimates/:token", async (req, res): Promise<void> => {
     .where(eq(estimatesTable.approvalToken, token));
 
   if (!row) { res.status(404).json({ error: "Estimate not found" }); return; }
+  await recordDocumentView(req, { tenantId: row.estimate.tenantId, documentType: "estimate", documentId: row.estimate.id, customerId: row.estimate.customerId, source: "public_link" });
   row.estimate = await estimatePaymentTerms(db, row.estimate);
 
   const [tenant] = await db.select().from(tenantsTable).where(eq(tenantsTable.id, row.estimate.tenantId));
@@ -1303,7 +1308,7 @@ router.get("/public/estimates/:token", async (req, res): Promise<void> => {
         .filter(Boolean).join(", ") || physicalAddress;
 
   res.json({
-    ...formatEstimate(row.estimate, { customerName: row.customerName, propertyAddress: row.propertyAddress }),
+    ...omitViewFields(formatEstimate(row.estimate, { customerName: row.customerName, propertyAddress: row.propertyAddress }) as Record<string, unknown>),
     approvalToken: undefined, // don't expose token in response
     declineReasonOptions: tenant?.estimateDeclineReasons ?? [],
     required,

@@ -39,7 +39,7 @@ import { applyReviewUpdates, presentCustomerReviews } from "../lib/customerRevie
 import { getStripeClient } from "../lib/stripe";
 import { authorizeSavedCard } from "../lib/cardAuthorization";
 import { sendSms, type SmsProviderConfig } from "../lib/smsProvider";
-import { sendEmail, type EmailProviderConfig } from "../lib/emailProvider";
+import { type EmailProviderConfig } from "../lib/emailProvider";
 import { CustomerDeleteBlocked, CustomerDeleteSchemaError, permanentlyDeleteCustomer } from "../lib/customerPermanentDelete";
 import { logger } from "../lib/logger";
 import { customerPortalLoginUrlFromBase } from "../lib/publicPortalUrl";
@@ -1933,7 +1933,8 @@ router.post("/customers/:id/send-expiry-reminder", async (req, res): Promise<voi
       fromAddress: tenant?.businessEmail ?? (tenant?.emailProviderConfig as Record<string, string>)?.["fromAddress"] ?? null,
     };
     const html = `<p>Hi ${firstName},</p><p>The payment card${expLabel} we have on file for your account is expiring soon. Please log in to update your card to avoid any service interruptions.</p><p><a href="${portalUrl}" style="display:inline-block;padding:10px 20px;background:#1d4ed8;color:#fff;border-radius:6px;text-decoration:none">Update my payment card →</a></p><p>Thanks,<br>${businessName}</p>`;
-    const result = await sendEmail(emailConfig, customer.email, `Action needed: update your card on file`, `Hi ${firstName}, your card${expLabel} is expiring soon. Update it here: ${portalUrl}`, html);
+    const { sendTrackedCustomerEmail } = await import("../lib/customerViewTracking");
+    const result = await sendTrackedCustomerEmail(emailConfig, customer.email, `Action needed: update your card on file`, `Hi ${firstName}, your card${expLabel} is expiring soon. Update it here: ${portalUrl}`, html, { tenantId, customerId: id, messageType: "card_expiry" });
     if (result.success) sent.push("email");
     else logger.warn({ error: result.error, customerId: id }, "Card expiry email failed");
   }

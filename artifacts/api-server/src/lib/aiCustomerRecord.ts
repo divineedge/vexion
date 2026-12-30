@@ -143,6 +143,12 @@ async function relatedTabs(
     body: communicationsLogTable.body,
     status: communicationsLogTable.status,
     messageType: communicationsLogTable.messageType,
+    openCount: communicationsLogTable.openCount,
+    firstOpenedAt: communicationsLogTable.firstOpenedAt,
+    lastOpenedAt: communicationsLogTable.lastOpenedAt,
+    clickCount: communicationsLogTable.clickCount,
+    firstClickedAt: communicationsLogTable.firstClickedAt,
+    lastClickedAt: communicationsLogTable.lastClickedAt,
     createdAt: communicationsLogTable.createdAt,
   }).from(communicationsLogTable).where(and(
     eq(communicationsLogTable.tenantId, tenantId),
@@ -152,6 +158,7 @@ async function relatedTabs(
     id: portalMessagesTable.id,
     direction: portalMessagesTable.direction,
     body: portalMessagesTable.body,
+    readAt: portalMessagesTable.readAt,
     createdAt: portalMessagesTable.createdAt,
   }).from(portalMessagesTable).where(and(
     eq(portalMessagesTable.tenantId, tenantId),
@@ -169,6 +176,12 @@ async function relatedTabs(
       body: row.body,
       status: row.status,
       messageType: row.messageType,
+      openCount: row.openCount ?? 0,
+      firstOpenedAt: row.firstOpenedAt?.toISOString() ?? null,
+      lastOpenedAt: row.lastOpenedAt?.toISOString() ?? null,
+      clickCount: row.clickCount ?? 0,
+      firstClickedAt: row.firstClickedAt?.toISOString() ?? null,
+      lastClickedAt: row.lastClickedAt?.toISOString() ?? null,
       createdAt: row.createdAt.toISOString(),
     })),
     ...portal.map((row) => ({
@@ -177,6 +190,7 @@ async function relatedTabs(
       direction: row.direction,
       channel: "portal",
       body: row.body,
+      readAt: row.readAt?.toISOString() ?? null,
       createdAt: row.createdAt.toISOString(),
     })),
   ];
@@ -253,6 +267,9 @@ async function relatedTabs(
       status: invoicesTable.status,
       total: invoicesTable.total,
       dueDate: invoicesTable.dueDate,
+      viewCount: invoicesTable.viewCount,
+      firstViewedAt: invoicesTable.firstViewedAt,
+      lastViewedAt: invoicesTable.lastViewedAt,
       createdAt: invoicesTable.createdAt,
     }).from(invoicesTable).where(and(
       eq(invoicesTable.tenantId, tenantId),
@@ -263,6 +280,9 @@ async function relatedTabs(
       invoiceNumber: row.invoiceNumber,
       status: row.status,
       dueDate: row.dueDate?.toISOString() ?? null,
+      viewCount: row.viewCount ?? 0,
+      firstViewedAt: row.firstViewedAt?.toISOString() ?? null,
+      lastViewedAt: row.lastViewedAt?.toISOString() ?? null,
       createdAt: row.createdAt.toISOString(),
       ...(dollars ? { total: row.total } : {}),
     }));
@@ -273,6 +293,9 @@ async function relatedTabs(
       id: estimatesTable.id,
       status: estimatesTable.status,
       total: estimatesTable.total,
+      viewCount: estimatesTable.viewCount,
+      firstViewedAt: estimatesTable.firstViewedAt,
+      lastViewedAt: estimatesTable.lastViewedAt,
       createdAt: estimatesTable.createdAt,
     }).from(estimatesTable).where(and(
       eq(estimatesTable.tenantId, tenantId),
@@ -281,6 +304,9 @@ async function relatedTabs(
     related.estimates = estimates.map((row) => ({
       id: row.id,
       status: row.status,
+      viewCount: row.viewCount ?? 0,
+      firstViewedAt: row.firstViewedAt?.toISOString() ?? null,
+      lastViewedAt: row.lastViewedAt?.toISOString() ?? null,
       createdAt: row.createdAt.toISOString(),
       ...(dollars ? { total: row.total } : {}),
     }));

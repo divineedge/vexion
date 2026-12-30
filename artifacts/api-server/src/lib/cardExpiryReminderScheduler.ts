@@ -10,7 +10,8 @@ import { db, customersTable, tenantsTable } from "@workspace/db";
 import { eq, and, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { logger } from "./logger";
 import { sendSms, type SmsProviderConfig } from "./smsProvider";
-import { sendEmail, type EmailProviderConfig } from "./emailProvider";
+import { type EmailProviderConfig } from "./emailProvider";
+import { sendTrackedCustomerEmail } from "./customerViewTracking";
 import { tenantPortalHref } from "./tenantPortalUrl";
 
 async function processAllExpiring() {
@@ -81,7 +82,7 @@ async function sendExpiryReminderForCustomer(
     `;
     const subject = `Action needed: your payment card${expLabel} is expiring soon`;
     const text = `Hi ${firstName}, your card${expLabel} is expiring soon. Please update it here: ${portalUrl}`;
-    const result = await sendEmail(emailConfig, customer.email, subject, text, html);
+    const result = await sendTrackedCustomerEmail(emailConfig, customer.email, subject, text, html, { tenantId: customer.tenantId, customerId: customer.id, messageType: "card_expiry" });
     if (result.success) sent.push("email");
     else logger.warn({ error: result.error, customerId: customer.id }, "Card expiry email failed");
   }
@@ -94,7 +95,7 @@ async function sendExpiryReminderForCustomer(
       fromNumber: tenant.mainPhoneNumber ?? null,
     };
     const msg = `Hi ${firstName}! Your payment card${expLabel} with ${businessName} is expiring soon. Please update it here: ${portalUrl}`;
-    const result = await sendSms(smsConfig, customer.phone, msg);
+    const result = await sendSms(smsConfig, customer.phone, msg, { tenantId: customer.tenantId, customerId: customer.id });
     if (result.success) sent.push("sms");
     else logger.warn({ error: result.error, customerId: customer.id }, "Card expiry SMS failed");
   }

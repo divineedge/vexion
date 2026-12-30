@@ -6,6 +6,7 @@ import { publicAppUrl } from "./publicSite";
 import { companyDocumentLink } from "./documentLinks";
 import { tenantPortalHref } from "./tenantPortalUrl";
 import { chargeInvoiceCard } from "./invoiceCardPayments";
+import { wrapTrackedLinks } from "./customerViewTracking";
 import { and, eq } from "drizzle-orm";
 export type DeliveryContext={tenantId:number;documentType:"invoice"|"estimate";documentId:number};
 export async function sendDocumentEmail(config:EmailProviderConfig,to:string,subject:string,body:string,html:string|undefined,context:DeliveryContext):Promise<SendEmailResult & {deliveryId:number}> {
@@ -38,9 +39,12 @@ export async function sendDocumentEmail(config:EmailProviderConfig,to:string,sub
     VALUES(${context.tenantId},${context.documentType},${context.documentId},'email',${to},${subject},${config.provider??"none"},${token}) RETURNING id`);
   const id=Number(created.rows[0].id);
   const escaped=body.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/\n/g,"<br>");
-  const tracked=(html??escaped)+`<img src="${publicAppUrl}/api/public/delivery/open/${token}.gif" width="1" height="1" alt="" style="display:none">`;
+  const tracking={tenantId:context.tenantId,documentDeliveryId:id,documentType:context.documentType,documentId:context.documentId};
+  const trackedBody=await wrapTrackedLinks(body,tracking);
+  const trackedHtml=await wrapTrackedLinks(html??escaped,tracking);
+  const tracked=trackedHtml+`<img src="${publicAppUrl}/api/public/delivery/open/${token}.gif" width="1" height="1" alt="" style="display:none">`;
   let result:SendEmailResult;
-  try {result=await sendEmail(config,to,subject,body,tracked);}
+  try {result=await sendEmail(config,to,subject,trackedBody,tracked);}
   catch(error) {
     await db.execute(sql`UPDATE document_deliveries SET status='uncertain',error=${String((error as Error).message).slice(0,2000)},completed_at=now() WHERE id=${id}`);
     throw error;

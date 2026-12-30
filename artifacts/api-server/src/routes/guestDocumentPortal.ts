@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import { and, eq, inArray, or } from "drizzle-orm";
 import { db, activityLogTable, customersTable, estimatesTable, invoicesTable, jobsTable, propertiesTable, tenantsTable } from "@workspace/db";
 import { ConfirmGuestDocumentPortalBody, GetGuestDocumentPortalResponse } from "@workspace/api-zod";
+import { recordDocumentView } from "../lib/customerViewTracking";
 
 const router: IRouter = Router();
 const address = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(", ");
@@ -51,6 +52,7 @@ router.get("/public/document-portal/:kind/:token", async (req, res): Promise<voi
   const scope = await resolveGuestDocument(req.params.kind, req.params.token);
   if (!scope) { res.status(404).json({ error: "Document link not found" }); return; }
   const { document, customer, company, properties } = scope;
+  await recordDocumentView(req, { tenantId: document.tenantId, documentType: req.params.kind === "estimate" ? "estimate" : "invoice", documentId: document.id, customerId: customer.id, source: "guest_portal" });
   const showMeasurements = company.portalShowMeasurements !== false;
   const payload = {
     kind: req.params.kind, documentNumber: "invoiceNumber" in document ? document.invoiceNumber : String(document.id),

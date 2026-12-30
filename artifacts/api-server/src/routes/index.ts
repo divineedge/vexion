@@ -18,6 +18,7 @@ import hrRouter from "./hr";
 import hiringRouter from "./hiring";
 import careersRouter from "./careers";
 import documentDeliveriesRouter from "./documentDeliveries";
+import customerViewTrackingRouter from "./customerViewTracking";
 import billingSafetyRouter from "./billingSafety";
 import authRouter from "./auth";
 import storageRouter from "./storage";
@@ -135,6 +136,7 @@ router.use(publicQuoteLinksRouter);
 router.use(publicFormTemplateRouter);
 router.use(careersRouter);
 router.use(documentDeliveriesRouter);
+router.use(customerViewTrackingRouter);
 router.use(portalRouter);
 // These routes define their own opaque-token/provider authentication. They must
 // remain outside the staff-session boundary and never inherit staff identity.

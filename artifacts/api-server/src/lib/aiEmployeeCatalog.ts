@@ -208,6 +208,7 @@ export async function listCatalog(tenantId: number, area: CatalogAreaId, options
   if (area === "portalInbox") {
     const records = await db.select({
       id: portalMessagesTable.id, customerId: portalMessagesTable.customerId, direction: portalMessagesTable.direction,
+      readAt: portalMessagesTable.readAt,
     }).from(portalMessagesTable).where(eq(portalMessagesTable.tenantId, tenantId)).limit(40);
     return { records };
   }

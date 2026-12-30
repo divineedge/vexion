@@ -718,6 +718,8 @@ export default function BroadcastPanel({ campaigns }: { campaigns: Campaign[] })
                               {typeof (r as { note?: string | null }).note === 'string' && (r as { note?: string }).note?.startsWith('/api/public/outreach-preferences/') && (
                                 <a className="text-xs underline" href={`${BASE_URL}${(r as { note: string }).note}`} target="_blank" rel="noreferrer" data-testid={`link-unsubscribe-${r.id}`}>Unsubscribe</a>
                               )}
+                              {(r as any).openCount ? <span className="text-xs text-muted-foreground">Opened {(r as any).openCount}×{(r as any).lastOpenedAt ? ` · ${new Date((r as any).lastOpenedAt).toLocaleString()}` : ''}</span> : r.status === 'sent' ? <span className="text-xs text-muted-foreground">Not opened</span> : null}
+                              {(r as any).clickCount ? <span className="text-xs text-muted-foreground">Clicked {(r as any).clickCount}×</span> : null}
                               <Badge variant={r.status === 'failed' ? 'destructive' : 'secondary'} className="text-xs">{r.status === 'recorded' ? 'Recorded, not sent' : r.status}</Badge>
                             </span>
                           </div>

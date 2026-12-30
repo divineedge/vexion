@@ -27,7 +27,7 @@ type Sop = { id: number; employeeId: number | null; title: string; body: string;
 type Hub = { areas: Area[]; employees: Employee[]; questions: Question[]; drafts: Draft[]; allDrafts?: Draft[]; sops: Sop[] };
 
 const KIND_LABEL: Record<string, string> = {
-  customer: 'Customer', customer_update: 'Customer change', lead: 'Lead', estimate: 'Quote', invoice: 'Invoice',
+  customer: 'Customer', customer_update: 'Customer change', lead: 'Lead', lead_update: 'Lead change', estimate: 'Quote', invoice: 'Invoice',
   job: 'Job', job_update: 'Job change', job_price: 'Job price', equipment_update: 'Equipment change',
   service_update: 'Service change', pricing_update: 'Price change', campaign: 'Campaign', broadcast: 'Text or email campaign',
   message_template: 'Template', quote_link: 'Quote link', task: 'Task',

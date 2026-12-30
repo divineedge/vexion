@@ -357,13 +357,14 @@ async function relatedTabs(
 export async function presentAiCustomer(
   tenantId: number,
   customerId: number,
-  options: { grants?: Record<string, boolean>; dollars?: boolean; related?: boolean } = {},
+  options: { grants?: Record<string, boolean>; dollars?: boolean; related?: boolean; recordKind?: "customer" | "lead" } = {},
 ): Promise<Record<string, unknown> | null> {
   const [customer] = await db.select().from(customersTable).where(and(
     eq(customersTable.id, customerId),
     eq(customersTable.tenantId, tenantId),
   )).limit(1);
   if (!customer) return null;
+  if (options.recordKind && customer.recordKind !== options.recordKind) return null;
   const billing = await presentCustomerBilling(tenantId, customerId);
   const reviews = await loadCustomerReviews(tenantId, customerId);
   const contacts = (await contactsForCustomers(tenantId, [customerId])).get(customerId) ?? [];

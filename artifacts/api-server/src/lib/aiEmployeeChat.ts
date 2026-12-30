@@ -66,19 +66,30 @@ export async function chatContext(input: {
         grants: input.grants,
         dollars,
         related: true,
+        recordKind: "customer",
       });
       if (presented) records.push(presented);
     }
     context.customers = records;
   }
   if (aiEmployeeMay(input.grants, "leads", "view")) {
-    context.leads = await db.select({
-      id: customersTable.id, name: customersTable.name, engagement: customersTable.engagement,
-    }).from(customersTable).where(and(
+    const { presentAiCustomer } = await import("./aiCustomerRecord");
+    const leads = await db.select({ id: customersTable.id }).from(customersTable).where(and(
       eq(customersTable.tenantId, input.tenantId),
       eq(customersTable.recordKind, "lead"),
       isNull(customersTable.archivedAt),
     )).orderBy(customersTable.name).limit(40);
+    const records: Array<Record<string, unknown>> = [];
+    for (const row of leads) {
+      const presented = await presentAiCustomer(input.tenantId, row.id, {
+        grants: input.grants,
+        dollars,
+        related: true,
+        recordKind: "lead",
+      });
+      if (presented) records.push(presented);
+    }
+    context.leads = records;
   }
   if (aiEmployeeMay(input.grants, "estimates", "view")) {
     const estimates = await db.select({

@@ -65,7 +65,7 @@ function TaskContextLink({ task }: { task: InternalTask }) {
 type AiDraft = { id: number; kind: string; status: string; employeeId: number; payload: Record<string, unknown> };
 
 const DRAFT_KIND: Record<string, string> = {
-  customer: 'Customer', customer_update: 'Customer change', lead: 'Lead', estimate: 'Quote', invoice: 'Invoice',
+  customer: 'Customer', customer_update: 'Customer change', lead: 'Lead', lead_update: 'Lead change', estimate: 'Quote', invoice: 'Invoice',
   job: 'Job', job_update: 'Job change', job_price: 'Job price', equipment_update: 'Equipment change',
   service_update: 'Service change', pricing_update: 'Price change', campaign: 'Campaign', broadcast: 'Text or email campaign',
   message_template: 'Template', quote_link: 'Quote link', task: 'Task',
@@ -78,7 +78,7 @@ function draftTitle(draft: AiDraft): string {
   const description = typeof draft.payload.description === 'string' ? draft.payload.description.trim() : '';
   const title = typeof draft.payload.title === 'string' ? draft.payload.title.trim() : '';
   if (draft.kind === 'customer' && name) return name;
-  if (draft.kind === 'customer_update' && name) return `Change ${name}`;
+  if ((draft.kind === 'customer_update' || draft.kind === 'lead_update') && name) return `Change ${name}`;
   if (draft.kind === 'estimate' && description) return description;
   if ((draft.kind === 'job' || draft.kind === 'job_update') && title) return title;
   if ((draft.kind === 'equipment_update' || draft.kind === 'service_update' || draft.kind === 'task' || draft.kind === 'campaign' || draft.kind === 'broadcast' || draft.kind === 'message_template') && (name || title)) return name || title;

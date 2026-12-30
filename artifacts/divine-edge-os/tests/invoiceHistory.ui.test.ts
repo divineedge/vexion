@@ -2,6 +2,9 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const history = readFileSync(new URL("../src/pages/vendor-invoice-history.tsx", import.meta.url), "utf8");
+const processPage = readFileSync(new URL("../src/pages/vendor-documents.tsx", import.meta.url), "utf8");
+const picker = readFileSync(new URL("../src/components/inventory/InvoiceInventoryPicker.tsx", import.meta.url), "utf8");
+const createDialog = readFileSync(new URL("../src/components/inventory/InvoiceInventoryCreateDialog.tsx", import.meta.url), "utf8");
 const nav = readFileSync(new URL("../src/components/layout/navConfig.ts", import.meta.url), "utf8");
 const examples = readFileSync(new URL("../src/components/settings/AiEmployeeCredentials.tsx", import.meta.url), "utf8");
 const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
@@ -31,5 +34,24 @@ describe("invoice intake history", () => {
     expect(examples).toContain('"terms":"Net 30"');
     expect(history).toContain("Add as new inventory part");
     expect(history).toContain("Mark receipt received");
+    expect(examples).toContain('"kind":"inventory"');
+    expect(examples).toContain("link_inventory");
+  });
+
+  it("lets staff search any inventory part and find invoices by the linked item", () => {
+    expect(picker).toContain("/api/vendor-documents/inventory-search");
+    expect(picker).toContain("Search name, SKU, category, type, size, or vendor");
+    expect(processPage).toContain("InvoiceInventoryPicker");
+    expect(processPage).toContain("Add as new inventory part");
+    expect(history).toContain("InvoiceInventoryPicker");
+    expect(history).toContain("Search vendor, invoice number, or inventory item");
+    expect(history).toContain("Add as new inventory part");
+    expect(picker).toContain("Show more inventory");
+    expect(picker).toContain("Create a new inventory part");
+    expect(picker).toContain("Likely matches");
+    expect(createDialog).toContain("invoice-create-type");
+    expect(createDialog).toContain("invoice-create-category");
+    expect(createDialog).toContain("invoice-create-coverage");
+    expect(createDialog).toContain("Tax-inclusive unit cost");
   });
 });

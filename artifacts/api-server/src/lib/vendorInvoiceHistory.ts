@@ -4,6 +4,7 @@ import { db } from "@workspace/db";
 import { bytesFromDataUrl, detectInvoiceFile, normalizeVendorName, sanitizeUploadName } from "./vendorInvoiceIntake";
 import { isMissingColumnError } from "./settingsFallback";
 import { invoiceTermsView, matchesDueFilter, readDueFilter, resolveVendorTerms, type DueFilter } from "./vendorInvoiceTerms";
+import { invoiceMatchesLinkedInventory, type InventoryCatalogRef } from "./invoiceIntakeInventory";
 
 const INVOICE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const destinations = new Set(["inventory", "bulk_fuel", "equipment", "job_direct_expense", "overhead"]);
@@ -233,10 +234,13 @@ async function loadLines(invoiceIds: string[]): Promise<Map<string, LineRow[]>> 
   return grouped;
 }
 
-async function inventoryNames(companyId: number): Promise<Map<number, string>> {
+async function inventoryNames(companyId: number): Promise<Map<number, InventoryCatalogRef>> {
   try {
-    const result = await db.execute(sql`SELECT id, name FROM inventory_items WHERE tenant_id=${companyId}`);
-    return new Map(result.rows.map((row) => [Number((row as { id: unknown }).id), String((row as { name?: unknown }).name ?? "")]));
+    const result = await db.execute(sql`SELECT id, name, sku FROM inventory_items WHERE tenant_id=${companyId}`);
+    return new Map(result.rows.map((row) => {
+      const item = row as { id: unknown; name?: unknown; sku?: unknown };
+      return [Number(item.id), { name: String(item.name ?? ""), sku: String(item.sku ?? "") }];
+    }));
   } catch (error) {
     if (schemaNotReady(error)) return new Map();
     throw error;
@@ -296,7 +300,7 @@ function publicListRow(
   lines: LineRow[],
   duplicates: string[],
   dollars: boolean,
-  names: Map<number, string>,
+  names: Map<number, InventoryCatalogRef>,
   receipt?: { status: string; stockApplied: boolean } | null,
 ) {
   const imported = stockAlreadyIn(invoice, lines, receipt);
@@ -324,8 +328,9 @@ function publicListRow(
   };
 }
 
-function publicLine(line: LineRow, dollars: boolean, names: Map<number, string>) {
+function publicLine(line: LineRow, dollars: boolean, names: Map<number, InventoryCatalogRef>) {
   const inventoryItemId = line.inventoryItemId;
+  const linked = inventoryItemId ? names.get(inventoryItemId) : undefined;
   return {
     id: line.id,
     item: line.description,
@@ -337,7 +342,8 @@ function publicLine(line: LineRow, dollars: boolean, names: Map<number, string>)
     sku: line.sku,
     unit: line.unit,
     inventoryItemId,
-    inventoryItemName: inventoryItemId ? names.get(inventoryItemId) ?? null : null,
+    inventoryItemName: linked?.name ?? null,
+    inventoryItemSku: linked?.sku ?? null,
     ...(dollars ? { unitCost: line.unitPrice, unitPrice: line.unitPrice, totalPrice: line.totalPrice } : {}),
   };
 }
@@ -353,9 +359,10 @@ export async function invoiceIntakeLines(companyId: number, invoiceIds: string[]
   return grouped;
 }
 
-export async function listVendorInvoices(companyId: number, options: { dollars?: boolean; fileBase?: string; filter?: DueFilter } = {}) {
+export async function listVendorInvoices(companyId: number, options: { dollars?: boolean; fileBase?: string; filter?: DueFilter; inventory?: string } = {}) {
   const dollars = options.dollars !== false;
   const filter = options.filter ?? {};
+  const inventory = options.inventory?.trim() ?? "";
   try {
     const invoices = await loadInvoiceRows(companyId);
     const lines = await loadLines(invoices.map((invoice) => invoice.id));
@@ -364,7 +371,8 @@ export async function listVendorInvoices(companyId: number, options: { dollars?:
     const receipts = await receiptsByInvoice(companyId);
     const records = invoices
       .map((invoice) => publicListRow(invoice, lines.get(invoice.id) ?? [], duplicates.get(invoice.id) ?? [], dollars, names, receipts.get(invoice.id)))
-      .filter((row) => matchesDueFilter(row, filter));
+      .filter((row) => matchesDueFilter(row, filter))
+      .filter((row) => !inventory || invoiceMatchesLinkedInventory(row.lines, inventory));
     return { records };
   } catch (error) {
     if (schemaNotReady(error)) return { records: [] };

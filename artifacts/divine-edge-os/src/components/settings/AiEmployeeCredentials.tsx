@@ -381,6 +381,11 @@ function InvoiceIntakeExamples({ address }: { address: string }) {
     { label: 'Create a draft inventory receipt', body: '{"area":"invoiceIntake","mode":"edit","change":{"invoiceId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","action":"create_receipt"}}' },
     { label: 'Add an unmatched line as a new inventory part', body: '{"area":"invoiceIntake","mode":"edit","change":{"invoiceId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","action":"create_inventory_part","lineId":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"}}' },
     { label: 'List inventory receipts', body: '{"area":"invoiceIntake","mode":"view","change":{"kind":"receipts"}}' },
+    { label: 'Search inventory to link a line', body: '{"area":"invoiceIntake","mode":"view","change":{"kind":"inventory","q":"BLD-1"}}' },
+    { label: 'Page the full inventory list', body: '{"area":"invoiceIntake","mode":"view","change":{"kind":"inventory","page":2,"limit":50}}' },
+    { label: 'Create a part with inventory fields', body: '{"area":"invoiceIntake","mode":"edit","change":{"invoiceId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","action":"create_inventory_part","lineId":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","category":"Fertilizer","type":"Bagged product","size":"50 lb","purchaseSize":50,"purchaseUnit":"lb","coverageAmount":5000}}' },
+    { label: 'Link a line to an inventory part', body: '{"area":"invoiceIntake","mode":"edit","change":{"invoiceId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","action":"link_inventory","lineId":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","inventoryItemId":12}}' },
+    { label: 'Find invoices linked to an inventory part', body: '{"area":"invoiceIntake","mode":"view","change":{"inventory":"Mower blade"}}' },
   ];
   const copy = async (value: string, label: string) => {
     try {

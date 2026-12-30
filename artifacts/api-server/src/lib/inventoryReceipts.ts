@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { db } from "@workspace/db";
 import { isMissingColumnError } from "./settingsFallback";
+import { coverageOfficeFields } from "./inventoryCoverageAi";
+import { priceWithMarkup } from "./pipeStock";
 
 const INVOICE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -226,11 +228,77 @@ export async function linkInvoiceLineToInventory(companyId: number, invoiceId: s
   return { invoiceId, lineId, inventoryItemId: itemId, linked: true };
 }
 
+function textField(value: unknown, max: number): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  return trimmed.slice(0, max);
+}
+
+function optionalNumber(value: unknown): number | null {
+  if (value == null || value === "") return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function optionalId(value: unknown): number | null {
+  const parsed = typeof value === "number" ? value : typeof value === "string" && value.trim() ? Number(value) : NaN;
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+}
+
+async function resolveTypeAndSize(companyId: number, input: Record<string, unknown>): Promise<{ typeId: number | null; sizeId: number | null }> {
+  let typeId = optionalId(input.typeId);
+  const typeName = textField(input.type ?? input.typeName, 80);
+  if (!typeId && typeName) {
+    const existing = await db.execute(sql`SELECT id FROM inventory_part_types WHERE tenant_id=${companyId} AND lower(name)=lower(${typeName}) LIMIT 1`);
+    if (existing.rows.length) typeId = Number(existing.rows[0].id);
+    else {
+      const created = await db.execute(sql`INSERT INTO inventory_part_types (tenant_id, name) VALUES (${companyId}, ${typeName}) RETURNING id`);
+      typeId = Number(created.rows[0].id);
+    }
+  }
+  if (typeId) {
+    const owned = await db.execute(sql`SELECT id FROM inventory_part_types WHERE id=${typeId} AND tenant_id=${companyId}`);
+    if (!owned.rows.length) throw new InventoryReceiptError(400, "Choose a type from this company.");
+  }
+  let sizeId = optionalId(input.sizeId);
+  const sizeName = textField(input.size ?? input.sizeName, 80);
+  if (!sizeId && sizeName) {
+    if (!typeId) throw new InventoryReceiptError(400, "Choose a type before choosing a size.");
+    const existing = await db.execute(sql`SELECT id FROM inventory_part_sizes WHERE tenant_id=${companyId} AND lower(name)=lower(${sizeName}) LIMIT 1`);
+    if (existing.rows.length) sizeId = Number(existing.rows[0].id);
+    else {
+      const created = await db.execute(sql`INSERT INTO inventory_part_sizes (tenant_id, type_id, name) VALUES (${companyId}, ${typeId}, ${sizeName}) RETURNING id`);
+      sizeId = Number(created.rows[0].id);
+    }
+  }
+  if (sizeId) {
+    if (!typeId) throw new InventoryReceiptError(400, "Choose a type before choosing a size.");
+    const owned = await db.execute(sql`SELECT id FROM inventory_part_sizes WHERE id=${sizeId} AND tenant_id=${companyId}`);
+    if (!owned.rows.length) throw new InventoryReceiptError(400, "Choose a size from this company.");
+  }
+  return { typeId, sizeId };
+}
+
+async function resolveVendorId(companyId: number, input: Record<string, unknown>): Promise<number | null> {
+  const vendorId = optionalId(input.vendorId);
+  if (vendorId) {
+    const owned = await db.execute(sql`SELECT id FROM vendors WHERE id=${vendorId} AND tenant_id=${companyId}`);
+    if (!owned.rows.length) throw new InventoryReceiptError(400, "Choose a vendor from this company.");
+    return vendorId;
+  }
+  const vendorName = textField(input.vendor ?? input.vendorName, 120);
+  if (!vendorName) return null;
+  const existing = await db.execute(sql`SELECT id FROM vendors WHERE tenant_id=${companyId} AND lower(name)=lower(${vendorName}) LIMIT 1`);
+  if (!existing.rows.length) throw new InventoryReceiptError(400, "Choose a vendor that already exists.");
+  return Number(existing.rows[0].id);
+}
+
 export async function createInventoryPartFromInvoiceLine(
   companyId: number,
   invoiceId: string,
   lineId: string,
-  overrides: { name?: unknown; sku?: unknown; unit?: unknown; unitCost?: unknown } = {},
+  overrides: Record<string, unknown> = {},
 ) {
   if (!isInvoiceId(invoiceId) || !isInvoiceId(lineId)) throw new InventoryReceiptError(400, "Choose an uploaded invoice line");
   const invoice = await db.execute(sql`SELECT vendor_confirmed AS "vendorConfirmed" FROM vendor_invoice_records WHERE id=${invoiceId} AND company_id=${companyId}`);
@@ -245,23 +313,51 @@ export async function createInventoryPartFromInvoiceLine(
       return { invoiceId, lineId, inventoryItemId: existing.id, name: existing.name, sku: existing.sku, reused: true, created: false, quantity: existing.quantity };
     }
   }
-  const name = typeof overrides.name === "string" && overrides.name.trim() ? overrides.name.trim().slice(0, 200) : line.description.trim();
+  const name = textField(overrides.name, 200) ?? line.description.trim();
   if (!name) throw new InventoryReceiptError(400, "Enter a name for the new inventory part.");
-  const sku = typeof overrides.sku === "string" && overrides.sku.trim()
-    ? overrides.sku.trim().slice(0, 80)
-    : (line.sku.trim() || generatedSku(name, line.id));
-  const unit = typeof overrides.unit === "string" && overrides.unit.trim() ? overrides.unit.trim().slice(0, 40) : (line.unit.trim() || "each");
-  const unitCost = overrides.unitCost == null || overrides.unitCost === "" ? line.unitPrice : asNumber(overrides.unitCost);
+  const sku = textField(overrides.sku, 80) ?? (line.sku.trim() || generatedSku(name, line.id));
+  const unit = textField(overrides.unit, 40) ?? (line.unit.trim() || "each");
+  const costRaw = overrides.unitCost ?? overrides.taxInclusiveUnitCost ?? overrides.costPrice;
+  const unitCost = costRaw == null || costRaw === "" ? line.unitPrice : asNumber(costRaw);
   if (!Number.isFinite(unitCost) || unitCost < 0) throw new InventoryReceiptError(400, "Enter a unit cost for the new inventory part.");
   const match = await findExistingInventoryPart(companyId, name, sku);
   if (match) {
     await persistLineLink(companyId, invoiceId, lineId, match.id, invoice.rows[0].vendorConfirmed === true);
     return { invoiceId, lineId, inventoryItemId: match.id, name: match.name, sku: match.sku, reused: true, created: false, quantity: match.quantity };
   }
+  const grouping = await resolveTypeAndSize(companyId, overrides);
+  const vendorId = await resolveVendorId(companyId, overrides);
+  const coverage = coverageOfficeFields(overrides);
+  if (!coverage.ok) throw new InventoryReceiptError(400, coverage.error);
+  const markup = optionalNumber(overrides.markupPct);
+  if (markup != null && markup < 0) throw new InventoryReceiptError(400, "markupPct must be >= 0");
+  const sellPrice = markup != null ? priceWithMarkup(unitCost, markup) : unitCost;
+  const reorder = optionalNumber(overrides.reorderPoint);
+  const reorderPoint = reorder == null ? 5 : Math.round(reorder);
+  if (!Number.isInteger(reorderPoint) || reorderPoint < 0) throw new InventoryReceiptError(400, "Reorder point must be a whole number, 0 or greater");
+  const commission = optionalNumber(overrides.commissionPct);
+  const lengthReceived = optionalNumber(overrides.lengthReceived);
+  const pricePerFoot = optionalNumber(overrides.pricePerFoot);
+  const description = textField(overrides.description, 500);
+  const category = textField(overrides.category, 80);
+  const stockAlerts = overrides.stockAlerts === false || overrides.stockAlerts === "false" ? false : true;
+  const availableForBlueprint = overrides.availableForBlueprint === true || overrides.availableForBlueprint === "true";
+  const usageUnit = coverage.fields.usageUnit ?? unit;
   const created = await db.execute(sql`
-    INSERT INTO inventory_items (tenant_id, name, sku, unit_price, marked_up_price, quantity, unit)
-    VALUES (${companyId}, ${name}, ${sku}, ${unitCost}, ${unitCost}, ${0}, ${unit})
-    RETURNING id, name, sku, quantity, unit, unit_price AS "unitPrice"
+    INSERT INTO inventory_items (
+      tenant_id, name, sku, description, category, type_id, size_id, vendor_id,
+      unit_price, marked_up_price, markup_pct, quantity, reorder_point, unit, usage_unit,
+      purchase_size, purchase_unit, coverage_amount, coverage_unit,
+      application_rate, application_rate_unit, application_rate_area, application_rate_area_unit,
+      stock_alerts, available_for_blueprint, commission_pct, length_received, price_per_foot
+    ) VALUES (
+      ${companyId}, ${name}, ${sku}, ${description}, ${category}, ${grouping.typeId}, ${grouping.sizeId}, ${vendorId},
+      ${unitCost}, ${sellPrice}, ${markup}, ${0}, ${reorderPoint}, ${usageUnit}, ${coverage.fields.usageUnit},
+      ${coverage.fields.purchaseSize}, ${coverage.fields.purchaseUnit}, ${coverage.fields.coverageAmount}, ${coverage.fields.coverageUnit},
+      ${coverage.fields.applicationRate}, ${coverage.fields.applicationRateUnit}, ${coverage.fields.applicationRateArea}, ${coverage.fields.applicationRateAreaUnit},
+      ${stockAlerts}, ${availableForBlueprint}, ${commission}, ${lengthReceived}, ${pricePerFoot}
+    )
+    RETURNING id, name, sku, quantity, unit, unit_price AS "unitPrice", category, type_id AS "typeId", size_id AS "sizeId"
   `);
   const item = created.rows[0] as Record<string, unknown>;
   await persistLineLink(companyId, invoiceId, lineId, Number(item.id), invoice.rows[0].vendorConfirmed === true);
@@ -271,6 +367,9 @@ export async function createInventoryPartFromInvoiceLine(
     inventoryItemId: Number(item.id),
     name: String(item.name),
     sku: String(item.sku),
+    category: item.category == null ? null : String(item.category),
+    typeId: item.typeId == null ? null : Number(item.typeId),
+    sizeId: item.sizeId == null ? null : Number(item.sizeId),
     reused: false,
     created: true,
     quantity: 0,

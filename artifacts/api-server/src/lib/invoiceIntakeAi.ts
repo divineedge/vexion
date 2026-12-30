@@ -12,6 +12,11 @@ import {
 } from "./vendorInvoiceHistory";
 import { readDueFilter, wantsDueFilter } from "./vendorInvoiceTerms";
 import {
+  readInventoryListFilter,
+  readInventorySearchQuery,
+  searchInvoiceIntakeInventory,
+} from "./invoiceIntakeInventory";
+import {
   InventoryReceiptError,
   createInventoryPartFromInvoiceLine,
   createInventoryReceipt,
@@ -30,6 +35,18 @@ type WorkResult =
 function fail(error: unknown): WorkResult {
   if (error instanceof InvoiceHistoryError || error instanceof InventoryReceiptError) return { ok: false, status: error.status, error: error.message };
   throw error;
+}
+
+function withoutPartDollarFields(payload: Record<string, unknown>): Record<string, unknown> {
+  const next = { ...payload };
+  delete next.unitCost;
+  delete next.taxInclusiveUnitCost;
+  delete next.costPrice;
+  delete next.markupPct;
+  delete next.pricePerFoot;
+  delete next.markedUpPrice;
+  delete next.unitPrice;
+  return next;
 }
 
 export async function buildInvoiceIntakeDraft(
@@ -81,7 +98,33 @@ export async function buildInvoiceIntakeDraft(
           name: input.name,
           sku: input.sku,
           unit: input.unit,
-          unitCost: input.unitCost,
+          unitCost: input.unitCost ?? input.taxInclusiveUnitCost ?? input.costPrice,
+          taxInclusiveUnitCost: input.taxInclusiveUnitCost,
+          costPrice: input.costPrice,
+          markupPct: input.markupPct,
+          description: input.description,
+          category: input.category,
+          typeId: input.typeId,
+          type: input.type ?? input.typeName,
+          sizeId: input.sizeId,
+          size: input.size ?? input.sizeName,
+          vendorId: input.vendorId,
+          vendor: input.vendor ?? input.vendorName,
+          purchaseSize: input.purchaseSize,
+          purchaseUnit: input.purchaseUnit,
+          usageUnit: input.usageUnit,
+          coverageAmount: input.coverageAmount,
+          coverageUnit: input.coverageUnit,
+          applicationRate: input.applicationRate,
+          applicationRateUnit: input.applicationRateUnit,
+          applicationRateArea: input.applicationRateArea,
+          applicationRateAreaUnit: input.applicationRateAreaUnit,
+          reorderPoint: input.reorderPoint,
+          commissionPct: input.commissionPct,
+          lengthReceived: input.lengthReceived,
+          pricePerFoot: input.pricePerFoot,
+          stockAlerts: input.stockAlerts,
+          availableForBlueprint: input.availableForBlueprint,
           title: current.invoiceNumber || invoiceId,
         },
       };
@@ -145,12 +188,7 @@ async function applyInvoiceIntakeChangeInner(tenantId: number, invoiceId: string
     return createInventoryReceipt(tenantId, invoiceId) as Promise<Record<string, unknown>>;
   }
   if (payload.action === "create_inventory_part") {
-    return createInventoryPartFromInvoiceLine(tenantId, invoiceId, String(payload.lineId ?? ""), {
-      name: payload.name,
-      sku: payload.sku,
-      unit: payload.unit,
-      unitCost: payload.unitCost,
-    }) as Promise<Record<string, unknown>>;
+    return createInventoryPartFromInvoiceLine(tenantId, invoiceId, String(payload.lineId ?? ""), payload) as Promise<Record<string, unknown>>;
   }
   if (payload.action === "link_inventory") {
     return linkInvoiceLineToInventory(tenantId, invoiceId, String(payload.lineId ?? ""), payload.inventoryItemId) as Promise<Record<string, unknown>>;
@@ -178,6 +216,23 @@ export async function invoiceIntakeWork(input: {
       if (change?.kind === "receipts") {
         return { ok: true, data: await listInventoryReceipts(input.tenantId, { dollars, invoiceId: invoiceId ?? undefined }) };
       }
+      if (change?.kind === "inventory") {
+        const selected = Number(change.id ?? change.inventoryItemId);
+        const page = Number(change.page);
+        const limit = Number(change.limit);
+        return {
+          ok: true,
+          data: await searchInvoiceIntakeInventory(input.tenantId, {
+            q: readInventorySearchQuery(change),
+            id: Number.isInteger(selected) && selected > 0 ? selected : undefined,
+            page: Number.isInteger(page) && page > 0 ? page : undefined,
+            limit: Number.isInteger(limit) && limit > 0 ? limit : undefined,
+            suggestName: typeof change.suggestName === "string" ? change.suggestName : typeof change.name === "string" ? change.name : undefined,
+            suggestSku: typeof change.suggestSku === "string" ? change.suggestSku : typeof change.sku === "string" ? change.sku : undefined,
+            dollars,
+          }),
+        };
+      }
       if (invoiceId) {
         const record = await viewVendorInvoice(input.tenantId, invoiceId, {
           dollars,
@@ -188,25 +243,32 @@ export async function invoiceIntakeWork(input: {
       if (wantsPagedInvoiceIntake(change)) {
         return { ok: true, data: await listInvoiceIntakeForBookkeeper(input.tenantId, dollars, change) };
       }
-      return { ok: true, data: await listVendorInvoices(input.tenantId, { dollars, filter: wantsDueFilter(change) ? readDueFilter(change) : undefined }) };
+      return { ok: true, data: await listVendorInvoices(input.tenantId, {
+        dollars,
+        filter: wantsDueFilter(change) ? readDueFilter(change) : undefined,
+        inventory: readInventoryListFilter(change),
+      }) };
     }
     const built = await buildInvoiceIntakeDraft(input.tenantId, change);
     if (!built.ok) return built;
+    const payload = !dollars && built.payload.action === "create_inventory_part"
+      ? withoutPartDollarFields(built.payload)
+      : built.payload;
     if (input.draftOnly) {
       const draft = await saveDraft({
         tenantId: input.tenantId,
         employeeId: input.employeeId,
         kind: "area_change",
-        payload: built.payload,
+        payload,
         targetId: null,
         forcePending: true,
       });
-      return { ok: true, data: { draftId: draft.id, status: draft.status, ...built.payload } };
+      return { ok: true, data: { draftId: draft.id, status: draft.status, ...payload } };
     }
     return {
       ok: true,
-      data: built.payload,
-      commit: async () => applyInvoiceIntakeChange(input.tenantId, built.payload),
+      data: payload,
+      commit: async () => applyInvoiceIntakeChange(input.tenantId, payload),
     };
   } catch (error) {
     return fail(error);

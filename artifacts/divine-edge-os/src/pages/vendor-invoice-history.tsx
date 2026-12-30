@@ -4,6 +4,8 @@ import { customFetch } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { InvoiceFileView } from '@/components/vendors/InvoiceFileView';
+import { InvoiceInventoryPicker } from '@/components/inventory/InvoiceInventoryPicker';
+import { InvoiceInventoryCreateDialog } from '@/components/inventory/InvoiceInventoryCreateDialog';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { toast } from 'sonner';
 
@@ -21,6 +23,7 @@ type HistoryRow = {
   duplicate: boolean;
   duplicateOf: string[];
   vendorConfirmed: boolean;
+  lines?: { sku?: string; inventoryItemId?: number | null; inventoryItemName?: string | null; inventoryItemSku?: string | null }[];
 };
 
 type Line = {
@@ -35,6 +38,7 @@ type Line = {
   destinationId: string | null;
   inventoryItemId: number | null;
   inventoryItemName: string | null;
+  inventoryItemSku: string | null;
 };
 
 type Receipt = {
@@ -44,7 +48,7 @@ type Receipt = {
   lines: { id: string; item: string; sku: string; quantity: number; inventoryItemId: number; unitCost?: number }[];
 };
 
-type InvoiceDetail = HistoryRow & {
+type InvoiceDetail = Omit<HistoryRow, 'lines'> & {
   vendorId: number | null;
   invoiceDate: string | null;
   taxAmount: number;
@@ -103,7 +107,14 @@ function InvoiceList() {
     return rows.filter(row =>
       (row.vendorName ?? '').toLowerCase().includes(q)
       || (row.invoiceNumber ?? '').toLowerCase().includes(q)
-      || row.paymentStatus.toLowerCase().includes(q),
+      || row.paymentStatus.toLowerCase().includes(q)
+      || (row.lines ?? []).some(line =>
+        line.inventoryItemId != null && (
+          (line.inventoryItemName ?? '').toLowerCase().includes(q)
+          || (line.inventoryItemSku ?? '').toLowerCase().includes(q)
+          || String(line.inventoryItemId) === search.trim()
+        ),
+      ),
     );
   }, [rows, search]);
 
@@ -117,7 +128,7 @@ function InvoiceList() {
         <Link href="/vendors/documents/process"><Button variant="outline">Upload an invoice</Button></Link>
       </div>
       <div className="flex flex-wrap items-end gap-2">
-        <Input data-testid="invoice-history-search" placeholder="Search vendor or invoice number" value={search} onChange={event => setSearch(event.target.value)} className="max-w-sm" />
+        <Input data-testid="invoice-history-search" placeholder="Search vendor, invoice number, or inventory item" value={search} onChange={event => setSearch(event.target.value)} className="max-w-sm" />
         <label className="text-sm">Due from<Input data-testid="invoice-due-from" type="date" value={dueFrom} onChange={event => setDueFrom(event.target.value)} /></label>
         <label className="text-sm">Due to<Input data-testid="invoice-due-to" type="date" value={dueTo} onChange={event => setDueTo(event.target.value)} /></label>
         <label className="flex items-center gap-2 text-sm"><input data-testid="invoice-overdue-only" type="checkbox" checked={overdueOnly} onChange={event => setOverdueOnly(event.target.checked)} /> Overdue only</label>
@@ -172,6 +183,7 @@ function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmInventory, setConfirmInventory] = useState(false);
+  const [addingLine, setAddingLine] = useState<Line | null>(null);
 
   const load = () => customFetch<InvoiceDetail>(`/api/vendor-documents/${invoiceId}`)
     .then(data => setInvoice({
@@ -188,6 +200,7 @@ function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
         unit: line.unit ?? '',
         inventoryItemId: line.inventoryItemId == null ? null : Number(line.inventoryItemId),
         inventoryItemName: line.inventoryItemName ?? null,
+        inventoryItemSku: line.inventoryItemSku ?? null,
       })),
     }))
     .catch(cause => setError(cause instanceof Error ? cause.message : 'Could not open that invoice.'));
@@ -228,28 +241,7 @@ function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
     }
   };
 
-  const addPart = async (line: Line) => {
-    if (!invoice) return;
-    setBusy(true);
-    setError('');
-    try {
-      const created = await customFetch<{ inventoryItemId: number; name: string; reused: boolean }>(`/api/vendor-documents/${invoice.id}/lines/${line.id}/inventory-part`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: line.description, sku: line.sku, unit: line.unit, unitCost: line.unitPrice }),
-      });
-      toast.success(created.reused ? `Linked ${created.name}` : `Added ${created.name} as a new inventory part`);
-      await load();
-    } catch (cause) {
-      const message = cause && typeof cause === 'object' && 'data' in cause && typeof (cause as { data?: { error?: string } }).data?.error === 'string'
-        ? (cause as { data: { error: string } }).data.error
-        : cause instanceof Error ? cause.message : 'Could not add that inventory part';
-      setError(message);
-      toast.error(message);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const addPart = (line: Line) => setAddingLine(line);
 
   const linkPart = async (line: Line, inventoryItemId: number) => {
     if (!invoice) return;
@@ -394,12 +386,22 @@ function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
                   <label className="text-sm">Total<Input type="number" value={line.totalPrice} onChange={event => setInvoice({ ...invoice, lines: invoice.lines.map(row => row.id === line.id ? { ...row, totalPrice: Number(event.target.value) } : row) })} /></label>
                 </div>
                 <label className="block text-sm">Inventory part
-                  <select className="mt-1 w-full rounded border p-2" data-testid={`history-inventory-${line.id}`} value={line.inventoryItemId ?? ''} onChange={event => { const id = Number(event.target.value); if (id) void linkPart(line, id); }}>
-                    <option value="">Unmatched</option>
-                    {(invoice.items ?? []).map(item => <option key={item.id} value={item.id}>{item.name}{item.sku ? ` (${item.sku})` : ''}</option>)}
-                  </select>
+                  <div className="mt-1">
+                    <InvoiceInventoryPicker
+                      value={line.inventoryItemId}
+                      selectedName={line.inventoryItemName}
+                      selectedSku={line.inventoryItemSku}
+                      suggestName={line.description}
+                      suggestSku={line.sku}
+                      disabled={busy}
+                      testId={`history-inventory-${line.id}`}
+                      placeholder="Search inventory by name or SKU"
+                      onSelect={item => void linkPart(line, item.id)}
+                      onCreateNew={() => addPart(line)}
+                    />
+                  </div>
                 </label>
-                {!line.inventoryItemId && <Button type="button" variant="outline" size="sm" data-testid={`history-add-part-${line.id}`} disabled={busy} onClick={() => void addPart(line)}>Add as new inventory part</Button>}
+                {!line.inventoryItemId && <Button type="button" variant="outline" size="sm" data-testid={`history-add-part-${line.id}`} disabled={busy} onClick={() => addPart(line)}>Add as new inventory part</Button>}
                 {line.inventoryItemName && <p className="text-xs text-muted-foreground">Linked to {line.inventoryItemName}</p>}
               </div>
             ))}
@@ -427,6 +429,18 @@ function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      {invoice && (
+        <InvoiceInventoryCreateDialog
+          open={addingLine != null}
+          invoiceId={invoice.id}
+          line={addingLine}
+          onClose={() => setAddingLine(null)}
+          onSaved={created => {
+            toast.success(created.reused ? `Linked ${created.name}` : `Added ${created.name} as a new inventory part`);
+            void load();
+          }}
+        />
+      )}
     </div>
   );
 }

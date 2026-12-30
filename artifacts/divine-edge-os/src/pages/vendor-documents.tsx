@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { createInventoryItem, createVendor, customFetch, type InventoryItem } from '@workspace/api-client-react';
+import { createVendor, customFetch } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { InventoryItemCombobox } from '@/components/inventory/InventoryItemCombobox';
+import { InvoiceInventoryPicker } from '@/components/inventory/InvoiceInventoryPicker';
+import { InvoiceInventoryCreateDialog } from '@/components/inventory/InvoiceInventoryCreateDialog';
 import { InvoiceFileView } from '@/components/vendors/InvoiceFileView';
 import { groupPdfTextItems, MAX_VENDOR_INVOICE_BYTES } from '@/lib/vendorInvoiceFile';
 import { toast } from 'sonner';
@@ -62,7 +63,7 @@ export default function VendorDocumentsPage() {
   const [confirmed, setConfirmed] = useState(false);
   const [sourceFile, setSourceFile] = useState<File | null>(null);
   const [vendorName, setVendorName] = useState('');
-  const [addingLine, setAddingLine] = useState<string | null>(null);
+  const [addingLine, setAddingLine] = useState<Line | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [reservations, setReservations] = useState<Reservation[]>([]);
@@ -179,49 +180,17 @@ export default function VendorDocumentsPage() {
     }
   };
 
-  const addInventoryPart = async (line: Line) => {
-    const name = line.description.trim();
-    if (!name) {
-      toast.error('Enter a name for the new inventory part.');
-      return;
-    }
-    setAddingLine(line.id);
-    try {
-      const created = invoice
-        ? await customFetch<{ inventoryItemId: number; name: string; sku: string; quantity: number; reused: boolean }>(`/api/vendor-documents/${invoice.id}/lines/${line.id}/inventory-part`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            name,
-            sku: line.sku.trim() || `PART-${name.replace(/[^A-Za-z0-9]+/g, '').slice(0, 12) || 'NEW'}-${line.id.slice(0, 4)}`,
-            unit: line.unit.trim() || 'each',
-            unitCost: Number(line.unitPrice) || 0,
-          }),
-        })
-        : await createInventoryItem({
-          name,
-          sku: line.sku.trim() || `PART-${name.replace(/[^A-Za-z0-9]+/g, '').slice(0, 12) || 'NEW'}-${line.id.slice(0, 4)}`,
-          costPrice: Number(line.unitPrice) || 0,
-          quantity: 0,
-          unit: line.unit.trim() || 'each',
-        }).then(item => ({ inventoryItemId: item.id, name: item.name, sku: item.sku, quantity: item.quantity, reused: false }));
-      setInvoice(current => {
-        if (!current) return current;
-        const choice: Choice = { id: created.inventoryItemId, name: created.name, sku: created.sku, quantity: created.quantity, unit: line.unit.trim() || 'each', unitPrice: Number(line.unitPrice) || 0 };
-        return {
-          ...current,
-          items: [...current.items.filter(item => item.id !== created.inventoryItemId), choice],
-          lines: current.lines.map(row => row.id === line.id ? { ...row, destinationType: 'inventory', destinationId: String(created.inventoryItemId) } : row),
-        };
-      });
-      toast.success(created.reused ? `Linked existing part ${created.name}` : `Added ${created.name} as a new inventory part`);
-    } catch (cause) {
-      const message = cause instanceof Error ? cause.message : 'Could not add that inventory part';
-      setError(message);
-      toast.error(message);
-    } finally {
-      setAddingLine(null);
-    }
+  const applyCreatedPart = (line: Line, created: { inventoryItemId: number; name: string; sku: string; quantity: number; reused: boolean }) => {
+    setInvoice(current => {
+      if (!current) return current;
+      const choice: Choice = { id: created.inventoryItemId, name: created.name, sku: created.sku, quantity: created.quantity, unit: line.unit.trim() || 'each', unitPrice: Number(line.unitPrice) || 0 };
+      return {
+        ...current,
+        items: [...current.items.filter(item => item.id !== created.inventoryItemId), choice],
+        lines: current.lines.map(row => row.id === line.id ? { ...row, destinationType: 'inventory', destinationId: String(created.inventoryItemId) } : row),
+      };
+    });
+    toast.success(created.reused ? `Linked existing part ${created.name}` : `Added ${created.name} as a new inventory part`);
   };
 
   const reconcile = async (jobId: number) => {
@@ -296,13 +265,24 @@ export default function VendorDocumentsPage() {
                       {line.destinationType === 'job_direct_expense' && <select className="mt-1 block rounded border p-1" value={line.destinationId ?? ''} onChange={event => updateLine(line.id, { destinationId: event.target.value })}><option value="">Job</option>{invoice.jobs.map(job => <option key={job.id} value={job.id}>{job.title ?? job.name}</option>)}</select>}
                       {line.destinationType === 'inventory' && (
                         <div className="mt-1 space-y-1">
-                          <InventoryItemCombobox
-                            items={(invoice.items ?? []).map(inventoryChoice)}
+                          <InvoiceInventoryPicker
                             value={line.destinationId == null || line.destinationId === '' ? null : Number(line.destinationId)}
-                            onSelect={item => updateLine(line.id, { destinationId: String(item.id), destinationType: 'inventory' })}
-                            placeholder="Match an existing part"
+                            selectedName={(invoice.items ?? []).find(item => String(item.id) === String(line.destinationId))?.name ?? null}
+                            selectedSku={(invoice.items ?? []).find(item => String(item.id) === String(line.destinationId))?.sku ?? null}
+                            suggestName={line.description}
+                            suggestSku={line.sku}
+                            onSelect={item => {
+                              setInvoice(current => current ? {
+                                ...current,
+                                items: [...current.items.filter(row => row.id !== item.id), { id: item.id, name: item.name, sku: item.sku, quantity: item.quantity, unit: item.unit, unitPrice: item.unitPrice }],
+                                lines: current.lines.map(row => row.id === line.id ? { ...row, destinationId: String(item.id), destinationType: 'inventory' } : row),
+                              } : current);
+                            }}
+                            onCreateNew={() => setAddingLine(line)}
+                            placeholder="Search inventory by name or SKU"
+                            testId={`invoice-inventory-${line.id}`}
                           />
-                          <Button type="button" variant="outline" size="sm" data-testid={`add-inventory-part-${line.id}`} disabled={addingLine === line.id} onClick={() => void addInventoryPart(line)}>Add as new inventory part</Button>
+                          <Button type="button" variant="outline" size="sm" data-testid={`add-inventory-part-${line.id}`} onClick={() => setAddingLine(line)}>Add as new inventory part</Button>
                           <p className="text-xs text-muted-foreground">{line.destinationId ? 'Matched to an existing inventory part. Posting adds this quantity to that part.' : 'This line will be added as a new inventory part when you post.'}</p>
                         </div>
                       )}
@@ -317,6 +297,15 @@ export default function VendorDocumentsPage() {
             <Button disabled={busy || invoice.vendorConfirmed || !confirmed} onClick={() => void post()}>{invoice.vendorConfirmed ? 'Posted' : 'Post invoice'}</Button>
           </div>
         </div>
+      )}
+      {invoice && (
+        <InvoiceInventoryCreateDialog
+          open={addingLine != null}
+          invoiceId={invoice.id}
+          line={addingLine}
+          onClose={() => setAddingLine(null)}
+          onSaved={created => { if (addingLine) applyCreatedPart(addingLine, created); }}
+        />
       )}
       {groups.length > 0 && (
         <div className="space-y-3 rounded-lg border p-4">
@@ -334,19 +323,6 @@ export default function VendorDocumentsPage() {
       )}
     </div>
   );
-}
-
-function inventoryChoice(item: Choice): InventoryItem {
-  return {
-    id: Number(item.id),
-    tenantId: 0,
-    name: item.name,
-    sku: item.sku ?? '',
-    unitPrice: Number(item.unitPrice ?? 0),
-    quantity: Number(item.quantity ?? 0),
-    unit: item.unit ?? 'each',
-    createdAt: '',
-  };
 }
 
 function normalizeLine(line: Line): Line {

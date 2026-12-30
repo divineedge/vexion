@@ -157,6 +157,7 @@ export const tenantsTable = pgTable("tenants", {
   /** Off by default — flags recurring customers for office review instead of auto-pausing */
   stopServiceRuleEnabled: boolean("stop_service_rule_enabled").notNull().default(false),
   stopServiceThresholdDays: integer("stop_service_threshold_days").notNull().default(30),
+  vendorBillAlertDays: integer("vendor_bill_alert_days").notNull().default(3),
   // ── Review Collection ─────────────────────────────────────────────────────
   reviewRequestOnInvoicePaid: boolean("review_request_on_invoice_paid").notNull().default(true),
   reviewRequestOnEstimateApproved: boolean("review_request_on_estimate_approved").notNull().default(false),

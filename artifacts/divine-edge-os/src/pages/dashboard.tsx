@@ -151,14 +151,14 @@ function NeedsAction({
               <p className="text-sm font-medium">{task.title}</p>
               <p className="text-xs text-muted-foreground truncate">{task.detail}</p>
             </button>
-            {task.source === 'ai_draft' ? (
+            {task.source === 'ai_draft' || task.source === 'vendor_bill_due' ? (
               <Button
                 size="sm"
                 variant="outline"
                 data-testid={`button-review-${task.source}-${task.sourceId}`}
                 onClick={() => onOpen(task.href)}
               >
-                Review
+                {task.source === 'vendor_bill_due' ? 'Open' : 'Review'}
               </Button>
             ) : (
               <Button

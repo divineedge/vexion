@@ -196,4 +196,72 @@ describe.skipIf(!RUN)("inventory and chemical coverage", () => {
     expect(office.status).toBe(200);
     expect(office.body.products.length).toBeGreaterThan(0);
   });
+
+  it("returns every inventory and chemical row on a plain list, and pages only when asked", async () => {
+    const reader = await request(app).post("/ai-employees").send({ name: "List Reader" });
+    const closed = await request(app).post("/ai-employees").send({ name: "List Closed" });
+    expect((await request(app).patch(`/ai-employees/${reader.body.id}`).send({ areas: { inventory: "view", chemicals: "view" } })).status).toBe(200);
+
+    for (let i = 1; i <= 45; i += 1) {
+      await db.execute(sql`INSERT INTO inventory_items (tenant_id, name, sku, quantity, unit, unit_price, marked_up_price)
+        VALUES (${tenant}, ${`List part ${i}`}, ${`LIST-${suffix}-${i}`}, ${1}, ${"each"}, ${3}, ${3})`);
+      await db.execute(sql`INSERT INTO chemical_products (tenant_id, name, unit, quantity_on_hand)
+        VALUES (${tenant}, ${`List chemical ${i}`}, ${"oz"}, ${0})`);
+    }
+    await db.execute(sql`INSERT INTO inventory_items (tenant_id, name, sku, quantity, unit, unit_price, marked_up_price)
+      VALUES (${otherTenant}, ${"Other tenant part"}, ${`OTHER-${suffix}`}, ${1}, ${"each"}, ${9}, ${9})`);
+    await db.execute(sql`INSERT INTO chemical_products (tenant_id, name, unit, quantity_on_hand)
+      VALUES (${otherTenant}, ${"Other tenant chemical"}, ${"oz"}, ${0})`);
+
+    expect((await asEmployee(closed.body.apiCode, closed.body.accessCode).post("/ai-employee-api/v1/work").send({
+      area: "inventory", mode: "view",
+    })).status).toBe(403);
+
+    const inventoryCount = await db.execute(sql`SELECT count(*)::int AS n FROM inventory_items WHERE tenant_id=${tenant}`);
+    const chemicalCount = await db.execute(sql`SELECT count(*)::int AS n FROM chemical_products WHERE tenant_id=${tenant}`);
+    const inventoryTotal = Number(inventoryCount.rows[0].n);
+    const chemicalTotal = Number(chemicalCount.rows[0].n);
+    expect(inventoryTotal).toBeGreaterThan(40);
+    expect(chemicalTotal).toBeGreaterThan(40);
+
+    const inventory = await asEmployee(reader.body.apiCode, reader.body.accessCode).post("/ai-employee-api/v1/work").send({
+      area: "inventory", mode: "view",
+    });
+    expect(inventory.status, JSON.stringify(inventory.body)).toBe(200);
+    expect(inventory.body.record.records).toHaveLength(inventoryTotal);
+    expect(inventory.body.record.total).toBe(inventoryTotal);
+    expect(inventory.body.record.nextPage).toBeUndefined();
+    expect(inventory.body.record.records.some((row: { sku: string }) => row.sku === `OTHER-${suffix}`)).toBe(false);
+    expect(inventory.body.record.records.some((row: { sku: string }) => row.sku === `LIST-${suffix}-45`)).toBe(true);
+    expect(inventory.body.record.records.every((row: { taxInclusiveUnitCost?: number }) => row.taxInclusiveUnitCost === undefined)).toBe(true);
+
+    const paged = await asEmployee(reader.body.apiCode, reader.body.accessCode).post("/ai-employee-api/v1/work").send({
+      area: "inventory", mode: "view", change: { page: 1, limit: 20 },
+    });
+    expect(paged.status).toBe(200);
+    expect(paged.body.record.records).toHaveLength(20);
+    expect(paged.body.record.page).toBe(1);
+    expect(paged.body.record.limit).toBe(20);
+    expect(paged.body.record.total).toBe(inventoryTotal);
+    expect(paged.body.record.nextPage).toBe(2);
+
+    const chemicals = await asEmployee(reader.body.apiCode, reader.body.accessCode).post("/ai-employee-api/v1/work").send({
+      area: "chemicals", mode: "view",
+    });
+    expect(chemicals.status, JSON.stringify(chemicals.body)).toBe(200);
+    expect(chemicals.body.record.records).toHaveLength(chemicalTotal);
+    expect(chemicals.body.record.total).toBe(chemicalTotal);
+    expect(chemicals.body.record.records.some((row: { name: string }) => row.name === "Other tenant chemical")).toBe(false);
+    expect(chemicals.body.record.records.some((row: { name: string }) => row.name === "List chemical 45")).toBe(true);
+    expect(chemicals.body.record.records.every((row: { taxInclusiveUnitCost?: number }) => row.taxInclusiveUnitCost === undefined)).toBe(true);
+
+    const chemicalPage = await asEmployee(reader.body.apiCode, reader.body.accessCode).post("/ai-employee-api/v1/work").send({
+      area: "chemicals", mode: "view", change: { page: 2, limit: 20 },
+    });
+    expect(chemicalPage.status).toBe(200);
+    expect(chemicalPage.body.record.records).toHaveLength(20);
+    expect(chemicalPage.body.record.page).toBe(2);
+    expect(chemicalPage.body.record.total).toBe(chemicalTotal);
+    expect(chemicalPage.body.record.nextPage).toBe(chemicalTotal > 40 ? 3 : null);
+  });
 });

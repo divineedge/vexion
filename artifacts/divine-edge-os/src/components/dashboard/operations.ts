@@ -12,7 +12,7 @@ export type DashboardLayout = {
 
 export type ActionTask = {
   source: string;
-  sourceId: number;
+  sourceId: number | string;
   title: string;
   detail: string;
   href: string;
@@ -59,6 +59,7 @@ export const TASK_SOURCE_OPTIONS = [
   { value: 'followup', label: 'Follow-ups' },
   { value: 'invoice_to_send', label: 'Invoices to send' },
   { value: 'invoice_due', label: 'Invoices due' },
+  { value: 'vendor_bill_due', label: 'Vendor bills due' },
   { value: 'ai_draft', label: 'AI drafts to add' },
 ] as const;
 

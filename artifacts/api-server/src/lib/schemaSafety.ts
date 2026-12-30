@@ -48,6 +48,8 @@ const ADDITIVE_SETTINGS_SQL = [
   `ALTER TABLE vendor_invoice_records ADD COLUMN IF NOT EXISTS payment_terms text`,
   `ALTER TABLE vendor_invoice_records ADD COLUMN IF NOT EXISTS payment_terms_days integer`,
   `ALTER TABLE vendor_invoice_records ADD COLUMN IF NOT EXISTS due_date date`,
+  `ALTER TABLE tenants ADD COLUMN IF NOT EXISTS vendor_bill_alert_days integer NOT NULL DEFAULT 3`,
+  `ALTER TABLE vendor_invoice_records ADD COLUMN IF NOT EXISTS due_alert_pushed text`,
   `CREATE INDEX IF NOT EXISTS vendor_invoice_records_due_idx ON vendor_invoice_records (company_id, due_date)`,
   `CREATE INDEX IF NOT EXISTS vendor_invoice_records_dup_lookup_idx ON vendor_invoice_records (company_id, invoice_number, total_amount)`,
   `CREATE INDEX IF NOT EXISTS vendor_invoice_records_uploaded_idx ON vendor_invoice_records (company_id, created_at DESC)`,

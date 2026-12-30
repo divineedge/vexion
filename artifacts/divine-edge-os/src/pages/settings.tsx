@@ -241,6 +241,7 @@ export default function SettingsPage() {
   const [paymentReminderSchedule, setPaymentReminderSchedule] = useState<PaymentReminderRule[]>([]);
   const [paymentReminderChannels, setPaymentReminderChannels] = useState<Array<'email' | 'sms'>>([]);
   const [stopServiceRuleEnabled, setStopServiceRuleEnabled] = useState(false);
+  const [vendorBillAlertDays, setVendorBillAlertDays] = useState('3');
 
   // Notification Templates
   const [notificationTemplates, setNotificationTemplates] = useState<Record<string, string | undefined>>({});
@@ -394,6 +395,7 @@ export default function SettingsPage() {
       setPaymentReminderChannels(((settings as any).paymentReminderChannels ?? []) as Array<'email' | 'sms'>);
       setStopServiceRuleEnabled((settings as any).stopServiceRuleEnabled ?? false);
       setStopServiceThresholdDays(String((settings as any).stopServiceThresholdDays ?? 30));
+      setVendorBillAlertDays(String((settings as any).vendorBillAlertDays ?? 3));
 
       // Notification Templates
       setNotificationTemplates((settings as any).notificationTemplates ?? {});
@@ -571,6 +573,7 @@ export default function SettingsPage() {
     // Invoicing / estimates
     paymentRemindersEnabled, paymentReminderSchedule, paymentReminderChannels, stopServiceRuleEnabled,
     stopServiceThresholdDays: numOrSkip(stopServiceThresholdDays, true),
+    vendorBillAlertDays: numOrSkip(vendorBillAlertDays, true),
     invoiceDueDays: numOrSkip(invoiceDueDays, true), invoiceDeliveryMode, automaticInvoicePaymentMode, autoInvoiceFrequency, nonRecurringInvoiceCadence,
     estimateExpiryDays: numOrSkip(estimateExpiryDays, true),
     // Templates text & reviews
@@ -2387,6 +2390,20 @@ export default function SettingsPage() {
 
         {/* ── Payment Reminders ── */}
         <TabsContent value="invoicing" className="space-y-6 focus-visible:outline-none">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2"><Bell className="w-5 h-5" /> Vendor bill alerts</CardTitle>
+              <CardDescription>
+                Alert office admins before a vendor bill is due. Overdue unpaid bills keep alerting until they are paid or archived. Vendors are not emailed.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <label className="block text-sm">Days in advance
+                <Input data-testid="vendor-bill-alert-days" type="number" min={0} max={90} value={vendorBillAlertDays} onChange={event => setVendorBillAlertDays(event.target.value)} className="mt-1 max-w-[8rem]" />
+              </label>
+              <p className="text-xs text-muted-foreground mt-2">Default is 3 days. Alerts show on the dashboard, the top banner, and phone push for the company owner and office managers.</p>
+            </CardContent>
+          </Card>
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2"><Bell className="w-5 h-5" /> Payment Reminders</CardTitle>

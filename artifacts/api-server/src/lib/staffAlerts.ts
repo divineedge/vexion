@@ -30,12 +30,13 @@ export type StaffAlertKind =
   | "staff_message"
   | "estimate_accepted"
   | "information_request"
-  | "ai_draft";
+  | "ai_draft"
+  | "vendor_bill_due";
 
 export type StaffAlert = {
   kind: StaffAlertKind;
   source: string;
-  sourceId: number;
+  sourceId: number | string;
   title: string;
   detail: string;
   href: string;
@@ -358,6 +359,21 @@ export async function listStaffAlerts(tenantId: number, userId: number): Promise
       });
     }
 
+    const { listVendorBillAlerts } = await import("./vendorBillAlerts");
+    for (const bill of await listVendorBillAlerts(tenantId)) {
+      const label = bill.invoiceNumber || "Vendor bill";
+      alerts.push({
+        kind: "vendor_bill_due",
+        source: "vendor_bill_due",
+        sourceId: bill.id,
+        title: bill.overdue ? `${label} is overdue` : `${label} is due soon`,
+        detail: `${bill.vendorName ?? "Vendor"} · due ${bill.dueDate}`,
+        href: `/vendors/documents/${bill.id}`,
+        createdAt: `${bill.dueDate}T00:00:00.000Z`,
+        handleHint: "Open the vendor bill. This alert stays until the bill is paid or archived.",
+      });
+    }
+
     const requestRows = await db.select({
       id: jobsTable.id,
       title: jobsTable.title,
@@ -430,9 +446,13 @@ export async function handleStaffAlert(
   tenantId: number,
   userId: number,
   source: string,
-  sourceId: number,
+  sourceId: number | string,
 ): Promise<{ ok: true } | { error: string; status: number }> {
-  if (!Number.isInteger(sourceId) || sourceId <= 0) return { error: "Choose an alert to handle", status: 400 };
+  if (source === "vendor_bill_due") {
+    if (!(await isAdminRole(tenantId, userId))) return { error: "Office access is required", status: 403 };
+    return { error: "Pay or archive this vendor bill to clear the alert", status: 409 };
+  }
+  if (typeof sourceId !== "number" || !Number.isInteger(sourceId) || sourceId <= 0) return { error: "Choose an alert to handle", status: 400 };
 
   if (source === "portal_message") {
     if (!(await isAdminRole(tenantId, userId))) return { error: "Office access is required", status: 403 };

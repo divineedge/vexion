@@ -44,7 +44,7 @@ router.post("/dashboard/action-tasks/complete", async (req, res): Promise<void> 
     getTenantId(req),
     getUserId(req),
     source as TaskSource,
-    Number(req.body?.sourceId),
+    typeof req.body?.sourceId === "string" && String(req.body.sourceId).includes("-") ? String(req.body.sourceId) : Number(req.body?.sourceId),
     typeof req.body?.date === "string" ? req.body.date : undefined,
   );
   if ("error" in result) {

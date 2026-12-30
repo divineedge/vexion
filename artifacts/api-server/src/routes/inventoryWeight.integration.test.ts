@@ -202,6 +202,80 @@ describe("inventory tracked by partial pounds", () => {
     expect(Number(stock.rows[0].quantity)).toBe(13.5);
   });
 
+  it("creates an invoice part in weight ounces with a fractional reorder point", async () => {
+    const [vendor] = await db.insert(vendorsTable).values({ tenantId, name: "Weight Supply" }).returning();
+    const documentId = randomUUID();
+    const invoiceId = randomUUID();
+    const lineId = randomUUID();
+    await db.execute(sql`INSERT INTO document_uploads (id, company_id, file_url, file_name, file_type, processed_status)
+      VALUES (${documentId}, ${tenantId}, ${"data:application/pdf;base64,JVBERi0xLjQKCiUlRU9G"}, ${"invoice.pdf"}, ${"pdf"}, ${"pending"})`);
+    await db.execute(sql`INSERT INTO vendor_invoice_records (id, company_id, document_id, vendor_id, invoice_number, invoice_date, total_amount, payment_status, vendor_confirmed)
+      VALUES (${invoiceId}, ${tenantId}, ${documentId}, ${vendor.id}, ${"W-2"}, ${"2026-12-01"}, ${8}, ${"unpaid"}, ${false})`);
+    await db.execute(sql`INSERT INTO vendor_invoice_line_items (id, invoice_id, description, quantity, unit_price, total_price, destination_type, bbox)
+      VALUES (${lineId}, ${invoiceId}, ${"Granular insecticide"}, ${0.5}, ${16}, ${8}, ${"inventory"}, ${JSON.stringify({ sku: `WTOZ-${tenantId}`, unit: "lb" })}::jsonb)`);
+
+    const created = await request(app).post(`/vendor-documents/${invoiceId}/lines/${lineId}/inventory-part`).set(authed()).send({
+      name: "Granular insecticide",
+      sku: `WTOZ-${tenantId}`,
+      unit: "lb",
+      unitCost: 16,
+      purchaseSize: 1,
+      purchaseUnit: "lb",
+      usageUnit: "wt oz",
+      applicationRate: 4,
+      applicationRateUnit: "wt oz",
+      reorderPoint: 0.25,
+    });
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    const saved = await db.execute(sql`SELECT unit, usage_unit AS "usageUnit", reorder_point AS "reorderPoint", application_rate_unit AS "applicationRateUnit", quantity
+      FROM inventory_items WHERE id=${created.body.inventoryItemId}`);
+    expect(saved.rows[0].unit).toBe("wt oz");
+    expect(saved.rows[0].usageUnit).toBe("wt oz");
+    expect(Number(saved.rows[0].reorderPoint)).toBe(0.25);
+    expect(saved.rows[0].applicationRateUnit).toBe("wt oz");
+    expect(Number(saved.rows[0].quantity)).toBe(0);
+  });
+
+  it("posts a fractional pound invoice line without rounding the received quantity", async () => {
+    const item = await request(app).post("/inventory").set(authed()).send({
+      name: "Posted mulch", sku: `POST-${tenantId}`, costPrice: 3, quantity: 1, reorderPoint: 0.25, unit: "lb",
+    });
+    expect(item.status, JSON.stringify(item.body)).toBe(201);
+    const [vendor] = await db.insert(vendorsTable).values({ tenantId, name: "Post Supply" }).returning();
+    const documentId = randomUUID();
+    const invoiceId = randomUUID();
+    const lineId = randomUUID();
+    await db.execute(sql`INSERT INTO document_uploads (id, company_id, file_url, file_name, file_type, processed_status)
+      VALUES (${documentId}, ${tenantId}, ${"data:application/pdf;base64,JVBERi0xLjQKCiUlRU9G"}, ${"invoice.pdf"}, ${"pdf"}, ${"pending"})`);
+    await db.execute(sql`INSERT INTO vendor_invoice_records (id, company_id, document_id, vendor_id, invoice_number, invoice_date, total_amount, payment_status, vendor_confirmed)
+      VALUES (${invoiceId}, ${tenantId}, ${documentId}, ${vendor.id}, ${"W-3"}, ${"2026-12-01"}, ${37.5}, ${"unpaid"}, ${false})`);
+    await db.execute(sql`INSERT INTO vendor_invoice_line_items (id, invoice_id, description, quantity, unit_price, total_price, destination_type, destination_id, inventory_item_id, bbox)
+      VALUES (${lineId}, ${invoiceId}, ${"Posted mulch"}, ${12.5}, ${3}, ${37.5}, ${"inventory"}, ${String(item.body.id)}, ${item.body.id}, ${JSON.stringify({ sku: item.body.sku, unit: "lb" })}::jsonb)`);
+
+    const posted = await request(app).post(`/vendor-documents/${invoiceId}/commit`).set(authed()).send({
+      vendorConfirmed: true,
+      vendorId: vendor.id,
+      invoiceNumber: "W-3",
+      invoiceDate: "2026-12-01",
+      totalAmount: 37.5,
+      taxAmount: 0,
+      shippingAmount: 0,
+      paymentStatus: "unpaid",
+      lines: [{
+        id: lineId,
+        description: "Posted mulch",
+        quantity: 12.5,
+        unitPrice: 3,
+        totalPrice: 37.5,
+        destinationType: "inventory",
+        destinationId: String(item.body.id),
+      }],
+    });
+    expect(posted.status, JSON.stringify(posted.body)).toBe(200);
+    const stock = await db.execute(sql`SELECT quantity FROM inventory_items WHERE id=${item.body.id}`);
+    expect(Number(stock.rows[0].quantity)).toBe(13.5);
+  });
+
   it("accepts a fractional expense receipt quantity", () => {
     const parsed = CreateExpenseBody.safeParse({
       date: "2026-12-30",

@@ -48,7 +48,17 @@ function skuHint(value: string): string {
   return '';
 }
 
+const STOCK_UNITS = new Set(['gal', 'fl oz', 'lb', 'wt oz', 'oz']);
+
+function lineStockUnit(unit: string): string {
+  const value = unit.trim().toLowerCase();
+  if (value === 'weight oz' || value === 'wt ounce' || value === 'wt ounces') return 'wt oz';
+  if (value === 'fluid oz' || value === 'fl ounce') return 'fl oz';
+  return STOCK_UNITS.has(value) ? value : '';
+}
+
 function emptyForm(line: LinePrefill): FormState {
+  const stockUnit = lineStockUnit(line.unit);
   return {
     name: line.description,
     sku: line.sku.trim() || skuHint(line.description),
@@ -64,11 +74,11 @@ function emptyForm(line: LinePrefill): FormState {
     unit: line.unit.trim() || 'each',
     reorderPoint: '5',
     purchaseSize: '',
-    purchaseUnit: 'gal',
-    usageUnit: '',
+    purchaseUnit: stockUnit || 'gal',
+    usageUnit: stockUnit,
     coverageAmount: '',
     applicationRate: '',
-    applicationRateUnit: 'oz',
+    applicationRateUnit: stockUnit || 'oz',
     commissionPct: '',
     lengthReceived: '',
     pricePerFoot: '',
@@ -252,35 +262,39 @@ export function InvoiceInventoryCreateDialog({
               </label>
               <label className="text-sm">Tax-inclusive unit cost<Input data-testid="invoice-create-cost" type="number" value={form.unitCost} onChange={event => set({ unitCost: event.target.value })} /></label>
               <label className="text-sm">Markup (%)<Input type="number" value={form.markupPct} onChange={event => set({ markupPct: event.target.value })} placeholder="Company standard" /></label>
-              <label className="text-sm">Purchase size<Input data-testid="invoice-create-purchase-size" type="number" value={form.purchaseSize} onChange={event => set({ purchaseSize: event.target.value })} /></label>
+              <label className="text-sm">Purchase size<Input data-testid="invoice-create-purchase-size" type="number" min={0} step="any" value={form.purchaseSize} onChange={event => set({ purchaseSize: event.target.value })} /></label>
               <label className="text-sm">Purchase unit
-                <select className="mt-1 w-full rounded border p-2" value={form.purchaseUnit} onChange={event => set({ purchaseUnit: event.target.value })}>
+                <select className="mt-1 w-full rounded border p-2" data-testid="invoice-create-purchase-unit" value={form.purchaseUnit} onChange={event => set({ purchaseUnit: event.target.value })}>
                   <option value="gal">gal</option>
                   <option value="fl oz">fl oz</option>
                   <option value="lb">lb</option>
-                  <option value="oz">oz</option>
+                  <option value="wt oz">wt oz</option>
+                  <option value="oz">oz (fluid)</option>
                 </select>
               </label>
               <label className="text-sm">Usage unit
-                <select className="mt-1 w-full rounded border p-2" value={form.usageUnit} onChange={event => set({ usageUnit: event.target.value })}>
+                <select className="mt-1 w-full rounded border p-2" data-testid="invoice-create-usage-unit" value={form.usageUnit} onChange={event => set({ usageUnit: event.target.value })}>
                   <option value="">Same as unit</option>
-                  <option value="oz">oz</option>
                   <option value="fl oz">fl oz</option>
+                  <option value="wt oz">wt oz</option>
+                  <option value="oz">oz (fluid)</option>
                   <option value="lb">lb</option>
                   <option value="gal">gal</option>
                 </select>
+                <span className="mt-1 block text-xs text-muted-foreground">1 gal = 128 fl oz. 16 wt oz = 1 lb. Stored oz stays a fluid ounce. Reorder and purchase size can be a fraction, such as 0.25 lb.</span>
               </label>
-              <label className="text-sm">Coverage (sq ft per purchase)<Input data-testid="invoice-create-coverage" type="number" value={form.coverageAmount} onChange={event => set({ coverageAmount: event.target.value })} /></label>
-              <label className="text-sm">Application rate<Input type="number" value={form.applicationRate} onChange={event => set({ applicationRate: event.target.value })} /></label>
+              <label className="text-sm">Coverage (sq ft per purchase)<Input data-testid="invoice-create-coverage" type="number" min={0} step="any" value={form.coverageAmount} onChange={event => set({ coverageAmount: event.target.value })} /></label>
+              <label className="text-sm">Application rate<Input type="number" min={0} step="any" value={form.applicationRate} onChange={event => set({ applicationRate: event.target.value })} /></label>
               <label className="text-sm">Rate unit
-                <select className="mt-1 w-full rounded border p-2" value={form.applicationRateUnit} onChange={event => set({ applicationRateUnit: event.target.value })}>
-                  <option value="oz">oz</option>
+                <select className="mt-1 w-full rounded border p-2" data-testid="invoice-create-rate-unit" value={form.applicationRateUnit} onChange={event => set({ applicationRateUnit: event.target.value })}>
                   <option value="fl oz">fl oz</option>
+                  <option value="wt oz">wt oz</option>
+                  <option value="oz">oz (fluid)</option>
                   <option value="lb">lb</option>
                 </select>
               </label>
               <label className="text-sm">Quantity<Input value="0" disabled /></label>
-              <label className="text-sm">Reorder at<Input type="number" value={form.reorderPoint} onChange={event => set({ reorderPoint: event.target.value })} /></label>
+              <label className="text-sm">Reorder at<Input data-testid="invoice-create-reorder" type="number" min={0} step="any" value={form.reorderPoint} onChange={event => set({ reorderPoint: event.target.value })} /></label>
               <label className="text-sm">Unit<Input value={form.unit} onChange={event => set({ unit: event.target.value })} /></label>
               <label className="text-sm">Length received (ft)<Input type="number" value={form.lengthReceived} onChange={event => set({ lengthReceived: event.target.value })} /></label>
               <label className="text-sm">Price per foot<Input type="number" value={form.pricePerFoot} onChange={event => set({ pricePerFoot: event.target.value })} /></label>

@@ -8,6 +8,7 @@ import { isMissingColumnError } from "./settingsFallback";
 import { JOB_BILLABLE_MINUTES_SQL } from "./jobBillableMinutes";
 import { CUSTOMER_TAG_SCHEMA_SQL } from "./customerTagSchema";
 import { PROPERTY_TAG_SCHEMA_SQL } from "./propertyTagSchema";
+import { CUSTOMER_VIEW_TRACKING_SQL } from "./customerViewTrackingSchema";
 
 export { isMissingColumnError };
 
@@ -281,6 +282,7 @@ const ADDITIVE_SETTINGS_SQL = [
   `CREATE INDEX IF NOT EXISTS staff_message_conversations_tenant_updated_idx ON staff_message_conversations (tenant_id, updated_at)`,
   `ALTER TABLE staff_messages ADD COLUMN IF NOT EXISTS conversation_id integer REFERENCES staff_message_conversations(id) ON DELETE CASCADE`,
   `CREATE INDEX IF NOT EXISTS staff_messages_tenant_conversation_id_desc_idx ON staff_messages (tenant_id, conversation_id, id DESC)`,
+  ...CUSTOMER_VIEW_TRACKING_SQL,
 ];
 
 export async function installAdditiveSettingsSchema(): Promise<void> {

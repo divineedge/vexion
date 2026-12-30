@@ -9,6 +9,7 @@ import { sendSms, type SmsProviderConfig } from "../lib/smsProvider";
 import { sendEmail, type EmailProviderConfig } from "../lib/emailProvider";
 import { listQuoCalls, getQuoCallById, verifyQuoSignature } from "../lib/quoClient";
 import { deliverMarketingMessage, parseScheduledFor } from "../lib/scheduledCustomerMessages";
+import { prepareTrackedEmail } from "../lib/customerViewTracking";
 
 const router: IRouter = Router();
 
@@ -27,6 +28,12 @@ function presentLog(log: typeof communicationsLogTable.$inferSelect, error?: str
     messageType: log.messageType,
     jobId: log.jobId ?? null,
     scheduledAt: log.scheduledAt ? log.scheduledAt.toISOString() : null,
+    openCount: log.openCount ?? 0,
+    firstOpenedAt: log.firstOpenedAt?.toISOString() ?? null,
+    lastOpenedAt: log.lastOpenedAt?.toISOString() ?? null,
+    clickCount: log.clickCount ?? 0,
+    firstClickedAt: log.firstClickedAt?.toISOString() ?? null,
+    lastClickedAt: log.lastClickedAt?.toISOString() ?? null,
     createdAt: log.createdAt.toISOString(),
     ...(error ? { error } : {}),
   };
@@ -144,25 +151,7 @@ router.post("/communications/send", async (req, res): Promise<void> => {
     return;
   }
 
-  let result;
-
-  if (channel === "sms") {
-    const smsConfig: SmsProviderConfig = {
-      platform: (tenant.phonePlatform as "openphone" | "grasshopper" | "twilio" | "quo" | null) ?? null,
-      config: (tenant.phonePlatformConfig as Record<string, string>) ?? {},
-      fromNumber: tenant.mainPhoneNumber ?? null,
-    };
-    result = await sendSms(smsConfig, toAddress, body,{tenantId});
-  } else {
-    const emailConfig: EmailProviderConfig = {
-      provider: (tenant.emailProvider as "smtp" | "sendgrid" | "mailgun" | "resend" | null) ?? null,
-      config: (tenant.emailProviderConfig as Record<string, string>) ?? {},
-      fromAddress: (tenant.emailProviderConfig as Record<string, string>)?.["fromAddress"] ?? null,
-    };
-    result = await sendEmail(emailConfig, toAddress, subject ?? "(no subject)", body);
-  }
-
-  const [log] = await db.insert(communicationsLogTable).values({
+  const [pending] = await db.insert(communicationsLogTable).values({
     tenantId,
     customerId,
     direction: "outbound",
@@ -171,13 +160,36 @@ router.post("/communications/send", async (req, res): Promise<void> => {
     toAddress,
     subject: subject ?? null,
     body,
-    status: result.success ? "sent" : "failed",
-    externalId: result.externalId ?? null,
+    status: "sending",
     messageType: "manual",
     jobId: jobId ?? null,
   }).returning();
 
-  res.status(result.success ? 201 : 500).json(presentLog(log, result.success ? undefined : result.error));
+  let result;
+  if (channel === "sms") {
+    const smsConfig: SmsProviderConfig = {
+      platform: (tenant.phonePlatform as "openphone" | "grasshopper" | "twilio" | "quo" | null) ?? null,
+      config: (tenant.phonePlatformConfig as Record<string, string>) ?? {},
+      fromNumber: tenant.mainPhoneNumber ?? null,
+    };
+    result = await sendSms(smsConfig, toAddress, body,{tenantId,customerId,communicationId:pending.id});
+  } else {
+    const emailConfig: EmailProviderConfig = {
+      provider: (tenant.emailProvider as "smtp" | "sendgrid" | "mailgun" | "resend" | null) ?? null,
+      config: (tenant.emailProviderConfig as Record<string, string>) ?? {},
+      fromAddress: (tenant.emailProviderConfig as Record<string, string>)?.["fromAddress"] ?? null,
+    };
+    const tracked = await prepareTrackedEmail({ body, tracking: { tenantId, customerId, communicationId: pending.id } });
+    result = await sendEmail(emailConfig, toAddress, subject ?? "(no subject)", tracked.body, tracked.html);
+  }
+
+  const [log] = await db.update(communicationsLogTable).set({
+    status: result.success ? "sent" : "failed",
+    externalId: result.externalId ?? null,
+    errorNote: result.success ? null : (result.error ?? null),
+  }).where(eq(communicationsLogTable.id, pending.id)).returning();
+
+  res.status(result.success ? 201 : 500).json(presentLog(log ?? pending, result.success ? undefined : result.error));
 });
 
 router.post("/communications/:id/cancel", async (req, res): Promise<void> => {
@@ -618,7 +630,7 @@ router.post("/jobs/:id/send-reminder", async (req, res): Promise<void> => {
       config: (tenant.phonePlatformConfig as Record<string, string>) ?? {},
       fromNumber: tenant.mainPhoneNumber ?? null,
     };
-    const r = await sendSms(smsConfig, customer.phone, smsBody);
+    const r = await sendSms(smsConfig, customer.phone, smsBody, { tenantId, customerId: customer.id });
     await db.insert(communicationsLogTable).values({
       tenantId,
       customerId: customer.id,
@@ -648,8 +660,7 @@ router.post("/jobs/:id/send-reminder", async (req, res): Promise<void> => {
       config: (tenant.emailProviderConfig as Record<string, string>) ?? {},
       fromAddress: (tenant.emailProviderConfig as Record<string, string>)?.["fromAddress"] ?? null,
     };
-    const r = await sendEmail(emailConfig, customer.email, subject, body);
-    await db.insert(communicationsLogTable).values({
+    const [pendingEmail] = await db.insert(communicationsLogTable).values({
       tenantId,
       customerId: customer.id,
       direction: "outbound",
@@ -657,11 +668,16 @@ router.post("/jobs/:id/send-reminder", async (req, res): Promise<void> => {
       toAddress: customer.email,
       subject,
       body,
-      status: r.success ? "sent" : "failed",
-      externalId: r.externalId ?? null,
+      status: "sending",
       messageType: "manual",
       jobId,
-    });
+    }).returning();
+    const tracked = await prepareTrackedEmail({ body, tracking: { tenantId, customerId: customer.id, communicationId: pendingEmail.id } });
+    const r = await sendEmail(emailConfig, customer.email, subject, tracked.body, tracked.html);
+    await db.update(communicationsLogTable).set({
+      status: r.success ? "sent" : "failed",
+      externalId: r.externalId ?? null,
+    }).where(eq(communicationsLogTable.id, pendingEmail.id));
     if (r.success) results.push("email");
   }
 

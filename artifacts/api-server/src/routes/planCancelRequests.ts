@@ -3,7 +3,6 @@ import { db, planCancelRequestsTable, customersTable, customerPlansTable, jobsTa
 import { eq, and, desc, inArray, isNotNull, isNull } from "drizzle-orm";
 import { getTenantId, getUserId } from "../lib/tenantHelper";
 import { isAdminRole } from "../lib/roles";
-import { sendEmail } from "../lib/emailProvider";
 import { logger } from "../lib/logger";
 
 const router: IRouter = Router();
@@ -155,7 +154,8 @@ router.post("/plan-cancel-requests/:id/approve", async (req, res): Promise<void>
         tenant?.name ?? "Your Service Provider",
       ].join("\n");
 
-      await sendEmail(providerConfig, customer.email, subject, body)
+      const { sendTrackedCustomerEmail } = await import("../lib/customerViewTracking");
+      await sendTrackedCustomerEmail(providerConfig, customer.email, subject, body, undefined, { tenantId, customerId: cancelReq.customerId, messageType: "plan_cancel" })
         .catch(err => logger.warn({ err, planId: cancelReq.planId }, "Plan cancellation notification email failed"));
     }
   } catch (err) {

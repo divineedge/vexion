@@ -93,6 +93,10 @@ export const invoicesTable = pgTable("invoices", {
    */
   dueAttentionHandledAt: timestamp("due_attention_handled_at", { withTimezone: true }),
   dueAttentionHandledByUserId: integer("due_attention_handled_by_user_id"),
+  /** Customer views of the public or portal invoice link. Staff previews and scanners are not counted. */
+  viewCount: integer("view_count").notNull().default(0),
+  firstViewedAt: timestamp("first_viewed_at", { withTimezone: true }),
+  lastViewedAt: timestamp("last_viewed_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 }, (table) => [

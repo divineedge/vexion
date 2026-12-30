@@ -87,3 +87,4 @@ export * from "./dashboardLayouts";
 export * from "./scheduleForecastViews";
 export * from "./whiteboard";
 export * from "./operatingSystem";
+export * from "./customerViewTracking";

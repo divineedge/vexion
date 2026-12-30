@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { DeliveryHistory } from '@/components/billing/DeliveryHistory';
+import { DocumentViewHistory, viewedLabel } from '@/components/billing/DocumentViewHistory';
 import { EstimateCustomerPicker } from '@/components/customer/EstimateCustomerPicker';
 import { WhoToCall } from '@/components/customer/BusinessContacts';
 import { serverErrorMessage } from '@/lib/serverError';
@@ -923,6 +924,7 @@ export default function EstimatesPage() {
                       <Badge className={`capitalize text-xs ${STATUS_COLORS[est.status] ?? ''}`} variant="outline" title={`Estimate status: ${est.status}`}>
                         {est.status}
                       </Badge>
+                      <span className="text-xs text-muted-foreground" data-testid={`estimate-viewed-${est.id}`}>{viewedLabel((est as any).viewCount, (est as any).lastViewedAt)}</span>
                       {est.status === 'sent' && (est as any).expiresAt && (() => {
                         const daysLeft = Math.ceil((new Date((est as any).expiresAt).getTime() - Date.now()) / 86400000);
                         if (daysLeft <= 0) return <Badge variant="outline" className="text-xs bg-red-50 text-red-700 border-red-300">Expired</Badge>;
@@ -2044,6 +2046,8 @@ export default function EstimatesPage() {
                   })()
                 )}
               </div>
+              <Separator className="my-6" />
+              <DocumentViewHistory type="estimate" id={selectedEstimate.id} />
               <Separator className="my-6" />
               <DeliveryHistory type="estimate" id={selectedEstimate.id} />
             </>

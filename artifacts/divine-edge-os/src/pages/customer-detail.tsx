@@ -2102,6 +2102,16 @@ export default function CustomerDetailPage() {
                           >
                             {msg.status === 'recorded' ? 'Not delivered' : msg.status === 'scheduled' ? 'Scheduled' : msg.status}
                           </Badge>
+                          {msg.direction === 'outbound' && msg.channel === 'email' && (
+                            <span className="text-[10px] text-muted-foreground" data-testid={`message-open-${msg.id}`}>
+                              {(msg as any).openCount ? `Opened ${(msg as any).openCount}×${(msg as any).lastOpenedAt ? ` · last ${new Date((msg as any).lastOpenedAt).toLocaleString()}` : ''}` : 'Not opened'}
+                            </span>
+                          )}
+                          {msg.direction === 'outbound' && (
+                            <span className="text-[10px] text-muted-foreground" data-testid={`message-click-${msg.id}`}>
+                              {(msg as any).clickCount ? `Link clicked ${(msg as any).clickCount}×${(msg as any).lastClickedAt ? ` · last ${new Date((msg as any).lastClickedAt).toLocaleString()}` : ''}` : 'No link clicks'}
+                            </span>
+                          )}
                           {msg.status === 'scheduled' && (
                             <Button
                               size="sm"

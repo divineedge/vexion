@@ -16,7 +16,8 @@ import {reminderActions} from "./documentReminderActions";
 import { logger } from "./logger";
 import { sendSms, type SmsProviderConfig } from "./smsProvider";
 import { companyDocumentLink } from "./documentLinks";
-import { sendEmail, applyTemplate, type EmailProviderConfig } from "./emailProvider";
+import { applyTemplate, type EmailProviderConfig } from "./emailProvider";
+import { sendTrackedCustomerEmail } from "./customerViewTracking";
 
 export interface ReminderRule {
   offsetDays: number;
@@ -177,12 +178,9 @@ export async function sendPaymentReminder(params: {
       config: (tenant.emailProviderConfig as Record<string, string>) ?? {},
       fromAddress: tenant.businessEmail ?? (tenant.emailProviderConfig as Record<string, string>)?.["fromAddress"] ?? null,
     };
-    const result = await sendEmail(emailProviderConfig, customer.email, subject, body);
-    await db.insert(communicationsLogTable).values({
-      tenantId: tenant.id, customerId: customer.id, direction: "outbound", channel: "email",
-      toAddress: customer.email, subject, body,
-      status: result.success ? "sent" : "failed", externalId: result.externalId ?? null,
-      messageType: "payment_reminder", jobId: invoice.jobId ?? null,
+    const result = await sendTrackedCustomerEmail(emailProviderConfig, customer.email, subject, body, undefined, {
+      tenantId: tenant.id, customerId: customer.id, messageType: "payment_reminder", jobId: invoice.jobId ?? null,
+      documentType: "invoice", documentId: invoice.id,
     });
     if (result.success) delivered = true;
     else logger.warn({ error: result.error, invoiceId: invoice.id }, "Payment reminder email failed");
@@ -201,7 +199,7 @@ export async function sendPaymentReminder(params: {
       config: (tenant.phonePlatformConfig as Record<string, string>) ?? {},
       fromNumber: tenant.mainPhoneNumber ?? null,
     };
-    const result = await sendSms(smsProviderConfig, customer.phone, smsBody);
+    const result = await sendSms(smsProviderConfig, customer.phone, smsBody, { tenantId: tenant.id, customerId: customer.id, documentType: "invoice", documentId: invoice.id });
     await db.insert(communicationsLogTable).values({
       tenantId: tenant.id, customerId: customer.id, direction: "outbound", channel: "sms",
       fromAddress: tenant.mainPhoneNumber ?? null, toAddress: customer.phone, body: smsBody,

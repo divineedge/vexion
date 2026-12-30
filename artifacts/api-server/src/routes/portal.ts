@@ -1,5 +1,6 @@
 import { acquisitionSettings, processAcquisitionRewards } from "../lib/acquisitionRewards";
 import { publicAppUrl } from "../lib/publicSite";
+import { recordDocumentView } from "../lib/customerViewTracking";
 import { displayedPortalAddress, tenantPortalHref } from "../lib/tenantPortalUrl";
 import { createCustomerPushRouter } from "../lib/customerPush";
 import { readEstimateDepositSettings, schedulePaymentConfigured } from "../lib/companyDepositRules";
@@ -1117,6 +1118,7 @@ router.get("/portal/invoices/:id", requirePortalAuth, async (req: any, res): Pro
     res.status(404).json({ error: "Invoice not found" });
     return;
   }
+  await recordDocumentView(req, { tenantId: portalTenantId, documentType: "invoice", documentId: invoice.id, customerId: portalCustomerId, source: "portal" });
 
   const [note, chemicalApplications, tenant] = await Promise.all([
     invoiceMeasurementNote(invoice),
@@ -1160,6 +1162,7 @@ router.get("/portal/invoices/:id/pdf", requirePortalAuth, async (req: any, res):
     res.status(404).json({ error: "Invoice not found" });
     return;
   }
+  await recordDocumentView(req, { tenantId: portalTenantId, documentType: "invoice", documentId: invoice.id, customerId: portalCustomerId, source: "portal_pdf" });
 
   const measured = await measuredPropertiesForInvoice(invoice);
   const companyName = tenant?.name ?? "Your Service Provider";
@@ -2360,6 +2363,7 @@ router.get("/portal/estimates/:id", requirePortalAuth, async (req: any, res): Pr
     .limit(1);
 
   if (!estimate) { res.status(404).json({ error: "Estimate not found" }); return; }
+  await recordDocumentView(req, { tenantId: portalTenantId, documentType: "estimate", documentId: estimate.id, customerId: portalCustomerId, source: "portal" });
   estimate = await estimatePaymentTerms(db, estimate);
 
   type RawItem = { id?: string; description?: string; qty?: number; quantity?: number; unitPrice?: number; markup?: number; discount?: number; isOptional?: boolean; optionalPitchLine?: string | null; acceptedByCustomer?: boolean; groupId?: string | null; kind?: string | null; unit?: string | null };

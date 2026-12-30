@@ -147,6 +147,9 @@ export function presentInvoice(invoice: typeof invoicesTable.$inferSelect, dolla
     dueDate: invoice.dueDate ? invoice.dueDate.toISOString() : null,
     status: invoice.status,
     jobId: invoice.jobId,
+    viewCount: invoice.viewCount ?? 0,
+    firstViewedAt: invoice.firstViewedAt ? invoice.firstViewedAt.toISOString() : null,
+    lastViewedAt: invoice.lastViewedAt ? invoice.lastViewedAt.toISOString() : null,
   };
   if (dollars) {
     data.lineItems = (Array.isArray(invoice.lineItems) ? invoice.lineItems : []).map(presentInvoiceLine);

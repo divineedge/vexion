@@ -333,9 +333,15 @@ async function estimateWork(tenantId: number, recordId: number, mode: "view" | "
   if (mode === "edit") return { ok: false, status: 403, error: "Choose estimate to create" };
   const [row] = await db.select({
     id: estimatesTable.id, status: estimatesTable.status, customerId: estimatesTable.customerId, total: estimatesTable.total,
+    viewCount: estimatesTable.viewCount, firstViewedAt: estimatesTable.firstViewedAt, lastViewedAt: estimatesTable.lastViewedAt,
   }).from(estimatesTable).where(and(eq(estimatesTable.id, recordId), eq(estimatesTable.tenantId, tenantId))).limit(1);
   if (!row) return { ok: false, status: 404, error: "Record not found" };
-  return { ok: true, data: dollars ? row : { id: row.id, status: row.status, customerId: row.customerId } };
+  const views = {
+    viewCount: row.viewCount ?? 0,
+    firstViewedAt: row.firstViewedAt?.toISOString() ?? null,
+    lastViewedAt: row.lastViewedAt?.toISOString() ?? null,
+  };
+  return { ok: true, data: dollars ? { ...row, ...views, firstViewedAt: views.firstViewedAt, lastViewedAt: views.lastViewedAt } : { id: row.id, status: row.status, customerId: row.customerId, ...views } };
 }
 
 async function campaignWork(tenantId: number, recordId: number, mode: "view" | "edit"): Promise<WorkResult> {
@@ -355,7 +361,14 @@ async function broadcastWork(tenantId: number, recordId: number, mode: "view" | 
     audience: broadcastsTable.audience,
   }).from(broadcastsTable).where(and(eq(broadcastsTable.id, recordId), eq(broadcastsTable.tenantId, tenantId))).limit(1);
   if (!broadcast) return { ok: false, status: 404, error: "Record not found" };
-  return { ok: true, data: presentBroadcast(broadcast) };
+  const engagement = await db.execute(sql`SELECT
+      COUNT(*) FILTER (WHERE c.open_count > 0)::int AS opened,
+      COUNT(*) FILTER (WHERE c.click_count > 0)::int AS clicked
+    FROM broadcast_recipients r
+    JOIN communications_log c ON c.tenant_id=r.tenant_id AND c.customer_id=r.customer_id AND c.direction='outbound'
+      AND c.created_at BETWEEN r.created_at - interval '5 minutes' AND r.created_at + interval '5 minutes'
+    WHERE r.tenant_id=${tenantId} AND r.broadcast_id=${recordId}`);
+  return { ok: true, data: { ...presentBroadcast(broadcast), openedCount: Number(engagement.rows[0]?.opened ?? 0), clickedCount: Number(engagement.rows[0]?.clicked ?? 0) } };
 }
 
 async function templateWork(tenantId: number, recordId: number, mode: "view" | "edit"): Promise<WorkResult> {

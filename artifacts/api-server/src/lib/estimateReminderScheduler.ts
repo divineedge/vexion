@@ -39,7 +39,7 @@ export async function processEstimateReminders(tenant:typeof tenantsTable.$infer
           await db.update(documentReminderStepsTable).set({emailState:result.success&&!result.devOnly?"accepted":result.devOnly||result.definitiveFailure?"failed":"uncertain",emailDeliveryId:result.deliveryId}).where(eq(documentReminderStepsTable.id,step.id));
         }else{
           if(!tenant.phonePlatform){await db.update(documentReminderStepsTable).set({smsState:"failed"}).where(eq(documentReminderStepsTable.id,step.id));continue;}
-          const result=await sendSms({platform:tenant.phonePlatform as SmsProviderConfig["platform"],config:tenant.phonePlatformConfig as Record<string,string>??{},fromNumber:tenant.mainPhoneNumber},customer.phone,body);
+          const result=await sendSms({platform:tenant.phonePlatform as SmsProviderConfig["platform"],config:tenant.phonePlatformConfig as Record<string,string>??{},fromNumber:tenant.mainPhoneNumber},customer.phone,body,{tenantId:tenant.id,customerId:customer.id,documentType:"estimate",documentId:estimate.id});
           await db.insert(communicationsLogTable).values({tenantId:tenant.id,customerId:customer.id,direction:"outbound",channel:"sms",toAddress:customer.phone,body,status:result.success?"sent":"failed",externalId:result.externalId??null,messageType:"estimate_reminder"});
           await db.update(documentReminderStepsTable).set({smsState:result.success?"accepted":"uncertain"}).where(eq(documentReminderStepsTable.id,step.id));
         }

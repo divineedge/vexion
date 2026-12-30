@@ -28,6 +28,14 @@ export const communicationsLogTable = pgTable("communications_log", {
   jobId: integer("job_id"),
   /** When set, a scheduled text or email waits until this time. */
   scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
+  /** Tracking image token for outbound customer email. Null when the send was not tracked. */
+  openToken: text("open_token"),
+  openCount: integer("open_count").notNull().default(0),
+  firstOpenedAt: timestamp("first_opened_at", { withTimezone: true }),
+  lastOpenedAt: timestamp("last_opened_at", { withTimezone: true }),
+  clickCount: integer("click_count").notNull().default(0),
+  firstClickedAt: timestamp("first_clicked_at", { withTimezone: true }),
+  lastClickedAt: timestamp("last_clicked_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

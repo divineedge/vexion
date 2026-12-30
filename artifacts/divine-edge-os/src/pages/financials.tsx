@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { catalogPriceForProperty } from '@/lib/pricingMatrix';
 import { WhoToCall } from '@/components/customer/BusinessContacts';
 import { DeliveryHistory } from '@/components/billing/DeliveryHistory';
+import { DocumentViewHistory, viewedLabel } from '@/components/billing/DocumentViewHistory';
 import { PaymentPolicyCard } from '@/components/billing/PaymentPolicyCard';
 import { BillingEmailDeliveries } from '@/components/financials/BillingEmailDeliveries';
 import { SendDocumentDialog, type DocumentLinkDetails } from '@/components/shared/SendDocumentDialog';
@@ -1467,7 +1468,7 @@ function EditInvoiceSheet({ invoiceId, onClose, onRestored, autoOpenSend }: { in
             )}
           </div>
         )}
-        {invoiceId != null && invoice && <div className="px-6 pb-6"><Separator className="my-4" /><DeliveryHistory type="invoice" id={invoiceId} /></div>}
+        {invoiceId != null && invoice && <div className="px-6 pb-6 space-y-4"><Separator className="my-4" /><DocumentViewHistory type="invoice" id={invoiceId} /><DeliveryHistory type="invoice" id={invoiceId} /></div>}
       </SheetContent>
       <Dialog open={paymentDialogOpen} onOpenChange={setPaymentDialogOpen}>
         <DialogContent>
@@ -1824,6 +1825,7 @@ export default function FinancialsPage() {
                     <TableHead>Customer</TableHead>
                     <TableHead>Line items</TableHead>
                     <TableHead>Status</TableHead>
+                    <TableHead>Viewed</TableHead>
                     <TableHead>Invoice Date</TableHead>
                     <TableHead>Due Date</TableHead>
                     <TableHead className="text-right">Total</TableHead>
@@ -1836,9 +1838,9 @@ export default function FinancialsPage() {
                 </TableHeader>
                 <TableBody>
                   {invoicesLoading ? (
-                    <TableRow><TableCell colSpan={12} className="text-center py-8 text-muted-foreground">Loading…</TableCell></TableRow>
+                    <TableRow><TableCell colSpan={13} className="text-center py-8 text-muted-foreground">Loading…</TableCell></TableRow>
                   ) : filteredInvoices.length === 0 ? (
-                    <TableRow><TableCell colSpan={12} className="text-center py-8 text-muted-foreground">No invoices found.</TableCell></TableRow>
+                    <TableRow><TableCell colSpan={13} className="text-center py-8 text-muted-foreground">No invoices found.</TableCell></TableRow>
                   ) : filteredInvoices.map(inv => {
                     const invAny = inv as any;
                     return (
@@ -1860,6 +1862,9 @@ export default function FinancialsPage() {
                         </TableCell>
                         <TableCell>
                           <Badge className={`${STATUS_COLORS[inv.status] ?? ''} border text-xs capitalize`}>{inv.status}</Badge>
+                        </TableCell>
+                        <TableCell className="text-xs text-muted-foreground" data-testid={`invoice-viewed-${inv.id}`}>
+                          {viewedLabel(invAny.viewCount, invAny.lastViewedAt)}
                         </TableCell>
                         <TableCell className="text-sm text-muted-foreground">
                           {invAny.invoiceDate ? new Date(invAny.invoiceDate).toLocaleDateString() : invAny.createdAt ? new Date(invAny.createdAt).toLocaleDateString() : '—'}

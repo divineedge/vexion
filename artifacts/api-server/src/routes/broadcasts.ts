@@ -352,10 +352,29 @@ router.get("/broadcasts/:id", async (req, res): Promise<void> => {
   res.json({
     ...formatBroadcast(row),
     message: row.providerState === "no_provider" ? emptyProviderMessage(row.channel === "sms" ? "sms" : "email") : null,
-    recipients: recipients.map(r => ({
-      ...r.recipient,
-      customerName: r.customerName ?? r.prospectiveName ?? "Unknown",
-      createdAt: r.recipient.createdAt.toISOString(),
+    recipients: await Promise.all(recipients.map(async r => {
+      let openCount = 0, lastOpenedAt: string | null = null, clickCount = 0, lastClickedAt: string | null = null;
+      if (r.recipient.customerId) {
+        const engagement = await db.execute(sql`SELECT open_count, last_opened_at, click_count, last_clicked_at
+          FROM communications_log
+          WHERE tenant_id=${tenantId} AND customer_id=${r.recipient.customerId} AND direction='outbound'
+            AND created_at BETWEEN ${r.recipient.createdAt.toISOString()}::timestamptz - interval '5 minutes'
+              AND ${r.recipient.createdAt.toISOString()}::timestamptz + interval '5 minutes'
+          ORDER BY id DESC LIMIT 1`);
+        const row = engagement.rows[0];
+        if (row) {
+          openCount = Number(row.open_count ?? 0);
+          lastOpenedAt = row.last_opened_at ? new Date(String(row.last_opened_at)).toISOString() : null;
+          clickCount = Number(row.click_count ?? 0);
+          lastClickedAt = row.last_clicked_at ? new Date(String(row.last_clicked_at)).toISOString() : null;
+        }
+      }
+      return {
+        ...r.recipient,
+        customerName: r.customerName ?? r.prospectiveName ?? "Unknown",
+        createdAt: r.recipient.createdAt.toISOString(),
+        openCount, lastOpenedAt, clickCount, lastClickedAt,
+      };
     })),
   });
 });

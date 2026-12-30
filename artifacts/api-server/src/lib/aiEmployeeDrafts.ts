@@ -20,6 +20,12 @@ import {
 } from "@workspace/db";
 import { applyCatalogChange, buildCatalogDraft, isCatalogArea } from "./aiEmployeeCatalog";
 import { applyReviewUpdates, reviewEditChange } from "./customerReviews";
+import {
+  applyCustomerChange,
+  customerChangeFromPayload,
+  customerChangePayload,
+  readCustomerChange,
+} from "./aiCustomerRecord";
 import { applyPropertyMeasurements, buildPropertyMeasurementSave, measurementsFromDraftPayload } from "./propertyMeasurementsAi";
 import { logger } from "./logger";
 
@@ -227,6 +233,9 @@ export async function buildDraftPayload(
         physicalState: text(input.physicalState, 40),
         physicalZip: text(input.physicalZip, 20),
         customerType: text(input.customerType, 80),
+        secondaryPhone: text(input.secondaryPhone, 40),
+        referralSource: text(input.referralSource, 80),
+        tags: Array.isArray(input.tags) ? input.tags.filter((tag) => typeof tag === "string") : undefined,
         recordKind: kind === "lead" ? "lead" : "customer",
       },
     };
@@ -305,9 +314,9 @@ export async function buildDraftPayload(
   }
   if (kind === "customer_update") {
     const customerId = recordId ?? id(input.customerId);
-    const company = text(input.company, 120);
     if (!customerId) return { ok: false, status: 400, error: "recordId is required" };
-    if (!company) return { ok: false, status: 400, error: "company is required" };
+    const picked = await readCustomerChange(tenantId, customerId, input);
+    if (!picked.ok) return picked;
     const [customer] = await db.select({
       id: customersTable.id, name: customersTable.name, company: customersTable.company,
     }).from(customersTable).where(and(eq(customersTable.id, customerId), eq(customersTable.tenantId, tenantId))).limit(1);
@@ -315,7 +324,11 @@ export async function buildDraftPayload(
     return {
       ok: true,
       targetId: customer.id,
-      payload: { customerId: customer.id, name: customer.name, company, previousCompany: customer.company },
+      payload: {
+        ...customerChangePayload(customer.id, picked.change),
+        name: typeof picked.change.updates.name === "string" ? picked.change.updates.name : customer.name,
+        previousCompany: customer.company,
+      },
     };
   }
   if (kind === "job_update") {
@@ -499,6 +512,9 @@ async function promote(
       physicalState: typeof payload.physicalState === "string" ? payload.physicalState : null,
       physicalZip: typeof payload.physicalZip === "string" ? payload.physicalZip : null,
       customerType: typeof payload.customerType === "string" ? payload.customerType : null,
+      secondaryPhone: typeof payload.secondaryPhone === "string" ? payload.secondaryPhone : null,
+      referralSource: typeof payload.referralSource === "string" ? payload.referralSource : null,
+      tags: Array.isArray(payload.tags) ? payload.tags.filter((tag): tag is string => typeof tag === "string") : [],
       recordKind: kind === "lead" ? "lead" : "customer",
     }).returning({ id: customersTable.id });
     return created.id;
@@ -596,13 +612,15 @@ async function promote(
   }
   if (kind === "customer_update") {
     const customerId = targetId ?? id(payload.customerId);
-    const company = text(payload.company, 120);
-    if (!customerId || !company) throw new Error("Customer draft is incomplete");
-    const [updated] = await db.update(customersTable).set({ company }).where(and(
-      eq(customersTable.id, customerId), eq(customersTable.tenantId, tenantId),
-    )).returning({ id: customersTable.id });
-    if (!updated) throw new Error("Customer not found");
-    return updated.id;
+    if (!customerId) throw new Error("Customer draft is incomplete");
+    const change = customerChangeFromPayload(payload);
+    if (Object.keys(change.updates).length === 0 && !change.contacts && !change.staffNote) {
+      const company = text(payload.company, 120);
+      if (!company) throw new Error("Customer draft is incomplete");
+      change.updates.company = company;
+    }
+    await applyCustomerChange(tenantId, customerId, employeeId, change);
+    return customerId;
   }
   if (kind === "job_update") {
     const jobId = targetId ?? id(payload.jobId);

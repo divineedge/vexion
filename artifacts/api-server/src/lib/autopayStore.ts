@@ -1,5 +1,14 @@
 import { pool } from "@workspace/db";
-import { AUTOPAY_AGREEMENT_VERSION, bankDiscountLabel, buildAutopayWording, type AutopayWordingInput } from "./autopayConsent";
+import {
+  AUTOPAY_PLACEHOLDERS,
+  DEFAULT_AUTOPAY_TEMPLATE,
+  agreementVersionLabel,
+  bankDiscountLabel,
+  buildAutopayWording,
+  placeholderValues,
+  renderAutopayTemplate,
+  type AutopayWordingInput,
+} from "./autopayConsent";
 import { activeHostedProcessor, loadProcessor } from "./paymentProcessors/registry";
 import type { MethodType, ProcessorId } from "./paymentProcessors/types";
 
@@ -116,6 +125,7 @@ export async function recordConsent(input: {
   ipAddress: string | null;
   signature?: string | null;
   methodPreference: MethodType;
+  agreementVersion: string;
 }): Promise<void> {
   await pool.query(
     `INSERT INTO customer_autopay_consents (
@@ -123,7 +133,7 @@ export async function recordConsent(input: {
     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
     [
       input.tenantId, input.customerId, input.estimateId ?? null, input.planName, input.frequency, input.amountText,
-      input.wording, AUTOPAY_AGREEMENT_VERSION, input.ipAddress, input.signature ?? null, input.methodPreference,
+      input.wording, input.agreementVersion, input.ipAddress, input.signature ?? null, input.methodPreference,
     ],
   );
   await pool.query(
@@ -183,6 +193,63 @@ export async function markAutopayFailed(tenantId: number, customerId: number): P
   await appendChange({ tenantId, customerId, action: "failed_charge", actor: "system" });
 }
 
+export async function loadAgreement(tenantId: number): Promise<{ template: string; version: number; isDefault: boolean }> {
+  const result = await pool.query<{ template: string; version: number }>(
+    `SELECT template, version FROM tenant_autopay_agreements WHERE tenant_id = $1`,
+    [tenantId],
+  ).catch(() => ({ rows: [] as Array<{ template: string; version: number }> }));
+  const row = result.rows[0];
+  if (!row?.template?.trim()) return { template: DEFAULT_AUTOPAY_TEMPLATE, version: 1, isDefault: true };
+  return { template: row.template, version: Number(row.version) || 1, isDefault: row.template === DEFAULT_AUTOPAY_TEMPLATE };
+}
+
+export async function saveAgreement(tenantId: number, template: string, userId: number | null): Promise<{ template: string; version: number; isDefault: boolean }> {
+  const next = template.trim();
+  if (!next) throw Object.assign(new Error("Authorization wording is required"), { status: 400 });
+  if (next.length > 4000) throw Object.assign(new Error("Authorization wording must be 4,000 characters or fewer"), { status: 400 });
+  const current = await loadAgreement(tenantId);
+  if (current.template === next) return current;
+  const existing = await pool.query<{ version: number }>(`SELECT version FROM tenant_autopay_agreements WHERE tenant_id = $1`, [tenantId]);
+  const nextVersion = existing.rows[0] ? Number(existing.rows[0].version) + 1 : 2;
+  await pool.query(
+    `INSERT INTO tenant_autopay_agreements (tenant_id, template, version, updated_at, updated_by)
+     VALUES ($1,$2,$3, now(), $4)
+     ON CONFLICT (tenant_id) DO UPDATE SET template = EXCLUDED.template, version = EXCLUDED.version, updated_at = now(), updated_by = EXCLUDED.updated_by`,
+    [tenantId, next, nextVersion, userId],
+  );
+  return loadAgreement(tenantId);
+}
+
+export async function resetAgreement(tenantId: number, userId: number | null): Promise<{ template: string; version: number; isDefault: boolean }> {
+  return saveAgreement(tenantId, DEFAULT_AUTOPAY_TEMPLATE, userId);
+}
+
+export function agreementEditorView(agreement: { template: string; version: number; isDefault: boolean }, preview: string) {
+  return {
+    template: agreement.template,
+    defaultTemplate: DEFAULT_AUTOPAY_TEMPLATE,
+    placeholders: [...AUTOPAY_PLACEHOLDERS],
+    version: agreementVersionLabel(agreement.version),
+    isDefault: agreement.isDefault,
+    preview,
+  };
+}
+
+export async function previewAgreement(tenantId: number, template: string, businessName: string): Promise<string> {
+  const hosted = await activeHostedProcessor(tenantId);
+  const stripe = await loadProcessor(tenantId, "stripe");
+  const discountSource = hosted ?? stripe;
+  const bankDiscountText = bankDiscountLabel(discountSource?.bankDiscountType, discountSource?.bankDiscountAmount);
+  return renderAutopayTemplate(template.trim() || DEFAULT_AUTOPAY_TEMPLATE, placeholderValues({
+    businessName,
+    planOrService: "Weekly mowing",
+    amountText: "$80.00 for this quote, then each invoice for the accepted work",
+    frequency: "when an invoice is due, or as a prepay at acceptance",
+    methodPreference: "bank",
+    bankDiscountText,
+  }));
+}
+
 export async function wordingForTenant(tenantId: number, details: Omit<AutopayWordingInput, "businessName" | "bankDiscountText"> & { businessName: string }): Promise<{
   wording: string;
   version: string;
@@ -195,9 +262,10 @@ export async function wordingForTenant(tenantId: number, details: Omit<AutopayWo
   const discountSource = hosted ?? stripe;
   const bankDiscountText = bankDiscountLabel(discountSource?.bankDiscountType, discountSource?.bankDiscountAmount);
   const preferredMethod = discountSource?.preferredMethod ?? "bank";
+  const agreement = await loadAgreement(tenantId);
   return {
-    wording: buildAutopayWording({ ...details, methodPreference: details.methodPreference || preferredMethod, bankDiscountText }),
-    version: AUTOPAY_AGREEMENT_VERSION,
+    wording: buildAutopayWording({ ...details, methodPreference: details.methodPreference || preferredMethod, bankDiscountText }, agreement.template),
+    version: agreementVersionLabel(agreement.version),
     processor: hosted?.processor ?? "stripe",
     bankDiscountText,
     preferredMethod,
@@ -206,5 +274,6 @@ export async function wordingForTenant(tenantId: number, details: Omit<AutopayWo
 
 export async function requireMatchingConsent(tenantId: number, customerId: number, wording: string): Promise<boolean> {
   const latest = await latestConsent(tenantId, customerId);
-  return Boolean(latest && latest.wording === wording && latest.agreement_version === AUTOPAY_AGREEMENT_VERSION);
+  const agreement = await loadAgreement(tenantId);
+  return Boolean(latest && latest.wording === wording && latest.agreement_version === agreementVersionLabel(agreement.version));
 }

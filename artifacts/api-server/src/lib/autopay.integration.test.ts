@@ -137,6 +137,43 @@ describe.skipIf(!RUN)("autopay consent, processors, and isolation", () => {
     expect(verifySquareWebhook({ webhookSignatureKey: "sig-key" }, squareBody, { "x-square-hmacsha256-signature": squareSig }, url)).toBe(true);
   });
 
+  it("lets a company edit the authorization, bumps the version, and keeps past wording", async () => {
+    const before = await request(app).get(`/public/estimates/${token}/autopay`);
+    expect(before.body.version).toBe("autopay-v1");
+    const original = before.body.wording as string;
+    const loaded = await request(app).get("/autopay-agreement").set("x-tenant", String(tenantA)).set("x-user", String(ownerA));
+    expect(loaded.status).toBe(200);
+    expect(loaded.body.template).toContain("{{plan}}");
+    expect(loaded.body.template).toContain("{{company}}");
+    expect(loaded.body.preview).toContain("Weekly mowing");
+    const other = await request(app).get("/autopay-agreement").set("x-tenant", String(tenantB)).set("x-user", String(ownerB));
+    expect(other.body.version).toBe("autopay-v1");
+    const custom = "I authorize {{company}} to charge {{method}} for {{plan}}. Amount {{amount}}. Frequency {{frequency}}. {{bankDiscount}} Cancel in the portal.";
+    const preview = await request(app).post("/autopay-agreement/preview").set("x-tenant", String(tenantA)).set("x-user", String(ownerA)).send({ template: custom });
+    expect(preview.body.preview).toContain("Autopay A");
+    expect(preview.body.preview).toContain("card or bank account");
+    const saved = await request(app).put("/autopay-agreement").set("x-tenant", String(tenantA)).set("x-user", String(ownerA)).send({ template: custom });
+    expect(saved.status).toBe(200);
+    expect(saved.body.version).toBe("autopay-v2");
+    const after = await request(app).get(`/public/estimates/${token}/autopay`);
+    expect(after.body.version).toBe("autopay-v2");
+    expect(after.body.wording).toContain("Cancel in the portal.");
+    expect(after.body.wording).not.toBe(original);
+    const kept = await pool.query<{ wording: string; agreement_version: string }>(
+      `SELECT wording, agreement_version FROM customer_autopay_consents WHERE tenant_id = $1 ORDER BY id ASC LIMIT 1`,
+      [tenantA],
+    );
+    expect(kept.rows[0]?.wording).toBe(original);
+    expect(kept.rows[0]?.agreement_version).toBe("autopay-v1");
+    const stillOther = await request(app).get("/autopay-agreement").set("x-tenant", String(tenantB)).set("x-user", String(ownerB));
+    expect(stillOther.body.template).toBe(loaded.body.defaultTemplate);
+    const reset = await request(app).post("/autopay-agreement/reset").set("x-tenant", String(tenantA)).set("x-user", String(ownerA));
+    expect(reset.body.version).toBe("autopay-v3");
+    expect(reset.body.isDefault).toBe(true);
+    const restored = await request(app).get(`/public/estimates/${token}/autopay`);
+    expect(restored.body.wording).toBe(original);
+  });
+
   it("never presents processor tokens on the bookkeeper view", async () => {
     const view = presentAutopay(await readCustomerAutopay(tenantA, customerA));
     expect(view).not.toHaveProperty("processorPaymentToken");

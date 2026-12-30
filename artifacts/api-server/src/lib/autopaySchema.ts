@@ -75,6 +75,13 @@ export const AUTOPAY_SCHEMA_SQL = [
     completed_at timestamptz
   )`,
   `CREATE INDEX IF NOT EXISTS payment_checkout_sessions_tenant_idx ON payment_checkout_sessions (tenant_id, customer_id, created_at DESC)`,
+  `CREATE TABLE IF NOT EXISTS tenant_autopay_agreements (
+    tenant_id integer PRIMARY KEY REFERENCES tenants(id),
+    template text NOT NULL,
+    version integer NOT NULL DEFAULT 1,
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    updated_by integer
+  )`,
 ];
 
 const APPEND_ONLY_SQL = `

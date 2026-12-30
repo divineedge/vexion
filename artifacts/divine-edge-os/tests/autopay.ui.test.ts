@@ -7,6 +7,7 @@ const settings = readFileSync(new URL("../src/pages/settings.tsx", import.meta.u
 const customer = readFileSync(new URL("../src/pages/customer-detail.tsx", import.meta.url), "utf8");
 const examples = readFileSync(new URL("../src/components/settings/AiEmployeeCredentials.tsx", import.meta.url), "utf8");
 const processors = readFileSync(new URL("../src/components/billing/PaymentProcessorSettings.tsx", import.meta.url), "utf8");
+const agreement = readFileSync(new URL("../src/components/billing/AutopayAgreementEditor.tsx", import.meta.url), "utf8");
 
 describe("autopay office screens", () => {
   it("requires the authorization checkbox before autopay or prepay", () => {
@@ -27,6 +28,15 @@ describe("autopay office screens", () => {
   it("shows autopay fields on the customer profile", () => {
     expect(customer).toContain("Autopay on file");
     expect(customer).toContain("Autopay consent date");
+  });
+
+  it("lets each company edit, preview, and reset the autopay authorization", () => {
+    expect(settings).toContain("AutopayAgreementEditor");
+    expect(agreement).toContain("textarea-autopay-agreement");
+    expect(agreement).toContain("button-preview-autopay-agreement");
+    expect(agreement).toContain("button-reset-autopay-agreement");
+    expect(agreement).toContain("{{plan}}");
+    expect(agreement).toContain("{{bankDiscount}}");
   });
 
   it("shows autopay API examples next to the bot address", () => {

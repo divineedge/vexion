@@ -3241,6 +3241,7 @@ router.post("/portal/me/autopay/consent", requirePortalAuth, async (req: any, re
     frequency: "when an invoice is due, or when you prepay",
     amountText: "each invoice amount, or the prepaid amount shown at checkout",
     wording: wording.wording,
+    agreementVersion: wording.version,
     ipAddress: clientIp(req),
     signature: typeof req.body?.signature === "string" ? req.body.signature.slice(0, 200) : null,
     methodPreference,

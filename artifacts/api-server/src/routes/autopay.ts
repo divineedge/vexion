@@ -5,13 +5,18 @@ import { getTenantId, getUserId } from "../lib/tenantHelper";
 import { isAdminRole, isOwnerRole } from "../lib/roles";
 import { clientIp, last4Only } from "../lib/autopayConsent";
 import {
+  agreementEditorView,
   appendChange,
   cancelAutopay,
   listAutopayChanges,
+  loadAgreement,
   presentAutopay,
+  previewAgreement,
   readCustomerAutopay,
   recordConsent,
   requireMatchingConsent,
+  resetAgreement,
+  saveAgreement,
   saveAutopayMethod,
   wordingForTenant,
 } from "../lib/autopayStore";
@@ -100,6 +105,48 @@ router.put("/payment-processors/:processor", async (req, res): Promise<void> => 
   res.json(publicProcessorView(await loadProcessor(tenantId, processor), processor, tenant.rows[0]?.stripe_enabled === true));
 });
 
+async function agreementBusinessName(tenantId: number): Promise<string> {
+  return (await pool.query<{ name: string }>(`SELECT name FROM tenants WHERE id = $1`, [tenantId])).rows[0]?.name ?? "the business";
+}
+
+router.get("/autopay-agreement", async (req, res): Promise<void> => {
+  const tenantId = getTenantId(req);
+  if (!await isAdminRole(tenantId, getUserId(req))) { res.status(403).json({ error: "Office access required" }); return; }
+  const agreement = await loadAgreement(tenantId);
+  const preview = await previewAgreement(tenantId, agreement.template, await agreementBusinessName(tenantId));
+  res.json(agreementEditorView(agreement, preview));
+});
+
+router.post("/autopay-agreement/preview", async (req, res): Promise<void> => {
+  const tenantId = getTenantId(req);
+  if (!await isAdminRole(tenantId, getUserId(req))) { res.status(403).json({ error: "Office access required" }); return; }
+  const template = typeof req.body?.template === "string" ? req.body.template : "";
+  res.json({ preview: await previewAgreement(tenantId, template, await agreementBusinessName(tenantId)) });
+});
+
+router.put("/autopay-agreement", async (req, res): Promise<void> => {
+  const tenantId = getTenantId(req);
+  const userId = getUserId(req);
+  if (!await isAdminRole(tenantId, userId)) { res.status(403).json({ error: "Office access required" }); return; }
+  try {
+    const agreement = await saveAgreement(tenantId, typeof req.body?.template === "string" ? req.body.template : "", userId);
+    const preview = await previewAgreement(tenantId, agreement.template, await agreementBusinessName(tenantId));
+    res.json(agreementEditorView(agreement, preview));
+  } catch (error) {
+    const status = (error as { status?: number }).status ?? 500;
+    res.status(status).json({ error: error instanceof Error ? error.message : "Could not save authorization wording" });
+  }
+});
+
+router.post("/autopay-agreement/reset", async (req, res): Promise<void> => {
+  const tenantId = getTenantId(req);
+  const userId = getUserId(req);
+  if (!await isAdminRole(tenantId, userId)) { res.status(403).json({ error: "Office access required" }); return; }
+  const agreement = await resetAgreement(tenantId, userId);
+  const preview = await previewAgreement(tenantId, agreement.template, await agreementBusinessName(tenantId));
+  res.json(agreementEditorView(agreement, preview));
+});
+
 router.get("/customers/:id/autopay", async (req, res): Promise<void> => {
   const tenantId = getTenantId(req);
   const id = Number(req.params.id);
@@ -173,6 +220,7 @@ router.post("/public/estimates/:token/autopay-consent", async (req, res): Promis
     frequency: "when an invoice is due, or as a prepay at acceptance",
     amountText,
     wording: wording.wording,
+    agreementVersion: wording.version,
     ipAddress: clientIp(req),
     signature: typeof req.body?.signature === "string" ? req.body.signature.slice(0, 200) : null,
     methodPreference,

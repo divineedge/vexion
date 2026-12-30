@@ -94,6 +94,7 @@ function BotAddress() {
         <Button type="button" variant="outline" onClick={() => { void copy(); }}>Copy</Button>
       </div>
       <p className="text-xs text-muted-foreground">Give this address to the bot with the API code and access code. Use {address}/me and {address}/work.</p>
+      <DraftExamples address={address} />
       <StaffMessageExamples address={address} />
       <CustomerReviewExamples address={address} />
       <JobsVisitsExamples address={address} />
@@ -131,6 +132,44 @@ function InventoryCoverageExamples({ address }: { address: string }) {
         1 gal = 128 fl oz. Pounds are not converted to gallons or ounces. Draft write waits for approval.
         A plain inventory or chemicals list returns every item for this business. Send page or limit only when you want one page; the reply then includes total and nextPage.
         Estimate uses the property lawn size from quoting measurements. Tax-inclusive unit cost stays off unless Include dollar amounts is on.
+      </p>
+      {examples.map((example) => (
+        <div key={example.label} className="space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <Label className="text-xs">{example.label}</Label>
+            <Button type="button" variant="outline" size="sm" onClick={() => { void copy(example.body, example.label); }}>Copy</Button>
+          </div>
+          <pre className="overflow-x-auto rounded bg-muted p-2 font-mono text-[11px] leading-4">{example.body}</pre>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function DraftExamples({ address }: { address: string }) {
+  const examples = [
+    { label: 'List own drafts', body: '{"area":"drafts","mode":"view"}' },
+    { label: 'List pending drafts', body: '{"area":"drafts","mode":"view","change":{"status":"pending"}}' },
+    { label: 'List approved drafts', body: '{"area":"drafts","mode":"view","change":{"status":"approved"}}' },
+    { label: 'List rejected drafts', body: '{"area":"drafts","mode":"view","change":{"status":"rejected"}}' },
+    { label: 'Look up one draft status', body: '{"area":"drafts","mode":"view","recordId":12}' },
+    { label: 'Withdraw a pending draft', body: '{"area":"drafts","mode":"edit","recordId":12,"change":{"action":"withdraw"}}' },
+  ];
+  const copy = async (value: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success(`${label} copied`);
+    } catch {
+      toast.error('Could not copy');
+    }
+  };
+  return (
+    <div className="space-y-2 rounded-md border p-2" data-testid="ai-employee-draft-examples">
+      <p className="text-xs text-muted-foreground">
+        Drafts need this employee's API code and access code. No extra page grant. POST {address}/work with Authorization Bearer API code and header x-access-code.
+        The employee sees only its own drafts. Status can be pending, approved, rejected, or withdrawn.
+        GET {address}/drafts?status=pending and GET {address}/drafts/12 look up the same status.
+        Withdraw or delete only while pending. That never applies the change. Replace recordId with the draft id.
       </p>
       {examples.map((example) => (
         <div key={example.label} className="space-y-1">

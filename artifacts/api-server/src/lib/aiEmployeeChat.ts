@@ -15,6 +15,7 @@ import {
 } from "@workspace/db";
 import { aiEmployeeMay, reportAmountsOn } from "./aiEmployeeAccess";
 import { CATALOG_AREAS, listCatalog } from "./aiEmployeeCatalog";
+import { listEmployeeDrafts } from "./aiEmployeeDrafts";
 
 /** Read-only answers about the areas this employee can view. No keys, no source, no writes. */
 export async function chatContext(input: {
@@ -130,6 +131,16 @@ export async function chatContext(input: {
     if (aiEmployeeMay(input.grants, area, "view")) {
       context[area] = await listCatalog(input.tenantId, area, { reportAmounts: dollars, employeeId: input.employeeId });
     }
+  }
+  if (input.employeeId) {
+    const drafts = await listEmployeeDrafts(input.tenantId, input.employeeId);
+    context.drafts = drafts.map((draft) => ({
+      id: draft.id,
+      kind: draft.kind,
+      status: draft.status,
+      createdAt: draft.createdAt,
+      liveId: draft.liveId,
+    }));
   }
   if (Object.keys(context).length === 0) {
     context.note = "This AI employee cannot view any granted area yet.";

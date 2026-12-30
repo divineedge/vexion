@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { and, desc, eq } from "drizzle-orm";
 import {
+  activityLogTable,
   aiEmployeeDraftsTable,
   aiEmployeeSettingsTable,
   customersTable,
@@ -20,6 +21,10 @@ import {
 import { applyCatalogChange, buildCatalogDraft, isCatalogArea } from "./aiEmployeeCatalog";
 import { applyReviewUpdates, reviewEditChange } from "./customerReviews";
 import { applyPropertyMeasurements, buildPropertyMeasurementSave, measurementsFromDraftPayload } from "./propertyMeasurementsAi";
+import { logger } from "./logger";
+
+export const EMPLOYEE_DRAFT_STATUSES = ["pending", "approved", "rejected", "withdrawn"] as const;
+export type EmployeeDraftStatus = (typeof EMPLOYEE_DRAFT_STATUSES)[number];
 
 export const DRAFT_KINDS = [
   "customer",
@@ -112,6 +117,79 @@ export async function listDrafts(tenantId: number, status = "pending"): Promise<
     eq(aiEmployeeDraftsTable.status, status),
   )).orderBy(desc(aiEmployeeDraftsTable.createdAt));
   return rows.map(present);
+}
+
+export function isEmployeeDraftStatus(value: string): value is EmployeeDraftStatus {
+  return (EMPLOYEE_DRAFT_STATUSES as readonly string[]).includes(value);
+}
+
+/** Own drafts only. Status may be pending, approved, rejected, or withdrawn. */
+export async function listEmployeeDrafts(
+  tenantId: number,
+  employeeId: number,
+  status?: string,
+): Promise<DraftRecord[]> {
+  if (status !== undefined && status !== "" && !isEmployeeDraftStatus(status)) {
+    throw Object.assign(new Error("Choose pending, approved, rejected, or withdrawn"), { status: 400 });
+  }
+  const rows = await db.select().from(aiEmployeeDraftsTable).where(and(
+    eq(aiEmployeeDraftsTable.tenantId, tenantId),
+    eq(aiEmployeeDraftsTable.employeeId, employeeId),
+    ...(status ? [eq(aiEmployeeDraftsTable.status, status)] : []),
+  )).orderBy(desc(aiEmployeeDraftsTable.createdAt));
+  return rows.map(present);
+}
+
+export async function getEmployeeDraft(tenantId: number, employeeId: number, draftId: number): Promise<DraftRecord> {
+  const [row] = await db.select().from(aiEmployeeDraftsTable).where(and(
+    eq(aiEmployeeDraftsTable.id, draftId),
+    eq(aiEmployeeDraftsTable.tenantId, tenantId),
+    eq(aiEmployeeDraftsTable.employeeId, employeeId),
+  )).limit(1);
+  if (!row) throw Object.assign(new Error("Draft not found"), { status: 404 });
+  return present(row);
+}
+
+async function missingOrReviewed(tenantId: number, draftId: number, employeeId?: number): Promise<never> {
+  const [row] = await db.select({
+    id: aiEmployeeDraftsTable.id,
+    employeeId: aiEmployeeDraftsTable.employeeId,
+    status: aiEmployeeDraftsTable.status,
+  }).from(aiEmployeeDraftsTable).where(and(
+    eq(aiEmployeeDraftsTable.id, draftId),
+    eq(aiEmployeeDraftsTable.tenantId, tenantId),
+  )).limit(1);
+  if (!row || (employeeId !== undefined && row.employeeId !== employeeId)) {
+    throw Object.assign(new Error("Draft not found"), { status: 404 });
+  }
+  throw Object.assign(new Error("Draft is already reviewed"), { status: 409 });
+}
+
+/**
+ * Withdraw one pending draft owned by this employee.
+ * The live record is never written. Approval that already claimed the draft wins.
+ */
+export async function withdrawEmployeeDraft(tenantId: number, employeeId: number, draftId: number): Promise<DraftRecord> {
+  const [updated] = await db.update(aiEmployeeDraftsTable).set({
+    status: "withdrawn",
+    reviewedAt: new Date(),
+    reviewedByUserId: employeeId,
+  }).where(and(
+    eq(aiEmployeeDraftsTable.id, draftId),
+    eq(aiEmployeeDraftsTable.tenantId, tenantId),
+    eq(aiEmployeeDraftsTable.employeeId, employeeId),
+    eq(aiEmployeeDraftsTable.status, "pending"),
+  )).returning();
+  if (!updated) await missingOrReviewed(tenantId, draftId, employeeId);
+  await db.insert(activityLogTable).values({
+    tenantId,
+    userId: employeeId,
+    type: "ai_draft_withdrawn",
+    message: `AI employee withdrew pending draft ${draftId}`,
+    entityId: draftId,
+  });
+  logger.info({ tenantId, employeeId, draftId, status: "withdrawn" }, "ai employee draft withdrawn");
+  return present(updated);
 }
 
 async function liveCustomer(tenantId: number, customerId: number) {
@@ -691,15 +769,33 @@ export async function saveDraft(input: {
 }
 
 export async function approveDraft(tenantId: number, draftId: number, reviewerId: number): Promise<DraftRecord> {
-  const [row] = await db.select().from(aiEmployeeDraftsTable).where(and(
-    eq(aiEmployeeDraftsTable.id, draftId), eq(aiEmployeeDraftsTable.tenantId, tenantId),
-  )).limit(1);
-  if (!row) throw Object.assign(new Error("Draft not found"), { status: 404 });
-  if (row.status !== "pending") throw Object.assign(new Error("Draft is already reviewed"), { status: 409 });
-  const liveId = await promote(tenantId, row.kind as DraftKind, (row.payload ?? {}) as Record<string, unknown>, row.targetId, row.employeeId);
+  const [claimed] = await db.update(aiEmployeeDraftsTable).set({
+    status: "approving",
+  }).where(and(
+    eq(aiEmployeeDraftsTable.id, draftId),
+    eq(aiEmployeeDraftsTable.tenantId, tenantId),
+    eq(aiEmployeeDraftsTable.status, "pending"),
+  )).returning();
+  if (!claimed) await missingOrReviewed(tenantId, draftId);
+  let liveId: number;
+  try {
+    liveId = await promote(tenantId, claimed.kind as DraftKind, (claimed.payload ?? {}) as Record<string, unknown>, claimed.targetId, claimed.employeeId);
+  } catch (error) {
+    await db.update(aiEmployeeDraftsTable).set({ status: "pending" }).where(and(
+      eq(aiEmployeeDraftsTable.id, draftId),
+      eq(aiEmployeeDraftsTable.tenantId, tenantId),
+      eq(aiEmployeeDraftsTable.status, "approving"),
+    ));
+    throw error;
+  }
   const [updated] = await db.update(aiEmployeeDraftsTable).set({
     status: "approved", liveId, reviewedAt: new Date(), reviewedByUserId: reviewerId,
-  }).where(and(eq(aiEmployeeDraftsTable.id, draftId), eq(aiEmployeeDraftsTable.tenantId, tenantId))).returning();
+  }).where(and(
+    eq(aiEmployeeDraftsTable.id, draftId),
+    eq(aiEmployeeDraftsTable.tenantId, tenantId),
+    eq(aiEmployeeDraftsTable.status, "approving"),
+  )).returning();
+  if (!updated) throw Object.assign(new Error("Draft is already reviewed"), { status: 409 });
   return present(updated);
 }
 
@@ -721,7 +817,12 @@ export async function updateDraft(
   const [updated] = await db.update(aiEmployeeDraftsTable).set({
     payload: built.payload,
     targetId: built.targetId,
-  }).where(and(eq(aiEmployeeDraftsTable.id, draftId), eq(aiEmployeeDraftsTable.tenantId, tenantId))).returning();
+  }).where(and(
+    eq(aiEmployeeDraftsTable.id, draftId),
+    eq(aiEmployeeDraftsTable.tenantId, tenantId),
+    eq(aiEmployeeDraftsTable.status, "pending"),
+  )).returning();
+  if (!updated) throw Object.assign(new Error("Draft is already reviewed"), { status: 409 });
   return present(updated);
 }
 
@@ -733,7 +834,12 @@ export async function rejectDraft(tenantId: number, draftId: number, reviewerId:
   if (row.status !== "pending") throw Object.assign(new Error("Draft is already reviewed"), { status: 409 });
   const [updated] = await db.update(aiEmployeeDraftsTable).set({
     status: "rejected", reviewedAt: new Date(), reviewedByUserId: reviewerId,
-  }).where(and(eq(aiEmployeeDraftsTable.id, draftId), eq(aiEmployeeDraftsTable.tenantId, tenantId))).returning();
+  }).where(and(
+    eq(aiEmployeeDraftsTable.id, draftId),
+    eq(aiEmployeeDraftsTable.tenantId, tenantId),
+    eq(aiEmployeeDraftsTable.status, "pending"),
+  )).returning();
+  if (!updated) throw Object.assign(new Error("Draft is already reviewed"), { status: 409 });
   return present(updated);
 }
 

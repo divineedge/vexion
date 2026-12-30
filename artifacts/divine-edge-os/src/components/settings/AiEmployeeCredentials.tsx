@@ -112,7 +112,8 @@ function InventoryCoverageExamples({ address }: { address: string }) {
     { label: 'List every chemical product', body: '{"area":"chemicals","mode":"view"}' },
     { label: 'Page the inventory list', body: '{"area":"inventory","mode":"view","change":{"page":1,"limit":50}}' },
     { label: 'Create a fertilizer item', body: '{"area":"inventory","mode":"edit","change":{"name":"Spring fertilizer","sku":"FERT-50","category":"Fertilizer","vendor":"SiteOne","taxInclusiveUnitCost":42.5,"purchaseSize":50,"purchaseUnit":"lb","usageUnit":"lb","coverageAmount":5000,"coverageUnit":"sqft"}}' },
-    { label: 'Create a chemical product', body: '{"area":"chemicals","mode":"edit","change":{"name":"Broadleaf weed control","category":"Chemical","vendor":"SiteOne","taxInclusiveUnitCost":68,"purchaseSize":2.5,"purchaseUnit":"gal","usageUnit":"fl oz","applicationRate":4,"applicationRateUnit":"fl oz","applicationRateArea":1000,"applicationRateAreaUnit":"sqft"}}' },
+    { label: 'Create a chemical product', body: '{"area":"chemicals","mode":"edit","change":{"name":"Broadleaf weed control","category":"Chemical","vendor":"SiteOne","taxInclusiveUnitCost":68,"purchaseSize":2.5,"purchaseUnit":"gal","usageUnit":"fl oz","applicationRate":4,"applicationRateUnit":"fl oz","applicationRateArea":1000,"applicationRateAreaUnit":"sqft","epaRegNumber":"524-343","activeIngredients":"Glyphosate 41%","labelSdsUrl":"https://example.com/broadleaf-label-sds"}}' },
+    { label: 'View one chemical product', body: '{"area":"chemicals","mode":"view","recordId":12}' },
     { label: 'Estimate product for a property lawn', body: '{"area":"inventory","mode":"view","change":{"action":"estimate","propertyId":12}}' },
   ];
   const copy = async (value: string, label: string) => {
@@ -127,7 +128,8 @@ function InventoryCoverageExamples({ address }: { address: string }) {
     <div className="space-y-2 rounded-md border p-2" data-testid="ai-employee-inventory-coverage-examples">
       <p className="text-xs text-muted-foreground">
         Inventory needs Read, Draft write, or Write. Chemicals needs its own grant. POST {address}/work with Authorization Bearer API code and header x-access-code.
-        Create can set category, vendor, tax-inclusive unit cost, purchase size and unit, usage unit, coverage, and application rate.
+        Create can set category, vendor, tax-inclusive unit cost, purchase size and unit, usage unit, coverage, application rate, epaRegNumber, activeIngredients, and labelSdsUrl.
+        View returns those label fields plus documents already stored for the product (id, documentType, fileName). PDF upload stays in the office Safety Sheets.
         1 gal = 128 fl oz. Pounds are not converted to gallons or ounces. Draft write waits for approval.
         A plain inventory or chemicals list returns every item for this business. Send page or limit only when you want one page; the reply then includes total and nextPage.
         Estimate uses the property lawn size from quoting measurements. Tax-inclusive unit cost stays off unless Include dollar amounts is on.

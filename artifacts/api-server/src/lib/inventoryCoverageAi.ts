@@ -1,10 +1,11 @@
-import { and, count, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq, inArray } from "drizzle-orm";
 import {
   chemicalApplicationsTable,
   chemicalProductsTable,
   db,
   inventoryItemsTable,
   jobsTable,
+  mediaAttachmentsTable,
   propertiesTable,
   vendorsTable,
 } from "@workspace/db";
@@ -20,6 +21,7 @@ import {
   readCoverageFields,
   type CoverageFields,
 } from "./inventoryCoverage";
+import { readChemicalLabelFields } from "./chemicalLabelFields";
 
 type CatalogResult =
   | { ok: true; data: Record<string, unknown>; commit?: () => Promise<Record<string, unknown>> }
@@ -112,7 +114,48 @@ function presentInventory(row: typeof inventoryItemsTable.$inferSelect, dollars:
   };
 }
 
-function presentChemical(row: typeof chemicalProductsTable.$inferSelect, dollars: boolean, vendorName?: string | null) {
+const CHEMICAL_DOCUMENT_TYPES = ["chemical_sds", "chemical_msds", "chemical_label"] as const;
+
+export type ChemicalDocumentRef = {
+  id: number;
+  documentType: "sds" | "msds" | "label";
+  fileName: string;
+  sizeBytes: number | null;
+  createdAt: string;
+};
+
+function presentChemicalDocument(row: typeof mediaAttachmentsTable.$inferSelect): ChemicalDocumentRef {
+  return {
+    id: row.id,
+    documentType: row.entityType === "chemical_sds" ? "sds" : row.entityType === "chemical_label" ? "label" : "msds",
+    fileName: row.caption ?? "document.pdf",
+    sizeBytes: row.sizeBytes,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+async function chemicalDocumentsByProduct(tenantId: number, productIds: number[]): Promise<Map<number, ChemicalDocumentRef[]>> {
+  const map = new Map<number, ChemicalDocumentRef[]>();
+  if (productIds.length === 0) return map;
+  const rows = await db.select().from(mediaAttachmentsTable).where(and(
+    eq(mediaAttachmentsTable.tenantId, tenantId),
+    inArray(mediaAttachmentsTable.entityId, productIds),
+    inArray(mediaAttachmentsTable.entityType, [...CHEMICAL_DOCUMENT_TYPES]),
+  )).orderBy(mediaAttachmentsTable.createdAt);
+  for (const row of rows) {
+    const list = map.get(row.entityId) ?? [];
+    list.push(presentChemicalDocument(row));
+    map.set(row.entityId, list);
+  }
+  return map;
+}
+
+function presentChemical(
+  row: typeof chemicalProductsTable.$inferSelect,
+  dollars: boolean,
+  vendorName?: string | null,
+  documents: ChemicalDocumentRef[] = [],
+) {
   const coverage = presentCoverage({ ...row, unit: row.usageUnit ?? row.unit });
   return {
     id: row.id,
@@ -133,6 +176,11 @@ function presentChemical(row: typeof chemicalProductsTable.$inferSelect, dollars
     applicationRateAreaUnit: coverage.applicationRateAreaUnit,
     inventoryItemId: row.inventoryItemId ?? null,
     isActive: row.isActive,
+    epaRegNumber: row.epaRegNumber ?? null,
+    activeIngredients: row.activeIngredients ?? null,
+    labelSdsUrl: row.labelSdsUrl ?? null,
+    labelPdfUrl: row.labelPdfUrl ?? null,
+    documents,
     ...(dollars && row.unitCost != null ? { taxInclusiveUnitCost: row.unitCost, unitCost: row.unitCost } : {}),
   };
 }
@@ -178,7 +226,13 @@ export async function listChemicalCoverage(
   const query = db.select().from(chemicalProductsTable).where(where).orderBy(chemicalProductsTable.id);
   const records = page ? await query.limit(page.limit).offset(page.offset) : await query;
   const vendors = await vendorNames(tenantId, records.map((row) => row.vendorId));
-  const presented = records.map((row) => presentChemical(row, dollars, row.vendorId ? vendors.get(row.vendorId) : null));
+  const documents = await chemicalDocumentsByProduct(tenantId, records.map((row) => row.id));
+  const presented = records.map((row) => presentChemical(
+    row,
+    dollars,
+    row.vendorId ? vendors.get(row.vendorId) : null,
+    documents.get(row.id) ?? [],
+  ));
   return page ? pageResult(presented, total, page) : { records: presented, total };
 }
 
@@ -193,7 +247,8 @@ export async function viewChemicalCoverage(tenantId: number, recordId: number, d
   const [row] = await db.select().from(chemicalProductsTable).where(and(eq(chemicalProductsTable.id, recordId), eq(chemicalProductsTable.tenantId, tenantId))).limit(1);
   if (!row) return { ok: false, status: 404, error: "Record not found" };
   const vendors = await vendorNames(tenantId, [row.vendorId]);
-  return { ok: true, data: presentChemical(row, dollars, row.vendorId ? vendors.get(row.vendorId) : null) };
+  const documents = await chemicalDocumentsByProduct(tenantId, [row.id]);
+  return { ok: true, data: presentChemical(row, dollars, row.vendorId ? vendors.get(row.vendorId) : null, documents.get(row.id) ?? []) };
 }
 
 async function loadProperty(tenantId: number, propertyId: number) {
@@ -399,6 +454,12 @@ export async function buildChemicalDraft(
     if (!name) return { ok: false, status: 400, error: "name is required" };
     const coverage = coverageFromInput(input, presentCoverage(viewed.data as CoverageFields));
     if (!coverage.ok) return coverage;
+    const labels = readChemicalLabelFields(input, {
+      epaRegNumber: typeof viewed.data.epaRegNumber === "string" ? viewed.data.epaRegNumber : null,
+      activeIngredients: typeof viewed.data.activeIngredients === "string" ? viewed.data.activeIngredients : null,
+      labelSdsUrl: typeof viewed.data.labelSdsUrl === "string" ? viewed.data.labelSdsUrl : null,
+    });
+    if (!labels.ok) return labels;
     const vendor = (input.vendorId !== undefined || input.vendor !== undefined || input.vendorName !== undefined)
       ? await resolveVendor(tenantId, input)
       : { ok: true as const, id: (viewed.data.vendorId as number | null) ?? null, name: (viewed.data.vendorName as string | null) ?? null };
@@ -417,6 +478,7 @@ export async function buildChemicalDraft(
         inventoryItemId: id(input.inventoryItemId) ?? viewed.data.inventoryItemId ?? null,
         ...coverage.fields,
         usageUnit: coverage.fields.usageUnit ?? viewed.data.usageUnit ?? viewed.data.unit,
+        ...labels.fields,
       },
     };
   }
@@ -424,6 +486,8 @@ export async function buildChemicalDraft(
   if (!name) return { ok: false, status: 400, error: "name is required" };
   const coverage = coverageFromInput({ ...input, usageUnit: input.usageUnit ?? input.unit ?? "oz" });
   if (!coverage.ok) return coverage;
+  const labels = readChemicalLabelFields(input);
+  if (!labels.ok) return labels;
   const vendor = await resolveVendor(tenantId, input);
   if (!vendor.ok) return vendor;
   const inventoryItemId = id(input.inventoryItemId);
@@ -444,6 +508,7 @@ export async function buildChemicalDraft(
       taxInclusiveUnitCost: money(input.taxInclusiveUnitCost ?? input.unitCost ?? input.costPrice),
       inventoryItemId,
       ...coverage.fields,
+      ...labels.fields,
     },
   };
 }
@@ -502,6 +567,18 @@ export async function applyChemicalPayload(tenantId: number, payload: Record<str
       .where(and(eq(inventoryItemsTable.id, inventoryItemId), eq(inventoryItemsTable.tenantId, tenantId))).limit(1);
     if (!item) throw new Error("Record not found");
   }
+  let existingLabels: { epaRegNumber?: string | null; activeIngredients?: string | null; labelSdsUrl?: string | null } | undefined;
+  if (targetId) {
+    const [existing] = await db.select({
+      epaRegNumber: chemicalProductsTable.epaRegNumber,
+      activeIngredients: chemicalProductsTable.activeIngredients,
+      labelSdsUrl: chemicalProductsTable.labelSdsUrl,
+    }).from(chemicalProductsTable).where(and(eq(chemicalProductsTable.id, targetId), eq(chemicalProductsTable.tenantId, tenantId))).limit(1);
+    if (!existing) throw new Error("Record not found");
+    existingLabels = existing;
+  }
+  const labels = readChemicalLabelFields(payload, existingLabels);
+  if (!labels.ok) throw new Error(labels.error);
   const values = {
     name,
     category: text(payload.category, 80),
@@ -518,6 +595,9 @@ export async function applyChemicalPayload(tenantId: number, payload: Record<str
     applicationRateArea: coverage.applicationRateArea,
     applicationRateAreaUnit: coverage.applicationRateAreaUnit,
     inventoryItemId,
+    epaRegNumber: labels.fields.epaRegNumber,
+    activeIngredients: labels.fields.activeIngredients,
+    labelSdsUrl: labels.fields.labelSdsUrl,
   };
   if (targetId) {
     const [row] = await db.update(chemicalProductsTable).set(values).where(and(eq(chemicalProductsTable.id, targetId), eq(chemicalProductsTable.tenantId, tenantId))).returning({ id: chemicalProductsTable.id });

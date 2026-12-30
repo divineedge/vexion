@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { convertStockAmount } from "./chemicalInventory";
 import { coverageFieldError, estimateCoverage, lawnSizeFromProperty, readCoverageFields } from "./inventoryCoverage";
+import { readChemicalLabelFields } from "./chemicalLabelFields";
 
 describe("inventory coverage", () => {
   it("converts gallons to fluid ounces at 128 and refuses pounds to gallons", () => {
@@ -80,5 +81,33 @@ describe("inventory coverage", () => {
       purchaseUnit: "lb",
       usageUnit: "fl oz",
     }))).toBe("Pounds cannot be converted to gallons or ounces.");
+  });
+
+  it("reads EPA, ingredient, and label URL fields and keeps omitted values", () => {
+    const created = readChemicalLabelFields({
+      epaRegNumber: " 524-343 ",
+      activeIngredients: "Glyphosate 41%",
+      labelSdsUrl: "https://example.com/label-sds",
+    });
+    expect(created).toEqual({
+      ok: true,
+      fields: { epaRegNumber: "524-343", activeIngredients: "Glyphosate 41%", labelSdsUrl: "https://example.com/label-sds" },
+    });
+    const kept = readChemicalLabelFields({ name: "Broadleaf" }, {
+      epaRegNumber: "524-343",
+      activeIngredients: "Glyphosate 41%",
+      labelSdsUrl: "https://example.com/label-sds",
+    });
+    expect(kept.ok && kept.fields.epaRegNumber).toBe("524-343");
+    const cleared = readChemicalLabelFields({ epaRegNumber: "", activeIngredients: null, labelSdsUrl: "  " }, {
+      epaRegNumber: "524-343",
+      activeIngredients: "Glyphosate 41%",
+      labelSdsUrl: "https://example.com/label-sds",
+    });
+    expect(cleared).toEqual({
+      ok: true,
+      fields: { epaRegNumber: null, activeIngredients: null, labelSdsUrl: null },
+    });
+    expect(readChemicalLabelFields({ epaRegNumber: 12 }).ok).toBe(false);
   });
 });

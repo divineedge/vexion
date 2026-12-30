@@ -112,7 +112,8 @@ function InventoryCoverageExamples({ address }: { address: string }) {
     { label: 'List every chemical product', body: '{"area":"chemicals","mode":"view"}' },
     { label: 'Page the inventory list', body: '{"area":"inventory","mode":"view","change":{"page":1,"limit":50}}' },
     { label: 'Create a fertilizer item', body: '{"area":"inventory","mode":"edit","change":{"name":"Spring fertilizer","sku":"FERT-50","category":"Fertilizer","vendor":"SiteOne","taxInclusiveUnitCost":42.5,"purchaseSize":50,"purchaseUnit":"lb","usageUnit":"lb","coverageAmount":5000,"coverageUnit":"sqft"}}' },
-    { label: 'Create a chemical product', body: '{"area":"chemicals","mode":"edit","change":{"name":"Broadleaf weed control","category":"Chemical","vendor":"SiteOne","taxInclusiveUnitCost":68,"purchaseSize":2.5,"purchaseUnit":"gal","usageUnit":"fl oz","applicationRate":4,"applicationRateUnit":"fl oz","applicationRateArea":1000,"applicationRateAreaUnit":"sqft"}}' },
+    { label: 'Create a chemical product', body: '{"area":"chemicals","mode":"edit","change":{"name":"Broadleaf weed control","category":"Chemical","vendor":"SiteOne","taxInclusiveUnitCost":68,"purchaseSize":2.5,"purchaseUnit":"gal","usageUnit":"fl oz","applicationRate":4,"applicationRateUnit":"fl oz","applicationRateArea":1000,"applicationRateAreaUnit":"sqft","epaRegNumber":"524-343","activeIngredients":"Glyphosate 41%","labelSdsUrl":"https://example.com/broadleaf-label-sds"}}' },
+    { label: 'View one chemical product', body: '{"area":"chemicals","mode":"view","recordId":12}' },
     { label: 'Estimate product for a property lawn', body: '{"area":"inventory","mode":"view","change":{"action":"estimate","propertyId":12}}' },
   ];
   const copy = async (value: string, label: string) => {

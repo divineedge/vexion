@@ -15,6 +15,10 @@ describe("inventory coverage office screens", () => {
     expect(examples).toContain("taxInclusiveUnitCost");
     expect(examples).toContain("purchaseSize");
     expect(examples).toContain("applicationRate");
+    expect(examples).toContain("epaRegNumber");
+    expect(examples).toContain("activeIngredients");
+    expect(examples).toContain("labelSdsUrl");
+    expect(examples).toContain('{"area":"chemicals","mode":"view","recordId":12}');
     expect(examples).toContain('{"area":"inventory","mode":"view","change":{"action":"estimate","propertyId":12}}');
     expect(examples).toContain("ai-employee-inventory-coverage-examples");
   });
@@ -26,6 +30,10 @@ describe("inventory coverage office screens", () => {
     expect(inventory).toContain("input-coverage-amount");
     expect(chemicals).toContain("input-chemical-purchase-size");
     expect(chemicals).toContain("input-chemical-rate");
+    expect(chemicals).toContain("input-chemical-epa");
+    expect(chemicals).toContain("input-chemical-ingredients");
+    expect(chemicals).toContain("input-chemical-label-sds-url");
+    expect(chemicals).toContain("chemical-form-documents");
     expect(property).toContain("property-coverage-estimates");
     expect(property).toContain("purchaseSize");
     expect(tasks).toContain("inventory item");

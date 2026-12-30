@@ -182,7 +182,7 @@ export const AI_AREAS: ReadonlyArray<{
     draft: "ai.draftWrite.services",
   },
   catalogArea("plans", "Plans", "Plan template names and sold plan status.", "Service Breakdown", "Plan prices are included."),
-  catalogArea("chemicals", "Chemicals", "Chemical product name, category, vendor, purchase size, usage unit, and application rate.", "Service Breakdown", "Tax-inclusive unit cost is included."),
+  catalogArea("chemicals", "Chemicals", "Chemical product name, category, vendor, purchase size, usage unit, application rate, EPA registration number, active ingredients, and label or SDS.", "Service Breakdown", "Tax-inclusive unit cost is included."),
   {
     id: "pricing",
     label: "Pricing",

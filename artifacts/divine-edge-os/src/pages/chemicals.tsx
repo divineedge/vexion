@@ -69,6 +69,23 @@ function safeHttpUrl(value: string, allowRelative = false): string | null {
   }
 }
 
+function ChemicalFormDocuments({ productId }: { productId: number }) {
+  const { data: documents, isLoading } = useListChemicalDocuments(productId, {
+    query: { queryKey: getListChemicalDocumentsQueryKey(productId) },
+  });
+  const stored = (documents ?? []).filter((doc: ChemicalDocument) => doc.documentType === 'label' || doc.documentType === 'sds' || doc.documentType === 'msds');
+  return (
+    <div className="space-y-1" data-testid="chemical-form-documents">
+      <p className="text-sm font-medium">Stored label and SDS</p>
+      {isLoading ? <p className="text-xs text-muted-foreground">Loading stored sheets…</p>
+        : stored.length === 0 ? <p className="text-xs text-muted-foreground">No label or SDS PDF stored yet.</p>
+        : stored.map(doc => (
+          <p key={doc.id} className="text-xs text-muted-foreground">{doc.documentType.toUpperCase()} · {doc.fileName}</p>
+        ))}
+    </div>
+  );
+}
+
 function ChemicalSafetySheets({ product, canManage, onClose }: { product: ChemicalProduct; canManage: boolean; onClose: () => void }) {
   const qc = useQueryClient();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -734,7 +751,7 @@ export default function ChemicalsPage() {
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <label className="text-sm font-medium">EPA Reg #</label>
-                    <Input placeholder="524-343" value={prodForm.epaRegNumber} onChange={e => setProdForm(f => ({ ...f, epaRegNumber: e.target.value }))} />
+                    <Input placeholder="524-343" data-testid="input-chemical-epa" value={prodForm.epaRegNumber} onChange={e => setProdForm(f => ({ ...f, epaRegNumber: e.target.value }))} />
                   </div>
                   <div className="space-y-1.5">
                     <label className="text-sm font-medium">Signal Word</label>
@@ -840,7 +857,7 @@ export default function ChemicalsPage() {
                 </div>
                 <div className="space-y-1.5">
                   <label className="text-sm font-medium">Active Ingredients</label>
-                  <Input placeholder="e.g. Glyphosate 41%" value={prodForm.activeIngredients} onChange={e => setProdForm(f => ({ ...f, activeIngredients: e.target.value }))} />
+                  <Input placeholder="e.g. Glyphosate 41%" data-testid="input-chemical-ingredients" value={prodForm.activeIngredients} onChange={e => setProdForm(f => ({ ...f, activeIngredients: e.target.value }))} />
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1.5">
@@ -880,11 +897,12 @@ export default function ChemicalsPage() {
                 </div>
                 <div className="space-y-1.5">
                    <label className="text-sm font-medium">External label / SDS URL</label>
-                  <Input placeholder="https://…" value={prodForm.labelSdsUrl} onChange={e => setProdForm(f => ({ ...f, labelSdsUrl: e.target.value }))} />
+                  <Input placeholder="https://…" data-testid="input-chemical-label-sds-url" value={prodForm.labelSdsUrl} onChange={e => setProdForm(f => ({ ...f, labelSdsUrl: e.target.value }))} />
                    <p className="text-xs text-muted-foreground">This is an external link, not an uploaded safety sheet.</p>
                 </div>
                 {editingProd ? (
                   <div className="space-y-1">
+                    <ChemicalFormDocuments productId={editingProd.id} />
                     <Button variant="outline" className="gap-2" onClick={() => { setProdFormOpen(false); setSafetyProd(editingProd); }}>
                       <FileText className="h-4 w-4" /> Manage Safety Sheets
                     </Button>

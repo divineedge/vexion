@@ -161,11 +161,60 @@ describe.skipIf(!RUN)("inventory and chemical coverage", () => {
         name: "Broadleaf weed control", category: "Chemical", vendor: "SiteOne",
         taxInclusiveUnitCost: 68, purchaseSize: 2.5, purchaseUnit: "gal", usageUnit: "fl oz",
         applicationRate: 4, applicationRateUnit: "fl oz", applicationRateArea: 1000, applicationRateAreaUnit: "sqft",
+        epaRegNumber: "524-343", activeIngredients: "Glyphosate 41%",
+        labelSdsUrl: "https://example.com/broadleaf-label-sds",
       },
     });
     expect(chemical.status, JSON.stringify(chemical.body)).toBe(200);
     expect(chemical.body.record.usageUnit).toBe("fl oz");
     expect(chemical.body.record.purchaseSize).toBe(2.5);
+    expect(chemical.body.record.epaRegNumber).toBe("524-343");
+    expect(chemical.body.record.activeIngredients).toBe("Glyphosate 41%");
+    expect(chemical.body.record.labelSdsUrl).toBe("https://example.com/broadleaf-label-sds");
+    const chemicalId = Number(chemical.body.record.id);
+    await db.execute(sql`INSERT INTO media_attachments (tenant_id, entity_type, entity_id, file_key, file_url, mime_type, size_bytes, caption, source)
+      VALUES (${tenant}, ${"chemical_label"}, ${chemicalId}, ${"label-key"}, ${"/api/storage/label-key"}, ${"application/pdf"}, ${1200}, ${"Broadleaf label.pdf"}, ${"staff"})`);
+    await db.execute(sql`INSERT INTO media_attachments (tenant_id, entity_type, entity_id, file_key, file_url, mime_type, size_bytes, caption, source)
+      VALUES (${tenant}, ${"chemical_sds"}, ${chemicalId}, ${"sds-key"}, ${"/api/storage/sds-key"}, ${"application/pdf"}, ${1400}, ${"Broadleaf SDS.pdf"}, ${"staff"})`);
+    await db.execute(sql`INSERT INTO media_attachments (tenant_id, entity_type, entity_id, file_key, file_url, mime_type, size_bytes, caption, source)
+      VALUES (${otherTenant}, ${"chemical_sds"}, ${chemicalId}, ${"other-sds"}, ${"/api/storage/other-sds"}, ${"application/pdf"}, ${900}, ${"Other SDS.pdf"}, ${"staff"})`);
+    const viewedChemical = await asEmployee(reader.body.apiCode, reader.body.accessCode).post("/ai-employee-api/v1/work").send({
+      area: "chemicals", mode: "view", recordId: chemicalId,
+    });
+    expect(viewedChemical.status, JSON.stringify(viewedChemical.body)).toBe(200);
+    expect(viewedChemical.body.record.epaRegNumber).toBe("524-343");
+    expect(viewedChemical.body.record.activeIngredients).toBe("Glyphosate 41%");
+    expect(viewedChemical.body.record.labelSdsUrl).toBe("https://example.com/broadleaf-label-sds");
+    expect(viewedChemical.body.record.taxInclusiveUnitCost).toBeUndefined();
+    expect(viewedChemical.body.record.documents).toEqual(expect.arrayContaining([
+      expect.objectContaining({ documentType: "label", fileName: "Broadleaf label.pdf" }),
+      expect.objectContaining({ documentType: "sds", fileName: "Broadleaf SDS.pdf" }),
+    ]));
+    expect(viewedChemical.body.record.documents.some((row: { fileName: string }) => row.fileName === "Other SDS.pdf")).toBe(false);
+    const draftedChemical = await asEmployee(drafter.body.apiCode, drafter.body.accessCode).post("/ai-employee-api/v1/work").send({
+      area: "chemicals", mode: "edit", recordId: chemicalId,
+      change: { epaRegNumber: "100-200", activeIngredients: "2,4-D 3%", labelSdsUrl: "https://example.com/updated-sds" },
+    });
+    expect(draftedChemical.status, JSON.stringify(draftedChemical.body)).toBe(200);
+    expect(draftedChemical.body.record.status).toBe("pending");
+    expect(draftedChemical.body.record.epaRegNumber).toBe("100-200");
+    const stillLive = await asEmployee(reader.body.apiCode, reader.body.accessCode).post("/ai-employee-api/v1/work").send({
+      area: "chemicals", mode: "view", recordId: chemicalId,
+    });
+    expect(stillLive.body.record.epaRegNumber).toBe("524-343");
+    expect((await request(app).post(`/ai-employee-drafts/${draftedChemical.body.record.draftId}/approve`)).status).toBe(200);
+    const approvedChemical = await asEmployee(reader.body.apiCode, reader.body.accessCode).post("/ai-employee-api/v1/work").send({
+      area: "chemicals", mode: "view", recordId: chemicalId,
+    });
+    expect(approvedChemical.body.record.epaRegNumber).toBe("100-200");
+    expect(approvedChemical.body.record.activeIngredients).toBe("2,4-D 3%");
+    expect(approvedChemical.body.record.labelSdsUrl).toBe("https://example.com/updated-sds");
+    const otherChemical = await db.execute(sql`INSERT INTO chemical_products (tenant_id, name, unit, quantity_on_hand, epa_reg_number)
+      VALUES (${otherTenant}, ${"Other tenant weed control"}, ${"oz"}, ${0}, ${"999-000"}) RETURNING id`);
+    const foreignChemical = await asEmployee(reader.body.apiCode, reader.body.accessCode).post("/ai-employee-api/v1/work").send({
+      area: "chemicals", mode: "view", recordId: Number(otherChemical.rows[0].id),
+    });
+    expect(foreignChemical.status).toBe(404);
 
     const weightChemical = await asEmployee(writer.body.apiCode, writer.body.accessCode).post("/ai-employee-api/v1/work").send({
       area: "chemicals",

@@ -165,6 +165,7 @@ function formatTenant(tenant: typeof tenantsTable.$inferSelect, req?: { get(name
     paymentReminderChannels: (tenant.paymentReminderChannels as string[]) ?? ["email"],
     stopServiceRuleEnabled: tenant.stopServiceRuleEnabled ?? false,
     stopServiceThresholdDays: tenant.stopServiceThresholdDays ?? 30,
+    vendorBillAlertDays: tenant.vendorBillAlertDays ?? 3,
     engagementQuietAmount: tenant.engagementQuietAmount ?? null,
     engagementQuietUnit: tenant.engagementQuietUnit === "years" ? "years" : "days",
     // Review Collection
@@ -590,6 +591,18 @@ router.patch("/settings", async (req, res): Promise<void> => {
   if (paymentReminderChannels !== undefined) updates.paymentReminderChannels = paymentReminderChannels;
   if (stopServiceRuleEnabled !== undefined) updates.stopServiceRuleEnabled = stopServiceRuleEnabled;
   if (stopServiceThresholdDays !== undefined) updates.stopServiceThresholdDays = parseInt(stopServiceThresholdDays, 10);
+  if (req.body.vendorBillAlertDays !== undefined) {
+    if (!(await isAdminRole(tenantId, getUserId(req)))) {
+      res.status(403).json({ error: "Restricted to owner/admin roles" });
+      return;
+    }
+    const days = Number(req.body.vendorBillAlertDays);
+    if (!Number.isInteger(days) || days < 0 || days > 90) {
+      res.status(400).json({ error: "Choose how many days before a vendor bill is due to alert, from 0 to 90" });
+      return;
+    }
+    updates.vendorBillAlertDays = days;
+  }
   const quietUpdate = readQuietSettingUpdate(req.body);
   if ("invalid" in quietUpdate) { res.status(400).json({ error: quietUpdate.invalid }); return; }
   if (quietUpdate.amount !== undefined) updates.engagementQuietAmount = quietUpdate.amount;

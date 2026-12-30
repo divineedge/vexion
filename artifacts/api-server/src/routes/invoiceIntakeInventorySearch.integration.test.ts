@@ -137,6 +137,13 @@ describe.skipIf(!RUN)("invoice intake inventory search", () => {
     expect(bySku.status).toBe(200);
     expect(bySku.body.records).toHaveLength(1);
     expect(bySku.body.records[0].id).toBe(hiddenItem);
+
+    const filler = await request(app).get("/vendor-documents/inventory-search?q=FIL-01");
+    expect(filler.body.records).toHaveLength(1);
+    const pinned = await request(app).get(`/vendor-documents/inventory-search?q=FIL-01&id=${hiddenItem}`);
+    expect(pinned.status).toBe(200);
+    expect(pinned.body.total).toBe(1);
+    expect(pinned.body.records.map((row: { sku: string }) => row.sku)).toEqual(["FIL-01"]);
     expect(bySku.body.records[0].name).toBe("Hidden hedge shears");
     expect(bySku.body.records[0].unitPrice).toBe(42);
     expect(bySku.body.records.some((row: { id: number }) => row.id === otherItem)).toBe(false);

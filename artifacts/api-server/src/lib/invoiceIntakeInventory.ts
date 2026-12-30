@@ -188,9 +188,10 @@ export async function searchInvoiceIntakeInventory(
   const page = readPage(options);
   const found = await loadHits(tenantId, query, dollars, page.limit, page.offset);
   const records = found.records;
+  const pageCount = records.length;
 
   const selectedId = options.id;
-  if (selectedId != null && Number.isInteger(selectedId) && selectedId > 0 && !records.some((row) => row.id === selectedId)) {
+  if (!query && selectedId != null && Number.isInteger(selectedId) && selectedId > 0 && !records.some((row) => row.id === selectedId)) {
     const selected = await db.execute(sql`
       ${hitSelect}
       WHERE i.tenant_id = ${tenantId} AND i.id = ${selectedId}
@@ -222,6 +223,6 @@ export async function searchInvoiceIntakeInventory(
     query,
     page: page.page,
     limit: page.limit,
-    nextPage: page.offset + found.records.length < found.total ? page.page + 1 : null,
+    nextPage: page.offset + pageCount < found.total ? page.page + 1 : null,
   };
 }

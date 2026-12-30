@@ -420,11 +420,15 @@ export async function listInvoiceIntakeForBookkeeper(
       LIMIT ${page.limit} OFFSET ${page.offset}
     `);
     const total = Number((totalResult.rows[0] as { n?: number } | undefined)?.n ?? 0);
+    const ids = (result.rows as Array<Record<string, unknown>>).map((row) => String(row.id));
+    const { invoiceIntakeLines } = await import("./vendorInvoiceHistory");
+    const lines = await invoiceIntakeLines(tenantId, ids, dollars);
     const records = (result.rows as Array<Record<string, unknown>>).map((row) => ({
       id: row.id,
       invoiceNumber: row.invoiceNumber ?? null,
       paymentStatus: row.paymentStatus ?? null,
       vendorId: row.vendorId == null ? null : Number(row.vendorId),
+      lines: lines.get(String(row.id)) ?? [],
       ...(dollars ? { totalAmount: Number(row.totalAmount ?? 0) } : {}),
     }));
     return pageResult(records, total, page);

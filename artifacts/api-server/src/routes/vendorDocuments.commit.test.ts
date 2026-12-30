@@ -164,7 +164,7 @@ const db = vi.hoisted(() => {
     if (text.includes("FROM vendor_invoice_records WHERE company_id=")) {
       return { rows: state.invoiceVendorId === Number(params[1]) ? [{ referenced: 1 }] : [] };
     }
-    if (text.includes("FROM bulk_fuel_tanks") || text.includes("FROM jobs") || text.includes("FROM inventory_items") || text.startsWith("SAVEPOINT") || text.startsWith("RELEASE SAVEPOINT") || text.startsWith("ROLLBACK TO SAVEPOINT")) {
+    if (text.includes("FROM inventory_receipts") || text.includes("FROM bulk_fuel_tanks") || text.includes("FROM jobs") || text.includes("FROM inventory_items") || text.startsWith("SAVEPOINT") || text.startsWith("RELEASE SAVEPOINT") || text.startsWith("ROLLBACK TO SAVEPOINT")) {
       return { rows: [] };
     }
     throw new Error(`unexpected query: ${text}`);

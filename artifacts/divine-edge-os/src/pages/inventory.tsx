@@ -57,6 +57,7 @@ import { LinkedPartsEditor, type LinkRow } from '@/components/inventory/LinkedPa
 import { KitForm } from '@/components/inventory/KitForm';
 import { serverErrorMessage } from '@/lib/serverError';
 import { ShrinkageReport } from '@/components/inventory/ShrinkageReport';
+import { InventoryReceiptsPanel } from '@/components/inventory/InventoryReceiptsPanel';
 
 function ItemLocationSection({ inventoryItemId }: { inventoryItemId: number }) {
   const { data: locationStock } = useGetInventoryItemByLocation(inventoryItemId, {
@@ -1028,6 +1029,8 @@ export default function InventoryPage() {
           )}
         </div>
       </div>
+
+      <InventoryReceiptsPanel />
 
       {/* Location filter bar */}
       <div className="flex items-center gap-2 flex-wrap">

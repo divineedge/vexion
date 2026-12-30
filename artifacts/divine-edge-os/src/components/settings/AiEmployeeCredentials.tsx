@@ -262,6 +262,9 @@ function InvoiceIntakeExamples({ address }: { address: string }) {
     { label: 'Edit an invoice', body: '{"area":"invoiceIntake","mode":"edit","change":{"invoiceId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","invoiceNumber":"480584","totalAmount":40,"paymentStatus":"paid"}}' },
     { label: 'Archive an invoice', body: '{"area":"invoiceIntake","mode":"edit","recordId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","change":{"action":"archive"}}' },
     { label: 'Delete an invoice', body: '{"area":"invoiceIntake","mode":"edit","change":{"invoiceId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","action":"delete","confirm":true}}' },
+    { label: 'Create a draft inventory receipt', body: '{"area":"invoiceIntake","mode":"edit","change":{"invoiceId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","action":"create_receipt"}}' },
+    { label: 'Add an unmatched line as a new inventory part', body: '{"area":"invoiceIntake","mode":"edit","change":{"invoiceId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","action":"create_inventory_part","lineId":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"}}' },
+    { label: 'List inventory receipts', body: '{"area":"invoiceIntake","mode":"view","change":{"kind":"receipts"}}' },
   ];
   const copy = async (value: string, label: string) => {
     try {
@@ -275,11 +278,13 @@ function InvoiceIntakeExamples({ address }: { address: string }) {
     <div className="space-y-2 rounded-md border p-2" data-testid="ai-employee-invoice-intake-examples">
       <p className="text-xs text-muted-foreground">
         Invoice intake needs Read, Draft write, or Write. POST {address}/work with Authorization Bearer API code and header x-access-code.
-        List shows date uploaded, vendor, invoice number, payment status, inventory import, and duplicate flags.
+        List shows date uploaded, vendor, invoice number, payment status, inventory import, duplicate flags, and line items with item, SKU, quantity, and inventory part.
         Page and limit return a shorter bookkeeper list and hide archived invoices.
         Archive by UUID needs Write or Draft write. Amounts stay off unless Include dollar amounts is on. Draft write waits for approval.
         Replace invoiceId with the id from the list. Open the original file at {address}/invoice-intake/invoiceId/file.
         A delete of an invoice whose costs were already pulled into inventory also needs confirmInventory true.
+        Create a draft inventory receipt from an invoice. The receipt stays pending and does not change stock until office staff mark it received.
+        If a line does not match an existing part, add it as a new inventory part. A matching SKU or name reuses the existing part. Quantity stays 0 until the receipt is received.
       </p>
       {examples.map((example) => (
         <div key={example.label} className="space-y-1">

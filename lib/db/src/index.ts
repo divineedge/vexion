@@ -74,13 +74,38 @@ async function ensurePropertyNicknameColumn(): Promise<void> {
 async function ensureBookkeeperColumns(): Promise<void> {
   const ignorable = (error: unknown) => {
     const message = error instanceof Error ? error.message : String(error);
-    return /does not exist/i.test(message);
+    const code = error && typeof error === "object" && "code" in error ? String((error as { code?: unknown }).code ?? "") : "";
+    return /does not exist/i.test(message) || code === "23505" || /already exists/i.test(message);
   };
   try {
     await pool.query(`ALTER TABLE customers ADD COLUMN IF NOT EXISTS payment_terms_days integer NOT NULL DEFAULT 7`);
     await pool.query(`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS interest_amount real NOT NULL DEFAULT 0`);
     await pool.query(`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS amount_paid real NOT NULL DEFAULT 0`);
     await pool.query(`ALTER TABLE vendor_invoice_records ADD COLUMN IF NOT EXISTS archived_at timestamptz`);
+    await pool.query(`ALTER TABLE vendor_invoice_line_items ADD COLUMN IF NOT EXISTS inventory_item_id integer`);
+    await pool.query(`CREATE TABLE IF NOT EXISTS inventory_receipts (
+      id uuid PRIMARY KEY,
+      company_id integer NOT NULL REFERENCES tenants(id),
+      invoice_id uuid NOT NULL REFERENCES vendor_invoice_records(id) ON DELETE CASCADE,
+      status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'received')),
+      stock_applied boolean NOT NULL DEFAULT false,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      received_at timestamptz,
+      received_by integer
+    )`);
+    await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS inventory_receipts_invoice_uidx ON inventory_receipts (company_id, invoice_id)`);
+    await pool.query(`CREATE INDEX IF NOT EXISTS inventory_receipts_company_status_idx ON inventory_receipts (company_id, status, created_at DESC)`);
+    await pool.query(`CREATE TABLE IF NOT EXISTS inventory_receipt_lines (
+      id uuid PRIMARY KEY,
+      receipt_id uuid NOT NULL REFERENCES inventory_receipts(id) ON DELETE CASCADE,
+      invoice_line_id uuid NOT NULL REFERENCES vendor_invoice_line_items(id) ON DELETE CASCADE,
+      inventory_item_id integer NOT NULL REFERENCES inventory_items(id),
+      item_name text NOT NULL,
+      sku text NOT NULL DEFAULT '',
+      quantity numeric(12, 3) NOT NULL,
+      unit_cost numeric(12, 4) NOT NULL DEFAULT 0
+    )`);
+    await pool.query(`CREATE INDEX IF NOT EXISTS inventory_receipt_lines_receipt_idx ON inventory_receipt_lines (receipt_id)`);
     await pool.query(`CREATE TABLE IF NOT EXISTS stripe_ledger_entries (
       id serial PRIMARY KEY,
       tenant_id integer NOT NULL REFERENCES tenants(id),

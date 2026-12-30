@@ -10,6 +10,7 @@ import { isMissingColumnError } from "../lib/settingsFallback";
 import { bytesFromDataUrl, detectInvoiceFile, fuelCapacityCheck, invoiceDataUrl, matchInventoryItem, MAX_VENDOR_INVOICE_BYTES, pdfText, readInvoiceText, resolveInvoiceVendor, rollingAverageCost, sanitizeUploadName, sellerBesidesCustomer } from "../lib/vendorInvoiceIntake";
 import { vendorNameFromPdf } from "../lib/vendorInvoiceOcr";
 import { InvoiceHistoryError, deleteVendorInvoice, findDuplicateInvoices, listVendorInvoices, rememberInvoiceExpense, updateVendorInvoice, viewVendorInvoice } from "../lib/vendorInvoiceHistory";
+import { InventoryReceiptError, createInventoryPartFromInvoiceLine, createInventoryReceipt, linkInvoiceLineToInventory, listInventoryReceipts, receiptAppliedStock, receiveInventoryReceipt } from "../lib/inventoryReceipts";
 
 const invoiceUpload = multer({
   storage: multer.memoryStorage(),
@@ -222,7 +223,20 @@ router.get("/vendor-documents/:invoiceId", async (req, res): Promise<void> => {
   if (!invoice) { res.status(404).json({ error: "Invoice not found" }); return; }
   try {
     const history = await viewVendorInvoice(companyId, String(req.params.invoiceId), { dollars: true, includeChoices: false });
-    res.json({ ...invoice, uploadedAt: history.uploadedAt, importedIntoInventory: history.importedIntoInventory, duplicate: history.duplicate, duplicateOf: history.duplicateOf, inventoryWarning: history.inventoryWarning });
+    const historyLines = new Map((history.lines ?? []).map((line: { id: string }) => [line.id, line]));
+    res.json({
+      ...invoice,
+      uploadedAt: history.uploadedAt,
+      importedIntoInventory: history.importedIntoInventory,
+      duplicate: history.duplicate,
+      duplicateOf: history.duplicateOf,
+      inventoryWarning: history.inventoryWarning,
+      receipt: history.receipt ?? null,
+      lines: (invoice.lines ?? []).map((line: Record<string, unknown>) => {
+        const extra = historyLines.get(String(line.id)) as Record<string, unknown> | undefined;
+        return extra ? { ...line, item: extra.item, inventoryItemId: extra.inventoryItemId, inventoryItemName: extra.inventoryItemName, unitCost: extra.unitCost } : line;
+      }),
+    });
   } catch {
     res.json(invoice);
   }
@@ -236,7 +250,20 @@ router.patch("/vendor-documents/:invoiceId", async (req, res): Promise<void> => 
     const invoice = await loadInvoice(companyId, String(req.params.invoiceId));
     if (!invoice) { res.status(404).json({ error: "Invoice not found" }); return; }
     const history = await viewVendorInvoice(companyId, String(req.params.invoiceId), { dollars: true });
-    res.json({ ...invoice, uploadedAt: history.uploadedAt, importedIntoInventory: history.importedIntoInventory, duplicate: history.duplicate, duplicateOf: history.duplicateOf, inventoryWarning: history.inventoryWarning });
+    const historyLines = new Map((history.lines ?? []).map((line: { id: string }) => [line.id, line]));
+    res.json({
+      ...invoice,
+      uploadedAt: history.uploadedAt,
+      importedIntoInventory: history.importedIntoInventory,
+      duplicate: history.duplicate,
+      duplicateOf: history.duplicateOf,
+      inventoryWarning: history.inventoryWarning,
+      receipt: history.receipt ?? null,
+      lines: (invoice.lines ?? []).map((line: Record<string, unknown>) => {
+        const extra = historyLines.get(String(line.id)) as Record<string, unknown> | undefined;
+        return extra ? { ...line, item: extra.item, inventoryItemId: extra.inventoryItemId, inventoryItemName: extra.inventoryItemName, unitCost: extra.unitCost } : line;
+      }),
+    });
   } catch (error) {
     const status = error instanceof InvoiceHistoryError ? error.status : 400;
     res.status(status).json({ error: error instanceof Error ? error.message : "Could not save the invoice", ...(error instanceof InvoiceHistoryError ? error.extra : {}) });
@@ -295,6 +322,7 @@ router.post("/vendor-documents/:invoiceId/commit", async (req, res): Promise<voi
         totalAmount: total,
       }, invoiceId);
       if (duplicates.length) throw new IntakeError(409, "This vendor, invoice number, and amount match an invoice that was already uploaded.");
+      const receiptAlreadyApplied = await receiptAppliedStock(companyId, invoiceId, tx);
       for (const line of lines) {
         const lineId = String(line.id ?? "");
         const destinationType = destinations.has(line.destinationType) ? String(line.destinationType) : "overhead";
@@ -304,8 +332,9 @@ router.post("/vendor-documents/:invoiceId/commit", async (req, res): Promise<voi
         if (!owned.rows.length) throw new IntakeError(400, "A line on this invoice could not be found.");
         const priced = editedLine(owned.rows[0], line);
         if (destinationType === "bulk_fuel") await receiveFuel(tx, companyId, Number(destinationId), priced, fillDate, current.rows[0]);
-        if (destinationType === "inventory" || destinationType === "job_direct_expense") await receiveStock(tx, companyId, destinationType, destinationId, lineId, priced);
-        await tx.execute(sql`UPDATE vendor_invoice_line_items SET description=${priced.description}, quantity=${priced.quantity}, unit_price=${priced.unit_price}, total_price=${priced.total_price}, bbox=${JSON.stringify(priced.bbox)}::jsonb, destination_type=${destinationType}, destination_id=${destinationId}, fill_date=${fillDate} WHERE id=${lineId}`);
+        if (!receiptAlreadyApplied && (destinationType === "inventory" || destinationType === "job_direct_expense")) await receiveStock(tx, companyId, destinationType, destinationId, lineId, priced);
+        const inventoryItemId = destinationType === "inventory" && Number(destinationId) > 0 ? Number(destinationId) : null;
+        await tx.execute(sql`UPDATE vendor_invoice_line_items SET description=${priced.description}, quantity=${priced.quantity}, unit_price=${priced.unit_price}, total_price=${priced.total_price}, bbox=${JSON.stringify(priced.bbox)}::jsonb, destination_type=${destinationType}, destination_id=${destinationId}, fill_date=${fillDate}, inventory_item_id=${inventoryItemId} WHERE id=${lineId}`);
       }
       const paymentStatus = req.body?.paymentStatus === "paid" || req.body?.paymentStatus === "partially_paid" ? req.body.paymentStatus : "unpaid";
       await tx.execute(sql`UPDATE vendor_invoice_records SET vendor_id=${vendorId}, vendor_confirmed=true, draft_vendor_name=NULL, invoice_number=${invoiceNumber}, invoice_date=${invoiceDate}, total_amount=${total}, tax_amount=${Number(req.body?.taxAmount ?? current.rows[0].tax_amount ?? 0)}, shipping_amount=${Number(req.body?.shippingAmount ?? current.rows[0].shipping_amount ?? 0)}, payment_status=${paymentStatus} WHERE id=${invoiceId}`);
@@ -324,6 +353,68 @@ router.post("/vendor-documents/:invoiceId/commit", async (req, res): Promise<voi
   } catch (error) {
     const status = error instanceof IntakeError ? error.status : 400;
     res.status(status).json({ error: error instanceof Error ? error.message : "Could not post the invoice" });
+  }
+});
+
+function receiptFailure(error: unknown): { status: number; body: Record<string, unknown> } {
+  if (error instanceof InventoryReceiptError || error instanceof InvoiceHistoryError) {
+    return { status: error.status, body: { error: error.message, ...error.extra } };
+  }
+  return { status: 400, body: { error: error instanceof Error ? error.message : "Could not update the inventory receipt" } };
+}
+
+router.get("/inventory-receipts", async (req, res): Promise<void> => {
+  const companyId = await office(req, res);
+  if (companyId == null) return;
+  try {
+    res.json(await listInventoryReceipts(companyId, { dollars: true }));
+  } catch (error) {
+    const failed = receiptFailure(error);
+    res.status(failed.status).json(failed.body);
+  }
+});
+
+router.post("/vendor-documents/:invoiceId/receipt", async (req, res): Promise<void> => {
+  const companyId = await office(req, res);
+  if (companyId == null) return;
+  try {
+    res.status(201).json(await createInventoryReceipt(companyId, String(req.params.invoiceId)));
+  } catch (error) {
+    const failed = receiptFailure(error);
+    res.status(failed.status).json(failed.body);
+  }
+});
+
+router.post("/vendor-documents/:invoiceId/receipt/receive", async (req, res): Promise<void> => {
+  const companyId = await office(req, res);
+  if (companyId == null) return;
+  try {
+    res.json(await receiveInventoryReceipt(companyId, String(req.params.invoiceId), getUserId(req)));
+  } catch (error) {
+    const failed = receiptFailure(error);
+    res.status(failed.status).json(failed.body);
+  }
+});
+
+router.post("/vendor-documents/:invoiceId/lines/:lineId/inventory-part", async (req, res): Promise<void> => {
+  const companyId = await office(req, res);
+  if (companyId == null) return;
+  try {
+    res.status(201).json(await createInventoryPartFromInvoiceLine(companyId, String(req.params.invoiceId), String(req.params.lineId), req.body ?? {}));
+  } catch (error) {
+    const failed = receiptFailure(error);
+    res.status(failed.status).json(failed.body);
+  }
+});
+
+router.post("/vendor-documents/:invoiceId/lines/:lineId/inventory-link", async (req, res): Promise<void> => {
+  const companyId = await office(req, res);
+  if (companyId == null) return;
+  try {
+    res.json(await linkInvoiceLineToInventory(companyId, String(req.params.invoiceId), String(req.params.lineId), req.body?.inventoryItemId));
+  } catch (error) {
+    const failed = receiptFailure(error);
+    res.status(failed.status).json(failed.body);
   }
 });
 
@@ -478,10 +569,19 @@ async function loadInvoice(companyId: number, invoiceId: string) {
   const invoice = await db.execute(sql`SELECT r.id, r.document_id AS "documentId", r.vendor_id AS "vendorId", r.draft_vendor_name AS "draftVendorName", r.invoice_number AS "invoiceNumber", r.invoice_date AS "invoiceDate", r.total_amount AS "totalAmount", r.tax_amount AS "taxAmount", r.shipping_amount AS "shippingAmount", r.payment_status AS "paymentStatus", r.vendor_confirmed AS "vendorConfirmed", d.file_url AS "fileUrl", d.file_name AS "fileName", d.file_type AS "fileType", d.processed_status AS "processedStatus"
     FROM vendor_invoice_records r JOIN document_uploads d ON d.id=r.document_id WHERE r.id=${invoiceId} AND r.company_id=${companyId}`);
   if (!invoice.rows.length) return null;
-  const lines = await db.execute(sql`SELECT id, description, quantity, unit_price AS "unitPrice", total_price AS "totalPrice", destination_type AS "destinationType", destination_id AS "destinationId", fill_date AS "fillDate", bbox FROM vendor_invoice_line_items WHERE invoice_id=${invoiceId} ORDER BY description`);
+  let lines;
+  try {
+    lines = await db.execute(sql`SELECT id, description, quantity, unit_price AS "unitPrice", total_price AS "totalPrice", destination_type AS "destinationType", destination_id AS "destinationId", fill_date AS "fillDate", bbox, inventory_item_id AS "inventoryItemId" FROM vendor_invoice_line_items WHERE invoice_id=${invoiceId} ORDER BY description`);
+  } catch (error) {
+    if (!schemaNotReady(error)) throw error;
+    lines = await db.execute(sql`SELECT id, description, quantity, unit_price AS "unitPrice", total_price AS "totalPrice", destination_type AS "destinationType", destination_id AS "destinationId", fill_date AS "fillDate", bbox FROM vendor_invoice_line_items WHERE invoice_id=${invoiceId} ORDER BY description`);
+  }
   const lineRows = lines.rows.map(row => {
     const bbox = row.bbox && typeof row.bbox === "object" ? row.bbox as { sku?: unknown; unit?: unknown } : {};
-    return { ...row, sku: typeof bbox.sku === "string" ? bbox.sku : "", unit: typeof bbox.unit === "string" ? bbox.unit : "" };
+    const inventoryItemId = row.inventoryItemId == null
+      ? (row.destinationType === "inventory" && Number(row.destinationId) > 0 ? Number(row.destinationId) : null)
+      : Number(row.inventoryItemId);
+    return { ...row, sku: typeof bbox.sku === "string" ? bbox.sku : "", unit: typeof bbox.unit === "string" ? bbox.unit : "", inventoryItemId };
   });
   const hasDraftColumn = await vendorsDraftColumn(db);
   const vendors = hasDraftColumn

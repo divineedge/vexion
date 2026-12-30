@@ -31,7 +31,8 @@ import { eq, and, or, ilike, sql, desc, isNull, isNotNull, ne, inArray } from "d
 import { customerColumnsWithoutHidden, isHiddenColumnMissing } from "../lib/customerVisibility";
 import { getTenantId, getUserId } from "../lib/tenantHelper";
 import { syncCustomerToMailchimp } from "../lib/mailchimpSync";
-import { isAdminRole } from "../lib/roles";
+import { isAdminRole, isOwnerRole } from "../lib/roles";
+import { clearCopiedSecondaryPhones, previewCopiedSecondaryPhones } from "../lib/customerSecondaryPhoneRepair";
 import { customerAdSourceError } from "./ads";
 import { customerPreferenceUpdates } from "../lib/deliveryFee";
 import { applyReviewUpdates, presentCustomerReviews } from "../lib/customerReviews";
@@ -367,8 +368,8 @@ const customersImportExportConfig: ImportExportEntityConfig = {
     { key: "firstName", header: "First Name", hint: "Use with Last Name when names are in separate columns" },
     { key: "lastName", header: "Last Name", hint: "Use with First Name when names are in separate columns" },
     { key: "email", header: "Email", hint: "Optional for historical customers; used to match existing customers when present" },
-    { key: "phone", header: "Phone", hint: "Optional for historical customers" },
-    { key: "secondaryPhone", header: "Secondary Phone" },
+    { key: "phone", header: "Phone", hint: "The customer's primary phone number. Optional for historical customers", aliases: ["Phone Number", "Mobile", "Cell", "Primary Phone", "Customer Phone"] },
+    { key: "secondaryPhone", header: "Secondary Phone", hint: "A second phone number. A column named Phone stays on the primary phone.", aliases: ["Phone 2", "Alt Phone", "Alternate Phone", "Other Phone"] },
     { key: "company", header: "Company" },
     { key: "customerType", header: "Customer Type" },
     { key: "referralSource", header: "Referral Source" },
@@ -611,6 +612,26 @@ router.post("/customers/import/preview", importUpload.single("file"), async (req
 
 router.post("/customers/import/commit", importUpload.single("file"), async (req, res): Promise<void> => {
   await handleImportCommit(req, res, getTenantId(req), customersImportExportConfig);
+});
+
+async function requireOwner(req: Request, res: import("express").Response): Promise<boolean> {
+  const tenantId = getTenantId(req);
+  const userId = getUserId(req);
+  if (!(await isOwnerRole(tenantId, userId))) {
+    res.status(403).json({ error: "Only the company owner can correct imported secondary phone numbers" });
+    return false;
+  }
+  return true;
+}
+
+router.get("/customers/secondary-phone-repair", async (req, res): Promise<void> => {
+  if (!(await requireOwner(req, res))) return;
+  res.json(await previewCopiedSecondaryPhones(getTenantId(req)));
+});
+
+router.post("/customers/secondary-phone-repair", async (req, res): Promise<void> => {
+  if (!(await requireOwner(req, res))) return;
+  res.json(await clearCopiedSecondaryPhones(getTenantId(req)));
 });
 
 type PaymentStanding = {

@@ -25,6 +25,8 @@ export interface ImportFieldMeta {
   required?: boolean;
   /** Short hint shown in the column-mapping UI, e.g. "Looked up by email" */
   hint?: string;
+  /** Extra header names that mean this field, such as "Mobile" for Phone. */
+  aliases?: string[];
 }
 
 export type ParsedRow = Record<string, string>;
@@ -306,6 +308,30 @@ function normalizeHeader(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
+function fieldNames(field: ImportFieldMeta): string[] {
+  return [field.key, field.header, ...(field.aliases ?? [])].map(normalizeHeader).filter(Boolean);
+}
+
+function namesAnotherField(header: string, fields: ImportFieldMeta[], fieldKey: string): boolean {
+  return fields.some((field) => field.key !== fieldKey && fieldNames(field).includes(header));
+}
+
+function looksLikeSecondaryPhone(header: string): boolean {
+  return header.includes("secondary")
+    || header.includes("alternate")
+    || header.includes("altphone")
+    || header.includes("otherphone")
+    || header === "phone2"
+    || header === "mobile2"
+    || header === "cell2";
+}
+
+function fuzzyFieldMatch(header: string, field: ImportFieldMeta): boolean {
+  if (field.key === "secondaryPhone") return looksLikeSecondaryPhone(header);
+  if (field.key === "phone" && looksLikeSecondaryPhone(header)) return false;
+  return fieldNames(field).some((target) => header.includes(target) || target.includes(header));
+}
+
 export function suggestMapping(
   uploadedHeaders: string[],
   fields: ImportFieldMeta[],
@@ -317,7 +343,7 @@ export function suggestMapping(
   // Reserve exact matches first so broad field names such as "Name" cannot
   // claim a more specific column such as "First Name" before its exact field.
   for (const field of fields) {
-    const targets = [field.key, field.header].map(normalizeHeader);
+    const targets = fieldNames(field);
     const matchIdx = normalizedUploaded.findIndex(
       (header, index) => !usedHeaderIndexes.has(index) && targets.includes(header),
     );
@@ -327,11 +353,11 @@ export function suggestMapping(
 
   for (const field of fields) {
     if (mapping[field.key] !== null) continue;
-    const targets = [field.key, field.header].map(normalizeHeader);
     const matchIdx = normalizedUploaded.findIndex(
       (header, index) => !usedHeaderIndexes.has(index)
         && header.length > 0
-        && targets.some((target) => header.includes(target) || target.includes(header)),
+        && !namesAnotherField(header, fields, field.key)
+        && fuzzyFieldMatch(header, field),
     );
     if (matchIdx >= 0) {
       usedHeaderIndexes.add(matchIdx);

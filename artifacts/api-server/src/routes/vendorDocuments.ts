@@ -495,7 +495,7 @@ router.post("/jobs/:id/inventory-reconciliation", async (req, res): Promise<void
       const itemId = Number(reservation.rows[0].inventory_item_id);
       const cost = Math.round(consumed * Number(reservation.rows[0].unit_cost) * 100) / 100;
       await tx.execute(sql`UPDATE inventory_reservations SET consumed_quantity=${consumed}, status='reconciled' WHERE id=${String(line.reservationId)}`);
-      await tx.execute(sql`UPDATE inventory_items AS stock SET quantity=GREATEST(0, stock.quantity-${Math.round(consumed)}), reserved_for_job_id=CASE WHEN EXISTS (SELECT 1 FROM inventory_reservations WHERE inventory_item_id=stock.id AND status='reserved') THEN stock.reserved_for_job_id ELSE NULL END FROM inventory_items AS chosen WHERE chosen.id=${itemId} AND chosen.tenant_id=${companyId} AND stock.id=COALESCE(chosen.stock_item_id, chosen.id) AND stock.tenant_id=${companyId}`);
+      await tx.execute(sql`UPDATE inventory_items AS stock SET quantity=GREATEST(0, stock.quantity-${consumed}), reserved_for_job_id=CASE WHEN EXISTS (SELECT 1 FROM inventory_reservations WHERE inventory_item_id=stock.id AND status='reserved') THEN stock.reserved_for_job_id ELSE NULL END FROM inventory_items AS chosen WHERE chosen.id=${itemId} AND chosen.tenant_id=${companyId} AND stock.id=COALESCE(chosen.stock_item_id, chosen.id) AND stock.tenant_id=${companyId}`);
       parts = parts.map(part => String(part.inventoryItemId) === String(itemId) && part.staged === true ? { ...part, quantity: consumed, total: cost, staged: false, leftover } : part);
     }
     await tx.execute(sql`UPDATE jobs SET job_parts=${JSON.stringify(parts)}::jsonb WHERE id=${jobId} AND tenant_id=${companyId}`);
@@ -540,7 +540,9 @@ function editedLine(stored: Record<string, unknown>, line: Record<string, unknow
 async function receiveStock(tx: { execute: typeof db.execute }, companyId: number, destinationType: string, destinationId: string | null, lineId: string, line: Record<string, unknown>) {
   const jobId = destinationType === "job_direct_expense" ? Number(destinationId) : null;
   if (destinationType === "job_direct_expense" && !Number.isInteger(jobId)) throw new IntakeError(400, "Choose the job that should receive this material.");
-  const quantity = Math.max(0, Math.round(Number(line.quantity)));
+  const rawQuantity = Number(line.quantity);
+  if (!Number.isFinite(rawQuantity) || rawQuantity < 0) throw new IntakeError(400, "Enter a quantity for every line.");
+  const quantity = Math.round(rawQuantity * 1_000_000) / 1_000_000;
   const description = String(line.description);
   const unitCost = Number(line.unit_price);
   const destinationNumber = Number(destinationId);

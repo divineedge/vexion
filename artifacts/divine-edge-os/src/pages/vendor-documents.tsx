@@ -252,7 +252,7 @@ export default function VendorDocumentsPage() {
                       <Input aria-label="SKU" data-testid={`line-sku-${line.id}`} value={line.sku} onChange={event => updateLine(line.id, { sku: event.target.value })} placeholder="SKU" />
                     </td>
                     <td className="space-y-1">
-                      <Input aria-label="Quantity" data-testid={`line-quantity-${line.id}`} type="number" value={line.quantity} onChange={event => updateLine(line.id, { quantity: Number(event.target.value) })} />
+                      <Input aria-label="Quantity" data-testid={`line-quantity-${line.id}`} type="number" min={0} step="any" value={line.quantity} onChange={event => updateLine(line.id, { quantity: Number(event.target.value) })} />
                       <Input aria-label="Unit" data-testid={`line-unit-${line.id}`} value={line.unit} onChange={event => updateLine(line.id, { unit: event.target.value })} placeholder="Unit" />
                     </td>
                     <td className="space-y-1">

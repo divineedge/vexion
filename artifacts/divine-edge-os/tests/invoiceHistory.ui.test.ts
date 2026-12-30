@@ -53,5 +53,10 @@ describe("invoice intake history", () => {
     expect(createDialog).toContain("invoice-create-category");
     expect(createDialog).toContain("invoice-create-coverage");
     expect(createDialog).toContain("Tax-inclusive unit cost");
+    expect(createDialog).toContain('value="wt oz"');
+    expect(createDialog).toContain("oz (fluid)");
+    expect(createDialog).toContain("lineStockUnit");
+    expect(createDialog).toContain('step="any"');
+    expect(processPage).toContain('step="any"');
   });
 });

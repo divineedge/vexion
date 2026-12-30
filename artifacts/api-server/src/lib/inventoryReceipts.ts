@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { db } from "@workspace/db";
 import { isMissingColumnError } from "./settingsFallback";
 import { coverageOfficeFields } from "./inventoryCoverageAi";
+import { parseReorderPoint } from "./reorderPoint";
 import { priceWithMarkup } from "./pipeStock";
 
 const INVOICE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -332,9 +333,8 @@ export async function createInventoryPartFromInvoiceLine(
   const markup = optionalNumber(overrides.markupPct);
   if (markup != null && markup < 0) throw new InventoryReceiptError(400, "markupPct must be >= 0");
   const sellPrice = markup != null ? priceWithMarkup(unitCost, markup) : unitCost;
-  const reorder = optionalNumber(overrides.reorderPoint);
-  const reorderPoint = reorder == null ? 5 : Math.round(reorder);
-  if (!Number.isInteger(reorderPoint) || reorderPoint < 0) throw new InventoryReceiptError(400, "Reorder point must be a whole number, 0 or greater");
+  const reorderPoint = parseReorderPoint(overrides.reorderPoint, 5);
+  if (reorderPoint === "invalid") throw new InventoryReceiptError(400, "Reorder point must be a number, 0 or greater");
   const commission = optionalNumber(overrides.commissionPct);
   const lengthReceived = optionalNumber(overrides.lengthReceived);
   const pricePerFoot = optionalNumber(overrides.pricePerFoot);

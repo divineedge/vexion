@@ -18,6 +18,9 @@ describe("inventory coverage office screens", () => {
     expect(examples).toContain("epaRegNumber");
     expect(examples).toContain("activeIngredients");
     expect(examples).toContain("labelSdsUrl");
+    expect(examples).toContain("documents already stored for the product");
+    expect(examples).toContain("PDF upload stays in the office Safety Sheets");
+    expect(examples).toContain("16 wt oz = 1 lb");
     expect(examples).toContain('{"area":"chemicals","mode":"view","recordId":12}');
     expect(examples).toContain('{"area":"inventory","mode":"view","change":{"action":"estimate","propertyId":12}}');
     expect(examples).toContain("ai-employee-inventory-coverage-examples");

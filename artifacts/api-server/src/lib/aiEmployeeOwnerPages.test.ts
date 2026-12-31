@@ -33,7 +33,7 @@ const OWNER_PAGES: Array<{ page: string; area: string }> = [
   { page: "Services", area: "services" },
   { page: "Plans", area: "plans" },
   { page: "Chemicals", area: "chemicals" },
-  { page: "Marketing", area: "campaigns" },
+  { page: "Growth", area: "campaigns" },
   { page: "Reviews", area: "reviews" },
   { page: "Website Forms", area: "websiteForms" },
   { page: "Employees", area: "employees" },

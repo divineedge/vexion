@@ -146,7 +146,7 @@ export const adminNavSections: NavSection[] = [
     label: 'Growth',
     roles: ['canManageOffice', 'isCrewManager'],
     items: [
-      { name: 'Marketing', href: '/marketing', icon: Megaphone, roles: ['canManageOffice', 'isCrewManager'] },
+      { name: 'Growth', href: '/growth', icon: Megaphone, roles: ['canManageOffice', 'isCrewManager'], aliases: ['/marketing'] },
       { name: 'Reviews',   href: '/reviews',   icon: Star, roles: ['canManageOffice'] },
       { name: 'Website Forms', href: '/website-forms', icon: Globe, roles: ['canManageOffice'] },
     ],

@@ -4,6 +4,7 @@ import { randomBytes, randomUUID } from "crypto";
 import {
   db, tenantsTable, servicesTable, customersTable, propertiesTable, estimatesTable, communicationsLogTable,
   broadcastTemplatesTable, communicationTemplatesTable, websiteFormTemplatesTable, websiteFormSubmissionsTable,
+  usersTable,
 } from "@workspace/db";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { getTenantId, getUserId } from "../lib/tenantHelper";
@@ -11,7 +12,7 @@ import { isAdminRole } from "../lib/roles";
 import { resolveRecipients, type BroadcastFilter } from "./broadcasts";
 import { includeInMarketing } from "../lib/outreachAccess";
 import { sendSms, type SmsProviderConfig } from "../lib/smsProvider";
-import { type EmailProviderConfig } from "../lib/emailProvider";
+import { sendEmail, type EmailProviderConfig } from "../lib/emailProvider";
 import { intakeApplication } from "../lib/hiring";
 import { HrError } from "../lib/hrAccess";
 import { lookupActiveQuoteLink, quoteLinkCustomerStamp } from "../lib/quoteLinks";
@@ -94,6 +95,32 @@ router.delete("/broadcast-templates/:id", async (req, res) => {
   res.sendStatus(204);
 });
 
+router.post("/broadcast-templates/:id/duplicate", async (req, res) => {
+  if (!(await admin(req, res))) return;
+  const [current] = await db.select().from(broadcastTemplatesTable).where(and(eq(broadcastTemplatesTable.id, Number(req.params.id)), eq(broadcastTemplatesTable.tenantId, getTenantId(req))));
+  if (!current) { res.status(404).json({ error: "Template not found" }); return; }
+  const [row] = await db.insert(broadcastTemplatesTable).values({
+    tenantId: current.tenantId,
+    name: copyName(current.name),
+    channel: current.channel,
+    subject: current.subject,
+    body: current.body,
+  }).returning();
+  res.status(201).json(row);
+});
+
+router.post("/broadcast-templates/:id/test", async (req, res) => {
+  if (!(await admin(req, res))) return;
+  const [current] = await db.select().from(broadcastTemplatesTable).where(and(eq(broadcastTemplatesTable.id, Number(req.params.id)), eq(broadcastTemplatesTable.tenantId, getTenantId(req))));
+  if (!current) { res.status(404).json({ error: "Template not found" }); return; }
+  await sendTemplateTest(req, res, {
+    channel: req.body.channel == null ? current.channel : channelOf(req.body.channel),
+    subject: req.body.subject == null ? current.subject : (typeof req.body.subject === "string" ? req.body.subject : current.subject),
+    body: req.body.body == null ? current.body : textOf(req.body.body, "Message", 20000)!,
+    to: req.body.to,
+  });
+});
+
 router.get("/communication-templates", async (req, res) => {
   const rows = await db.select().from(communicationTemplatesTable).where(eq(communicationTemplatesTable.tenantId, getTenantId(req))).orderBy(communicationTemplatesTable.category, communicationTemplatesTable.name);
   res.json(rows);
@@ -119,6 +146,75 @@ router.delete("/communication-templates/:id", async (req, res) => {
   if (!row) { res.status(404).json({ error: "Template not found" }); return; }
   res.sendStatus(204);
 });
+
+router.post("/communication-templates/:id/duplicate", async (req, res) => {
+  if (!(await admin(req, res))) return;
+  const [current] = await db.select().from(communicationTemplatesTable).where(and(eq(communicationTemplatesTable.id, Number(req.params.id)), eq(communicationTemplatesTable.tenantId, getTenantId(req))));
+  if (!current) { res.status(404).json({ error: "Template not found" }); return; }
+  const [row] = await db.insert(communicationTemplatesTable).values({
+    tenantId: current.tenantId,
+    name: copyName(current.name),
+    channel: current.channel,
+    category: current.category,
+    subject: current.subject,
+    body: current.body,
+  }).returning();
+  res.status(201).json(row);
+});
+
+router.post("/communication-templates/:id/test", async (req, res) => {
+  if (!(await admin(req, res))) return;
+  const [current] = await db.select().from(communicationTemplatesTable).where(and(eq(communicationTemplatesTable.id, Number(req.params.id)), eq(communicationTemplatesTable.tenantId, getTenantId(req))));
+  if (!current) { res.status(404).json({ error: "Template not found" }); return; }
+  await sendTemplateTest(req, res, {
+    channel: req.body.channel == null ? current.channel : channelOf(req.body.channel),
+    subject: req.body.subject == null ? current.subject : (typeof req.body.subject === "string" ? req.body.subject : current.subject),
+    body: req.body.body == null ? current.body : textOf(req.body.body, "Message", 20000)!,
+    to: req.body.to,
+  });
+});
+
+function copyName(name: string) {
+  const suffix = " (Copy)";
+  const base = name.trim() || "Template";
+  return (base.length + suffix.length > 120 ? base.slice(0, 120 - suffix.length) : base) + suffix;
+}
+
+async function sendTemplateTest(
+  req: Request,
+  res: Response,
+  draft: { channel: string; subject: string | null; body: string; to: unknown },
+) {
+  const tenantId = getTenantId(req);
+  const userId = getUserId(req);
+  const channel = channelOf(draft.channel);
+  const body = textOf(draft.body, "Message", 20000)!;
+  const subject = channel === "email" ? textOf(draft.subject, "Subject", 200) : null;
+  const [tenant] = await db.select().from(tenantsTable).where(eq(tenantsTable.id, tenantId));
+  const [user] = await db.select({ email: usersTable.email, name: usersTable.name }).from(usersTable).where(and(eq(usersTable.id, userId), eq(usersTable.tenantId, tenantId)));
+  const values = {
+    customer_first_name: (user?.name ?? "there").split(" ")[0] ?? "there",
+    property_address: "123 Sample Street",
+    service_name: "Sample service",
+    company_name: tenant?.name ?? "",
+  };
+  const renderedBody = renderMergeTags(body, values);
+  const renderedSubject = renderMergeTags(subject ?? "", values);
+  if (channel === "email") {
+    const to = typeof draft.to === "string" && draft.to.trim() ? draft.to.trim() : (user?.email ?? "");
+    if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) throw new TemplateInputError("Enter an email address for the test.");
+    const result = await sendEmail(emailConfig(tenant), to, renderedSubject || "Template test", renderedBody);
+    if (!result.success) { res.status(500).json({ error: result.error ?? "Failed to send the test email" }); return; }
+    res.json({ ok: true, channel, to, subject: renderedSubject, body: renderedBody, devOnly: result.devOnly ?? false });
+    return;
+  }
+  const to = typeof draft.to === "string" ? storedPhone(draft.to) : "";
+  if (!to) throw new TemplateInputError("Enter a phone number for the SMS test.");
+  const result = await sendSms(smsConfig(tenant), to, renderedBody, { tenantId });
+  if (!result.success) { res.status(500).json({ error: result.error ?? "Failed to send the test text" }); return; }
+  const devOnly = !smsConfig(tenant).platform || !smsConfig(tenant).fromNumber;
+  res.json({ ok: true, channel, to, subject: null, body: renderedBody, devOnly });
+}
 
 function communicationBody(body: Record<string, unknown>) {
   const channel = channelOf(body.channel);

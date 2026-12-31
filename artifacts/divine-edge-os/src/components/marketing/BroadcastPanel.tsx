@@ -282,6 +282,7 @@ export default function BroadcastPanel({ campaigns }: { campaigns: Campaign[] })
             )}
             <div className="space-y-2 rounded-md border p-3">
               <label className="text-sm font-medium">Broadcast templates</label>
+              <p className="text-xs text-muted-foreground">Load a saved template here. Edit, duplicate, and test templates on the Templates tab.</p>
               <Select value={loadedTemplateId || undefined} onValueChange={id => {
                 const template = templates.find(item => String(item.id) === id);
                 if (!template) return;

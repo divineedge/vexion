@@ -1,21 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { customFetch } from '@workspace/api-client-react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { toast } from 'sonner';
 import { Mail, MessageSquare, Send } from 'lucide-react';
-
-const CATEGORIES = [
-  ['quick_reply', 'Quick customer replies'],
-  ['appointment_reminder', 'Appointment reminders'],
-  ['delay_notice', 'Delay notices'],
-  ['pre_service', 'Pre-service instructions'],
-  ['follow_up', 'Follow-ups'],
-] as const;
 
 interface CommunicationTemplate {
   id: number;
@@ -34,64 +24,6 @@ export interface AudienceFilter {
   routeId?: number;
   scheduledFrom?: string;
   scheduledTo?: string;
-}
-
-const blank = { name: '', channel: 'email' as const, category: 'quick_reply', subject: '', body: '' };
-
-export function CommunicationTemplateManager() {
-  const [rows, setRows] = useState<CommunicationTemplate[]>([]);
-  const [form, setForm] = useState(blank);
-  const load = () => customFetch<CommunicationTemplate[]>('/api/communication-templates').then(setRows).catch(() => {});
-  useEffect(() => { load(); }, []);
-  const save = async () => {
-    try {
-      await customFetch('/api/communication-templates', { method: 'POST', body: JSON.stringify(form) });
-      setForm(blank);
-      toast.success('Communication template saved');
-      load();
-    } catch (error) {
-      toast.error((error as { data?: { error?: string } })?.data?.error ?? 'Could not save the template');
-    }
-  };
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Communication templates</CardTitle>
-        <CardDescription>Reusable email and SMS for replies, reminders, delays, pre-service notes, and follow-ups. Use {'{{customer_first_name}}'}, {'{{property_address}}'}, {'{{service_name}}'}, and {'{{company_name}}'}.</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="grid gap-3 md:grid-cols-2">
-          <Input placeholder="Template name" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />
-          <Select value={form.category} onValueChange={category => setForm(f => ({ ...f, category }))}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>{CATEGORIES.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
-          </Select>
-          <Select value={form.channel} onValueChange={channel => setForm(f => ({ ...f, channel: channel as 'email' | 'sms' }))}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="email">Email</SelectItem>
-              <SelectItem value="sms">SMS</SelectItem>
-            </SelectContent>
-          </Select>
-          {form.channel === 'email' && <Input placeholder="Subject" value={form.subject} onChange={e => setForm(f => ({ ...f, subject: e.target.value }))} />}
-        </div>
-        <Textarea rows={4} placeholder="Message" value={form.body} onChange={e => setForm(f => ({ ...f, body: e.target.value }))} />
-        <Button type="button" onClick={save}>Save template</Button>
-        <div className="divide-y rounded-md border">
-          {rows.map(row => (
-            <div key={row.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
-              <div>
-                <p className="font-medium">{row.name}</p>
-                <p className="text-xs text-muted-foreground">{CATEGORIES.find(([value]) => value === row.category)?.[1]} · {row.channel}</p>
-              </div>
-              <Button variant="ghost" size="sm" onClick={async () => { await customFetch(`/api/communication-templates/${row.id}`, { method: 'DELETE' }); load(); }}>Delete</Button>
-            </div>
-          ))}
-          {rows.length === 0 && <p className="px-3 py-6 text-sm text-muted-foreground">No communication templates yet.</p>}
-        </div>
-      </CardContent>
-    </Card>
-  );
 }
 
 export function TemplateSendButton({ audience, label = 'Send template' }: { audience: AudienceFilter; label?: string }) {

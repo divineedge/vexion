@@ -131,6 +131,7 @@ function ProtectedRoutes() {
         <Route path="/followup-queue" component={FollowupQueuePage} />
         <Route path="/calls" component={CallsPage} />
         <Route path="/daily-tasks" component={TaskBundlesPage} />
+        <Route path="/growth" component={MarketingPage} />
         <Route path="/marketing" component={MarketingPage} />
         <Route path="/payroll" component={PayrollPage} />
         <Route path="/services" component={ServicesPage} />

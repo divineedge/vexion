@@ -96,48 +96,6 @@ async function ensureVendor(tenantId: number, vendorId: number | null, vendorNam
   return created.id;
 }
 
-function presentInventory(
-  row: typeof inventoryItemsTable.$inferSelect,
-  dollars: boolean,
-  vendorName?: string | null,
-  grouping?: { sizeName: string | null; typeName: string | null },
-) {
-  const coverage = presentCoverage(row);
-  return {
-    id: row.id,
-    name: row.name,
-    sku: row.sku,
-    category: row.category,
-    typeId: row.typeId ?? null,
-    typeName: grouping?.typeName ?? null,
-    sizeId: row.sizeId ?? null,
-    sizeName: grouping?.sizeName ?? null,
-    material: row.material ?? null,
-    scheduleRating: row.scheduleRating ?? null,
-    vendorId: row.vendorId ?? null,
-    vendorName: vendorName ?? null,
-    quantity: row.quantity,
-    unit: coverage.usageUnit ?? row.unit,
-    usageUnit: coverage.usageUnit,
-    purchaseSize: coverage.purchaseSize,
-    purchaseUnit: coverage.purchaseUnit,
-    coverageAmount: coverage.coverageAmount,
-    coverageUnit: coverage.coverageUnit,
-    applicationRate: coverage.applicationRate,
-    applicationRateUnit: coverage.applicationRateUnit,
-    applicationRateArea: coverage.applicationRateArea,
-    applicationRateAreaUnit: coverage.applicationRateAreaUnit,
-    reorderPoint: row.reorderPoint,
-    ...(dollars ? {
-      taxInclusiveUnitCost: row.unitPrice,
-      costPrice: row.unitPrice,
-      unitPrice: row.markedUpPrice,
-      markedUpPrice: row.markedUpPrice,
-      markupPct: row.markupPct,
-    } : {}),
-  };
-}
-
 const CHEMICAL_DOCUMENT_TYPES = ["chemical_sds", "chemical_msds", "chemical_label"] as const;
 
 export type ChemicalDocumentRef = {
@@ -218,39 +176,12 @@ export async function listInventoryCoverage(
   const [totalRow] = await db.select({ n: count() }).from(inventoryItemsTable).where(where);
   const total = Number(totalRow?.n ?? 0);
   const page = wantsPage(change) ? readPage(change) : null;
-  const query = db.select().from(inventoryItemsTable).where(where).orderBy(inventoryItemsTable.id);
-  const records = page ? await query.limit(page.limit).offset(page.offset) : await query;
-  const vendors = await vendorNames(tenantId, records.map((row) => row.vendorId));
-  const grouping = await inventoryGroupingNames(tenantId, records);
-  const presented = records.map((row) => presentInventory(
-    row,
-    dollars,
-    row.vendorId ? vendors.get(row.vendorId) : null,
-    grouping.get(row.id),
-  ));
-  return page ? pageResult(presented, total, page) : { records: presented, total };
-}
-
-async function inventoryGroupingNames(
-  tenantId: number,
-  rows: Array<{ id: number; typeId: number | null; sizeId: number | null }>,
-): Promise<Map<number, { sizeName: string | null; typeName: string | null }>> {
-  const typeIds = [...new Set(rows.map((row) => row.typeId).filter((value): value is number => typeof value === "number"))];
-  const sizeIds = [...new Set(rows.map((row) => row.sizeId).filter((value): value is number => typeof value === "number"))];
-  const types = typeIds.length
-    ? await db.select({ id: inventoryPartTypesTable.id, name: inventoryPartTypesTable.name }).from(inventoryPartTypesTable)
-      .where(and(eq(inventoryPartTypesTable.tenantId, tenantId), inArray(inventoryPartTypesTable.id, typeIds)))
-    : [];
-  const sizes = sizeIds.length
-    ? await db.select({ id: inventoryPartSizesTable.id, name: inventoryPartSizesTable.name }).from(inventoryPartSizesTable)
-      .where(and(eq(inventoryPartSizesTable.tenantId, tenantId), inArray(inventoryPartSizesTable.id, sizeIds)))
-    : [];
-  const typeMap = new Map(types.map((row) => [row.id, row.name]));
-  const sizeMap = new Map(sizes.map((row) => [row.id, row.name]));
-  return new Map(rows.map((row) => [row.id, {
-    typeName: row.typeId ? typeMap.get(row.typeId) ?? null : null,
-    sizeName: row.sizeId ? sizeMap.get(row.sizeId) ?? null : null,
-  }]));
+  const loaded = await loadStaffInventoryRecords(tenantId, { includeCost: dollars });
+  const presented = loaded.map((row) => staffVisibleRecord(row, dollars));
+  const records = page ? presented.slice(page.offset, page.offset + page.limit) : presented;
+  const catalog = await loadStaffInventoryCatalog(tenantId);
+  const listed = page ? pageResult(records, total, page) : { records, total };
+  return { ...listed, ...catalog };
 }
 
 async function resolveAiSize(
@@ -336,9 +267,13 @@ export async function viewInventoryCoverage(tenantId: number, recordId: number, 
   const loaded = await loadStaffInventoryRecords(tenantId, { includeCost: dollars, itemId: recordId });
   const row = loaded[0];
   if (!row) return { ok: false, status: 404, error: "Record not found" };
-  const vendors = await vendorNames(tenantId, [row.vendorId]);
-  const grouping = await inventoryGroupingNames(tenantId, [row]);
-  return { ok: true, data: presentInventory(row, dollars, row.vendorId ? vendors.get(row.vendorId) : null, grouping.get(row.id)) };
+  return {
+    ok: true,
+    data: {
+      ...staffVisibleRecord(row, dollars),
+      locationStock: await loadStaffInventoryLocations(tenantId, recordId),
+    },
+  };
 }
 
 export async function viewChemicalCoverage(tenantId: number, recordId: number, dollars: boolean): Promise<CatalogResult> {

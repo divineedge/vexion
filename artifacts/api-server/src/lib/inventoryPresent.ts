@@ -63,6 +63,8 @@ export function formatInventoryItem(
     typeName: grouping?.typeName ?? null,
     sizeId: i.sizeId ?? null,
     sizeName: grouping?.sizeName ?? null,
+    material: i.material ?? null,
+    scheduleRating: i.scheduleRating ?? null,
     lengthReceived: i.lengthReceived ?? null,
     pricePerFoot: priced.pricePerFoot,
     vendorId: i.vendorId ?? null,

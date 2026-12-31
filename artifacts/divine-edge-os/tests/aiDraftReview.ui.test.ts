@@ -10,9 +10,10 @@ const examples = readFileSync(new URL("../src/components/settings/AiEmployeeCred
 describe("AI draft review", () => {
   it("shows a scannable summary, bulk table, stars, and before and after values", () => {
     expect(review).toContain("★");
-    expect(review).toContain("Before");
-    expect(review).toContain("After");
+    expect(review).toContain(" to ");
     expect(review).toContain("unchanged fields hidden");
+    expect(review).toContain("Approved");
+    expect(review).toContain("isHiddenReviewField");
     expect(review).toContain("changed after the draft");
     expect(review).toContain("draft-bulk-table-");
     expect(review).toContain("Approve");

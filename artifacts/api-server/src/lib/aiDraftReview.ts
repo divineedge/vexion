@@ -59,7 +59,28 @@ const INTERNAL_KEYS = new Set([
   "previousAmount",
   "previousCompany",
   "recordKey",
+  "employeeId",
+  "action",
+  "confirm",
+  "confirmInventory",
+  "usesDefaultMarkup",
+  "locationStock",
+  "photoBase64",
+  "photoMimeType",
+  "removePhoto",
+  "replace",
+  "tenantId",
+  "createdAt",
+  "updatedAt",
 ]);
+
+const NAME_GROUPS: Array<{ display: string; keys: string[] }> = [
+  { display: "size", keys: ["sizeName", "size"] },
+  { display: "type", keys: ["typeName", "type"] },
+  { display: "vendor", keys: ["vendorName", "vendor"] },
+  { display: "inventoryItem", keys: ["inventoryItemName", "itemName", "inventoryItem"] },
+  { display: "line", keys: ["lineDescription", "line"] },
+];
 
 const CONTROL_KEYS = new Set([
   "action",
@@ -90,14 +111,14 @@ const FIELD_LABELS: Record<string, string> = {
   sku: "SKU",
   category: "Category",
   material: "Material",
-  scheduleRating: "Schedule rating",
+  scheduleRating: "Schedule",
   quantity: "Quantity",
   reorderPoint: "Reorder point",
-  taxInclusiveUnitCost: "Tax-inclusive unit cost",
+  taxInclusiveUnitCost: "Cost",
   costPrice: "Cost",
-  unitCost: "Unit cost",
+  unitCost: "Cost",
   sellPrice: "Sell price",
-  markupPct: "Markup percent",
+  markupPct: "Markup",
   vendor: "Vendor",
   vendorName: "Vendor",
   vendorId: "Vendor",
@@ -136,6 +157,9 @@ const FIELD_LABELS: Record<string, string> = {
   image: "Image",
   imageUrl: "Image",
   picture: "Picture",
+  inventoryItem: "Inventory item",
+  line: "Line",
+  invoiceNumber: "Invoice",
 };
 
 export function fieldLabel(key: string): string {
@@ -149,6 +173,39 @@ export function fieldLabel(key: string): string {
 
 export function isSecretDraftKey(key: string): boolean {
   return SECRET_KEY_RE.test(key);
+}
+
+export function isIdDraftKey(key: string): boolean {
+  return key === "id" || /Ids?$/.test(key);
+}
+
+export function isHiddenReviewKey(key: string): boolean {
+  return INTERNAL_KEYS.has(key) || isSecretDraftKey(key) || isIdDraftKey(key);
+}
+
+function firstText(payload: Record<string, unknown>, keys: string[]): string {
+  for (const key of keys) {
+    const value = textOf(payload[key]);
+    if (value) return value;
+  }
+  return "";
+}
+
+/** Display copy of a draft or live record: names instead of ids, no technical keys. */
+export function readableReviewRecord(payload: Record<string, unknown>): Record<string, unknown> {
+  const next: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(payload)) {
+    if (isHiddenReviewKey(key)) continue;
+    next[key] = value;
+  }
+  for (const group of NAME_GROUPS) {
+    const named = firstText(payload, group.keys);
+    if (named) next[group.display] = named;
+    for (const key of group.keys) {
+      if (key !== group.display) delete next[key];
+    }
+  }
+  return next;
 }
 
 export function looksLikeImage(key: string, value: unknown): boolean {
@@ -202,7 +259,7 @@ function reviewKeys(payload: Record<string, unknown>, before: Record<string, unk
       if (payload[key] !== undefined) keys.add(key);
     }
   }
-  return [...keys].filter((key) => !INTERNAL_KEYS.has(key) && !isSecretDraftKey(key) && payload[key] !== undefined);
+  return [...keys].filter((key) => !isHiddenReviewKey(key) && payload[key] !== undefined);
 }
 
 function previousValue(key: string, payload: Record<string, unknown>, before: Record<string, unknown> | null): unknown {
@@ -227,7 +284,9 @@ export function fieldsForReview(
   for (const key of reviewKeys(payload, before)) {
     const after = payload[key] ?? null;
     const prior = action === "edit" ? previousValue(key, payload, before) : null;
-    const changed = action === "create" ? after !== null && after !== "" : !valuesEqual(prior, after);
+    const emptyAfter = after == null || after === "";
+    const changed = action === "create" ? !emptyAfter : !valuesEqual(prior, after);
+    if (action === "create" && emptyAfter) continue;
     if (action === "edit" && !changed) {
       unchangedCount += 1;
       continue;
@@ -278,11 +337,13 @@ export function presentDraftReview(
     const items = payload.changes.flatMap((raw, index) => {
       const change = payloadOf(raw);
       const itemPayload = payloadOf(change.payload);
+      const displayPayload = readableReviewRecord(itemPayload);
       const targetId = typeof change.targetId === "number" ? change.targetId : (typeof itemPayload.recordId === "number" ? itemPayload.recordId : null);
       const action: "create" | "edit" = targetId ? "edit" : "create";
-      const before = payloadOf(change.before);
-      const live = targetId ? liveById.get(`${change.kind ?? itemPayload.area ?? area}:${targetId}`) ?? liveById.get(String(targetId)) ?? null : null;
-      const reviewed = fieldsForReview(itemPayload, Object.keys(before).length ? before : live, action);
+      const before = readableReviewRecord(payloadOf(change.before));
+      const liveRaw = targetId ? liveById.get(`${change.kind ?? itemPayload.area ?? area}:${targetId}`) ?? liveById.get(String(targetId)) ?? null : null;
+      const live = liveRaw ? readableReviewRecord(liveRaw) : null;
+      const reviewed = fieldsForReview(displayPayload, Object.keys(before).length ? before : live, action);
       const stale = action === "edit" && staleAgainst(Object.keys(before).length ? before : null, live, reviewed.fields);
       return [{
         action,
@@ -308,14 +369,39 @@ export function presentDraftReview(
 
   const targetId = draft.targetId ?? (typeof payload.recordId === "number" ? payload.recordId : typeof payload.customerId === "number" && draft.kind.endsWith("_update") ? payload.customerId : null);
   const action: "create" | "edit" = targetId || draft.kind.endsWith("_update") || draft.kind === "job_price" || draft.kind === "pricing_update" || draft.kind === "property_measurement" ? "edit" : "create";
-  const before = payloadOf(payload.before);
-  const live = targetId ? liveById.get(String(targetId)) ?? null : null;
-  const reviewed = fieldsForReview(payload, Object.keys(before).length ? before : live, action);
+  const displayPayload = readableReviewRecord(payload);
+  const before = readableReviewRecord(payloadOf(payload.before));
+  const liveRaw = targetId ? liveById.get(String(targetId)) ?? null : null;
+  const live = liveRaw ? readableReviewRecord(liveRaw) : null;
+  const reviewed = fieldsForReview(displayPayload, Object.keys(before).length ? before : live, action);
   const stale = action === "edit" && staleAgainst(Object.keys(before).length ? before : null, live, reviewed.fields);
-  const name = recordNameFrom(payload, action === "edit" ? "Existing record" : "New record");
-  const summary = action === "edit"
-    ? `Change ${name}`
-    : `Add ${name}`;
+  const linkLine = textOf(displayPayload.line);
+  const linkItem = textOf(displayPayload.inventoryItem);
+  const linking = payload.action === "link_inventory";
+  if (linking) {
+    reviewed.fields = reviewed.fields.filter((field) => field.key !== "name");
+    const invoiceNumber = textOf(payload.name) || textOf(payload.invoiceNumber);
+    if (invoiceNumber && !reviewed.fields.some((field) => field.key === "invoiceNumber")) {
+      reviewed.fields.unshift({
+        key: "invoiceNumber",
+        label: "Invoice",
+        before: null,
+        after: invoiceNumber,
+        changed: true,
+        image: false,
+      });
+    }
+  }
+  const name = linking
+    ? `${linkLine || "invoice line"} to ${linkItem || "inventory item"}`
+    : recordNameFrom(displayPayload, action === "edit" ? "Existing record" : "New record");
+  const summary = linking
+    ? `Link ${name}`
+    : payload.action === "delete"
+      ? `Remove ${name}`
+      : action === "edit"
+        ? `Change ${name}`
+        : `Add ${name}`;
   return {
     summary,
     bulk: false,

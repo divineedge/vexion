@@ -3,7 +3,7 @@
  * 1 gallon = 128 fluid ounces. 16 weight ounces = 1 pound. Bare "oz" stays a fluid ounce.
  * Weight never converts to volume.
  */
-import { areaInSquareFeet, convertStockAmount, parseAreaUnit, parseStockUnit, roundStock } from "./chemicalInventory";
+import { areaInSquareFeet, convertStockAmount, parseAreaUnit, parseLengthUnit, parseStockUnit, roundStock } from "./chemicalInventory";
 
 export type CoverageFields = {
   purchaseSize: number | null;
@@ -259,21 +259,43 @@ export function estimateCoverage(input: {
   };
 }
 
+const COUNT_UNITS = new Set(["each", "ea", "count", "counts"]);
+
+/** Pipe sold by the foot, and parts counted as each or count, are valid inventory units. */
+export function isCountUnit(raw: string | null | undefined): boolean {
+  return COUNT_UNITS.has((raw ?? "").trim().toLowerCase());
+}
+
+export function isLengthUnit(raw: string | null | undefined): boolean {
+  return parseLengthUnit(raw) != null;
+}
+
+export function isInventoryMeasureUnit(raw: string | null | undefined): boolean {
+  if (!raw?.trim()) return false;
+  return !!parseStockUnit(raw) || isLengthUnit(raw) || isCountUnit(raw);
+}
+
 export function unitsCompatible(fromUnit: string, toUnit: string): boolean {
   if (fromUnit.trim().toLowerCase() === toUnit.trim().toLowerCase()) return true;
   const from = parseStockUnit(fromUnit);
   const to = parseStockUnit(toUnit);
-  return !!from && !!to && from.family === to.family;
+  if (from && to) return from.family === to.family;
+  const fromLength = parseLengthUnit(fromUnit);
+  const toLength = parseLengthUnit(toUnit);
+  if (fromLength && toLength) return true;
+  if (isCountUnit(fromUnit) && isCountUnit(toUnit)) return true;
+  return false;
 }
 
 export function coverageFieldError(fields: CoverageFields): string | null {
-  if (fields.purchaseUnit && !parseStockUnit(fields.purchaseUnit) && fields.purchaseUnit.toLowerCase() !== "each") {
-    return "Purchase unit must be a volume or weight, such as gal, fl oz, lb, or wt oz.";
+  if (fields.purchaseUnit && !isInventoryMeasureUnit(fields.purchaseUnit)) {
+    return "Purchase unit must be a volume, weight, length, or count, such as gal, lb, ft, each, or count.";
   }
-  if (fields.usageUnit && fields.usageUnit.toLowerCase() !== "each" && !parseStockUnit(fields.usageUnit)) {
-    return "Usage unit must be wt oz, fl oz, lb, gal, or L.";
+  if (fields.usageUnit && !isInventoryMeasureUnit(fields.usageUnit)) {
+    return "Usage unit must be wt oz, fl oz, lb, gal, L, ft, each, or count.";
   }
-  if (fields.purchaseUnit && fields.usageUnit && parseStockUnit(fields.purchaseUnit) && !unitsCompatible(fields.purchaseUnit, fields.usageUnit)) {
+  if (fields.purchaseUnit && fields.usageUnit && !unitsCompatible(fields.purchaseUnit, fields.usageUnit)
+    && (parseStockUnit(fields.purchaseUnit) || parseStockUnit(fields.usageUnit) || isLengthUnit(fields.purchaseUnit) || isLengthUnit(fields.usageUnit) || isCountUnit(fields.purchaseUnit) || isCountUnit(fields.usageUnit))) {
     return "Pounds and weight ounces cannot be converted to gallons or fluid ounces.";
   }
   if (fields.coverageUnit && !parseAreaUnit(fields.coverageUnit)) return "Coverage unit must be an area, such as sq ft.";
@@ -283,7 +305,7 @@ export function coverageFieldError(fields: CoverageFields): string | null {
   if (fields.applicationRateAreaUnit && !parseAreaUnit(fields.applicationRateAreaUnit)) {
     return "Application rate area must be an area, such as sq ft.";
   }
-  if (fields.applicationRateUnit && fields.usageUnit && !unitsCompatible(fields.applicationRateUnit, fields.usageUnit)) {
+  if (fields.applicationRateUnit && fields.usageUnit && parseStockUnit(fields.usageUnit) && !unitsCompatible(fields.applicationRateUnit, fields.usageUnit)) {
     return "Pounds and weight ounces cannot be converted to gallons or fluid ounces.";
   }
   return null;

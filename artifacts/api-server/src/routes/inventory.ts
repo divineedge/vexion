@@ -2,7 +2,7 @@ import { Router, type IRouter, type Request, type Response, type NextFunction } 
 import { db, inventoryItemsTable, inventoryPartSizesTable, inventoryPartTypesTable, inventorySuppliersTable, tenantsTable, vendorsTable } from "@workspace/db";
 import { formatInventoryItem } from "../lib/inventoryPresent";
 import { bindInventoryPhoto, resolveInventoryPhoto } from "../lib/inventoryPhoto";
-import { coverageOfficeFields, estimateForProperty } from "../lib/inventoryCoverageAi";
+import { coverageOfficeFields, deleteInventoryItemRecord, estimateForProperty } from "../lib/inventoryCoverageAi";
 import { parseCatalogKind, parseLinkedPartsBody, resolveCatalogKind } from "../lib/inventoryKits";
 import { ensureInventoryKitIdentity } from "../lib/inventoryKitSchema";
 import { linkedPartsByParent, readKitRatio, saveLinkedPartsFromBody, writeLinkedParts, type LinkedPartsView } from "../lib/inventoryKitStore";
@@ -1159,16 +1159,14 @@ router.delete("/inventory/:id", requireInventoryMutate, async (req, res): Promis
   const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const id = parseInt(rawId, 10);
   if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
-  const [copy] = await db.select({ id: inventoryItemsTable.id }).from(inventoryItemsTable)
-    .where(and(eq(inventoryItemsTable.tenantId, tenantId), eq(inventoryItemsTable.stockItemId, id)))
-    .limit(1);
-  if (copy) {
-    res.status(409).json({ error: "Delete the copies that share this stock first." });
+  try {
+    await deleteInventoryItemRecord(tenantId, id);
+  } catch (error) {
+    const status = (error as { status?: number }).status ?? 500;
+    if (status >= 500) throw error;
+    res.status(status).json({ error: (error as Error).message });
     return;
   }
-  await db
-    .delete(inventoryItemsTable)
-    .where(and(eq(inventoryItemsTable.id, id), eq(inventoryItemsTable.tenantId, tenantId)));
   res.sendStatus(204);
 });
 

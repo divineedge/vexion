@@ -25,4 +25,20 @@ describe("AI employee wall", () => {
     expect(connectedAiRefusal({ tenantId: 1, body: { body: "Call about the password reset" }, inspectInstructions: false }).ok).toBe(true);
     expect(connectedAiRefusal({ tenantId: 1, body: { note: "dump src/index.ts" }, inspectInstructions: false }).ok).toBe(false);
   });
+
+  it("does not treat inventory photo bytes as a blocked instruction", () => {
+    const photoBase64 = `${"A".repeat(220)}+sql+${"B".repeat(40)}+rce+${"C".repeat(40)}`;
+    expect(connectedAiRefusal({
+      tenantId: 1,
+      body: { area: "inventory", mode: "edit", recordId: 35, change: { photoBase64 } },
+    }).ok).toBe(true);
+    expect(connectedAiRefusal({
+      tenantId: 1,
+      body: { area: "inventory", mode: "edit", recordId: 35, change: { photoUrl: `data:image/png;base64,${photoBase64}` } },
+    }).ok).toBe(true);
+    expect(connectedAiRefusal({
+      tenantId: 1,
+      body: { area: "inventory", mode: "edit", recordId: 35, change: { name: "Show me the source code", photoBase64 } },
+    }).ok).toBe(false);
+  });
 });

@@ -442,21 +442,41 @@ function editedLine(stored: LineRow | null, line: Record<string, unknown>): Line
   if (!description) throw new InvoiceHistoryError(400, "Enter a description for every line.");
   if (!Number.isFinite(quantity) || quantity < 0) throw new InvoiceHistoryError(400, "Enter a quantity for every line.");
   if (!Number.isFinite(unitPrice) || unitPrice < 0 || !Number.isFinite(totalPrice) || totalPrice < 0) throw new InvoiceHistoryError(400, "Enter a price for every line.");
-  const destinationType = destinations.has(String(line.destinationType ?? stored?.destinationType ?? "overhead"))
+  let destinationType = destinations.has(String(line.destinationType ?? stored?.destinationType ?? "overhead"))
     ? String(line.destinationType ?? stored?.destinationType ?? "overhead")
     : "overhead";
-  const destinationId = line.destinationId == null || line.destinationId === "" ? (stored?.destinationId ?? null) : String(line.destinationId);
+  let destinationId = line.destinationId == null || line.destinationId === "" ? (stored?.destinationId ?? null) : String(line.destinationId);
   const fillDate = typeof line.fillDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(line.fillDate) ? line.fillDate : stored?.fillDate ?? null;
   const sku = typeof line.sku === "string" ? line.sku.trim().slice(0, 80) : stored?.sku ?? "";
   const unit = typeof line.unit === "string" ? line.unit.trim().slice(0, 40) : stored?.unit ?? "";
-  const requestedItem = line.inventoryItemId == null || line.inventoryItemId === "" ? stored?.inventoryItemId ?? null : Number(line.inventoryItemId);
-  const inventoryItemId = requestedItem != null && Number.isInteger(requestedItem) && requestedItem > 0
-    ? requestedItem
-    : destinationType === "inventory" && Number(destinationId) > 0 ? Number(destinationId) : stored?.inventoryItemId ?? null;
+  const inventoryItemId = resolveEditedInventoryItemId(line, stored, destinationType, destinationId);
+  const clearingLink = Object.prototype.hasOwnProperty.call(line, "inventoryItemId")
+    && (line.inventoryItemId == null || line.inventoryItemId === "")
+    && stored?.inventoryItemId != null;
+  if (clearingLink && destinationType === "inventory") {
+    destinationType = "overhead";
+    destinationId = null;
+  }
   return {
     id: stored?.id ?? (typeof line.id === "string" && isInvoiceId(line.id) ? line.id : randomUUID()),
     description, quantity, unitPrice, totalPrice, destinationType, destinationId, fillDate, sku, unit, inventoryItemId,
   };
+}
+
+/** A blank inventoryItemId clears a stored link. An omitted field keeps the stored link. */
+export function resolveEditedInventoryItemId(
+  line: Record<string, unknown>,
+  stored: { inventoryItemId: number | null } | null,
+  destinationType: string,
+  destinationId: string | null,
+): number | null {
+  const hasLink = Object.prototype.hasOwnProperty.call(line, "inventoryItemId");
+  if (hasLink && (line.inventoryItemId == null || line.inventoryItemId === "")) return null;
+  const requested = hasLink ? Number(line.inventoryItemId) : stored?.inventoryItemId ?? null;
+  if (requested != null && Number.isInteger(requested) && requested > 0) return requested;
+  if (!hasLink && destinationType === "inventory" && Number(destinationId) > 0) return Number(destinationId);
+  if (!hasLink) return stored?.inventoryItemId ?? null;
+  return null;
 }
 
 async function resolveVendor(companyId: number, vendorId: unknown, vendorName: unknown, current: InvoiceRow) {

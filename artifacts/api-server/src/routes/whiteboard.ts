@@ -212,10 +212,8 @@ router.post("/whiteboard/notes", async (req, res): Promise<void> => {
     const valid = people.map((person) => person.id);
     if (valid.length) {
       await db.insert(whiteboardNoteRecipientsTable).values(valid.map((recipientId) => ({ tenantId, noteId: note.id, userId: recipientId })));
-      if (remindGroup) {
-        const [author] = await db.select({ name: usersTable.name }).from(usersTable).where(eq(usersTable.id, userId));
-        await notifyUsers(tenantId, valid, "note_sent", `${author?.name ?? "Someone"} sent you a note: ${title || body.slice(0, 80)}`, note.id);
-      }
+      const [author] = await db.select({ name: usersTable.name }).from(usersTable).where(eq(usersTable.id, userId));
+      await notifyUsers(tenantId, valid, "note_sent", `${author?.name ?? "Someone"} sent you a whiteboard message: ${(title || body).slice(0, 80)}`, note.id);
     }
   }
 
@@ -271,10 +269,8 @@ router.patch("/whiteboard/notes/:id", async (req, res): Promise<void> => {
     const added = valid.filter((recipientId) => !existingIds.has(recipientId));
     if (added.length) {
       await db.insert(whiteboardNoteRecipientsTable).values(added.map((recipientId) => ({ tenantId, noteId: id, userId: recipientId })));
-      if (updated.remindGroup) {
-        const [author] = await db.select({ name: usersTable.name }).from(usersTable).where(eq(usersTable.id, userId));
-        await notifyUsers(tenantId, added, "note_sent", `${author?.name ?? "Someone"} sent you a note: ${updated.title || updated.body.slice(0, 80)}`, id);
-      }
+      const [author] = await db.select({ name: usersTable.name }).from(usersTable).where(eq(usersTable.id, userId));
+      await notifyUsers(tenantId, added, "note_sent", `${author?.name ?? "Someone"} sent you a whiteboard message: ${(updated.title || updated.body).slice(0, 80)}`, id);
     }
   }
 
@@ -299,6 +295,25 @@ router.post("/whiteboard/notes/:id/replies", async (req, res): Promise<void> => 
     return;
   }
   await db.insert(whiteboardNoteRepliesTable).values({ tenantId, noteId: id, authorId: userId, body });
+  const recipientRowsForAlert = await db.select({ userId: whiteboardNoteRecipientsTable.userId })
+    .from(whiteboardNoteRecipientsTable)
+    .where(eq(whiteboardNoteRecipientsTable.noteId, id));
+  const commentTargets = new Set<number>();
+  if (note.createdById !== userId) commentTargets.add(note.createdById);
+  if (note.ownerUserId && note.ownerUserId !== userId) commentTargets.add(note.ownerUserId);
+  for (const row of recipientRowsForAlert) {
+    if (row.userId !== userId) commentTargets.add(row.userId);
+  }
+  if (commentTargets.size) {
+    const [author] = await db.select({ name: usersTable.name }).from(usersTable).where(eq(usersTable.id, userId));
+    await notifyUsers(
+      tenantId,
+      [...commentTargets],
+      "note_comment",
+      `${author?.name ?? "Someone"} commented on a note: ${body.slice(0, 80)}`,
+      id,
+    );
+  }
   const [enriched] = await enrichNotes(tenantId, [note]);
   res.status(201).json(enriched);
 });

@@ -8,7 +8,7 @@ import { StaffPhoneAlerts } from './StaffPhoneAlerts';
 import { Inbox } from 'lucide-react';
 
 export type StaffAlert = {
-  kind: 'portal_message' | 'staff_message' | 'estimate_accepted' | 'information_request' | 'ai_draft' | 'vendor_bill_due';
+  kind: 'portal_message' | 'staff_message' | 'estimate_accepted' | 'information_request' | 'ai_draft' | 'vendor_bill_due' | 'whiteboard';
   source: string;
   sourceId: number | string;
   title: string;

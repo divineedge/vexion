@@ -168,7 +168,7 @@ export default function WhiteboardPage() {
               <p className="whitespace-pre-wrap text-sm">{selected.body}</p>
               <p className="text-xs text-muted-foreground">{selected.createdByName} · {formatDistanceToNow(new Date(selected.createdAt), { addSuffix: true })}</p>
               {selected.reminderAt && <p className="text-xs">Reminder: {new Date(selected.reminderAt).toLocaleString()}</p>}
-              {selected.remindGroup === false && <p className="text-xs text-muted-foreground">Saved for later. Nobody was reminded.</p>}
+              {selected.remindGroup === false && selected.reminderAt && <p className="text-xs text-muted-foreground">The reminder will not notify the group.</p>}
               {selected.recipients.length > 0 && (
                 <p className="text-xs">Sent to {selected.recipients.map(r => r.name).filter(Boolean).join(', ')}</p>
               )}
@@ -262,7 +262,7 @@ export function NoteComposer({
         remindGroup,
         color,
       }));
-      toast.success(remindGroup && recipientIds.length ? 'Note saved and the group was reminded' : 'Note added');
+      toast.success(recipientIds.length ? 'Note saved and sent' : 'Note added');
       setTitle(''); setBody(''); setReminderAt(''); setRecipientIds([]); setRemindGroup(false);
       await onSaved();
     } catch {
@@ -335,7 +335,7 @@ export function NoteComposer({
             />
             <span>
               <span className="font-medium">Remind the group</span>
-              <span className="block text-xs text-muted-foreground">Leave this off to save a note for later without notifying anyone.</span>
+              <span className="block text-xs text-muted-foreground">Turn this on to remind the selected people when the reminder time arrives. Sending a note still alerts the people it is for.</span>
             </span>
           </label>
           <div className="flex gap-2">

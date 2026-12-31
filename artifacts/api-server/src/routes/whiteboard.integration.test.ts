@@ -85,7 +85,7 @@ describe.skipIf(!RUN)("whiteboard notes save and remind choice", () => {
     }
   });
 
-  it("saves a note with remind off and does not notify the group", async () => {
+  it("saves a note with remind off and still alerts the person it was sent to", async () => {
     const created = await request(app)
       .post("/whiteboard/notes")
       .set("x-staff-session", tokens.get(ownerId)!)
@@ -103,7 +103,7 @@ describe.skipIf(!RUN)("whiteboard notes save and remind choice", () => {
       eq(taskNotificationsTable.tenantId, tenantId),
       eq(taskNotificationsTable.recipientUserId, managerId),
     ));
-    expect(notices.filter((row) => row.linkPath === `/whiteboard?noteId=${created.body.id}`)).toHaveLength(0);
+    expect(notices.some((row) => row.linkPath === `/whiteboard?noteId=${created.body.id}` && row.type === "note_sent")).toBe(true);
   });
 
   it("reminds the group when remind is on", async () => {

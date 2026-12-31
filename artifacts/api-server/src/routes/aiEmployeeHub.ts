@@ -19,7 +19,7 @@ import {
   rotateAiEmployeeCredentials,
   type AiEmployeeCredentialPublic,
 } from "../lib/aiEmployeeCredentials";
-import { approveDraft, listDrafts, rejectDraft, updateDraft } from "../lib/aiEmployeeDrafts";
+import { approveDraft, rejectDraft, updateDraft } from "../lib/aiEmployeeDrafts";
 import {
   addAnswerToSop,
   createQuestion,
@@ -138,14 +138,16 @@ function sendError(res: Response, error: unknown): void {
 router.get("/ai-hub", async (req, res): Promise<void> => {
   const admin = await requireAdmin(req, res);
   if (!admin) return;
-  const drafts = await listDrafts(admin.tenantId);
+  const [employees, questions, sops] = await Promise.all([
+    loadEmployees(admin.tenantId),
+    listQuestions(admin.tenantId),
+    listSops(admin.tenantId),
+  ]);
   res.json({
     areas: publicAiAreas(),
-    employees: await loadEmployees(admin.tenantId),
-    questions: await listQuestions(admin.tenantId),
-    drafts: drafts.filter((draft) => draft.kind === "customer" || draft.kind === "estimate" || draft.kind === "invoice"),
-    allDrafts: drafts,
-    sops: await listSops(admin.tenantId),
+    employees,
+    questions,
+    sops,
   });
 });
 

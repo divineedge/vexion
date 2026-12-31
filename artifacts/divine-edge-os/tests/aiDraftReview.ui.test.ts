@@ -20,6 +20,8 @@ describe("AI draft review", () => {
     expect(review).toContain("Reject");
     expect(review).toContain("field.image");
     expect(hub).toContain("AiDraftReviewCard");
+    expect(hub).toContain("/api/ai-employee-drafts");
+    expect(hub).toContain("/api/ai-hub");
     expect(tasks).toContain("AiDraftReviewCard");
     expect(review).toContain("MeasurementDraftReview");
   });

@@ -22,12 +22,10 @@ export type StaffAlert = {
 export type StaffAlertsPayload = {
   alerts: StaffAlert[];
   whiteboardUnread: number;
-  aiDraftAlertPopup?: boolean;
 };
 
 export const STAFF_ALERTS_KEY = ['staff-alerts'] as const;
 const SEEN_KEY = 'staff-alert-banner-seen';
-const DRAFT_POPUP_KEY = 'staff-alert-draft-popup-shown';
 
 export function useStaffAlerts() {
   const { isAuthenticated } = useAuth();
@@ -57,18 +55,6 @@ function writeSeen(seen: Set<string>) {
   sessionStorage.setItem(SEEN_KEY, JSON.stringify([...seen]));
 }
 
-function readDraftPopupShown(): string | null {
-  try {
-    return sessionStorage.getItem(DRAFT_POPUP_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function writeDraftPopupShown(key: string) {
-  sessionStorage.setItem(DRAFT_POPUP_KEY, key);
-}
-
 export function alertSourceOpened(location: string, search: string, alert: StaffAlert): boolean {
   const [path, query = ''] = alert.href.split('?');
   if (path.startsWith('/portal-inbox/')) {
@@ -83,6 +69,11 @@ export function alertSourceOpened(location: string, search: string, alert: Staff
     if (have.get(key) !== value) return false;
   }
   return true;
+}
+
+function bannerActionLabel(alert: StaffAlert) {
+  if (alert.source !== 'ai_draft') return 'View';
+  return alert.draftKind === 'property_measurement' ? 'Review measurements' : 'Review';
 }
 
 type StaffAlertUi = {
@@ -100,10 +91,8 @@ export function StaffAlertUiProvider({ children }: { children: ReactNode }) {
   const search = useSearch();
   const alertsQuery = useStaffAlerts();
   const alerts = alertsQuery.data?.alerts ?? [];
-  const aiDraftAlertPopup = alertsQuery.data?.aiDraftAlertPopup !== false;
   const [seen, setSeen] = useState<Set<string>>(() => (typeof sessionStorage === 'undefined' ? new Set() : readSeen()));
   const [popupOpen, setPopupOpen] = useState(false);
-  const [popupDraft, setPopupDraft] = useState(false);
 
   useEffect(() => {
     const opened = alerts.filter((alert) => alert.source !== 'ai_draft' && alertSourceOpened(location, search, alert));
@@ -123,47 +112,37 @@ export function StaffAlertUiProvider({ children }: { children: ReactNode }) {
       return next;
     });
     setPopupOpen(false);
-    setPopupDraft(false);
   }, [alerts, location, search]);
 
   const bannerAlerts = useMemo(
     () => alerts.filter((alert) => alert.source === 'ai_draft' || alert.source === 'vendor_bill_due' || !seen.has(alertKey(alert))),
     [alerts, seen],
   );
-  const draftAlert = bannerAlerts.find((alert) => alert.source === 'ai_draft') ?? null;
-  const popupAlert = popupDraft ? draftAlert : (bannerAlerts[0] ?? null);
+  const popupCandidates = useMemo(
+    () => bannerAlerts.filter((alert) => alert.source !== 'ai_draft'),
+    [bannerAlerts],
+  );
+  const popupAlert = popupOpen ? (popupCandidates[0] ?? null) : null;
 
   useEffect(() => {
-    if (!bannerAlerts.length) {
-      setPopupOpen(false);
-      setPopupDraft(false);
-    }
-  }, [bannerAlerts.length]);
-
-  useEffect(() => {
-    if (!aiDraftAlertPopup || !draftAlert) return;
-    const key = alertKey(draftAlert);
-    if (readDraftPopupShown() === key) return;
-    writeDraftPopupShown(key);
-    setPopupDraft(true);
-    setPopupOpen(true);
-  }, [aiDraftAlertPopup, draftAlert]);
+    if (!popupCandidates.length) setPopupOpen(false);
+  }, [popupCandidates.length]);
 
   const value: StaffAlertUi = {
     bannerAlerts,
-    popupAlert: popupOpen ? popupAlert : null,
+    popupAlert,
     popupOpen,
     openPopup: () => {
-      if (!aiDraftAlertPopup && draftAlert && bannerAlerts[0]?.source === 'ai_draft') {
-        setLocation(draftAlert.href);
+      const current = bannerAlerts[0];
+      if (!current) return;
+      if (current.source === 'ai_draft') {
+        setLocation(current.href);
         return;
       }
-      setPopupDraft(bannerAlerts[0]?.source === 'ai_draft');
       setPopupOpen(true);
     },
     dismissPopup: () => {
       setPopupOpen(false);
-      setPopupDraft(false);
     },
   };
 
@@ -195,7 +174,9 @@ export function StaffAlertBanner() {
       {bannerAlerts.length > 1 && (
         <span className="shrink-0 text-xs font-medium">{bannerAlerts.length} alerts</span>
       )}
-      <span className="shrink-0 text-xs font-medium underline">View</span>
+      <span className="shrink-0 text-xs font-medium underline" data-testid="staff-alert-banner-action">
+        {bannerActionLabel(current)}
+      </span>
     </button>
   );
 }
@@ -206,7 +187,6 @@ export function StaffAlertPopup() {
   const { popupAlert, popupOpen, dismissPopup } = useStaffAlertUi();
   const alertsQuery = useStaffAlerts();
   const alerts = alertsQuery.data?.alerts ?? [];
-  const aiDraftAlertPopup = alertsQuery.data?.aiDraftAlertPopup !== false;
 
   const handle = useMutation({
     mutationFn: (alert: StaffAlert) => customFetch<{ ok: boolean }>('/api/staff-alerts/handle', {
@@ -221,31 +201,9 @@ export function StaffAlertPopup() {
     },
   });
 
-  const approveDraft = useMutation({
-    mutationFn: (alert: StaffAlert) => customFetch(`/api/ai-employee-drafts/${alert.sourceId}/convert`, { method: 'POST' }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: STAFF_ALERTS_KEY });
-      void queryClient.invalidateQueries({ queryKey: ['operations-dashboard'] });
-      void queryClient.invalidateQueries({ queryKey: ['ai-hub'] });
-      void queryClient.invalidateQueries({ queryKey: ['ai-employee-drafts'] });
-    },
-  });
-
-  const savePopupPref = useMutation({
-    mutationFn: (enabled: boolean) => customFetch('/api/staff-alerts/preferences', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ aiDraftAlertPopup: enabled }),
-    }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: STAFF_ALERTS_KEY });
-    },
-  });
-
   if (!popupOpen || !popupAlert) return null;
 
-  const isDraft = popupAlert.source === 'ai_draft';
-  const canMarkHandled = popupAlert.source !== 'portal_request' && popupAlert.source !== 'vendor_bill_due' && !isDraft;
+  const canMarkHandled = popupAlert.source !== 'portal_request' && popupAlert.source !== 'vendor_bill_due';
 
   return (
     <div
@@ -263,34 +221,22 @@ export function StaffAlertPopup() {
         {alerts.length > 1 && (
           <p className="mt-2 text-xs text-muted-foreground">{alerts.length} alerts waiting. This one stays until it is handled.</p>
         )}
-        {(handle.isError || approveDraft.isError) && (
+        {handle.isError && (
           <p className="mt-2 text-sm text-destructive">
-            {(approveDraft.error as { data?: { error?: string } })?.data?.error
-              ?? (handle.error as { data?: { error?: string } })?.data?.error
+            {(handle.error as { data?: { error?: string } })?.data?.error
               ?? 'That alert was not handled.'}
           </p>
         )}
         <div className="mt-4">
           <StaffPhoneAlerts />
         </div>
-        {isDraft && (
-          <label className="mt-4 flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={aiDraftAlertPopup}
-              data-testid="staff-alert-draft-popup-setting"
-              onChange={(event) => savePopupPref.mutate(event.target.checked)}
-            />
-            Show this popup for AI drafts
-          </label>
-        )}
         <div className="mt-5 flex flex-wrap justify-end gap-2">
           <Button
             variant="ghost"
             data-testid="staff-alert-dismiss"
             onClick={dismissPopup}
           >
-            {isDraft ? 'Later' : 'Dismiss'}
+            Dismiss
           </Button>
           <Button
             variant="outline"
@@ -300,17 +246,8 @@ export function StaffAlertPopup() {
               setLocation(popupAlert.href);
             }}
           >
-            {isDraft ? (popupAlert.draftKind === 'property_measurement' ? 'Review measurements' : 'Review') : 'Open'}
+            Open
           </Button>
-          {isDraft && (
-            <Button
-              data-testid="staff-alert-approve"
-              disabled={approveDraft.isPending}
-              onClick={() => approveDraft.mutate(popupAlert)}
-            >
-              {approveDraft.isPending ? 'Saving…' : 'Approve'}
-            </Button>
-          )}
           {canMarkHandled && (
             <Button
               data-testid="staff-alert-handle"

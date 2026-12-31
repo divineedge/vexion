@@ -86,7 +86,7 @@ describe.skipIf(!RUN)("AI draft staff alerts", () => {
     expect(alert.sourceId).toBe(first.id);
     expect(alert.title).toContain("Pat Lee");
     expect(alert.href).toBe(`/ai-employees?tab=drafts&draftId=${first.id}`);
-    expect(owner.body.aiDraftAlertPopup).toBe(true);
+    expect(alert.draftKind).toBe("customer");
 
     const manager = await request(app).get("/staff-alerts").set("x-staff-session", managerToken);
     expect(manager.body.alerts.some((row: { source: string }) => row.source === "ai_draft")).toBe(true);
@@ -114,14 +114,6 @@ describe.skipIf(!RUN)("AI draft staff alerts", () => {
     const handled = await request(app).post("/staff-alerts/handle").set("x-staff-session", ownerToken)
       .send({ source: "ai_draft", sourceId: second.id });
     expect(handled.status).toBe(409);
-
-    const pref = await request(app).patch("/staff-alerts/preferences").set("x-staff-session", ownerToken)
-      .send({ aiDraftAlertPopup: false });
-    expect(pref.status).toBe(200);
-    expect(pref.body.aiDraftAlertPopup).toBe(false);
-    expect((await request(app).get("/staff-alerts").set("x-staff-session", ownerToken)).body.aiDraftAlertPopup).toBe(false);
-    expect((await request(app).patch("/staff-alerts/preferences").set("x-staff-session", techToken)
-      .send({ aiDraftAlertPopup: false })).status).toBe(403);
 
     const approved = await request(app).post(`/ai-employee-drafts/${second.id}/convert`).set("x-staff-session", ownerToken);
     expect(approved.status).toBe(200);

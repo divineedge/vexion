@@ -48,5 +48,5 @@ Thumbs.db
 .cache/
 .local/
 
-# Default private object store when LOCAL_OBJECT_DIR is unset
+# Local private object store when LOCAL_OBJECT_DIR points at the workspace
 **/data/private-objects/

@@ -45,7 +45,7 @@ const PORT = process.env.PORT || 4000;
 try {
   ensureObjectStorageReady();
 } catch (error) {
-  logger.error({ err: error }, "Private object storage is not available. Photo uploads will fail until LOCAL_OBJECT_DIR or PRIVATE_OBJECT_DIR is set.");
+  logger.error({ err: error }, "Private object storage is not available. Photo uploads will fail until DATABASE_URL, LOCAL_OBJECT_DIR, or PRIVATE_OBJECT_DIR is set.");
 }
 await installAdditiveSettingsSchema();
 await runStartupSchemaStep("autopay", installAutopaySchema);

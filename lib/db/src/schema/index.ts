@@ -88,3 +88,4 @@ export * from "./scheduleForecastViews";
 export * from "./whiteboard";
 export * from "./operatingSystem";
 export * from "./customerViewTracking";
+export * from "./privateObjects";

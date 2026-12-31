@@ -4,7 +4,7 @@ import { join } from "node:path";
 import express from "express";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
-import { ObjectStorageService, writeLocalObject } from "../lib/objectStorage";
+import { ObjectStorageService, writeStoredObject } from "../lib/objectStorage";
 import storageRouter from "./storage";
 
 process.env.LOCAL_OBJECT_DIR ??= mkdtempSync(join(tmpdir(), "local-objects-"));
@@ -18,7 +18,7 @@ describe("local private object routes", () => {
 
   it("rejects an unsigned download and serves a signed thumbnail URL", async () => {
     const objectPath = await new ObjectStorageService().savePrivateImage(PNG, "image/png");
-    writeLocalObject(objectPath, PNG, "image/png");
+    await writeStoredObject(objectPath, PNG, "image/png");
     const unsigned = await request(app).get(`/storage/local-objects/${objectPath.replace(/^\/objects\//, "")}`);
     expect(unsigned.status).toBe(401);
 
@@ -28,5 +28,28 @@ describe("local private object routes", () => {
     expect(signed.status).toBe(200);
     expect(signed.headers["content-type"]).toMatch(/image\/png/);
     expect(Buffer.from(signed.body).equals(PNG)).toBe(true);
+  });
+
+  it("keeps a database-stored photo readable through a signed URL after disk is gone", async () => {
+    const previousLocal = process.env.LOCAL_OBJECT_DIR;
+    const previousPrivate = process.env.PRIVATE_OBJECT_DIR;
+    delete process.env.LOCAL_OBJECT_DIR;
+    delete process.env.PRIVATE_OBJECT_DIR;
+    try {
+      const objectPath = await new ObjectStorageService().savePrivateImage(PNG, "image/png");
+      const unsigned = await request(app).get(`/storage/local-objects/${objectPath.replace(/^\/objects\//, "")}`);
+      expect(unsigned.status).toBe(401);
+
+      const signedUrl = await new ObjectStorageService().generateSignedReadUrl(objectPath, 60);
+      const path = new URL(signedUrl).pathname + new URL(signedUrl).search;
+      const signed = await request(app).get(path.replace(/^\/api/, ""));
+      expect(signed.status).toBe(200);
+      expect(Buffer.from(signed.body).equals(PNG)).toBe(true);
+    } finally {
+      if (previousLocal === undefined) delete process.env.LOCAL_OBJECT_DIR;
+      else process.env.LOCAL_OBJECT_DIR = previousLocal;
+      if (previousPrivate === undefined) delete process.env.PRIVATE_OBJECT_DIR;
+      else process.env.PRIVATE_OBJECT_DIR = previousPrivate;
+    }
   });
 });

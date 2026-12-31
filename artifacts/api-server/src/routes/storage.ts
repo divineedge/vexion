@@ -9,11 +9,11 @@ import { ObjectPermission } from '../lib/objectAcl';
 // Note: objectStorageService.canAccessObjectEntity is used below to verify
 // an object's ACL policy is explicitly public before serving it unauthenticated.
 import {
-  localObjectRoot,
   ObjectNotFoundError,
   ObjectStorageService,
+  usesPrivateAppStore,
   verifyLocalObjectAccess,
-  writeLocalObject,
+  writeStoredObject,
 } from '../lib/objectStorage';
 import { db, mediaAttachmentsTable, customerOtpSessionsTable, tenantsTable, tenantLogosTable, jobsTable, visitsTable, crewMembersTable, chemicalProductsTable } from '@workspace/db';
 import { isPublishableLogoUrl, logoBytesBuffer, requestOrigin } from '../lib/companyLogo';
@@ -192,7 +192,7 @@ function localObjectPathFromParam(raw: string | string[] | undefined): string {
 }
 
 router.put('/storage/local-objects/*objectPath', async (req: Request, res: Response) => {
-  if (!localObjectRoot()) {
+  if (!usesPrivateAppStore()) {
     res.status(404).json({ error: 'Not found' });
     return;
   }
@@ -204,17 +204,14 @@ router.put('/storage/local-objects/*objectPath', async (req: Request, res: Respo
   const chunks: Buffer[] = [];
   req.on('data', (chunk) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
   req.on('end', () => {
-    try {
-      writeLocalObject(objectPath, Buffer.concat(chunks), String(req.headers['content-type'] || 'application/octet-stream'));
-      res.status(200).end();
-    } catch {
-      res.status(400).json({ error: 'Could not store that file' });
-    }
+    void writeStoredObject(objectPath, Buffer.concat(chunks), String(req.headers['content-type'] || 'application/octet-stream'))
+      .then(() => res.status(200).end())
+      .catch(() => res.status(400).json({ error: 'Could not store that file' }));
   });
 });
 
 router.get('/storage/local-objects/*objectPath', async (req: Request, res: Response) => {
-  if (!localObjectRoot()) {
+  if (!usesPrivateAppStore()) {
     res.status(404).json({ error: 'Not found' });
     return;
   }

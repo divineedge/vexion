@@ -1,6 +1,5 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'crypto';
 import { accessSync, constants, createReadStream, existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'fs';
-import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { Readable } from 'stream';
 import { File, Storage } from '@google-cloud/storage';
@@ -42,9 +41,7 @@ export class ObjectNotFoundError extends Error {
 }
 
 const STORAGE_UNAVAILABLE =
-  'Photo storage is not available. Set LOCAL_OBJECT_DIR to a writable private directory, or set PRIVATE_OBJECT_DIR for cloud object storage.';
-
-let warnedEphemeralLocalDir = false;
+  'Photo storage is not available. Set DATABASE_URL so photos can be stored durably, or set LOCAL_OBJECT_DIR or PRIVATE_OBJECT_DIR.';
 
 function directoryIsWritable(dir: string): boolean {
   try {
@@ -59,48 +56,33 @@ function directoryIsWritable(dir: string): boolean {
   }
 }
 
-function defaultLocalObjectCandidates(): string[] {
-  const volume = process.env.RAILWAY_VOLUME_MOUNT_PATH?.trim();
-  return [
-    volume ? join(volume, 'private-objects') : '',
-    volume || '',
-    '/data/private-objects',
-    join(process.cwd(), 'data', 'private-objects'),
-    join(tmpdir(), 'vexion-private-objects'),
-  ].filter((dir) => dir.length > 0);
-}
-
-/** Local disk root for private objects. Empty when cloud PRIVATE_OBJECT_DIR should be used. */
+/** Local disk root for private objects. Empty unless LOCAL_OBJECT_DIR is set. */
 export function localObjectRoot(): string {
   const configured = process.env.LOCAL_OBJECT_DIR?.trim() || '';
-  if (configured) {
-    if (!directoryIsWritable(configured)) {
-      throw new Error(`LOCAL_OBJECT_DIR is set but cannot be written: ${configured}`);
-    }
-    return configured;
+  if (!configured) return '';
+  if (!directoryIsWritable(configured)) {
+    throw new Error(`LOCAL_OBJECT_DIR is set but cannot be written: ${configured}`);
   }
-  if (process.env.PRIVATE_OBJECT_DIR?.trim()) return '';
-  for (const candidate of defaultLocalObjectCandidates()) {
-    if (!directoryIsWritable(candidate)) continue;
-    process.env.LOCAL_OBJECT_DIR = candidate;
-    const volume = process.env.RAILWAY_VOLUME_MOUNT_PATH?.trim();
-    const durable = Boolean(volume && (candidate === volume || candidate.startsWith(`${volume}/`)));
-    if (!durable && !warnedEphemeralLocalDir) {
-      warnedEphemeralLocalDir = true;
-      console.warn(
-        `PRIVATE_OBJECT_DIR and LOCAL_OBJECT_DIR are unset. Private uploads are stored in ${candidate}. ` +
-          'Attach a Railway volume and set LOCAL_OBJECT_DIR to that mount path so photos survive deploys.',
-      );
-    }
-    return candidate;
-  }
-  return '';
+  return configured;
+}
+
+/** Postgres is the durable default when neither object-storage env var is set. */
+export function usesDatabaseObjectStore(): boolean {
+  if (process.env.LOCAL_OBJECT_DIR?.trim()) return false;
+  if (process.env.PRIVATE_OBJECT_DIR?.trim()) return false;
+  return Boolean(process.env.DATABASE_URL?.trim());
+}
+
+/** App-served private objects: explicit disk, or the durable database default. */
+export function usesPrivateAppStore(): boolean {
+  return Boolean(localObjectRoot()) || usesDatabaseObjectStore();
 }
 
 export function ensureObjectStorageReady(): void {
   if (localObjectRoot()) return;
-  const privateDir = process.env.PRIVATE_OBJECT_DIR?.trim() || '';
-  if (!privateDir) throw new Error(STORAGE_UNAVAILABLE);
+  if (process.env.PRIVATE_OBJECT_DIR?.trim()) return;
+  if (usesDatabaseObjectStore()) return;
+  throw new Error(STORAGE_UNAVAILABLE);
 }
 
 function localApiOrigin(): string {
@@ -166,11 +148,54 @@ class LocalObjectFile {
   }
 }
 
+class DatabaseObjectFile {
+  constructor(
+    readonly objectPath: string,
+    readonly bytes: Buffer,
+    readonly contentType: string,
+  ) {}
+  get name() { return this.objectPath; }
+  async getMetadata(): Promise<[{ contentType?: string; size?: string; metadata?: Record<string, string> }]> {
+    return [{ contentType: this.contentType || 'application/octet-stream', size: String(this.bytes.length) }];
+  }
+  createReadStream() {
+    return Readable.from(this.bytes);
+  }
+  async exists(): Promise<[boolean]> {
+    return [this.bytes.length > 0];
+  }
+  async delete(_opts?: { ignoreNotFound?: boolean }): Promise<void> {
+    const { deleteDatabaseObject } = await import('./privateObjectStore');
+    await deleteDatabaseObject(this.objectPath);
+  }
+}
+
+function assertPrivateObjectPath(objectPath: string): void {
+  const entityId = objectPath.replace(/^\/objects\//, '');
+  if (!objectPath.startsWith('/objects/') || !entityId || entityId.includes('..')) {
+    throw new ObjectNotFoundError();
+  }
+}
+
 export function writeLocalObject(objectPath: string, bytes: Buffer, contentType: string): void {
   const diskPath = localObjectFile(objectPath);
   mkdirSync(dirname(diskPath), { recursive: true });
   writeFileSync(diskPath, bytes);
   writeFileSync(`${diskPath}.meta.json`, JSON.stringify({ contentType }));
+}
+
+export async function writeStoredObject(objectPath: string, bytes: Buffer, contentType: string): Promise<void> {
+  if (localObjectRoot()) {
+    writeLocalObject(objectPath, bytes, contentType);
+    return;
+  }
+  if (usesDatabaseObjectStore()) {
+    assertPrivateObjectPath(objectPath);
+    const { writeDatabaseObject } = await import('./privateObjectStore');
+    await writeDatabaseObject(objectPath, bytes, contentType);
+    return;
+  }
+  throw new Error(STORAGE_UNAVAILABLE);
 }
 
 export class ObjectStorageService {
@@ -226,7 +251,7 @@ export class ObjectStorageService {
   ): Promise<Response> {
     const [metadata] = await file.getMetadata();
     if(file.name.split("/").includes("hr-documents")||metadata.metadata?.hrPrivate==="true")throw new Error("HR files require the private personnel download endpoint");
-    const aclPolicy = localObjectRoot() ? null : await getObjectAclPolicy(file);
+    const aclPolicy = usesPrivateAppStore() ? null : await getObjectAclPolicy(file);
     const isPublic = aclPolicy?.visibility === 'public';
 
     const nodeStream = file.createReadStream();
@@ -245,7 +270,7 @@ export class ObjectStorageService {
   }
 
   async getObjectEntityUploadURL(): Promise<string> {
-    if (localObjectRoot()) {
+    if (usesPrivateAppStore()) {
       const objectId = randomUUID();
       const objectPath = `/objects/uploads/${objectId}`;
       return `${localApiOrigin()}/api/storage/local-objects/uploads/${objectId}?${signLocalObjectAccess(objectPath, 'PUT', 900)}`;
@@ -269,8 +294,8 @@ export class ObjectStorageService {
   /** Server-proxied documents: no public ACL and no generic upload intent. */
   async savePrivatePdf(bytes: Buffer): Promise<string> {
     const key = `chemical-documents/${randomUUID()}`;
-    if (localObjectRoot()) {
-      writeLocalObject(`/objects/${key}`, bytes, 'application/pdf');
+    if (usesPrivateAppStore()) {
+      await writeStoredObject(`/objects/${key}`, bytes, 'application/pdf');
       return `/objects/${key}`;
     }
     const { bucketName, objectName } = parseObjectPath(`${this.getPrivateObjectDir()}/${key}`);
@@ -284,8 +309,8 @@ export class ObjectStorageService {
   /** Store image bytes in the same private object area staff uploads use. */
   async savePrivateImage(bytes: Buffer, mimeType: string): Promise<string> {
     const key = `uploads/${randomUUID()}`;
-    if (localObjectRoot()) {
-      writeLocalObject(`/objects/${key}`, bytes, mimeType);
+    if (usesPrivateAppStore()) {
+      await writeStoredObject(`/objects/${key}`, bytes, mimeType);
       return `/objects/${key}`;
     }
     ensureObjectStorageReady();
@@ -299,8 +324,8 @@ export class ObjectStorageService {
 
   async saveHrDocument(bytes:Buffer,mimeType:string):Promise<string>{
     const key=`hr-documents/${randomUUID()}`;
-    if (localObjectRoot()) {
-      writeLocalObject(`/objects/${key}`, bytes, mimeType);
+    if (usesPrivateAppStore()) {
+      await writeStoredObject(`/objects/${key}`, bytes, mimeType);
       return `/objects/${key}`;
     }
     const {bucketName,objectName}=parseObjectPath(`${this.getPrivateObjectDir()}/${key}`);
@@ -314,6 +339,13 @@ export class ObjectStorageService {
       const diskPath = localObjectFile(objectPath);
       if (!existsSync(diskPath)) throw new ObjectNotFoundError();
       return new LocalObjectFile(objectPath, diskPath) as unknown as File;
+    }
+    if (usesDatabaseObjectStore()) {
+      assertPrivateObjectPath(objectPath);
+      const { readDatabaseObject } = await import('./privateObjectStore');
+      const stored = await readDatabaseObject(objectPath);
+      if (!stored) throw new ObjectNotFoundError();
+      return new DatabaseObjectFile(objectPath, stored.bytes, stored.contentType) as unknown as File;
     }
     if (!objectPath.startsWith('/objects/')) {
       throw new ObjectNotFoundError();
@@ -464,7 +496,7 @@ export class ObjectStorageService {
    */
   async generateSignedReadUrl(objectPath: string, ttlSec = 3600): Promise<string> {
     if(objectPath.startsWith("/objects/hr-documents/"))throw new Error("HR files cannot use generic signed URLs");
-    if (localObjectRoot()) {
+    if (usesPrivateAppStore()) {
       const entity = objectPath.replace(/^\/objects\//, '');
       return `${localApiOrigin()}/api/storage/local-objects/${entity}?${signLocalObjectAccess(objectPath, 'GET', ttlSec)}`;
     }

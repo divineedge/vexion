@@ -136,6 +136,7 @@ const ADDITIVE_SETTINGS_SQL = [
   `ALTER TABLE services ADD COLUMN IF NOT EXISTS minimum_billable_minutes integer`,
   `ALTER TABLE services ADD COLUMN IF NOT EXISTS pricing_matrix jsonb`,
   `ALTER TABLE services ADD COLUMN IF NOT EXISTS linked_zone_type_id text`,
+  `ALTER TABLE services ADD COLUMN IF NOT EXISTS linked_zone_type_ids jsonb`,
   `ALTER TABLE services ADD COLUMN IF NOT EXISTS off_season_start text`,
   `ALTER TABLE services ADD COLUMN IF NOT EXISTS off_season_end text`,
   `ALTER TABLE services ADD COLUMN IF NOT EXISTS weekly_rate real NOT NULL DEFAULT 0`,

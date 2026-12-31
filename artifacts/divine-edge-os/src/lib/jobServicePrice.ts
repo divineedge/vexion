@@ -1,4 +1,4 @@
-import { propertyServiceMeasurements, servicePriceForProperty, type MeasuredProperty, type MeasuredService } from "./pricingMatrix";
+import { catalogPriceForProperty, propertyServiceMeasurements, servicePriceForProperty, usesMatrixSections, type MeasuredProperty, type MeasuredService } from "./pricingMatrix";
 
 export type InvoiceFrequency = "each_time" | "weekly" | "monthly";
 
@@ -35,6 +35,9 @@ export function eachTimeServicePrice(service: ServiceRateSource, property?: Meas
   const needsMeasurement = mode === "matrix" || mode === "per_sqft" || mode === "per_linear_ft" || mode === "area_and_linear";
   if (needsMeasurement && measured.areaSqft <= 0 && measured.lengthFt <= 0) {
     return roundJobMoney(Number(service.basePrice ?? 0));
+  }
+  if (mode === "matrix" && usesMatrixSections(service.pricingMatrix)) {
+    return roundJobMoney(catalogPriceForProperty(service, property ?? null));
   }
   return roundJobMoney(servicePriceForProperty(service, property ?? null));
 }

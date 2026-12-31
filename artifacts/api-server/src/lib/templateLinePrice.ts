@@ -80,6 +80,7 @@ export async function applyCatalogPrices<T extends LineRecord>(
     linearRate: servicesTable.linearRate,
     pricingMatrix: servicesTable.pricingMatrix,
     linkedZoneTypeId: servicesTable.linkedZoneTypeId,
+    linkedZoneTypeIds: servicesTable.linkedZoneTypeIds,
   }).from(servicesTable).where(and(eq(servicesTable.tenantId, tenantId), inArray(servicesTable.id, [...serviceIds])));
   const properties = propertyIds.size
     ? await db.select({

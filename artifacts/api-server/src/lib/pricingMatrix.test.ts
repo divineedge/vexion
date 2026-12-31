@@ -1,10 +1,65 @@
 import { describe, expect, it } from "vitest";
-import { resolveServicePrice, type PricingTier } from "./pricingMatrix";
+import {
+  catalogPriceForProperty,
+  resolveServicePrice,
+  servicePriceBreakdown,
+  servicePriceForProperty,
+  storedPricingMatrix,
+  type PricingTier,
+} from "./pricingMatrix";
 
 const matrix: PricingTier[] = [
   { minSqft: 0, maxSqft: 999, price: 50 },
   { minSqft: 1000, maxSqft: null, price: 0, perSqftRate: 0.1 },
 ];
+
+const mowingMatrix = {
+  priceRounding: "nearest_5" as const,
+  sections: [
+    {
+      zoneTypeId: "mower",
+      label: "Lawn area",
+      basis: "area" as const,
+      includePerimeter: false,
+      tiers: [
+        { minSqft: 0, maxSqft: 2000, price: 40, calculationMode: "flat" as const },
+        { minSqft: 2001, maxSqft: null, price: 55, calculationMode: "flat" as const },
+      ],
+    },
+    {
+      zoneTypeId: "mower",
+      label: "Lawn edge trim",
+      basis: "linear" as const,
+      includePerimeter: true,
+      unitRate: 0.1,
+      tiers: [],
+    },
+    {
+      zoneTypeId: "fence",
+      label: "Fence trim",
+      basis: "linear" as const,
+      includePerimeter: true,
+      unitRate: 0.25,
+      tiers: [],
+    },
+    {
+      zoneTypeId: "push",
+      label: "Push Lawn Mower",
+      basis: "area" as const,
+      includePerimeter: false,
+      unitRate: 0.03,
+      tiers: [],
+    },
+  ],
+};
+
+const property = {
+  measurementPolygons: [
+    { zoneTypeId: "mower", mode: "area", areaSqft: 2500, lengthFt: 180, enabled: true },
+    { zoneTypeId: "fence", mode: "linear", areaSqft: 0, lengthFt: 80, enabled: true },
+    { zoneTypeId: "push", mode: "area", areaSqft: 400, lengthFt: 90, enabled: true },
+  ],
+};
 
 describe("resolveServicePrice", () => {
   it("keeps flat pricing unchanged", () => {
@@ -57,5 +112,92 @@ describe("resolveServicePrice", () => {
     expect(resolveServicePrice("matrix", 10, dollars, 1010, 0)).toBe(103);
     const tens: PricingTier[] = [{ ...tiers[0], priceRounding: "nearest_10" }];
     expect(resolveServicePrice("matrix", 10, tens, 1010, 0)).toBe(100);
+  });
+});
+
+describe("multi-zone matrix pricing", () => {
+  const service = {
+    pricingMode: "matrix",
+    basePrice: 25,
+    linkedZoneTypeId: "mower",
+    linkedZoneTypeIds: ["mower", "fence", "push"],
+    pricingMatrix: mowingMatrix,
+  };
+
+  it("sums lawn area, lawn edge, fence trim, and push-mower sections, then rounds to $5", () => {
+    // 55 + 18 + 20 + 12 = 105, already on a $5 boundary
+    expect(servicePriceForProperty(service, property)).toBe(105);
+    const breakdown = servicePriceBreakdown(service, property);
+    expect(breakdown.components.map(component => component.label)).toEqual([
+      "Lawn area",
+      "Lawn edge trim",
+      "Fence trim",
+      "Push Lawn Mower",
+    ]);
+    expect(breakdown.components[0]).toMatchObject({ areaSqft: 2500, amount: 55 });
+    expect(breakdown.components[1]).toMatchObject({ lengthFt: 180, amount: 18 });
+    expect(breakdown.components[2]).toMatchObject({ lengthFt: 80, amount: 20 });
+    expect(breakdown.components[3]).toMatchObject({ areaSqft: 400, amount: 12 });
+  });
+
+  it("rounds the combined total after summing the sections", () => {
+    const odd = {
+      ...service,
+      pricingMatrix: {
+        ...mowingMatrix,
+        sections: [
+          { ...mowingMatrix.sections[0], tiers: [{ minSqft: 0, maxSqft: null, price: 41, calculationMode: "flat" as const }] },
+          mowingMatrix.sections[1],
+        ],
+      },
+    };
+    // 41 + 18 = 59 → nearest $5 = 60
+    expect(servicePriceForProperty(odd, property)).toBe(60);
+  });
+
+  it("ignores lawn perimeter when the lawn section leaves it off", () => {
+    const noEdge = {
+      ...service,
+      pricingMatrix: {
+        priceRounding: "none" as const,
+        sections: [mowingMatrix.sections[0], mowingMatrix.sections[2]],
+      },
+    };
+    expect(servicePriceForProperty(noEdge, property)).toBe(75);
+    const withEdge = {
+      ...service,
+      pricingMatrix: {
+        priceRounding: "none" as const,
+        sections: [
+          { ...mowingMatrix.sections[0], includePerimeter: true, perimeterRate: 0.1 },
+          mowingMatrix.sections[2],
+        ],
+      },
+    };
+    expect(servicePriceForProperty(withEdge, property)).toBe(93);
+  });
+
+  it("keeps a single-zone array matrix on the existing path", () => {
+    const single = {
+      pricingMode: "matrix",
+      basePrice: 25,
+      linkedZoneTypeId: "mower",
+      pricingMatrix: [
+        { minSqft: 0, maxSqft: 2000, price: 40 },
+        { minSqft: 2001, maxSqft: null, price: 55 },
+      ],
+    };
+    expect(servicePriceForProperty(single, property)).toBe(55);
+    expect(catalogPriceForProperty(single, { measurementPolygons: [] })).toBe(25);
+  });
+
+  it("stores a simple single-zone matrix as the existing tier array", () => {
+    expect(storedPricingMatrix("matrix", [
+      { minSqft: 0, maxSqft: 999, price: 50 },
+      { minSqft: 1000, maxSqft: null, price: 80 },
+    ], "nearest_5")).toEqual([
+      { minSqft: 0, maxSqft: 999, price: 50, priceRounding: "nearest_5" },
+      { minSqft: 1000, maxSqft: null, price: 80, priceRounding: "nearest_5" },
+    ]);
   });
 });

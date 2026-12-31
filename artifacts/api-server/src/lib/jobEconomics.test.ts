@@ -39,6 +39,30 @@ describe("job measurement and matrix classification",()=>{
     expect(jobMeasurement({pricingMode:"matrix",linkedZoneTypeId:"edge",pricingMatrix:[]},property,zones))
       .toMatchObject({measurement:200,measurementUnit:"linear_ft"});
   });
+  it("keeps each multi-zone measurement piece for reports",()=>{
+    const measured=jobMeasurement({
+      pricingMode:"matrix",
+      linkedZoneTypeId:"lawn",
+      pricingMatrix:{
+        priceRounding:"none",
+        sections:[
+          {zoneTypeId:"lawn",label:"Lawn area",basis:"area",includePerimeter:false,tiers:[{minSqft:0,maxSqft:null,price:40}]},
+          {zoneTypeId:"lawn",label:"Lawn edge trim",basis:"linear",includePerimeter:true,unitRate:0.1,tiers:[]},
+          {zoneTypeId:"edge",label:"Fence trim",basis:"linear",unitRate:0.2,tiers:[]},
+        ],
+      },
+    },{
+      measurementPolygons:[
+        {zoneTypeId:"lawn",areaSqft:1500,lengthFt:120,mode:"area"},
+        {zoneTypeId:"edge",mode:"linear",lengthFt:200},
+      ],
+    },zones);
+    expect(measured.measurementComponents).toEqual(expect.arrayContaining([
+      expect.objectContaining({label:"Lawn area",areaSqft:1500}),
+      expect.objectContaining({label:"Lawn edge trim",lengthFt:120}),
+      expect.objectContaining({label:"Fence trim",lengthFt:200}),
+    ]));
+  });
   it("never substitutes another zone or a zero measurement for missing evidence",()=>{
     expect(jobMeasurement({pricingMode:"matrix",linkedZoneTypeId:"absent"},property,zones).measurement).toBeNull();
     expect(jobMeasurement({pricingMode:"per_sqft"},{serviceableAreaSqft:0},zones).measurement).toBeNull();

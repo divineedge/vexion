@@ -203,6 +203,7 @@ export default function SettingsPage() {
     { id: '4', name: 'Side Yard', color: '#EF4444', mode: 'area' },
     { id: '5', name: 'Common Area', color: '#8B5CF6', mode: 'area' },
     { id: '6', name: 'Fence Line', color: '#06B6D4', mode: 'linear' },
+    { id: '7', name: 'Fence Trimming', color: '#0F766E', mode: 'linear' },
   ]);
 
   // Team

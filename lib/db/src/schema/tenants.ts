@@ -78,7 +78,7 @@ export const tenantsTable = pgTable("tenants", {
    * "Fence Line" example type out of the box so the feature is discoverable.
    */
   measurementZoneTypes: jsonb("measurement_zone_types").default(
-    '[{"id":"1","name":"Front Lawn","color":"#3B82F6","mode":"area"},{"id":"2","name":"Back Yard","color":"#10B981","mode":"area"},{"id":"3","name":"Bed Areas","color":"#F59E0B","mode":"area"},{"id":"4","name":"Side Yard","color":"#EF4444","mode":"area"},{"id":"5","name":"Common Area","color":"#8B5CF6","mode":"area"},{"id":"6","name":"Fence Line","color":"#06B6D4","mode":"linear"}]'
+    '[{"id":"1","name":"Front Lawn","color":"#3B82F6","mode":"area"},{"id":"2","name":"Back Yard","color":"#10B981","mode":"area"},{"id":"3","name":"Bed Areas","color":"#F59E0B","mode":"area"},{"id":"4","name":"Side Yard","color":"#EF4444","mode":"area"},{"id":"5","name":"Common Area","color":"#8B5CF6","mode":"area"},{"id":"6","name":"Fence Line","color":"#06B6D4","mode":"linear"},{"id":"7","name":"Fence Trimming","color":"#0F766E","mode":"linear"}]'
   ),
   /** Preferred area unit for measurements: 'sqft' | 'acres' */
   preferredAreaUnit: text("preferred_area_unit").notNull().default("sqft"),

@@ -13,7 +13,7 @@ import { Separator } from '@/components/ui/separator';
 import { Input } from '@/components/ui/input';
 import { DollarSign, Copy, ExternalLink, CheckCircle2, Calculator, Ruler, Grid3X3, Package, Layers } from 'lucide-react';
 import { toast } from 'sonner';
-import { measurementChargeLines, resolveServicePrice, type PricingTier } from '@/lib/pricingMatrix';
+import { catalogPriceForProperty, linkedZoneTypeIdsFromService, matrixPricingNote, measurementChargeLines, resolveServicePrice, type PricingTier } from '@/lib/pricingMatrix';
 
 export interface MeasurementZone {
   id: string;
@@ -44,8 +44,9 @@ interface Service {
   basePrice: number;
   category: string | null;
   pricingMode?: string;
-  pricingMatrix?: PricingTier[] | null;
+  pricingMatrix?: unknown;
   linkedZoneTypeId?: string | null;
+  linkedZoneTypeIds?: string[] | null;
   linearRate?: number | null;
 }
 
@@ -149,29 +150,28 @@ export default function QuickQuotePanel({
   const selectedService = services?.find(s => String(s.id) === selectedServiceId);
   const secondaryService = services?.find(s => String(s.id) === secondaryServiceId);
   const selectedPlan = planTemplates?.find(p => String(p.id) === selectedPlanId);
-  const linkedZoneType = selectedService?.linkedZoneTypeId
-    ? zoneTypes.find(zt => zt.id === selectedService.linkedZoneTypeId)
-    : undefined;
+  const linkedIds = selectedService ? linkedZoneTypeIdsFromService(selectedService) : [];
+  const linkedZoneTypes = zoneTypes.filter(zt => linkedIds.includes(zt.id));
+  const linkedZoneType = linkedZoneTypes[0];
 
-  // When primary service changes, auto-select zones linked to its linkedZoneTypeId
+  // When primary service changes, auto-select zones linked to its zone types
   useEffect(() => {
     if (!selectedService) return;
-    const linkedId = selectedService.linkedZoneTypeId;
-    if (!linkedId || zones.length === 0) return;
-    const zoneType = zoneTypes.find(zt => zt.id === linkedId);
-    if (!zoneType) return;
-    const matchingZones = zones.filter(z => z.enabled && z.label === zoneType.name);
+    const ids = linkedZoneTypeIdsFromService(selectedService);
+    if (ids.length === 0 || zones.length === 0) return;
+    const names = new Set(zoneTypes.filter(zt => ids.includes(zt.id)).map(zt => zt.name));
+    const matchingZones = zones.filter(z => z.enabled && names.has(z.label));
     if (matchingZones.length === 0) return;
     setSelectedZones(new Set(matchingZones.map(z => z.id)));
-  }, [selectedService?.linkedZoneTypeId, zones, zoneTypes]);
+  }, [selectedService?.linkedZoneTypeId, selectedService?.linkedZoneTypeIds, selectedService?.pricingMatrix, zones, zoneTypes]);
 
   const selectedZoneList = zones.filter(z => z.enabled && selectedZones.has(z.id));
-  const pricedZoneList = linkedZoneType
-    ? selectedZoneList.filter(zone => zone.label === linkedZoneType.name)
+  const pricedZoneList = linkedZoneTypes.length > 0
+    ? selectedZoneList.filter(zone => linkedZoneTypes.some(zt => zt.name === zone.label))
     : selectedZoneList;
   const totalAreaSqft = pricedZoneList.reduce((s, z) => s + (z.area_sqft ?? z.areaSqft ?? 0), 0);
   const totalLengthFt = pricedZoneList.reduce((s, z) => s + (z.perimeter_linear_feet ?? z.lengthFt ?? 0), 0);
-  const linkedZoneTypeName = linkedZoneType?.name ?? null;
+  const linkedZoneTypeName = linkedZoneTypes.map(zt => zt.name).join(', ') || null;
   const isMatrixService = selectedService?.pricingMode === 'matrix';
   const configuredPriceType = selectedService?.pricingMode === 'per_sqft' || selectedService?.pricingMode === 'per_linear_ft' || selectedService?.pricingMode === 'area_and_linear'
     ? selectedService.pricingMode
@@ -184,7 +184,10 @@ export default function QuickQuotePanel({
     if (!selectedService) return 0;
     let price1 = 0;
     if (isMatrixService && selectedService.pricingMatrix) {
-      price1 = resolveServicePrice('matrix', selectedService.basePrice, selectedService.pricingMatrix, totalAreaSqft, totalLengthFt, selectedService.linearRate ?? 0);
+      price1 = catalogPriceForProperty(selectedService, {
+        measurementPolygons: pricedZoneList,
+        zoneTypes,
+      });
     } else {
       price1 = resolveServicePrice(
         effectivePriceType,
@@ -293,7 +296,7 @@ export default function QuickQuotePanel({
         const desc = secondaryService
           ? `${selectedService?.name ?? 'Service'} + ${secondaryService.name}`
           : (selectedService?.name ?? 'Custom Quote');
-        const priced = !overridePrice && selectedService
+        const priced = !overridePrice && selectedService && Array.isArray(selectedService.pricingMatrix)
           ? measurementChargeLines(desc, effectivePriceType, selectedService.basePrice, selectedService.linearRate ?? 0, selectedService.pricingMatrix, totalAreaSqft, totalLengthFt)
           : [];
         const rows = priced.length > 0 ? [...priced] : [{ description: desc, qty: 1, unitPrice: serviceCalculatedPrice, total: serviceCalculatedPrice }];
@@ -601,9 +604,10 @@ export default function QuickQuotePanel({
                 {selectedService?.name} + {secondaryService.name}
               </p>
             )}
-            {mode === 'service' && isMatrixService && selectedService?.pricingMatrix && totalAreaSqft > 0 && (
+            {mode === 'service' && isMatrixService && selectedService?.pricingMatrix && (totalAreaSqft > 0 || totalLengthFt > 0) && (
               <p className="text-xs text-muted-foreground">
-                Matrix price for {formatArea(totalAreaSqft, preferredAreaUnit)}
+                {matrixPricingNote(selectedService, { measurementPolygons: pricedZoneList, zoneTypes })
+                  ?? `Matrix price for ${formatArea(totalAreaSqft, preferredAreaUnit)}`}
               </p>
             )}
             {mode === 'service' && !isMatrixService && effectivePriceType === 'per_sqft' && selectedService && totalAreaSqft > 0 && !secondaryService && (

@@ -88,7 +88,7 @@ export async function installJobEconomicsSchema() {
     BEGIN
       -- Caller-supplied JSON cannot manufacture historical costs.
       SELECT jsonb_build_object('name',name,'pricingMode',pricing_mode,
-        'pricingMatrix',pricing_matrix,'linkedZoneTypeId',linked_zone_type_id)
+        'pricingMatrix',pricing_matrix,'linkedZoneTypeId',linked_zone_type_id,'linkedZoneTypeIds',linked_zone_type_ids)
         INTO service_data FROM services WHERE tenant_id=NEW.tenant_id AND
           (id=NEW.service_id OR (NEW.service_id IS NULL AND id::text = (
             SELECT CASE WHEN count(DISTINCT li->>'serviceId')=1 THEN min(li->>'serviceId') END

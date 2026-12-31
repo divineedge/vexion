@@ -25,6 +25,7 @@ import {
 } from "./inventoryCoverage";
 import { readChemicalLabelFields } from "./chemicalLabelFields";
 import { loadStaffInventoryCatalog, loadStaffInventoryLocations, loadStaffInventoryRecords } from "./inventoryPresent";
+import { bindInventoryPhoto, resolveInventoryPhoto, wantsInventoryPhoto } from "./inventoryPhoto";
 import { staffVisibleRecord, wantsPage } from "./staffVisibleRecord";
 import { getTableColumns } from "drizzle-orm";
 
@@ -432,6 +433,18 @@ export async function buildInventoryDraft(
       : { ok: true as const, id: (viewed.data.vendorId as number | null) ?? null, name: (viewed.data.vendorName as string | null) ?? null };
     if (!vendor.ok) return vendor;
     const cost = money(input.taxInclusiveUnitCost ?? input.unitCost ?? input.costPrice);
+    const photo = await resolveInventoryPhoto(tenantId, input);
+    if (!photo.ok) return photo;
+    const photoUrl = photo.changed ? photo.photoUrl : (typeof viewed.data.photoUrl === "string" ? viewed.data.photoUrl : null);
+    if (photo.changed && photo.photoUrl) {
+      await bindInventoryPhoto({
+        tenantId,
+        itemId: recordId,
+        photoUrl: photo.photoUrl,
+        mimeType: photo.mimeType,
+        sizeBytes: photo.sizeBytes,
+      });
+    }
     return {
       ok: true,
       targetId: recordId,
@@ -439,6 +452,7 @@ export async function buildInventoryDraft(
         area: "inventory",
         recordId,
         name,
+        photoUrl,
         sku: text(input.sku, 80) ?? viewed.data.sku,
         category: text(input.category, 80) ?? viewed.data.category ?? null,
         material: input.material !== undefined ? text(input.material, 80) : (typeof viewed.data.material === "string" ? viewed.data.material : null),
@@ -464,6 +478,17 @@ export async function buildInventoryDraft(
   if (!coverage.ok) return coverage;
   const vendor = await resolveVendor(tenantId, input);
   if (!vendor.ok) return vendor;
+  const photo = await resolveInventoryPhoto(tenantId, input);
+  if (!photo.ok) return photo;
+  if (photo.changed && photo.photoUrl) {
+    await bindInventoryPhoto({
+      tenantId,
+      itemId: 0,
+      photoUrl: photo.photoUrl,
+      mimeType: photo.mimeType,
+      sizeBytes: photo.sizeBytes,
+    });
+  }
   return {
     ok: true,
     targetId: null,
@@ -471,6 +496,7 @@ export async function buildInventoryDraft(
       area: "inventory",
       name,
       sku,
+      photoUrl: photo.changed ? photo.photoUrl : null,
       category: text(input.category, 80),
       material: text(input.material, 80),
       scheduleRating: text(input.scheduleRating, 80),
@@ -608,14 +634,23 @@ export async function applyInventoryPayload(tenantId: number, payload: Record<st
     applicationRateArea: coverage.applicationRateArea,
     applicationRateAreaUnit: coverage.applicationRateAreaUnit,
     isLowStock: stockNeedsReorder(qty, reorderPoint ?? 5, true),
+    ...(wantsInventoryPhoto(payload) || payload.photoUrl !== undefined
+      ? { photoUrl: typeof payload.photoUrl === "string" && payload.photoUrl.trim() ? payload.photoUrl.trim() : null }
+      : {}),
     ...extraStoredInventoryFields(payload),
   };
   if (targetId) {
     const [row] = await db.update(inventoryItemsTable).set(values).where(and(eq(inventoryItemsTable.id, targetId), eq(inventoryItemsTable.tenantId, tenantId))).returning({ id: inventoryItemsTable.id });
     if (!row) throw new Error("Record not found");
+    if (typeof values.photoUrl === "string" && values.photoUrl) {
+      await bindInventoryPhoto({ tenantId, itemId: row.id, photoUrl: values.photoUrl });
+    }
     return row.id;
   }
   const [created] = await db.insert(inventoryItemsTable).values({ tenantId, reorderPoint: reorderPoint ?? 5, ...values }).returning({ id: inventoryItemsTable.id });
+  if (typeof values.photoUrl === "string" && values.photoUrl) {
+    await bindInventoryPhoto({ tenantId, itemId: created.id, photoUrl: values.photoUrl });
+  }
   return created.id;
 }
 
@@ -624,6 +659,7 @@ const INVENTORY_APPLY_HANDLED = new Set([
   "typeId", "sizeId", "vendorId", "unitPrice", "markedUpPrice", "markupPct", "quantity", "reorderPoint",
   "unit", "usageUnit", "purchaseSize", "purchaseUnit", "coverageAmount", "coverageUnit",
   "applicationRate", "applicationRateUnit", "applicationRateArea", "applicationRateAreaUnit", "isLowStock",
+  "photoUrl",
 ]);
 
 /** Persist a later inventory column, including a photo, when the stored table already has it. */

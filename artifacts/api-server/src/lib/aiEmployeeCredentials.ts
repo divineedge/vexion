@@ -10,7 +10,7 @@ import {
 } from "@workspace/db";
 import type { Request } from "express";
 import { AI_EMPLOYEE_ROLE } from "./roles";
-import { areasSnapshot, readGrantMap, reportAmountsOn } from "./aiEmployeeAccess";
+import { areasSnapshot, publicAiAreas, readGrantMap, reportAmountsOn } from "./aiEmployeeAccess";
 import { bulkWorkHelp } from "./aiDraftReview";
 import { makeExternalToken } from "./externalAccess";
 import { hasSoftwareFeature } from "./softwareFeatures";
@@ -297,6 +297,7 @@ export function publicEmployeeApiIdentity(context: AiEmployeeApiContext) {
     name: context.name,
     role: AI_EMPLOYEE_ROLE,
     areas: areasSnapshot(context.grants),
+    areaCatalog: publicAiAreas(),
     reportAmounts: reportAmountsOn(context.grants),
     work: {
       path: "/work",

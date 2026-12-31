@@ -70,6 +70,10 @@ const CONTROL_KEYS = new Set([
   "changes",
   "items",
   "change",
+  "photo",
+  "photoBase64",
+  "photoMimeType",
+  "removePhoto",
 ]);
 
 const SECRET_KEY_RE = /(password|secret|api[_-]?key|access[_-]?code|refresh[_-]?token|approval[_-]?token|share[_-]?token|token|encrypted)/i;

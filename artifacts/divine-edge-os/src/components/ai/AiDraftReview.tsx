@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { MeasurementDraftReview } from '@/components/ai/MeasurementDraftReview';
+import { InventoryPhotoThumb } from '@/components/inventory/InventoryPhotoThumb';
 import { toast } from 'sonner';
 
 export type DraftReviewField = {
@@ -76,11 +77,19 @@ function fallbackReview(draft: ReviewableDraft): DraftReview {
   };
 }
 
+function PhotoPreview({ value, alt }: { value: unknown; alt: string }) {
+  const src = imageSrc(value);
+  if (!src) return null;
+  if (src.startsWith('/objects/')) {
+    return <InventoryPhotoThumb photoUrl={src} alt={alt} className="h-16 w-16 rounded border object-cover bg-muted" />;
+  }
+  return <img src={src} alt={alt} className="h-16 w-16 rounded border object-cover" />;
+}
+
 function FieldValue({ field, side }: { field: DraftReviewField; side: 'before' | 'after' }) {
   const value = side === 'before' ? field.before : field.after;
-  const src = field.image ? imageSrc(value) : null;
-  if (src) {
-    return <img src={src} alt={field.label} className="h-16 w-16 rounded border object-cover" />;
+  if (field.image && imageSrc(value)) {
+    return <PhotoPreview value={value} alt={field.label} />;
   }
   return <span>{displayValue(value)}</span>;
 }
@@ -215,9 +224,7 @@ export function AiDraftReviewCard({
                     return (
                       <TableCell key={key} className="min-w-[9rem] align-top">
                         <div className="space-y-1">
-                          {field?.image && imageSrc(fieldValue(index, key, field.after)) ? (
-                            <img src={imageSrc(fieldValue(index, key, field.after))!} alt={field.label} className="h-16 w-16 rounded border object-cover" />
-                          ) : null}
+                          {field?.image ? <PhotoPreview value={fieldValue(index, key, field.after)} alt={field.label} /> : null}
                           <Input
                             className="min-w-[8rem]"
                             value={field?.image && String(fieldValue(index, key, field.after)).startsWith('data:') ? (edits[`${index}:${key}`] ?? '') : fieldValue(index, key, field?.after)}

@@ -73,5 +73,6 @@ describe("AI employee owner-page coverage", () => {
     const inventory = AI_AREAS.find((area) => area.id === "inventory");
     expect(inventory?.description).toMatch(/size/i);
     expect(inventory?.description).toMatch(/automatically/i);
+    expect(inventory?.description).toMatch(/photoUrl/);
   });
 });

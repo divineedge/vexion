@@ -1,6 +1,7 @@
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
 import { db, inventoryItemsTable, inventoryPartSizesTable, inventoryPartTypesTable, inventorySuppliersTable, tenantsTable, vendorsTable } from "@workspace/db";
 import { formatInventoryItem } from "../lib/inventoryPresent";
+import { bindInventoryPhoto, resolveInventoryPhoto } from "../lib/inventoryPhoto";
 import { coverageOfficeFields, estimateForProperty } from "../lib/inventoryCoverageAi";
 import { parseCatalogKind, parseLinkedPartsBody, resolveCatalogKind } from "../lib/inventoryKits";
 import { ensureInventoryKitIdentity } from "../lib/inventoryKitSchema";
@@ -596,6 +597,8 @@ router.post("/inventory", requireInventoryMutate, async (req, res): Promise<void
     }
   }
 
+  const photo = await resolveInventoryPhoto(tenantId, req.body as Record<string, unknown>);
+  if (!photo.ok) { res.status(photo.status).json({ error: photo.error }); return; }
   const grouping = await resolveGrouping(tenantId, reqTypeId ?? null, reqSizeId ?? null);
   if (!grouping.ok) { res.status(400).json({ error: grouping.error }); return; }
   const materialRead = readInventoryLabel(req.body.material, "material");
@@ -647,7 +650,19 @@ router.post("/inventory", requireInventoryMutate, async (req, res): Promise<void
     vendorId: vendor.id,
     markupPct: explicitMarkup ? effectiveMarkupPct : null,
     catalogKind: catalogKind.kind,
+    photoUrl: photo.changed ? photo.photoUrl : null,
   }).returning();
+
+  if (photo.changed && photo.photoUrl) {
+    await bindInventoryPhoto({
+      tenantId,
+      itemId: item.id,
+      photoUrl: photo.photoUrl,
+      mimeType: photo.mimeType,
+      sizeBytes: photo.sizeBytes,
+      userId,
+    });
+  }
 
   if (linkedBody !== undefined) {
     const saved = await saveLinkedPartsFromBody(tenantId, item.id, linkedBody);
@@ -804,6 +819,8 @@ router.patch("/inventory/:id", requireInventoryMutate, async (req, res): Promise
   }
   const coveragePatch = coverageOfficeFields(req.body as Record<string, unknown>);
   if (!coveragePatch.ok) { res.status(400).json({ error: coveragePatch.error }); return; }
+  const photo = await resolveInventoryPhoto(tenantId, req.body as Record<string, unknown>);
+  if (!photo.ok) { res.status(photo.status).json({ error: photo.error }); return; }
   if (req.body.markupPct !== undefined && req.body.markupPct !== null) {
     const m = parseSafeFloat(req.body.markupPct, NaN);
     if (isNaN(m) || m < 0) { res.status(400).json({ error: "markupPct must be a non-negative number" }); return; }
@@ -814,6 +831,7 @@ router.patch("/inventory/:id", requireInventoryMutate, async (req, res): Promise
   const stockAlerts = readStockAlerts(req.body?.stockAlerts);
   if (stockAlerts === "invalid") { res.status(400).json({ error: "stockAlerts must be true or false" }); return; }
   const updates: Partial<typeof inventoryItemsTable.$inferInsert> = {};
+  if (photo.changed) updates.photoUrl = photo.photoUrl;
   if (stockAlerts !== undefined) updates.stockAlerts = stockAlerts;
   if (name !== undefined) updates.name = String(name);
   if (description !== undefined) updates.description = description ? String(description) : null;
@@ -1020,6 +1038,16 @@ router.patch("/inventory/:id", requireInventoryMutate, async (req, res): Promise
     updated = row;
   }
   if (!updated) { res.status(404).json({ error: "Not found" }); return; }
+  if (photo.changed && photo.photoUrl) {
+    await bindInventoryPhoto({
+      tenantId,
+      itemId: updated.id,
+      photoUrl: photo.photoUrl,
+      mimeType: photo.mimeType,
+      sizeBytes: photo.sizeBytes,
+      userId,
+    });
+  }
   if (sharedQuantity !== undefined) await syncFamilyLowStock(tenantId, stockOwnerId(updated), sharedQuantity);
 
   const [markupPct, showCost] = await Promise.all([

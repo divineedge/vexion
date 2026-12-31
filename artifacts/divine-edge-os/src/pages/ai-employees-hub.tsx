@@ -26,7 +26,7 @@ type Employee = {
 type Draft = ReviewableDraft;
 type Question = { id: number; employeeId: number | null; kind: string; question: string; answer: string | null; status: string; sopId: number | null };
 type Sop = { id: number; employeeId: number | null; title: string; body: string; category: string; source: string };
-type Hub = { areas: Area[]; employees: Employee[]; questions: Question[]; drafts: Draft[]; allDrafts?: Draft[]; sops: Sop[] };
+type Hub = { areas: Area[]; employees: Employee[]; questions: Question[]; sops: Sop[] };
 
 const KIND_LABEL: Record<string, string> = {
   customer: 'Customer', customer_update: 'Customer change', lead: 'Lead', lead_update: 'Lead change', estimate: 'Quote', invoice: 'Invoice',
@@ -64,6 +64,11 @@ export default function AiEmployeesHubPage() {
     queryFn: () => customFetch<Hub>('/api/ai-hub'),
     enabled: canManageOffice,
   });
+  const draftsQuery = useQuery({
+    queryKey: ['ai-employee-drafts'],
+    queryFn: () => customFetch<{ drafts: Draft[] }>('/api/ai-employee-drafts'),
+    enabled: canManageOffice,
+  });
   const reload = () => {
     void queryClient.invalidateQueries({ queryKey: hubKey });
     void queryClient.invalidateQueries({ queryKey: ['ai-employee-drafts-badge'] });
@@ -93,13 +98,13 @@ export default function AiEmployeesHubPage() {
           <TabsTrigger value="playbooks" data-testid="hub-tab-playbooks">Playbooks</TabsTrigger>
         </TabsList>
         <TabsContent value="roster" className="mt-4">
-          <RosterTab areas={data?.areas ?? []} employees={data?.employees ?? []} onChanged={reload} />
+          <RosterTab areas={data?.areas ?? []} employees={data?.employees ?? []} loading={hub.isLoading} onChanged={reload} />
         </TabsContent>
         <TabsContent value="questions" className="mt-4">
           <QuestionsTab employees={data?.employees ?? []} questions={data?.questions ?? []} onChanged={reload} />
         </TabsContent>
         <TabsContent value="drafts" className="mt-4">
-          <DraftsTab drafts={data?.allDrafts ?? data?.drafts ?? []} employees={data?.employees ?? []} onChanged={reload} />
+          <DraftsTab drafts={draftsQuery.data?.drafts ?? []} employees={data?.employees ?? []} loading={draftsQuery.isLoading} onChanged={reload} />
         </TabsContent>
         <TabsContent value="playbooks" className="mt-4">
           <PlaybooksTab employees={data?.employees ?? []} sops={data?.sops ?? []} onChanged={reload} />
@@ -109,7 +114,7 @@ export default function AiEmployeesHubPage() {
   );
 }
 
-function RosterTab({ areas, employees, onChanged }: { areas: Area[]; employees: Employee[]; onChanged: () => void }) {
+function RosterTab({ areas, employees, loading, onChanged }: { areas: Area[]; employees: Employee[]; loading: boolean; onChanged: () => void }) {
   const [name, setName] = useState('');
   const [pending, setPending] = useState(false);
   const [revealed, setRevealed] = useState<RevealedCodes | null>(null);
@@ -154,7 +159,8 @@ function RosterTab({ areas, employees, onChanged }: { areas: Area[]; employees: 
           </div>
           <Button type="button" onClick={() => { void add(); }} disabled={pending} data-testid="hub-add-employee">Add AI employee</Button>
         </div>
-        {employees.length === 0 && <p className="text-sm text-muted-foreground">No AI employees yet.</p>}
+        {loading && <p className="text-sm text-muted-foreground">Loading AI employees…</p>}
+        {!loading && employees.length === 0 && <p className="text-sm text-muted-foreground">No AI employees yet.</p>}
         {employees.map((employee) => (
           <EmployeeCard key={employee.id} employee={employee} areas={areas} onChanged={onChanged} onRevealed={setRevealed} />
         ))}
@@ -294,7 +300,7 @@ function QuestionsTab({ employees, questions, onChanged }: { employees: Employee
   );
 }
 
-function DraftsTab({ drafts, employees, onChanged }: { drafts: Draft[]; employees: Employee[]; onChanged: () => void }) {
+function DraftsTab({ drafts, employees, loading, onChanged }: { drafts: Draft[]; employees: Employee[]; loading: boolean; onChanged: () => void }) {
   const names = useMemo(() => new Map(employees.map((employee) => [employee.id, employee.displayName ?? employee.name])), [employees]);
   const measurementFlush = useMemo(() => new Map<number, () => Promise<void>>(), []);
   const [removedIds, setRemovedIds] = useState<number[]>([]);
@@ -319,7 +325,8 @@ function DraftsTab({ drafts, employees, onChanged }: { drafts: Draft[]; employee
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        {pending.length === 0 && <p className="text-sm text-muted-foreground">No drafts waiting.</p>}
+        {loading && <p className="text-sm text-muted-foreground">Loading drafts…</p>}
+        {!loading && pending.length === 0 && <p className="text-sm text-muted-foreground">No drafts waiting.</p>}
         {pending.map((draft) => (
           <AiDraftReviewCard
             key={draft.id}

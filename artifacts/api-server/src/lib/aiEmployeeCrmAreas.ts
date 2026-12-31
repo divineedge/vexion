@@ -243,6 +243,27 @@ export async function viewCrm(tenantId: number, area: CrmAreaId, recordId: numbe
       ? viewInventoryCoverage(tenantId, recordId, options.reportAmounts === true)
       : viewChemicalCoverage(tenantId, recordId, options.reportAmounts === true);
   }
+  const dollars = options.reportAmounts === true;
+  if (area === "vendors") {
+    const row = await viewStaffTable(vendorsTable, tenantId, recordId, dollars);
+    if (!row) return { ok: false, status: 404, error: "Record not found" };
+    return { ok: true, data: row };
+  }
+  if (area === "ads") {
+    const row = await viewStaffTable(adsTable, tenantId, recordId, dollars);
+    if (!row) return { ok: false, status: 404, error: "Record not found" };
+    return { ok: true, data: row };
+  }
+  if (area === "doorHangers") {
+    const row = await viewStaffTable(doorHangerVisitsTable, tenantId, recordId, dollars);
+    if (!row) return { ok: false, status: 404, error: "Record not found" };
+    return { ok: true, data: row };
+  }
+  if (area === "rewards") {
+    const row = await viewStaffTable(acquisitionRewardsTable, tenantId, recordId, dollars);
+    if (!row) return { ok: false, status: 404, error: "Record not found" };
+    return { ok: true, data: row };
+  }
   const listed = await listCrm(tenantId, area, options);
   const records = Array.isArray(listed.records) ? listed.records as Array<Record<string, unknown>> : [];
   const row = records.find((item) => item.id === recordId);

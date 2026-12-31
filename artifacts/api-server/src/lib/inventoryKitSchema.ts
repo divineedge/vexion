@@ -69,9 +69,19 @@ export function ensureInventoryKitIdentity(): Promise<void> {
   return kitIdentityReady;
 }
 
+let kitSchemaReady: Promise<void> | null = null;
+
 /** Idempotent. Safe to run before a job use so linked parts exist even if startup skipped a step. */
-export async function installInventoryKitSchema(): Promise<void> {
-  for (const statement of INVENTORY_KIT_SQL) {
-    await db.execute(sql.raw(statement));
+export function installInventoryKitSchema(): Promise<void> {
+  if (!kitSchemaReady) {
+    kitSchemaReady = (async () => {
+      for (const statement of INVENTORY_KIT_SQL) {
+        await db.execute(sql.raw(statement));
+      }
+    })().catch((error) => {
+      kitSchemaReady = null;
+      throw error;
+    });
   }
+  return kitSchemaReady;
 }

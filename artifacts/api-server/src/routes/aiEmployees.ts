@@ -192,7 +192,6 @@ router.get("/ai-employees", async (req, res): Promise<void> => {
     employees: users.map((user) => presentEmployee(user, byUser.get(user.id) ?? {}, jobByUser.get(user.id) ?? null, credentials.get(user.id) ?? null)),
     providers: { available: AI_PROVIDER_CATALOG, connections },
     autoAdd: await companyAutoAdd(owner.tenantId),
-    drafts: await listDrafts(owner.tenantId),
   });
 });
 

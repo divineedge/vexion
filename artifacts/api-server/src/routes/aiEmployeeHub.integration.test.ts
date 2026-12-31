@@ -25,6 +25,7 @@ import {
   db,
   estimatesTable,
   pool,
+  propertiesTable,
   tenantsTable,
   usersTable,
 } from "@workspace/db";
@@ -109,7 +110,42 @@ describe("AI employees hub", () => {
     const hub = await request(app).get("/ai-hub").set("x-qa-user", "office");
     expect(hub.status).toBe(200);
     expect(hub.body.employees.some((row: { id: number }) => row.id === employee)).toBe(true);
+    expect(hub.body.drafts).toBeUndefined();
+    expect(hub.body.allDrafts).toBeUndefined();
     expect(JSON.stringify(hub.body)).not.toMatch(/source code|api[_-]?key/i);
+  });
+
+  it("lists a property draft from the live property row without dropping owner fields", async () => {
+    const [property] = await db.insert(propertiesTable).values({
+      tenantId: tenant,
+      customerId: liveCustomer,
+      address: "19 Review Lane",
+      city: "Denver",
+      state: "CO",
+      zip: "80202",
+      notes: "Gate on the left",
+    }).returning();
+    const [draft] = await db.insert(aiEmployeeDraftsTable).values({
+      tenantId: tenant,
+      employeeId: employee,
+      kind: "area_change",
+      status: "pending",
+      targetId: property.id,
+      payload: { area: "properties", recordId: property.id, notes: "Gate code 12", before: { notes: "Gate on the left" } },
+    }).returning();
+    const listed = await request(app).get("/ai-employee-drafts").set("x-qa-user", "office");
+    expect(listed.status).toBe(200);
+    const row = listed.body.drafts.find((item: { id: number }) => item.id === draft.id);
+    expect(row.payload.notes).toBe("Gate code 12");
+    expect(row.review.items[0].fields.some((field: { key: string; before: unknown; after: unknown }) => (
+      field.key === "notes" && field.before === "Gate on the left" && field.after === "Gate code 12"
+    ))).toBe(true);
+    expect(row.review.items[0].payload.notes).toBe("Gate code 12");
+    expect(row.review.items[0].stale).toBe(false);
+    await db.update(propertiesTable).set({ notes: "Gate moved" }).where(eq(propertiesTable.id, property.id));
+    const afterLiveChange = await request(app).get("/ai-employee-drafts").set("x-qa-user", "office");
+    const stale = afterLiveChange.body.drafts.find((item: { id: number }) => item.id === draft.id);
+    expect(stale.review.items[0].stale).toBe(true);
   });
 
   it("saves an answer, adds it to a playbook, and exports markdown", async () => {

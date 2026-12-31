@@ -28,7 +28,7 @@ import {
   visitsTable,
   whiteboardNotesTable,
 } from "@workspace/db";
-import { crmCanEdit, crmWork, isCrmArea, listCrm, CRM_AREAS } from "./aiEmployeeCrmAreas";
+import { crmCanEdit, crmWork, isCrmArea, listCrm, viewCrm, CRM_AREAS } from "./aiEmployeeCrmAreas";
 import { listVisitCompletionPhotos } from "./completionPhotos";
 import {
   listStaffConversationsForUser,
@@ -234,6 +234,9 @@ export async function viewCatalog(tenantId: number, area: CatalogAreaId, recordI
     const row = await viewStaffTable(table, tenantId, recordId, dollars);
     if (!row) return { ok: false, status: 404, error: "Record not found" };
     return { ok: true, data: row };
+  }
+  if (isCrmArea(area)) {
+    return viewCrm(tenantId, area, recordId, { reportAmounts: options.reportAmounts });
   }
   const listed = await listCatalog(tenantId, area, options);
   const records = Array.isArray(listed.records) ? listed.records as Array<Record<string, unknown>> : [];

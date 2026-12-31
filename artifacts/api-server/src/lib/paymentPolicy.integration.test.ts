@@ -68,6 +68,16 @@ describe("payment requirements", () => {
       expect(linked[0].depositApplied).toBe(25);
     }
   });
+  it("lets a pending job save without a card and still requires a card to schedule", async () => {
+    const [tenant] = await db.insert(tenantsTable).values({ name:"QA pending card", taxRate:0 }).returning();
+    const [customer] = await db.insert(customersTable).values({ tenantId:tenant.id, name:"Pending card QA", email:"", phone:"" }).returning();
+    await db.execute(sql`UPDATE tenants SET payment_policy='{"requireCard":true}'::jsonb WHERE id=${tenant.id}`);
+    const pending = { tenantId:tenant.id, customerId:customer.id, title:"Portal request", scheduledAt:new Date(), totalAmount:0, status:"pending" as const };
+    const [saved] = await paymentGuardedJobInsert(db).values(pending).returning();
+    expect(saved.status).toBe("pending");
+    expect(saved.customerId).toBe(customer.id);
+    await expect(paymentGuardedJobInsert(db).values({ ...pending, title:"Needs a card", status:"scheduled" })).rejects.toThrow("saved credit card");
+  });
   it("lets a recorded no-card acknowledgment schedule without a saved card", async () => {
     const [tenant] = await db.insert(tenantsTable).values({ name:"QA acknowledged card", taxRate:0 }).returning();
     const [customer] = await db.insert(customersTable).values({ tenantId:tenant.id, name:"No card QA", email:"", phone:"" }).returning();

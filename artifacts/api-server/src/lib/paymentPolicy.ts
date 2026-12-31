@@ -119,7 +119,8 @@ export async function schedulingPaymentCheck(tx: Tx, input: typeof jobsTable.$in
     || customer.stripeDefaultPaymentMethodType === "us_bank_account"
     || !!(customer.cardExpiresAt && customer.cardExpiresAt < new Date().toISOString().slice(0, 10));
   // A recorded "no card on file" acknowledgment is enough. A bank account or an expired card still does not count.
-  if (policy.requireCard && !acknowledgedNoCard && savedCardInvalid) {
+  // Card-on-file is a scheduling prerequisite. Pending portal requests and waitlist jobs are not scheduled yet.
+  if (confirmingSchedule && policy.requireCard && !acknowledgedNoCard && savedCardInvalid) {
     throw new SchedulingPaymentError("A valid saved credit card is required on this customer's account before scheduling");
   }
   const total = Math.round((input.totalAmount ?? 0) * (1 + (company?.taxRate ?? 0) / 100) * 100) / 100;

@@ -207,6 +207,32 @@ export async function listInventoryCoverage(
   return { ...listed, ...catalog };
 }
 
+function groupingName(value: unknown): string | null {
+  return text(value, 80);
+}
+
+function numericGroupingId(value: unknown): number | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null || value === "") return null;
+  if (typeof value === "number" && Number.isInteger(value) && value > 0) return value;
+  if (typeof value === "string" && /^\d+$/.test(value.trim())) return Number(value.trim());
+  return undefined;
+}
+
+function requestedTypeName(input: Record<string, unknown>): string | null {
+  const named = groupingName(input.type ?? input.typeName);
+  if (named) return named;
+  if (typeof input.typeId === "string" && !/^\d+$/.test(input.typeId.trim())) return groupingName(input.typeId);
+  return null;
+}
+
+function requestedSizeName(input: Record<string, unknown>): string | null {
+  const named = groupingName(input.size ?? input.sizeName);
+  if (named) return named;
+  if (typeof input.sizeId === "string" && !/^\d+$/.test(input.sizeId.trim())) return groupingName(input.sizeId);
+  return null;
+}
+
 async function resolveAiSize(
   tenantId: number,
   input: Record<string, unknown>,
@@ -216,44 +242,51 @@ async function resolveAiSize(
   const wantsSize = input.sizeId !== undefined || input.size !== undefined || input.sizeName !== undefined;
   if (!wantsType && !wantsSize) return { ok: true, typeId: existing.typeId, sizeId: existing.sizeId };
   let typeId = existing.typeId;
-  if (input.typeId === null || input.type === null || input.typeName === null) typeId = null;
-  else if (typeof input.typeId === "number" || (typeof input.typeId === "string" && input.typeId.trim())) {
-    const parsed = Number(input.typeId);
-    if (!Number.isInteger(parsed) || parsed <= 0) return { ok: false, status: 400, error: "Choose a type from this company." };
+  const typeName = requestedTypeName(input);
+  const typeIdValue = numericGroupingId(input.typeId);
+  // A new type name wins over a stale type id carried on the draft.
+  if (typeName) {
+    const [found] = await db.select({ id: inventoryPartTypesTable.id }).from(inventoryPartTypesTable)
+      .where(and(eq(inventoryPartTypesTable.tenantId, tenantId), sql`lower(${inventoryPartTypesTable.name}) = ${typeName.toLowerCase()}`)).limit(1);
+    if (found) typeId = found.id;
+    else {
+      const [created] = await db.insert(inventoryPartTypesTable).values({ tenantId, name: typeName }).returning({ id: inventoryPartTypesTable.id });
+      typeId = created.id;
+    }
+  } else if (input.typeId === null || input.type === null || input.typeName === null) {
+    typeId = null;
+  } else if (typeIdValue === null) {
+    typeId = null;
+  } else if (typeof typeIdValue === "number") {
     const [owned] = await db.select({ id: inventoryPartTypesTable.id }).from(inventoryPartTypesTable)
-      .where(and(eq(inventoryPartTypesTable.id, parsed), eq(inventoryPartTypesTable.tenantId, tenantId))).limit(1);
+      .where(and(eq(inventoryPartTypesTable.id, typeIdValue), eq(inventoryPartTypesTable.tenantId, tenantId))).limit(1);
     if (!owned) return { ok: false, status: 400, error: "Choose a type from this company." };
     typeId = owned.id;
-  } else {
-    const typeName = text(input.type ?? input.typeName, 80);
-    if (typeName) {
-      const [found] = await db.select({ id: inventoryPartTypesTable.id }).from(inventoryPartTypesTable)
-        .where(and(eq(inventoryPartTypesTable.tenantId, tenantId), sql`lower(${inventoryPartTypesTable.name}) = ${typeName.toLowerCase()}`)).limit(1);
-      if (found) typeId = found.id;
-      else {
-        const [created] = await db.insert(inventoryPartTypesTable).values({ tenantId, name: typeName }).returning({ id: inventoryPartTypesTable.id });
-        typeId = created.id;
-      }
-    }
+  } else if (input.typeId !== undefined) {
+    return { ok: false, status: 400, error: "Choose a type from this company." };
   }
   let sizeId = wantsSize ? null : existing.sizeId;
-  if (input.sizeId === null || input.size === null || input.sizeName === null) sizeId = null;
-  else if (typeof input.sizeId === "number" || (typeof input.sizeId === "string" && String(input.sizeId).trim())) {
-    const parsed = Number(input.sizeId);
-    if (!Number.isInteger(parsed) || parsed <= 0) return { ok: false, status: 400, error: "Choose a size from this company." };
-    sizeId = parsed;
-  } else {
-    const sizeName = text(input.size ?? input.sizeName, 80);
-    if (sizeName) {
-      if (!typeId) return { ok: false, status: 400, error: "Choose a type before choosing a size." };
-      const [found] = await db.select({ id: inventoryPartSizesTable.id }).from(inventoryPartSizesTable)
-        .where(and(eq(inventoryPartSizesTable.tenantId, tenantId), sql`lower(${inventoryPartSizesTable.name}) = ${sizeName.toLowerCase()}`)).limit(1);
-      if (found) sizeId = found.id;
-      else {
-        const [created] = await db.insert(inventoryPartSizesTable).values({ tenantId, typeId, name: sizeName }).returning({ id: inventoryPartSizesTable.id });
-        sizeId = created.id;
-      }
+  const sizeName = requestedSizeName(input);
+  const sizeIdValue = numericGroupingId(input.sizeId);
+  if (sizeName) {
+    if (!typeId) return { ok: false, status: 400, error: "Choose a type before choosing a size." };
+    const [found] = await db.select({ id: inventoryPartSizesTable.id }).from(inventoryPartSizesTable)
+      .where(and(eq(inventoryPartSizesTable.tenantId, tenantId), sql`lower(${inventoryPartSizesTable.name}) = ${sizeName.toLowerCase()}`)).limit(1);
+    if (found) sizeId = found.id;
+    else {
+      const [created] = await db.insert(inventoryPartSizesTable).values({ tenantId, typeId, name: sizeName }).returning({ id: inventoryPartSizesTable.id });
+      sizeId = created.id;
     }
+  } else if (input.sizeId === null || input.size === null || input.sizeName === null) {
+    sizeId = null;
+  } else if (sizeIdValue === null) {
+    sizeId = null;
+  } else if (typeof sizeIdValue === "number") {
+    sizeId = sizeIdValue;
+  } else if (input.sizeId !== undefined) {
+    return { ok: false, status: 400, error: "Choose a size from this company." };
+  } else if (!wantsSize) {
+    sizeId = existing.sizeId;
   }
   if (sizeId) {
     if (!typeId) return { ok: false, status: 400, error: "Choose a type before choosing a size." };
@@ -445,6 +478,19 @@ export async function buildInventoryDraft(
   if (recordId && recordId > 0) {
     const viewed = await viewInventoryCoverage(tenantId, recordId, true);
     if (!viewed.ok) return viewed;
+    if (input.action === "delete") {
+      return {
+        ok: true,
+        targetId: recordId,
+        payload: {
+          area: "inventory",
+          recordId,
+          action: "delete",
+          name: String(viewed.data.name ?? recordId),
+          sku: typeof viewed.data.sku === "string" ? viewed.data.sku : null,
+        },
+      };
+    }
     const name = text(input.name ?? input.title, 120) ?? String(viewed.data.name ?? "");
     if (!name) return { ok: false, status: 400, error: "name is required" };
     const coverage = coverageFromInput(input, presentCoverage(viewed.data as CoverageFields));
@@ -478,10 +524,12 @@ export async function buildInventoryDraft(
         category: text(input.category, 80) ?? viewed.data.category ?? null,
         material: input.material !== undefined ? text(input.material, 80) : (typeof viewed.data.material === "string" ? viewed.data.material : null),
         scheduleRating: input.scheduleRating !== undefined ? text(input.scheduleRating, 80) : (typeof viewed.data.scheduleRating === "string" ? viewed.data.scheduleRating : null),
-        typeId: input.typeId ?? input.type ?? input.typeName ?? viewed.data.typeId ?? null,
-        type: input.type ?? input.typeName,
-        sizeId: input.sizeId ?? viewed.data.sizeId ?? null,
-        size: input.size ?? input.sizeName,
+        typeId: requestedTypeName(input) ? null : (input.typeId ?? viewed.data.typeId ?? null),
+        type: requestedTypeName(input) ?? input.type ?? input.typeName,
+        typeName: requestedTypeName(input) ?? (typeof viewed.data.typeName === "string" ? viewed.data.typeName : null),
+        sizeId: requestedSizeName(input) ? null : (input.sizeId ?? viewed.data.sizeId ?? null),
+        size: requestedSizeName(input) ?? input.size ?? input.sizeName,
+        sizeName: requestedSizeName(input) ?? (typeof viewed.data.sizeName === "string" ? viewed.data.sizeName : null),
         vendorId: vendor.id,
         vendorName: vendor.name,
         taxInclusiveUnitCost: cost ?? viewed.data.taxInclusiveUnitCost ?? viewed.data.costPrice ?? null,
@@ -525,10 +573,12 @@ export async function buildInventoryDraft(
       category: text(input.category, 80),
       material: text(input.material, 80),
       scheduleRating: text(input.scheduleRating, 80),
-      typeId: input.typeId,
-      type: input.type ?? input.typeName,
-      sizeId: input.sizeId,
-      size: input.size ?? input.sizeName,
+      typeId: requestedTypeName(input) ? null : input.typeId,
+      type: requestedTypeName(input) ?? input.type ?? input.typeName,
+      typeName: requestedTypeName(input),
+      sizeId: requestedSizeName(input) ? null : input.sizeId,
+      size: requestedSizeName(input) ?? input.size ?? input.sizeName,
+      sizeName: requestedSizeName(input),
       vendorId: vendor.id,
       vendorName: vendor.name,
       taxInclusiveUnitCost: money(input.taxInclusiveUnitCost ?? input.unitCost ?? input.costPrice),
@@ -612,7 +662,34 @@ export async function buildChemicalDraft(
   };
 }
 
+/** Remove an inventory item after clearing rows that still point at it. */
+export async function deleteInventoryItemRecord(tenantId: number, itemId: number): Promise<number> {
+  const [copy] = await db.select({ id: inventoryItemsTable.id }).from(inventoryItemsTable)
+    .where(and(eq(inventoryItemsTable.tenantId, tenantId), eq(inventoryItemsTable.stockItemId, itemId)))
+    .limit(1);
+  if (copy) throw Object.assign(new Error("Delete the copies that share this stock first."), { status: 409 });
+  const [owned] = await db.select({ id: inventoryItemsTable.id }).from(inventoryItemsTable)
+    .where(and(eq(inventoryItemsTable.id, itemId), eq(inventoryItemsTable.tenantId, tenantId))).limit(1);
+  if (!owned) throw Object.assign(new Error("Record not found"), { status: 404 });
+  await db.execute(sql`DELETE FROM inventory_cost_lots WHERE tenant_id=${tenantId} AND inventory_item_id=${itemId}`);
+  await db.execute(sql`DELETE FROM inventory_transfers WHERE tenant_id=${tenantId} AND inventory_item_id=${itemId}`);
+  await db.execute(sql`DELETE FROM inventory_reservations WHERE company_id=${tenantId} AND inventory_item_id=${itemId}`);
+  await db.execute(sql`DELETE FROM inventory_receipt_lines WHERE inventory_item_id=${itemId}`);
+  await db.execute(sql`DELETE FROM blueprint_inventory_uses WHERE tenant_id=${tenantId} AND inventory_item_id=${itemId}`);
+  await db.execute(sql`UPDATE repair_logs SET replaced_with_inventory_item_id=NULL WHERE tenant_id=${tenantId} AND replaced_with_inventory_item_id=${itemId}`);
+  await db.execute(sql`UPDATE vendor_invoice_line_items SET inventory_item_id=NULL WHERE inventory_item_id=${itemId}`);
+  const [row] = await db.delete(inventoryItemsTable)
+    .where(and(eq(inventoryItemsTable.id, itemId), eq(inventoryItemsTable.tenantId, tenantId)))
+    .returning({ id: inventoryItemsTable.id });
+  if (!row) throw Object.assign(new Error("Record not found"), { status: 404 });
+  return row.id;
+}
+
 export async function applyInventoryPayload(tenantId: number, payload: Record<string, unknown>, targetId: number | null): Promise<number> {
+  if (payload.action === "delete") {
+    if (!targetId) throw new Error("Catalog draft is incomplete");
+    return deleteInventoryItemRecord(tenantId, targetId);
+  }
   let existing: typeof inventoryItemsTable.$inferSelect | undefined;
   if (targetId) {
     const [row] = await db.select().from(inventoryItemsTable)
@@ -709,7 +786,7 @@ const INVENTORY_APPLY_HANDLED = new Set([
   "typeId", "sizeId", "vendorId", "unitPrice", "markedUpPrice", "markupPct", "quantity", "reorderPoint",
   "unit", "usageUnit", "purchaseSize", "purchaseUnit", "coverageAmount", "coverageUnit",
   "applicationRate", "applicationRateUnit", "applicationRateArea", "applicationRateAreaUnit", "isLowStock",
-  "photoUrl",
+  "photoUrl", "action",
 ]);
 
 /** Persist a later inventory column, including a photo, when the stored table already has it. */

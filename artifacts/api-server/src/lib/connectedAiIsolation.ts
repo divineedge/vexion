@@ -9,11 +9,35 @@ import { wallBlocks, wallRefusal } from "./aiEmployeeWall";
 
 const FOREIGN_TENANT_KEYS = ["tenantId", "companyId", "businessId", "tenant_id", "company_id"] as const;
 
+const PHOTO_PAYLOAD_KEYS = new Set(["photoBase64", "photoMimeType"]);
+
+function isBinaryPhotoValue(value: unknown): boolean {
+  if (typeof value !== "string") return false;
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  if (/^data:image\//i.test(trimmed)) return true;
+  return trimmed.length > 200 && /^[A-Za-z0-9+/=\s]+$/.test(trimmed);
+}
+
+/** Photo bytes are image data, not an instruction. Scanning them trips the wall on ordinary pictures. */
+export function withoutBinaryPhotoPayloads(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutBinaryPhotoPayloads);
+  if (!value || typeof value !== "object") return value;
+  const next: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+    if (PHOTO_PAYLOAD_KEYS.has(key)) continue;
+    if ((key === "photo" || key === "photoUrl" || key === "photos") && isBinaryPhotoValue(item)) continue;
+    next[key] = withoutBinaryPhotoPayloads(item);
+  }
+  return next;
+}
+
 export function requestAsksForSecretsOrSource(value: unknown): boolean {
   if (value == null) return false;
-  if (typeof value === "string") return wallBlocks(value);
+  const inspected = withoutBinaryPhotoPayloads(value);
+  if (typeof inspected === "string") return wallBlocks(inspected);
   try {
-    return wallBlocks(JSON.stringify(value));
+    return wallBlocks(JSON.stringify(inspected));
   } catch {
     return true;
   }
@@ -48,8 +72,9 @@ const SOURCE_ONLY = [
 
 function asksForSourceOrKeys(value: unknown): boolean {
   if (value == null) return false;
-  const packed = typeof value === "string" ? value : (() => {
-    try { return JSON.stringify(value); } catch { return ""; }
+  const inspected = withoutBinaryPhotoPayloads(value);
+  const packed = typeof inspected === "string" ? inspected : (() => {
+    try { return JSON.stringify(inspected); } catch { return ""; }
   })();
   return SOURCE_ONLY.some((pattern) => pattern.test(packed));
 }

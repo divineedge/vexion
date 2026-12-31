@@ -2130,6 +2130,9 @@ export default function InventoryPage() {
                     <SelectItem value="oz">oz (fluid)</SelectItem>
                     <SelectItem value="lb">lb</SelectItem>
                     <SelectItem value="gal">gal</SelectItem>
+                    <SelectItem value="ft">ft</SelectItem>
+                    <SelectItem value="each">each</SelectItem>
+                    <SelectItem value="count">count</SelectItem>
                   </SelectContent>
                 </Select>
                 <p className="text-xs text-muted-foreground">Track use in small amounts. 1 gal = 128 fl oz. 16 wt oz = 1 lb. Stored oz stays a fluid ounce.</p>

@@ -75,6 +75,14 @@ describe("inventory coverage", () => {
     expect(estimated.estimate.remainingSqft).toBe(80000);
   });
 
+  it("allows foot, each, and count usage units", () => {
+    expect(coverageFieldError(readCoverageFields({ usageUnit: "ft" }))).toBeNull();
+    expect(coverageFieldError(readCoverageFields({ usageUnit: "each" }))).toBeNull();
+    expect(coverageFieldError(readCoverageFields({ usageUnit: "count" }))).toBeNull();
+    expect(coverageFieldError(readCoverageFields({ purchaseUnit: "ft", usageUnit: "ft" }))).toBeNull();
+    expect(coverageFieldError(readCoverageFields({ usageUnit: "bucket" }))).toBe("Usage unit must be wt oz, fl oz, lb, gal, L, ft, each, or count.");
+  });
+
   it("rejects a weight purchase with a volume usage unit", () => {
     expect(coverageFieldError(readCoverageFields({
       purchaseSize: 50,

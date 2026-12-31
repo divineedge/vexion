@@ -873,6 +873,7 @@ router.post("/jobs", requireVerifiedStaff, async (req, res): Promise<void> => {
     eachTimePrice: serviceSnapshot?.totalAmount,
     weeklyRate: serviceSnapshot?.service.weeklyRate,
     monthlyRate: serviceSnapshot?.service.monthlyRate,
+    pricingMode: serviceSnapshot?.service.pricingMode,
   });
   const pricedLines = chosenPrice == null
     ? (callerSuppliedLineItems ? lineItems : serviceSnapshot?.lineItems)
@@ -1242,6 +1243,7 @@ router.patch("/jobs/:id", async (req, res): Promise<void> => {
       eachTimePrice: serviceSnapshot?.totalAmount,
       weeklyRate: serviceSnapshot?.service.weeklyRate,
       monthlyRate: serviceSnapshot?.service.monthlyRate,
+      pricingMode: serviceSnapshot?.service.pricingMode,
     });
     baseUpdate.totalAmount = chosen ?? 0;
     baseUpdate.lineItems = chosen == null

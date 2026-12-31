@@ -7,6 +7,14 @@ describe("job price persistence", () => {
     expect(chooseJobPrice({ callerTotal: null, frequency: "each_time", ...rates })).toBe(80);
     expect(chooseJobPrice({ callerTotal: null, frequency: "weekly", ...rates })).toBe(160);
     expect(chooseJobPrice({ callerTotal: null, frequency: "monthly", ...rates })).toBe(520);
+    expect(chooseJobPrice({
+      callerTotal: null,
+      frequency: "weekly",
+      eachTimePrice: 105,
+      weeklyRate: 0,
+      monthlyRate: 0,
+      pricingMode: "matrix",
+    })).toBe(105);
     expect(parseCallerJobPrice("")).toBeNull();
     expect(parseCallerJobPrice(0)).toBe(0);
   });

@@ -48,8 +48,13 @@ export function serviceRateForFrequency(
   frequency: InvoiceFrequency,
   property?: MeasuredProperty | null,
 ): number {
-  if (frequency === "weekly") return roundJobMoney(Number(service.weeklyRate ?? 0));
-  if (frequency === "monthly") return roundJobMoney(Number(service.monthlyRate ?? 0));
+  if (frequency === "weekly" || frequency === "monthly") {
+    const rate = Number((frequency === "weekly" ? service.weeklyRate : service.monthlyRate) ?? 0);
+    if (rate > 0) return roundJobMoney(rate);
+    // Matrix services have no separate weekly field. The visit price is the rounded section total.
+    if ((service.pricingMode ?? "flat") === "matrix") return eachTimeServicePrice(service, property);
+    return roundJobMoney(rate);
+  }
   return eachTimeServicePrice(service, property);
 }
 

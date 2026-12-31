@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { catalogPriceForProperty, servicePriceForProperty } from "../src/lib/pricingMatrix";
-import { eachTimeServicePrice } from "../src/lib/jobServicePrice";
+import { eachTimeServicePrice, serviceRateForFrequency } from "../src/lib/jobServicePrice";
 
 const service = {
   pricingMode: "matrix",
@@ -49,6 +49,7 @@ describe("job and quote multi-zone price", () => {
     expect(servicePriceForProperty(service, property)).toBe(70);
     expect(eachTimeServicePrice(service, property)).toBe(70);
     expect(catalogPriceForProperty(service, property)).toBe(70);
+    expect(serviceRateForFrequency({ ...service, weeklyRate: 0 }, "weekly", property)).toBe(70);
   });
 
   it("keeps the existing single-zone matrix price", () => {

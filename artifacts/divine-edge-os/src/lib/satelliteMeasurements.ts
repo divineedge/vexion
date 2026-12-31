@@ -1,5 +1,23 @@
 export type MeasurementCapture = "area" | "linear" | "both";
 
+/** Saved map zones always get a vertices array so the property map can open. */
+export function savedMeasurementZones<T extends { vertices?: unknown }>(zones: unknown): Array<T & { vertices: [number, number][] }> {
+  if (!Array.isArray(zones)) return [];
+  return zones.flatMap(raw => {
+    if (!raw || typeof raw !== "object") return [];
+    const zone = raw as T;
+    const vertices = Array.isArray(zone.vertices)
+      ? zone.vertices.flatMap(point => {
+          if (!Array.isArray(point) || point.length < 2) return [];
+          const lat = Number(point[0]);
+          const lng = Number(point[1]);
+          return Number.isFinite(lat) && Number.isFinite(lng) ? [[lat, lng] as [number, number]] : [];
+        })
+      : [];
+    return [{ ...zone, vertices }];
+  });
+}
+
 export interface SectionMeasurement {
   areaSqft: number;
   lengthFt: number;

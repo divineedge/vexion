@@ -37,6 +37,8 @@ describe("service invoice rates", () => {
     expect(serviceRateForFrequency(matrix, "each_time", yard)).toBe(80);
     expect(serviceRateForFrequency(matrix, "weekly", yard)).toBe(90);
     expect(serviceRateForFrequency(matrix, "monthly", yard)).toBe(300);
+    expect(serviceRateForFrequency({ ...matrix, weeklyRate: 0, monthlyRate: 0 }, "weekly", yard)).toBe(80);
+    expect(serviceRateForFrequency({ ...matrix, weeklyRate: null, monthlyRate: null }, "monthly", yard)).toBe(80);
     expect(serviceRateForFrequency({ pricingMode: "per_sqft", basePrice: 0.05, weeklyRate: 40, monthlyRate: 120 }, "each_time", yard)).toBe(75);
   });
 });

@@ -6,7 +6,7 @@
 import React, { useEffect, useRef, useCallback, useState } from 'react';
 import 'leaflet/dist/leaflet.css';
 import { geofenceRadiusForDisplay, geofenceRadiusToMeters } from '@/lib/geofenceUnits';
-import { appendPlacedVertex, canSaveSection, clickClosesShape, copyVertex, formatArea, formatLinearFeet, measureSection, replaceVertex, withoutLastVertex, type MeasurementCapture } from '@/lib/satelliteMeasurements';
+import { appendPlacedVertex, canSaveSection, clickClosesShape, copyVertex, formatArea, formatLinearFeet, measureSection, replaceVertex, savedMeasurementZones, withoutLastVertex, type MeasurementCapture } from '@/lib/satelliteMeasurements';
 import { addSatelliteTileLayer, addStreetNameLayer, type SatelliteStatus } from '@/lib/satelliteTiles';
 
 export interface MeasurementZone {
@@ -154,7 +154,7 @@ export default function PropertySatelliteMap({
     vertexHandles?: import('leaflet').LayerGroup;
   }>({ polygons: [] });
 
-  const [zones, setZones] = useState<MeasurementZone[]>(measurementPolygons);
+  const [zones, setZones] = useState<MeasurementZone[]>(() => savedMeasurementZones<MeasurementZone>(measurementPolygons));
   const [drawingMode, setDrawingMode] = useState(false);
   const [drawingPoints, setDrawingPoints] = useState<[number, number][]>([]);
   const drawingPointsRef = useRef<[number, number][]>([]);
@@ -207,7 +207,7 @@ export default function PropertySatelliteMap({
   // the dot under the pointer until it is released and saved.
   useEffect(() => {
     if (draggingVertexRef.current) return;
-    setZones(measurementPolygons);
+    setZones(savedMeasurementZones<MeasurementZone>(measurementPolygons));
   }, [measurementPolygons]);
 
   // The saved property pin is the source of truth. Keep both the marker and viewport
@@ -381,12 +381,13 @@ export default function PropertySatelliteMap({
       markersRef.current.polygons = [];
 
       zones.forEach((zone, i) => {
+        const vertices = Array.isArray(zone.vertices) ? zone.vertices : [];
         const color = zone.color || ZONE_COLORS[i % ZONE_COLORS.length];
         const popup = `<b>${zone.label}</b><br/>${formatZoneMeasurement(zone, preferredAreaUnit)}`;
         const linearClosed = zone.mode === 'linear' && zone.closed === true;
         if (zone.mode === 'linear' && !linearClosed) {
-          if (zone.vertices.length < 2) return;
-          const line = L.polyline(zone.vertices, {
+          if (vertices.length < 2) return;
+          const line = L.polyline(vertices, {
             interactive: !drawingMode,
             color,
             weight: zone.enabled ? 4 : 2,
@@ -397,8 +398,8 @@ export default function PropertySatelliteMap({
             .bindPopup(popup);
           markersRef.current.polygons.push({ id: zone.id, layer: line });
         } else if (linearClosed) {
-          if (zone.vertices.length < 3) return;
-          const ring = [...zone.vertices, zone.vertices[0]];
+          if (vertices.length < 3) return;
+          const ring = [...vertices, vertices[0]];
           const line = L.polyline(ring, {
             interactive: !drawingMode,
             color,
@@ -410,8 +411,8 @@ export default function PropertySatelliteMap({
             .bindPopup(popup);
           markersRef.current.polygons.push({ id: zone.id, layer: line });
         } else {
-          if (zone.vertices.length < 3) return;
-          const poly = L.polygon(zone.vertices, {
+          if (vertices.length < 3) return;
+          const poly = L.polygon(vertices, {
             interactive: !drawingMode,
             color,
             fillColor: color,
@@ -610,7 +611,8 @@ export default function PropertySatelliteMap({
       if (cancelled || mapRef.current !== map) return;
       const handles = L.layerGroup().addTo(map);
       zones.forEach((zone) => {
-        zone.vertices.forEach((point, index) => {
+        const vertices = Array.isArray(zone.vertices) ? zone.vertices : [];
+        vertices.forEach((point, index) => {
           const marker = L.marker(point, {
             draggable: true,
             autoPan: false,

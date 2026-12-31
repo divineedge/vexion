@@ -26,6 +26,7 @@ import { loadCustomerReviews } from "./customerReviews";
 import { listInvoiceIntakeForBookkeeper, listPlansForBookkeeper, listPropertiesForAi } from "./bookkeeperLists";
 import { listStaffTable, presentStaffRows, viewStaffTable } from "./staffVisibleList";
 import { staffVisibleRecord } from "./staffVisibleRecord";
+import { applyLocationPin, readLatLng, readPinMove, staffPropertyWithPins } from "./propertyMapPins";
 
 export const CRM_AREAS = [
   "dashboard",
@@ -203,7 +204,7 @@ export async function viewCrm(tenantId: number, area: CrmAreaId, recordId: numbe
       eq(propertiesTable.isArchived, false),
     )).limit(1);
     if (!row) return { ok: false, status: 404, error: "Record not found" };
-    return { ok: true, data: staffVisibleRecord(row as unknown as Record<string, unknown>, options.reportAmounts === true) };
+    return { ok: true, data: staffPropertyWithPins(row as unknown as Record<string, unknown>, options.reportAmounts === true) };
   }
   if (area === "websiteForms") {
     const [submission] = await db.select().from(websiteIntakeSubmissionsTable).where(and(
@@ -298,6 +299,34 @@ export async function buildCrmDraft(
     if (area === "plans" && (input.action === "delete" || input.action === "archive")) {
       return { ok: true, targetId: recordId, payload: { area, recordId, action: input.action, name: String(viewed.data.invoiceNumber ?? viewed.data.name ?? recordId) } };
     }
+    if (area === "properties") {
+      const pinMove = readPinMove(input);
+      if (pinMove?.kind === "measurement") {
+        return { ok: false, status: 400, error: "Move a measurement pin with Property measurements" };
+      }
+      const address = text(input.name ?? input.title ?? input.address ?? input.nickname, 200);
+      if (pinMove?.kind === "location") {
+        return {
+          ok: true,
+          targetId: recordId,
+          payload: {
+            area,
+            recordId,
+            ...viewed.data,
+            name: address ?? String(viewed.data.address ?? viewed.data.name ?? recordId),
+            address: address ?? viewed.data.address,
+            lat: pinMove.lat,
+            lng: pinMove.lng,
+            geofenceLat: pinMove.lat,
+            geofenceLng: pinMove.lng,
+            pinMove: "location",
+            addressChanged: Boolean(address),
+          },
+        };
+      }
+      if (!address) return { ok: false, status: 400, error: "name is required" };
+      return { ok: true, targetId: recordId, payload: { area, recordId, ...viewed.data, name: address, addressChanged: true } };
+    }
     const field = text(input.name ?? input.title ?? input.address ?? input.nickname, 200);
     if (!field) return { ok: false, status: 400, error: "name is required" };
     return { ok: true, targetId: recordId, payload: { area, recordId, ...viewed.data, name: field } };
@@ -320,6 +349,20 @@ export async function applyCrmChange(
   if (area === "inventory" || area === "chemicals") {
     const { applyChemicalPayload, applyInventoryPayload } = await import("./inventoryCoverageAi");
     return area === "inventory" ? applyInventoryPayload(tenantId, payload, targetId) : applyChemicalPayload(tenantId, payload, targetId);
+  }
+  if (area === "properties" && targetId) {
+    const pin = payload.pinMove === "location" ? readLatLng(payload) : null;
+    if (pin) await applyLocationPin(tenantId, targetId, pin.lat, pin.lng);
+    if (payload.addressChanged === true) {
+      const name = text(payload.name ?? payload.title ?? payload.address, 200);
+      if (!name) throw new Error("Catalog draft is incomplete");
+      await updateRecord(tenantId, area, targetId, name);
+    } else if (!pin) {
+      const name = text(payload.name ?? payload.title ?? payload.address, 200);
+      if (!name) throw new Error("Catalog draft is incomplete");
+      await updateRecord(tenantId, area, targetId, name);
+    }
+    return targetId;
   }
   const name = text(payload.name ?? payload.title ?? payload.address, 200);
   if (!name) throw new Error("Catalog draft is incomplete");

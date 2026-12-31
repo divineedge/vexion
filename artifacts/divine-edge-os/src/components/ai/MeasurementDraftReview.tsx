@@ -92,6 +92,8 @@ export function MeasurementDraftReview({
   const name = typeof payload.name === 'string' && payload.name.trim()
     ? payload.name.trim()
     : address;
+  const draftLat = typeof payload.lat === 'number' ? payload.lat : property?.lat;
+  const draftLng = typeof payload.lng === 'number' ? payload.lng : property?.lng;
 
   return (
     <div className="space-y-3" data-testid={`hub-draft-measurements-${draftId}`}>
@@ -108,8 +110,8 @@ export function MeasurementDraftReview({
       {propertyId > 0 && (
         <Suspense fallback={<div className="h-80 flex items-center justify-center text-muted-foreground">Loading map...</div>}>
           <PropertySatelliteMap
-            lat={property?.lat}
-            lng={property?.lng}
+            lat={draftLat}
+            lng={draftLng}
             address={address}
             measurementPolygons={zones}
             preferredAreaUnit={preferredAreaUnit}

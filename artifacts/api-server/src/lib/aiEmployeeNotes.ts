@@ -105,10 +105,10 @@ const NOTES: AreaNotes[] = [
   },
   {
     area: "properties",
-    view: ["id", "customerId", "address", "nickname", "notes", "tags", "measurements"],
+    view: ["id", "customerId", "address", "nickname", "notes", "tags", "lat", "lng", "geofenceLat", "geofenceLng", "geofenceRadius", "measurementPolygons", "mapPins", "measurements"],
     create: ["customerId", "address", "nickname", "notes"],
-    edit: ["address", "nickname", "notes", "tags"],
-    notes: "List can page and search by customer or address.",
+    edit: ["address", "nickname", "notes", "tags", "lat", "lng"],
+    notes: "List can page and search by customer or address. View returns every map pin the owner sees: location, geofence, and measurement dots. Move the location pin with change.lat and change.lng. Draft write waits for approval.",
   },
   {
     area: "billing",

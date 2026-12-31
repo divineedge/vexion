@@ -27,7 +27,7 @@ import {
   customerChangePayload,
   readCustomerChange,
 } from "./aiCustomerRecord";
-import { applyPropertyMeasurements, buildPropertyMeasurementSave, measurementsFromDraftPayload } from "./propertyMeasurementsAi";
+import { applyPropertyMeasurementDraft, propertyMeasurementWork } from "./propertyMeasurementsAi";
 import { parseOutreachAudience, readOutreachAudience } from "./outreachAccess";
 import { storeBroadcastPhotos } from "./broadcastPhotos";
 import { logger } from "./logger";
@@ -299,9 +299,20 @@ export async function buildDraftPayload(
   if (kind === "property_measurement") {
     const propertyId = recordId ?? id(input.propertyId);
     if (!propertyId) return { ok: false, status: 400, error: "recordId is required" };
-    const built = await buildPropertyMeasurementSave(tenantId, propertyId, input);
+    const built = await propertyMeasurementWork({
+      tenantId,
+      employeeId: 0,
+      mode: "edit",
+      recordId: propertyId,
+      change: input,
+      draftOnly: true,
+      holdDraft: true,
+    });
     if (!built.ok) return built;
-    return { ok: true, targetId: propertyId, payload: built.payload };
+    const payload = built.data.payload && typeof built.data.payload === "object" && !Array.isArray(built.data.payload)
+      ? built.data.payload as Record<string, unknown>
+      : built.data;
+    return { ok: true, targetId: propertyId, payload };
   }
   if (kind === "customer_review_update") {
     const customerId = recordId ?? id(input.customerId);
@@ -636,18 +647,7 @@ async function promote(
   if (kind === "property_measurement") {
     const propertyId = targetId ?? id(payload.propertyId);
     if (!propertyId) throw new Error("Property measurement draft is incomplete");
-    const rebuilt = await buildPropertyMeasurementSave(tenantId, propertyId, payload);
-    if (rebuilt.ok) {
-      await applyPropertyMeasurements(tenantId, propertyId, rebuilt.zones, rebuilt.totals);
-      return propertyId;
-    }
-    const zones = measurementsFromDraftPayload(payload);
-    if (!zones) throw new Error("Property measurement draft is incomplete");
-    const totals = zones.filter((zone) => zone.enabled).reduce((sum, zone) => ({
-      area: sum.area + zone.areaSqft,
-      perimeter: sum.perimeter + zone.lengthFt,
-    }), { area: 0, perimeter: 0 });
-    await applyPropertyMeasurements(tenantId, propertyId, zones, totals);
+    await applyPropertyMeasurementDraft(tenantId, propertyId, payload);
     return propertyId;
   }
   if (kind === "customer_review_update") {

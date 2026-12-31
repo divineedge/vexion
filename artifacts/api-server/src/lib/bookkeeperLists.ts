@@ -27,6 +27,7 @@ import {
   tenantTimeZone,
 } from "./aiEmployeeListFilters";
 import { staffVisibleRecord, wantsPage } from "./staffVisibleRecord";
+import { staffPropertyWithPins } from "./propertyMapPins";
 
 export const INVOICE_LIST_STATUSES = ["draft", "sent", "paid", "overdue"] as const;
 
@@ -310,9 +311,9 @@ export async function listPropertiesForAi(
   const query = db.select().from(propertiesTable).where(where).orderBy(propertiesTable.id);
   const rows = page ? await query.limit(page.limit).offset(page.offset) : await query;
   const records = rows.map((row) => {
-    const visible = staffVisibleRecord(row as unknown as Record<string, unknown>, true);
+    const visible = staffPropertyWithPins(row as unknown as Record<string, unknown>, true);
     if (options.includePin !== false) return visible;
-    const { lat: _lat, lng: _lng, ...rest } = visible;
+    const { lat: _lat, lng: _lng, mapPins: _mapPins, geofenceLat: _geofenceLat, geofenceLng: _geofenceLng, ...rest } = visible;
     return rest;
   });
   return page ? pageResult(records, Number(totalRow?.n ?? 0), page) : { records, total: Number(totalRow?.n ?? 0) };

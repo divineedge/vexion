@@ -58,6 +58,8 @@ describe.skipIf(!RUN)("vendor invoice terms and due dates", () => {
       VALUES (${documentId}, ${companyId}, ${"data:application/pdf;base64,JVBERi0xLjQKCiUlRU9G"}, ${"invoice.pdf"}, ${"pdf"}, ${"pending"})`);
     await db.execute(sql`INSERT INTO vendor_invoice_records (id, company_id, document_id, vendor_id, invoice_number, invoice_date, total_amount, payment_status, vendor_confirmed)
       VALUES (${id}, ${companyId}, ${documentId}, ${vendor}, ${number}, ${invoiceDate}, ${40}, ${"unpaid"}, ${false})`);
+    await db.execute(sql`INSERT INTO vendor_invoice_line_items (id, invoice_id, description, quantity, unit_price, total_price, destination_type)
+      VALUES (${randomUUID()}, ${id}, ${"Fuel"}, ${1}, ${40}, ${40}, ${"overhead"})`);
     return id;
   }
 

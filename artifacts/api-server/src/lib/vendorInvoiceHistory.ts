@@ -5,6 +5,7 @@ import { bytesFromDataUrl, detectInvoiceFile, normalizeVendorName, sanitizeUploa
 import { isMissingColumnError } from "./settingsFallback";
 import { invoiceTermsView, matchesDueFilter, readDueFilter, resolveVendorTerms, type DueFilter } from "./vendorInvoiceTerms";
 import { invoiceMatchesLinkedInventory, type InventoryCatalogRef } from "./invoiceIntakeInventory";
+import { lineIsClassified } from "./inventoryReceipts";
 
 const INVOICE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const destinations = new Set(["inventory", "bulk_fuel", "equipment", "job_direct_expense", "overhead"]);
@@ -66,7 +67,10 @@ type LineRow = {
   sku: string;
   unit: string;
   inventoryItemId: number | null;
+  classified: boolean;
 };
+
+export type InvoiceQueue = "all" | "history" | "intake";
 
 export type DuplicateMatch = {
   vendorId: number | null;
@@ -169,7 +173,20 @@ function asLine(row: Record<string, unknown>): LineRow {
         ? Number(row.destinationId ?? row.destination_id)
         : null)
       : Number(row.inventoryItemId ?? row.inventory_item_id),
+    classified: lineIsClassified(row.classified),
   };
+}
+
+export function invoiceClassificationComplete(invoice: { vendorConfirmed: boolean }, lines: Array<{ classified: boolean }>): boolean {
+  if (invoice.vendorConfirmed) return true;
+  if (!lines.length) return false;
+  return lines.every((line) => line.classified);
+}
+
+export function readInvoiceQueue(query: Record<string, unknown> | undefined): InvoiceQueue {
+  const value = String(query?.queue ?? "").trim().toLowerCase();
+  if (value === "intake" || value === "history" || value === "all") return value;
+  return "all";
 }
 
 function importedIntoInventory(invoice: InvoiceRow, lines: LineRow[]): boolean {
@@ -211,20 +228,32 @@ async function loadLines(invoiceIds: string[]): Promise<Map<string, LineRow[]>> 
     result = await db.execute(sql`
       SELECT id, invoice_id AS "invoiceId", description, quantity, unit_price AS "unitPrice", total_price AS "totalPrice",
         destination_type AS "destinationType", destination_id AS "destinationId", fill_date AS "fillDate", bbox,
-        inventory_item_id AS "inventoryItemId"
+        inventory_item_id AS "inventoryItemId", classified
       FROM vendor_invoice_line_items
       WHERE invoice_id IN (${sql.join(invoiceIds.map((id) => sql`${id}`), sql`, `)})
       ORDER BY description
     `);
   } catch (error) {
     if (!schemaNotReady(error)) throw error;
-    result = await db.execute(sql`
-      SELECT id, invoice_id AS "invoiceId", description, quantity, unit_price AS "unitPrice", total_price AS "totalPrice",
-        destination_type AS "destinationType", destination_id AS "destinationId", fill_date AS "fillDate", bbox
-      FROM vendor_invoice_line_items
-      WHERE invoice_id IN (${sql.join(invoiceIds.map((id) => sql`${id}`), sql`, `)})
-      ORDER BY description
-    `);
+    try {
+      result = await db.execute(sql`
+        SELECT id, invoice_id AS "invoiceId", description, quantity, unit_price AS "unitPrice", total_price AS "totalPrice",
+          destination_type AS "destinationType", destination_id AS "destinationId", fill_date AS "fillDate", bbox,
+          inventory_item_id AS "inventoryItemId"
+        FROM vendor_invoice_line_items
+        WHERE invoice_id IN (${sql.join(invoiceIds.map((id) => sql`${id}`), sql`, `)})
+        ORDER BY description
+      `);
+    } catch (inner) {
+      if (!schemaNotReady(inner)) throw inner;
+      result = await db.execute(sql`
+        SELECT id, invoice_id AS "invoiceId", description, quantity, unit_price AS "unitPrice", total_price AS "totalPrice",
+          destination_type AS "destinationType", destination_id AS "destinationId", fill_date AS "fillDate", bbox
+        FROM vendor_invoice_line_items
+        WHERE invoice_id IN (${sql.join(invoiceIds.map((id) => sql`${id}`), sql`, `)})
+        ORDER BY description
+      `);
+    }
   }
   for (const row of result.rows) {
     const line = asLine(row as Record<string, unknown>);
@@ -319,6 +348,7 @@ function publicListRow(
     overdue: terms.overdue,
     importedIntoInventory: imported,
     vendorConfirmed: invoice.vendorConfirmed,
+    classificationComplete: invoiceClassificationComplete(invoice, lines),
     duplicate: duplicates.length > 0,
     duplicateOf: duplicates,
     fileName: invoice.fileName,
@@ -344,6 +374,7 @@ function publicLine(line: LineRow, dollars: boolean, names: Map<number, Inventor
     inventoryItemId,
     inventoryItemName: linked?.name ?? null,
     inventoryItemSku: linked?.sku ?? null,
+    classified: line.classified,
     ...(dollars ? { unitCost: line.unitPrice, unitPrice: line.unitPrice, totalPrice: line.totalPrice } : {}),
   };
 }
@@ -359,10 +390,11 @@ export async function invoiceIntakeLines(companyId: number, invoiceIds: string[]
   return grouped;
 }
 
-export async function listVendorInvoices(companyId: number, options: { dollars?: boolean; fileBase?: string; filter?: DueFilter; inventory?: string } = {}) {
+export async function listVendorInvoices(companyId: number, options: { dollars?: boolean; fileBase?: string; filter?: DueFilter; inventory?: string; queue?: InvoiceQueue } = {}) {
   const dollars = options.dollars !== false;
   const filter = options.filter ?? {};
   const inventory = options.inventory?.trim() ?? "";
+  const queue = options.queue ?? "all";
   try {
     const invoices = await loadInvoiceRows(companyId);
     const lines = await loadLines(invoices.map((invoice) => invoice.id));
@@ -372,7 +404,8 @@ export async function listVendorInvoices(companyId: number, options: { dollars?:
     const records = invoices
       .map((invoice) => publicListRow(invoice, lines.get(invoice.id) ?? [], duplicates.get(invoice.id) ?? [], dollars, names, receipts.get(invoice.id)))
       .filter((row) => matchesDueFilter(row, filter))
-      .filter((row) => !inventory || invoiceMatchesLinkedInventory(row.lines, inventory));
+      .filter((row) => !inventory || invoiceMatchesLinkedInventory(row.lines, inventory))
+      .filter((row) => queue === "all" || (queue === "history" ? row.classificationComplete : !row.classificationComplete));
     return { records };
   } catch (error) {
     if (schemaNotReady(error)) return { records: [] };
@@ -460,6 +493,7 @@ function editedLine(stored: LineRow | null, line: Record<string, unknown>): Line
   return {
     id: stored?.id ?? (typeof line.id === "string" && isInvoiceId(line.id) ? line.id : randomUUID()),
     description, quantity, unitPrice, totalPrice, destinationType, destinationId, fillDate, sku, unit, inventoryItemId,
+    classified: true,
   };
 }
 
@@ -556,9 +590,19 @@ export async function updateVendorInvoice(companyId: number, invoiceId: string, 
         kept.add(priced.id);
         const bbox = JSON.stringify({ sku: priced.sku, unit: priced.unit });
         if (stored) {
-          await tx.execute(sql`UPDATE vendor_invoice_line_items SET description=${priced.description}, quantity=${priced.quantity}, unit_price=${priced.unitPrice}, total_price=${priced.totalPrice}, destination_type=${priced.destinationType}, destination_id=${priced.destinationId}, fill_date=${priced.fillDate}, bbox=${bbox}::jsonb, inventory_item_id=${priced.inventoryItemId} WHERE id=${priced.id} AND invoice_id=${invoiceId}`);
+          try {
+            await tx.execute(sql`UPDATE vendor_invoice_line_items SET description=${priced.description}, quantity=${priced.quantity}, unit_price=${priced.unitPrice}, total_price=${priced.totalPrice}, destination_type=${priced.destinationType}, destination_id=${priced.destinationId}, fill_date=${priced.fillDate}, bbox=${bbox}::jsonb, inventory_item_id=${priced.inventoryItemId}, classified=${true} WHERE id=${priced.id} AND invoice_id=${invoiceId}`);
+          } catch (error) {
+            if (!schemaNotReady(error)) throw error;
+            await tx.execute(sql`UPDATE vendor_invoice_line_items SET description=${priced.description}, quantity=${priced.quantity}, unit_price=${priced.unitPrice}, total_price=${priced.totalPrice}, destination_type=${priced.destinationType}, destination_id=${priced.destinationId}, fill_date=${priced.fillDate}, bbox=${bbox}::jsonb, inventory_item_id=${priced.inventoryItemId} WHERE id=${priced.id} AND invoice_id=${invoiceId}`);
+          }
         } else {
-          await tx.execute(sql`INSERT INTO vendor_invoice_line_items (id, invoice_id, description, quantity, unit_price, total_price, destination_type, destination_id, fill_date, bbox, inventory_item_id) VALUES (${priced.id}, ${invoiceId}, ${priced.description}, ${priced.quantity}, ${priced.unitPrice}, ${priced.totalPrice}, ${priced.destinationType}, ${priced.destinationId}, ${priced.fillDate}, ${bbox}::jsonb, ${priced.inventoryItemId})`);
+          try {
+            await tx.execute(sql`INSERT INTO vendor_invoice_line_items (id, invoice_id, description, quantity, unit_price, total_price, destination_type, destination_id, fill_date, bbox, inventory_item_id, classified) VALUES (${priced.id}, ${invoiceId}, ${priced.description}, ${priced.quantity}, ${priced.unitPrice}, ${priced.totalPrice}, ${priced.destinationType}, ${priced.destinationId}, ${priced.fillDate}, ${bbox}::jsonb, ${priced.inventoryItemId}, ${true})`);
+          } catch (error) {
+            if (!schemaNotReady(error)) throw error;
+            await tx.execute(sql`INSERT INTO vendor_invoice_line_items (id, invoice_id, description, quantity, unit_price, total_price, destination_type, destination_id, fill_date, bbox, inventory_item_id) VALUES (${priced.id}, ${invoiceId}, ${priced.description}, ${priced.quantity}, ${priced.unitPrice}, ${priced.totalPrice}, ${priced.destinationType}, ${priced.destinationId}, ${priced.fillDate}, ${bbox}::jsonb, ${priced.inventoryItemId})`);
+          }
         }
       }
       for (const line of currentLines) {

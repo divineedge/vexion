@@ -9,7 +9,7 @@ import { isAdminRole } from "../lib/roles";
 import { isMissingColumnError } from "../lib/settingsFallback";
 import { bytesFromDataUrl, detectInvoiceFile, fuelCapacityCheck, invoiceDataUrl, matchInventoryItem, MAX_VENDOR_INVOICE_BYTES, pdfText, readInvoiceText, resolveInvoiceVendor, rollingAverageCost, sanitizeUploadName, sellerBesidesCustomer } from "../lib/vendorInvoiceIntake";
 import { vendorNameFromPdf } from "../lib/vendorInvoiceOcr";
-import { InvoiceHistoryError, deleteVendorInvoice, findDuplicateInvoices, listVendorInvoices, rememberInvoiceExpense, updateVendorInvoice, viewVendorInvoice } from "../lib/vendorInvoiceHistory";
+import { InvoiceHistoryError, deleteVendorInvoice, findDuplicateInvoices, listVendorInvoices, readInvoiceQueue, rememberInvoiceExpense, updateVendorInvoice, viewVendorInvoice } from "../lib/vendorInvoiceHistory";
 import { readDueFilter } from "../lib/vendorInvoiceTerms";
 import { readInventoryListFilter, readInventorySearchQuery, searchInvoiceIntakeInventory } from "../lib/invoiceIntakeInventory";
 import { InventoryReceiptError, createInventoryPartFromInvoiceLine, createInventoryReceipt, linkInvoiceLineToInventory, listInventoryReceipts, receiptAppliedStock, receiveInventoryReceipt } from "../lib/inventoryReceipts";
@@ -150,8 +150,14 @@ router.post("/vendor-documents", parseInvoiceUpload, async (req, res): Promise<v
     for (const line of extracted.lines) {
       const matched = line.destinationType === "inventory" ? matchInventoryItem([line.sku, line.description].filter(Boolean).join(" "), catalog) : null;
       const destinationId = matched?.confident && matched.itemId != null ? String(matched.itemId) : null;
-      await db.execute(sql`INSERT INTO vendor_invoice_line_items (id, invoice_id, description, quantity, unit_price, total_price, destination_type, destination_id, bbox)
-        VALUES (${randomUUID()}, ${invoiceId}, ${line.description}, ${line.quantity}, ${line.unitPrice}, ${line.totalPrice}, ${line.destinationType}, ${destinationId}, ${JSON.stringify(line.bbox)}::jsonb)`);
+      try {
+        await db.execute(sql`INSERT INTO vendor_invoice_line_items (id, invoice_id, description, quantity, unit_price, total_price, destination_type, destination_id, bbox, classified)
+          VALUES (${randomUUID()}, ${invoiceId}, ${line.description}, ${line.quantity}, ${line.unitPrice}, ${line.totalPrice}, ${line.destinationType}, ${destinationId}, ${JSON.stringify(line.bbox)}::jsonb, ${false})`);
+      } catch (error) {
+        if (!schemaNotReady(error)) throw error;
+        await db.execute(sql`INSERT INTO vendor_invoice_line_items (id, invoice_id, description, quantity, unit_price, total_price, destination_type, destination_id, bbox)
+          VALUES (${randomUUID()}, ${invoiceId}, ${line.description}, ${line.quantity}, ${line.unitPrice}, ${line.totalPrice}, ${line.destinationType}, ${destinationId}, ${JSON.stringify(line.bbox)}::jsonb)`);
+      }
     }
     const loaded = await loadInvoice(companyId, invoiceId);
     res.status(201).json({
@@ -176,10 +182,13 @@ router.get("/vendor-documents", async (req, res): Promise<void> => {
   const companyId = await office(req, res);
   if (companyId == null) return;
   try {
+    const query = req.query as Record<string, unknown>;
+    const queue = query.queue == null || query.queue === "" ? "history" : readInvoiceQueue(query);
     res.json(await listVendorInvoices(companyId, {
       dollars: true,
-      filter: readDueFilter(req.query as Record<string, unknown>),
-      inventory: readInventoryListFilter(req.query as Record<string, unknown>),
+      filter: readDueFilter(query),
+      inventory: readInventoryListFilter(query),
+      queue,
     }));
   } catch (error) {
     if (schemaNotReady(error)) {
@@ -262,6 +271,7 @@ router.get("/vendor-documents/:invoiceId", async (req, res): Promise<void> => {
       ...invoice,
       uploadedAt: history.uploadedAt,
       importedIntoInventory: history.importedIntoInventory,
+      classificationComplete: history.classificationComplete,
       duplicate: history.duplicate,
       duplicateOf: history.duplicateOf,
       inventoryWarning: history.inventoryWarning,
@@ -272,7 +282,7 @@ router.get("/vendor-documents/:invoiceId", async (req, res): Promise<void> => {
       overdue: history.overdue === true,
       lines: (invoice.lines ?? []).map((line: Record<string, unknown>) => {
         const extra = historyLines.get(String(line.id)) as Record<string, unknown> | undefined;
-        return extra ? { ...line, item: extra.item, inventoryItemId: extra.inventoryItemId, inventoryItemName: extra.inventoryItemName, unitCost: extra.unitCost } : line;
+        return extra ? { ...line, item: extra.item, inventoryItemId: extra.inventoryItemId, inventoryItemName: extra.inventoryItemName, inventoryItemSku: extra.inventoryItemSku, classified: extra.classified, unitCost: extra.unitCost } : line;
       }),
     });
   } catch {
@@ -293,6 +303,7 @@ router.patch("/vendor-documents/:invoiceId", async (req, res): Promise<void> => 
       ...invoice,
       uploadedAt: history.uploadedAt,
       importedIntoInventory: history.importedIntoInventory,
+      classificationComplete: history.classificationComplete,
       duplicate: history.duplicate,
       duplicateOf: history.duplicateOf,
       inventoryWarning: history.inventoryWarning,
@@ -303,7 +314,7 @@ router.patch("/vendor-documents/:invoiceId", async (req, res): Promise<void> => 
       overdue: history.overdue === true,
       lines: (invoice.lines ?? []).map((line: Record<string, unknown>) => {
         const extra = historyLines.get(String(line.id)) as Record<string, unknown> | undefined;
-        return extra ? { ...line, item: extra.item, inventoryItemId: extra.inventoryItemId, inventoryItemName: extra.inventoryItemName, unitCost: extra.unitCost } : line;
+        return extra ? { ...line, item: extra.item, inventoryItemId: extra.inventoryItemId, inventoryItemName: extra.inventoryItemName, inventoryItemSku: extra.inventoryItemSku, classified: extra.classified, unitCost: extra.unitCost } : line;
       }),
     });
   } catch (error) {
@@ -376,7 +387,12 @@ router.post("/vendor-documents/:invoiceId/commit", async (req, res): Promise<voi
         if (destinationType === "bulk_fuel") await receiveFuel(tx, companyId, Number(destinationId), priced, fillDate, current.rows[0]);
         if (!receiptAlreadyApplied && (destinationType === "inventory" || destinationType === "job_direct_expense")) await receiveStock(tx, companyId, destinationType, destinationId, lineId, priced);
         const inventoryItemId = destinationType === "inventory" && Number(destinationId) > 0 ? Number(destinationId) : null;
-        await tx.execute(sql`UPDATE vendor_invoice_line_items SET description=${priced.description}, quantity=${priced.quantity}, unit_price=${priced.unit_price}, total_price=${priced.total_price}, bbox=${JSON.stringify(priced.bbox)}::jsonb, destination_type=${destinationType}, destination_id=${destinationId}, fill_date=${fillDate}, inventory_item_id=${inventoryItemId} WHERE id=${lineId}`);
+        try {
+          await tx.execute(sql`UPDATE vendor_invoice_line_items SET description=${priced.description}, quantity=${priced.quantity}, unit_price=${priced.unit_price}, total_price=${priced.total_price}, bbox=${JSON.stringify(priced.bbox)}::jsonb, destination_type=${destinationType}, destination_id=${destinationId}, fill_date=${fillDate}, inventory_item_id=${inventoryItemId}, classified=${true} WHERE id=${lineId}`);
+        } catch (error) {
+          if (!schemaNotReady(error)) throw error;
+          await tx.execute(sql`UPDATE vendor_invoice_line_items SET description=${priced.description}, quantity=${priced.quantity}, unit_price=${priced.unit_price}, total_price=${priced.total_price}, bbox=${JSON.stringify(priced.bbox)}::jsonb, destination_type=${destinationType}, destination_id=${destinationId}, fill_date=${fillDate}, inventory_item_id=${inventoryItemId} WHERE id=${lineId}`);
+        }
       }
       const paymentStatus = req.body?.paymentStatus === "paid" || req.body?.paymentStatus === "partially_paid" ? req.body.paymentStatus : "unpaid";
       await tx.execute(sql`UPDATE vendor_invoice_records SET vendor_id=${vendorId}, vendor_confirmed=true, draft_vendor_name=NULL, invoice_number=${invoiceNumber}, invoice_date=${invoiceDate}, total_amount=${total}, tax_amount=${Number(req.body?.taxAmount ?? current.rows[0].tax_amount ?? 0)}, shipping_amount=${Number(req.body?.shippingAmount ?? current.rows[0].shipping_amount ?? 0)}, payment_status=${paymentStatus} WHERE id=${invoiceId}`);
@@ -615,17 +631,23 @@ async function loadInvoice(companyId: number, invoiceId: string) {
   if (!invoice.rows.length) return null;
   let lines;
   try {
-    lines = await db.execute(sql`SELECT id, description, quantity, unit_price AS "unitPrice", total_price AS "totalPrice", destination_type AS "destinationType", destination_id AS "destinationId", fill_date AS "fillDate", bbox, inventory_item_id AS "inventoryItemId" FROM vendor_invoice_line_items WHERE invoice_id=${invoiceId} ORDER BY description`);
+    lines = await db.execute(sql`SELECT id, description, quantity, unit_price AS "unitPrice", total_price AS "totalPrice", destination_type AS "destinationType", destination_id AS "destinationId", fill_date AS "fillDate", bbox, inventory_item_id AS "inventoryItemId", classified FROM vendor_invoice_line_items WHERE invoice_id=${invoiceId} ORDER BY description`);
   } catch (error) {
     if (!schemaNotReady(error)) throw error;
-    lines = await db.execute(sql`SELECT id, description, quantity, unit_price AS "unitPrice", total_price AS "totalPrice", destination_type AS "destinationType", destination_id AS "destinationId", fill_date AS "fillDate", bbox FROM vendor_invoice_line_items WHERE invoice_id=${invoiceId} ORDER BY description`);
+    try {
+      lines = await db.execute(sql`SELECT id, description, quantity, unit_price AS "unitPrice", total_price AS "totalPrice", destination_type AS "destinationType", destination_id AS "destinationId", fill_date AS "fillDate", bbox, inventory_item_id AS "inventoryItemId" FROM vendor_invoice_line_items WHERE invoice_id=${invoiceId} ORDER BY description`);
+    } catch (inner) {
+      if (!schemaNotReady(inner)) throw inner;
+      lines = await db.execute(sql`SELECT id, description, quantity, unit_price AS "unitPrice", total_price AS "totalPrice", destination_type AS "destinationType", destination_id AS "destinationId", fill_date AS "fillDate", bbox FROM vendor_invoice_line_items WHERE invoice_id=${invoiceId} ORDER BY description`);
+    }
   }
   const lineRows = lines.rows.map(row => {
     const bbox = row.bbox && typeof row.bbox === "object" ? row.bbox as { sku?: unknown; unit?: unknown } : {};
     const inventoryItemId = row.inventoryItemId == null
       ? (row.destinationType === "inventory" && Number(row.destinationId) > 0 ? Number(row.destinationId) : null)
       : Number(row.inventoryItemId);
-    return { ...row, sku: typeof bbox.sku === "string" ? bbox.sku : "", unit: typeof bbox.unit === "string" ? bbox.unit : "", inventoryItemId };
+    const classified = row.classified !== false && row.classified !== "f";
+    return { ...row, sku: typeof bbox.sku === "string" ? bbox.sku : "", unit: typeof bbox.unit === "string" ? bbox.unit : "", inventoryItemId, classified };
   });
   const hasDraftColumn = await vendorsDraftColumn(db);
   const vendors = hasDraftColumn

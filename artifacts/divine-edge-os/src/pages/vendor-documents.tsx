@@ -7,7 +7,7 @@ import { InvoiceInventoryCreateDialog } from '@/components/inventory/InvoiceInve
 import { InvoiceFileView } from '@/components/vendors/InvoiceFileView';
 import { groupPdfTextItems, MAX_VENDOR_INVOICE_BYTES } from '@/lib/vendorInvoiceFile';
 import { toast } from 'sonner';
-import { Link } from 'wouter';
+import { Link, useLocation } from 'wouter';
 
 type Line = {
   id: string;
@@ -20,6 +20,8 @@ type Line = {
   destinationType: string;
   destinationId: string | null;
   fillDate: string | null;
+  classified?: boolean;
+  inventoryItemId?: number | null;
   bbox?: { x?: number; y?: number; width?: number; height?: number; sku?: string; unit?: string };
 };
 type Choice = { id: number; name: string; sku?: string | null; quantity?: number; unit?: string | null; unitPrice?: number; isDraft?: boolean; title?: string; status?: string; currentGallons?: number; maxCapacity?: number };
@@ -34,6 +36,8 @@ type Invoice = {
   shippingAmount: number;
   paymentStatus: string;
   vendorConfirmed: boolean;
+  classificationComplete?: boolean;
+  receipt?: { id: string; status: string } | null;
   fileUrl: string;
   fileName: string;
   fileType: string;
@@ -46,6 +50,7 @@ type Invoice = {
   items: Choice[];
 };
 type Reservation = { id: string; jobId: number; jobTitle: string; name: string; quantity: number; unitCost: number };
+type IntakeRow = { id: string; vendorName: string | null; invoiceNumber: string | null; uploadedAt: string; totalAmount?: number };
 
 const destinations = [
   ['overhead', 'Overhead'],
@@ -57,8 +62,10 @@ const destinations = [
 
 export default function VendorDocumentsPage() {
   const fileRef = useRef<HTMLInputElement>(null);
+  const [, setLocation] = useLocation();
   const [ocrText, setOcrText] = useState('');
   const [invoice, setInvoice] = useState<Invoice | null>(null);
+  const [queue, setQueue] = useState<IntakeRow[]>([]);
   const [vendorId, setVendorId] = useState<number | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [sourceFile, setSourceFile] = useState<File | null>(null);
@@ -70,7 +77,21 @@ export default function VendorDocumentsPage() {
   const [consumed, setConsumed] = useState<Record<string, string>>({});
 
   const loadReservations = () => customFetch<{ reservations: Reservation[] }>('/api/inventory-reservations').then(data => setReservations(data.reservations ?? [])).catch(() => setReservations([]));
-  useEffect(() => { void loadReservations(); }, []);
+  const loadQueue = () => customFetch<{ records: IntakeRow[] }>('/api/vendor-documents?queue=intake').then(data => setQueue(data.records ?? [])).catch(() => setQueue([]));
+  const openInvoice = async (invoiceId: string) => {
+    const opened = await customFetch<Invoice>(`/api/vendor-documents/${invoiceId}`);
+    setInvoice({ ...opened, fileUrl: opened.fileUrl, lines: (opened.lines ?? []).map(normalizeLine) });
+    setVendorId(opened.vendorId);
+    setVendorName(opened.enteredVendorName?.trim() || opened.draftVendorName?.trim() || '');
+    setConfirmed(opened.vendorConfirmed);
+    setSourceFile(null);
+  };
+  useEffect(() => {
+    void loadReservations();
+    void loadQueue();
+    const invoiceId = new URLSearchParams(window.location.search).get('invoiceId');
+    if (invoiceId) void openInvoice(invoiceId).catch(cause => setError(cause instanceof Error ? cause.message : 'Could not open that invoice.'));
+  }, []);
 
   const upload = async (file: File) => {
     setBusy(true);
@@ -96,6 +117,7 @@ export default function VendorDocumentsPage() {
       setVendorName(typedVendor || created.enteredVendorName?.trim() || created.draftVendorName?.trim() || '');
       setConfirmed(false);
       await loadReservations();
+      await loadQueue();
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'Upload failed';
       setError(message);
@@ -107,6 +129,72 @@ export default function VendorDocumentsPage() {
 
   const updateLine = (id: string, patch: Partial<Line>) => {
     setInvoice(current => current ? { ...current, lines: current.lines.map(line => line.id === id ? { ...line, ...patch } : line) } : current);
+  };
+
+  const linePayload = () => invoice ? invoice.lines.map(line => ({
+    id: line.id,
+    description: line.description,
+    quantity: Number(line.quantity),
+    unitPrice: Number(line.unitPrice),
+    totalPrice: Number(line.totalPrice),
+    sku: line.sku,
+    unit: line.unit,
+    destinationType: line.destinationType,
+    destinationId: line.destinationId,
+    fillDate: line.fillDate || String(invoice.invoiceDate).slice(0, 10),
+  })) : [];
+
+  const saveClassification = async () => {
+    if (!invoice) return;
+    setBusy(true);
+    setError('');
+    try {
+      const saved = await customFetch<Invoice>(`/api/vendor-documents/${invoice.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          vendorId,
+          invoiceNumber: invoice.invoiceNumber,
+          invoiceDate: String(invoice.invoiceDate).slice(0, 10),
+          totalAmount: Number(invoice.totalAmount),
+          taxAmount: Number(invoice.taxAmount),
+          shippingAmount: Number(invoice.shippingAmount),
+          paymentStatus: invoice.paymentStatus,
+          vendorName,
+          lines: linePayload(),
+        }),
+      });
+      setInvoice(current => ({ ...saved, fileUrl: current?.fileUrl.startsWith('blob:') ? current.fileUrl : saved.fileUrl, lines: (saved.lines ?? []).map(normalizeLine) }));
+      toast.success('Classification saved');
+      await loadQueue();
+    } catch (cause) {
+      const message = cause && typeof cause === 'object' && 'data' in cause && typeof (cause as { data?: { error?: string } }).data?.error === 'string'
+        ? (cause as { data: { error: string } }).data.error
+        : cause instanceof Error ? cause.message : 'Could not save the classification';
+      setError(message);
+      toast.error(message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const createReceipt = async () => {
+    if (!invoice) return;
+    setBusy(true);
+    setError('');
+    try {
+      await customFetch(`/api/vendor-documents/${invoice.id}/receipt`, { method: 'POST' });
+      toast.success('Draft inventory receipt created. Stock stays the same until it is marked received.');
+      await openInvoice(invoice.id);
+    } catch (cause) {
+      const message = cause && typeof cause === 'object' && 'data' in cause && typeof (cause as { data?: { error?: string } }).data?.error === 'string'
+        ? (cause as { data: { error: string } }).data.error
+        : cause instanceof Error ? cause.message : 'Could not create the inventory receipt';
+      setError(message);
+      toast.error(message);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const post = async () => {
@@ -127,23 +215,13 @@ export default function VendorDocumentsPage() {
           shippingAmount: Number(invoice.shippingAmount),
           paymentStatus: invoice.paymentStatus,
           vendorName,
-          lines: invoice.lines.map(line => ({
-            id: line.id,
-            description: line.description,
-            quantity: Number(line.quantity),
-            unitPrice: Number(line.unitPrice),
-            totalPrice: Number(line.totalPrice),
-            sku: line.sku,
-            unit: line.unit,
-            destinationType: line.destinationType,
-            destinationId: line.destinationId,
-            fillDate: line.fillDate || String(invoice.invoiceDate).slice(0, 10),
-          })),
+          lines: linePayload(),
         }),
       });
       setInvoice(current => ({ ...saved, fileUrl: current?.fileUrl.startsWith('blob:') ? current.fileUrl : saved.fileUrl }));
       toast.success('Invoice posted');
       await loadReservations();
+      await loadQueue();
     } catch (cause) {
       const message = cause && typeof cause === 'object' && 'data' in cause && typeof (cause as { data?: { error?: string } }).data?.error === 'string'
         ? (cause as { data: { error: string } }).data.error
@@ -210,8 +288,8 @@ export default function VendorDocumentsPage() {
     <div className="space-y-4">
       <div className="flex items-end justify-between gap-3 flex-wrap">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Vendor documents</h1>
-          <p className="text-muted-foreground mt-1">Review an invoice beside the file, match the vendor, and send fuel or job materials to the right place. <Link href="/vendors/documents" className="text-primary underline">Open invoice history</Link></p>
+          <h1 className="text-3xl font-bold tracking-tight">Invoice intake</h1>
+          <p className="text-muted-foreground mt-1">Review an invoice beside the file, classify every line, and send fuel or job materials to the right place. An upload stays here until every line is classified. <Link href="/vendors/documents" className="text-primary underline">Open invoice history</Link></p>
         </div>
         <div className="flex gap-2 items-end">
           <label className="block text-sm">Vendor name<Input data-testid="upload-vendor-name" value={vendorName} onChange={event => setVendorName(event.target.value)} placeholder="Vendor you are uploading" /></label>
@@ -221,6 +299,18 @@ export default function VendorDocumentsPage() {
         </div>
       </div>
       {error && !invoice && <div className="rounded-md border border-red-500 bg-red-50 p-3 text-sm text-red-900">{error}</div>}
+      {queue.length > 0 && (
+        <div className="space-y-2 rounded-lg border p-4" data-testid="invoice-intake-queue">
+          <h2 className="text-sm font-semibold">Waiting for classification</h2>
+          <p className="text-xs text-muted-foreground">These uploads stay in intake until every line has a destination.</p>
+          {queue.map(row => (
+            <button key={row.id} type="button" className="flex w-full items-center justify-between rounded-md border px-3 py-2 text-left text-sm hover:bg-muted/40" data-testid={`intake-row-${row.id}`} onClick={() => { setLocation(`/vendors/documents/process?invoiceId=${row.id}`); void openInvoice(row.id); }}>
+              <span>{row.vendorName || 'Vendor pending'} · {row.invoiceNumber || 'No invoice number'}</span>
+              <span className="text-muted-foreground">{row.totalAmount == null ? '' : `$${Number(row.totalAmount).toFixed(2)}`}</span>
+            </button>
+          ))}
+        </div>
+      )}
       {invoice && (
         <div className="grid gap-4 lg:grid-cols-2 min-h-[70vh]">
           <InvoiceFileView file={sourceFile} fileUrl={invoice.fileUrl} fileType={invoice.fileType} fileName={invoice.fileName} />
@@ -294,7 +384,11 @@ export default function VendorDocumentsPage() {
             </table>
             {error && <div className="rounded-md border border-red-500 bg-red-50 p-3 text-sm text-red-900">{error}</div>}
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />I confirm this vendor assignment</label>
-            <Button disabled={busy || invoice.vendorConfirmed || !confirmed} onClick={() => void post()}>{invoice.vendorConfirmed ? 'Posted' : 'Post invoice'}</Button>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" disabled={busy || invoice.vendorConfirmed} data-testid="invoice-save-classification" onClick={() => void saveClassification()}>Save classification</Button>
+              {!invoice.receipt && <Button type="button" variant="outline" disabled={busy} data-testid="invoice-create-receipt" onClick={() => void createReceipt()}>Create inventory receipt</Button>}
+              <Button disabled={busy || invoice.vendorConfirmed || !confirmed} onClick={() => void post()}>{invoice.vendorConfirmed ? 'Posted' : 'Post invoice'}</Button>
+            </div>
           </div>
         </div>
       )}
@@ -335,6 +429,7 @@ function normalizeLine(line: Line): Line {
     totalPrice: Number(line.totalPrice ?? 0),
     sku: line.sku || bbox.sku || '',
     unit: line.unit || bbox.unit || '',
+    classified: line.classified !== false,
   };
 }
 

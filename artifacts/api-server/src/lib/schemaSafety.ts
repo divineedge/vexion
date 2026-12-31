@@ -75,6 +75,7 @@ const ADDITIVE_SETTINGS_SQL = [
   `ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS material text`,
   `ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS schedule_rating text`,
   `ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS photo_url text`,
+  `CREATE TABLE IF NOT EXISTS private_objects (object_path text PRIMARY KEY, content_type text NOT NULL, bytes bytea NOT NULL, created_at timestamptz NOT NULL DEFAULT now())`,
   `ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS length_received real`,
   `ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS price_per_foot real`,
   `ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS markup_pct real`,

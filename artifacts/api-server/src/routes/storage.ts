@@ -11,7 +11,9 @@ import { ObjectPermission } from '../lib/objectAcl';
 import {
   ObjectNotFoundError,
   ObjectStorageService,
-  writeLocalObject,
+  usesPrivateAppStore,
+  verifyLocalObjectAccess,
+  writeStoredObject,
 } from '../lib/objectStorage';
 import { db, mediaAttachmentsTable, customerOtpSessionsTable, tenantsTable, tenantLogosTable, jobsTable, visitsTable, crewMembersTable, chemicalProductsTable } from '@workspace/db';
 import { isPublishableLogoUrl, logoBytesBuffer, requestOrigin } from '../lib/companyLogo';
@@ -190,30 +192,57 @@ function localObjectPathFromParam(raw: string | string[] | undefined): string {
 }
 
 router.put('/storage/local-objects/*objectPath', async (req: Request, res: Response) => {
-  if (!process.env.LOCAL_OBJECT_DIR?.trim()) {
+  if (!usesPrivateAppStore()) {
     res.status(404).json({ error: 'Not found' });
     return;
   }
   const objectPath = localObjectPathFromParam(req.params.objectPath);
+  if (!verifyLocalObjectAccess(objectPath, 'PUT', req.query.exp, req.query.sig)) {
+    res.status(403).json({ error: 'Forbidden' });
+    return;
+  }
   const chunks: Buffer[] = [];
   req.on('data', (chunk) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
   req.on('end', () => {
-    try {
-      writeLocalObject(objectPath, Buffer.concat(chunks), String(req.headers['content-type'] || 'application/octet-stream'));
-      res.status(200).end();
-    } catch {
-      res.status(400).json({ error: 'Could not store that file' });
-    }
+    void writeStoredObject(objectPath, Buffer.concat(chunks), String(req.headers['content-type'] || 'application/octet-stream'))
+      .then(() => res.status(200).end())
+      .catch(() => res.status(400).json({ error: 'Could not store that file' }));
   });
 });
 
 router.get('/storage/local-objects/*objectPath', async (req: Request, res: Response) => {
-  if (!process.env.LOCAL_OBJECT_DIR?.trim()) {
+  if (!usesPrivateAppStore()) {
     res.status(404).json({ error: 'Not found' });
     return;
   }
   try {
     const objectPath = localObjectPathFromParam(req.params.objectPath);
+    if (objectPath.startsWith('/objects/hr-documents/')) {
+      res.status(403).json({ error: 'Forbidden' });
+      return;
+    }
+    const signed = verifyLocalObjectAccess(objectPath, 'GET', req.query.exp, req.query.sig);
+    if (!signed) {
+      const principal = await resolveObjectReadPrincipal(req);
+      if (!principal) {
+        res.status(401).json({ error: 'Unauthorized' });
+        return;
+      }
+      const [attachment] = await db
+        .select({ id: mediaAttachmentsTable.id, entityType: mediaAttachmentsTable.entityType, entityId: mediaAttachmentsTable.entityId })
+        .from(mediaAttachmentsTable)
+        .where(
+          and(
+            eq(mediaAttachmentsTable.fileKey, objectPath),
+            eq(mediaAttachmentsTable.tenantId, principal.tenantId),
+          ),
+        )
+        .limit(1);
+      if (!attachment || ((!principal.userId || req.headers['x-portal-token']) && ['chemical_sds', 'chemical_msds', 'chemical_label'].includes(attachment.entityType)) || (principal.userId && !(await staffCanReadAttachment(principal.tenantId, principal.userId, attachment)))) {
+        res.status(403).json({ error: 'Forbidden' });
+        return;
+      }
+    }
     const objectFile = await objectStorageService.getObjectEntityFile(objectPath);
     const response = await objectStorageService.downloadObject(objectFile, 60);
     res.status(response.status);

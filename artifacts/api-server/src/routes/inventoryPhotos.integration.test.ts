@@ -1,13 +1,14 @@
 import { randomBytes } from "node:crypto";
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import express from "express";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { db, ensureAiEmployeeAccessSchema, tenantsTable, usersTable } from "@workspace/db";
+import { db, ensureAiEmployeeAccessSchema, privateObjectsTable, tenantsTable, usersTable } from "@workspace/db";
 import { installInventoryCostSchema } from "../lib/inventoryCosting";
+import { ObjectStorageService } from "../lib/objectStorage";
 import { installAdditiveSettingsSchema } from "../lib/schemaSafety";
 import inventoryRouter from "./inventory";
 import aiRouter from "./aiEmployees";
@@ -144,5 +145,48 @@ describe.skipIf(!RUN)("inventory photos", () => {
     expect(me.status).toBe(200);
     const inventory = (me.body.areaCatalog as Array<{ id: string; description: string }>).find((area) => area.id === "inventory");
     expect(inventory?.description).toMatch(/photoUrl/);
+  });
+
+  it("stores inventory photos when production object env vars are missing", async () => {
+    const previousLocal = process.env.LOCAL_OBJECT_DIR;
+    const previousPrivate = process.env.PRIVATE_OBJECT_DIR;
+    delete process.env.LOCAL_OBJECT_DIR;
+    delete process.env.PRIVATE_OBJECT_DIR;
+    try {
+      const created = await request(app).post("/inventory").set(asOwner()).send({
+        name: "Default store valve", sku: `DSV-${suffix}`, costPrice: 4, quantity: 1, photoUrl: PNG,
+      });
+      expect(created.status, JSON.stringify(created.body)).toBe(201);
+      expect(created.body.photoUrl).toMatch(/^\/objects\//);
+      expect(JSON.stringify(created.body)).not.toMatch(/PRIVATE_OBJECT_DIR/);
+
+      const [stored] = await db.select({
+        objectPath: privateObjectsTable.objectPath,
+        bytes: privateObjectsTable.bytes,
+      }).from(privateObjectsTable).where(eq(privateObjectsTable.objectPath, created.body.photoUrl)).limit(1);
+      expect(stored?.objectPath).toBe(created.body.photoUrl);
+      expect(Buffer.from(stored?.bytes ?? []).length).toBeGreaterThan(0);
+
+      const diskGuess = join(process.cwd(), "data", "private-objects");
+      if (existsSync(diskGuess)) rmSync(diskGuess, { recursive: true, force: true });
+      const file = await new ObjectStorageService().getObjectEntityFile(created.body.photoUrl);
+      const chunks: Buffer[] = [];
+      await new Promise<void>((resolve, reject) => {
+        file.createReadStream()
+          .on("data", (chunk) => chunks.push(Buffer.from(chunk)))
+          .on("error", reject)
+          .on("end", resolve);
+      });
+      expect(Buffer.concat(chunks).length).toBeGreaterThan(0);
+
+      const kept = await request(app).get(`/inventory/${created.body.id}`).set(asOwner());
+      expect(kept.status).toBe(200);
+      expect(kept.body.photoUrl).toBe(created.body.photoUrl);
+    } finally {
+      if (previousLocal === undefined) delete process.env.LOCAL_OBJECT_DIR;
+      else process.env.LOCAL_OBJECT_DIR = previousLocal;
+      if (previousPrivate === undefined) delete process.env.PRIVATE_OBJECT_DIR;
+      else process.env.PRIVATE_OBJECT_DIR = previousPrivate;
+    }
   });
 });

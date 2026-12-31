@@ -47,3 +47,6 @@ Thumbs.db
 # Replit
 .cache/
 .local/
+
+# Local private object store when LOCAL_OBJECT_DIR points at the workspace
+**/data/private-objects/

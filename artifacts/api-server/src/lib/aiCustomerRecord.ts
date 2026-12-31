@@ -1,13 +1,15 @@
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   blueprintsTable,
   communicationsLogTable,
+  customerCreditsTable,
   customerPlansTable,
   customersTable,
   db,
   estimatesTable,
   invoicesTable,
   jobsTable,
+  pool,
   portalMessagesTable,
   propertiesTable,
   staffNotesTable,
@@ -16,6 +18,7 @@ import {
 } from "@workspace/db";
 import { aiEmployeeMay } from "./aiEmployeeAccess";
 import { presentCustomerBilling } from "./bookkeeperLists";
+import { presentAutopay, readCustomersAutopay, type AutopayPublic } from "./autopayStore";
 import {
   accountKindOf,
   contactsForCustomers,
@@ -23,9 +26,10 @@ import {
   readContacts,
   replaceCustomerContacts,
   type ContactDraft,
+  type StoredContact,
 } from "./customerContacts";
 import { customerPreferenceUpdates } from "./deliveryFee";
-import { applyReviewUpdates, loadCustomerReviews } from "./customerReviews";
+import { applyReviewUpdates, loadCustomerReviews, mergeCustomerReviews, type CustomerReviewFields } from "./customerReviews";
 import { saveAcquisitionAttribution } from "./acquisitionRewards";
 import { staffVisibleRecord } from "./staffVisibleRecord";
 import { storedPhone, storedPhoneOrNull } from "@workspace/phone-format";
@@ -232,20 +236,42 @@ async function relatedTabs(
   return related;
 }
 
-export async function presentAiCustomer(
-  tenantId: number,
-  customerId: number,
-  options: { grants?: Record<string, boolean>; dollars?: boolean; related?: boolean; recordKind?: "customer" | "lead" } = {},
-): Promise<Record<string, unknown> | null> {
-  const [customer] = await db.select().from(customersTable).where(and(
-    eq(customersTable.id, customerId),
-    eq(customersTable.tenantId, tenantId),
-  )).limit(1);
-  if (!customer) return null;
-  if (options.recordKind && customer.recordKind !== options.recordKind) return null;
-  const billing = await presentCustomerBilling(tenantId, customerId);
-  const reviews = await loadCustomerReviews(tenantId, customerId);
-  const contacts = (await contactsForCustomers(tenantId, [customerId])).get(customerId) ?? [];
+function billingFromCustomer(
+  customer: typeof customersTable.$inferSelect,
+  prepaidBalance: number,
+  plan: { status: string; startDate: Date; endDate: Date; templateName: string } | undefined,
+  autopay: AutopayPublic,
+): Record<string, unknown> {
+  return {
+    id: customer.id,
+    name: customer.name,
+    customerType: customer.customerType,
+    company: customer.company,
+    email: customer.email,
+    paymentTermsDays: customer.paymentTermsDays ?? 7,
+    paymentTerms: `Net ${customer.paymentTermsDays ?? 7}`,
+    prepaid: prepaidBalance > 0 || customer.requirePrepayment === true,
+    prepaidBalance,
+    servicePlanStatus: plan?.status ?? null,
+    servicePlanName: plan?.templateName ?? null,
+    servicePlanStart: plan?.startDate ? plan.startDate.toISOString() : null,
+    servicePlanEnd: plan?.endDate ? plan.endDate.toISOString() : null,
+    billingAddress: customer.billingAddress,
+    billingCity: customer.billingCity,
+    billingState: customer.billingState,
+    billingZip: customer.billingZip,
+    cardOnFile: Boolean(customer.stripeDefaultPaymentMethodId),
+    ...presentAutopay(autopay),
+  };
+}
+
+function assembleAiCustomer(
+  customer: typeof customersTable.$inferSelect,
+  billing: Record<string, unknown> | null,
+  reviews: CustomerReviewFields | null,
+  contacts: StoredContact[],
+  dollars: boolean,
+): Record<string, unknown> {
   const stored = { ...(customer as unknown as Record<string, unknown>) };
   const data: Record<string, unknown> = {
     ...stored,
@@ -306,12 +332,98 @@ export async function presentAiCustomer(
     createdAt: customer.createdAt.toISOString(),
     updatedAt: customer.updatedAt.toISOString(),
   };
-  if (options.dollars) data.totalSpend = customer.totalSpend;
-  const safe = staffVisibleRecord(hideDollars(data, options.dollars === true), options.dollars === true);
+  if (dollars) data.totalSpend = customer.totalSpend;
+  return staffVisibleRecord(hideDollars(data, dollars), dollars);
+}
+
+export async function presentAiCustomer(
+  tenantId: number,
+  customerId: number,
+  options: { grants?: Record<string, boolean>; dollars?: boolean; related?: boolean; recordKind?: "customer" | "lead" } = {},
+): Promise<Record<string, unknown> | null> {
+  const [customer] = await db.select().from(customersTable).where(and(
+    eq(customersTable.id, customerId),
+    eq(customersTable.tenantId, tenantId),
+  )).limit(1);
+  if (!customer) return null;
+  if (options.recordKind && customer.recordKind !== options.recordKind) return null;
+  const billing = await presentCustomerBilling(tenantId, customerId);
+  const reviews = await loadCustomerReviews(tenantId, customerId);
+  const contacts = (await contactsForCustomers(tenantId, [customerId])).get(customerId) ?? [];
+  const safe = assembleAiCustomer(customer, billing, reviews, contacts, options.dollars === true);
   if (options.related) {
     Object.assign(safe, staffVisibleRecord(await relatedTabs(tenantId, customerId, options.grants, options.dollars === true), options.dollars === true));
   }
   return safe;
+}
+
+/** Present one page of customers with a fixed set of lookups, not one lookup chain per row. */
+export async function presentAiCustomerRows(
+  tenantId: number,
+  customers: Array<typeof customersTable.$inferSelect>,
+  options: { dollars?: boolean } = {},
+): Promise<Array<Record<string, unknown>>> {
+  if (customers.length === 0) return [];
+  const ids = customers.map((customer) => customer.id);
+  const dollars = options.dollars === true;
+  const [creditRows, planRows, latestReviews, contacts, autopay] = await Promise.all([
+    db.select({
+      customerId: customerCreditsTable.customerId,
+      balance: sql<number>`coalesce(sum(${customerCreditsTable.amount}),0)`,
+    }).from(customerCreditsTable).where(and(
+      eq(customerCreditsTable.tenantId, tenantId),
+      inArray(customerCreditsTable.customerId, ids),
+    )).groupBy(customerCreditsTable.customerId),
+    pool.query<{
+      customer_id: number;
+      status: string;
+      start_date: Date;
+      end_date: Date;
+      template_name: string;
+    }>(
+      `SELECT DISTINCT ON (customer_id) customer_id, status, start_date, end_date, template_name
+       FROM customer_plans
+       WHERE tenant_id = $1 AND customer_id = ANY($2::int[])
+       ORDER BY customer_id, start_date DESC`,
+      [tenantId, ids],
+    ),
+    pool.query<{ customer_id: number; sent_at: Date; channel: string }>(
+      `SELECT DISTINCT ON (customer_id) customer_id, sent_at, channel
+       FROM review_requests
+       WHERE tenant_id = $1 AND customer_id = ANY($2::int[])
+       ORDER BY customer_id, sent_at DESC`,
+      [tenantId, ids],
+    ),
+    contactsForCustomers(tenantId, ids),
+    readCustomersAutopay(tenantId, ids),
+  ]);
+  const credits = new Map(creditRows.map((row) => [row.customerId, Number(row.balance ?? 0)]));
+  const plans = new Map(planRows.rows.map((row) => [row.customer_id, {
+    status: row.status,
+    startDate: row.start_date,
+    endDate: row.end_date,
+    templateName: row.template_name,
+  }]));
+  const reviews = new Map(latestReviews.rows.map((row) => [row.customer_id, { sentAt: row.sent_at, channel: row.channel }]));
+  return customers.map((customer) => assembleAiCustomer(
+    customer,
+    billingFromCustomer(
+      customer,
+      credits.get(customer.id) ?? 0,
+      plans.get(customer.id),
+      autopay.get(customer.id) ?? {
+        autopayOnFile: false,
+        autopayMethodType: null,
+        autopayLast4: null,
+        autopayProcessor: null,
+        autopayConsentAt: null,
+        autopayFailed: false,
+      },
+    ),
+    mergeCustomerReviews(customer, reviews.get(customer.id)),
+    contacts.get(customer.id) ?? [],
+    dollars,
+  ));
 }
 
 export async function readCustomerChange(

@@ -23,6 +23,7 @@ type HistoryRow = {
   duplicate: boolean;
   duplicateOf: string[];
   vendorConfirmed: boolean;
+  classificationComplete?: boolean;
   lines?: { sku?: string; inventoryItemId?: number | null; inventoryItemName?: string | null; inventoryItemSku?: string | null }[];
 };
 
@@ -39,7 +40,16 @@ type Line = {
   inventoryItemId: number | null;
   inventoryItemName: string | null;
   inventoryItemSku: string | null;
+  classified?: boolean;
 };
+
+const destinations = [
+  ['overhead', 'Overhead'],
+  ['inventory', 'Inventory'],
+  ['bulk_fuel', 'Bulk fuel'],
+  ['equipment', 'Equipment'],
+  ['job_direct_expense', 'Job material'],
+] as const;
 
 type Receipt = {
   id: string;
@@ -93,7 +103,8 @@ function InvoiceList() {
     if (dueFrom) query.set('dueFrom', dueFrom);
     if (dueTo) query.set('dueTo', dueTo);
     if (overdueOnly) query.set('overdue', 'true');
-    const suffix = query.toString() ? `?${query}` : '';
+    query.set('queue', 'history');
+    const suffix = `?${query}`;
     return customFetch<{ records: HistoryRow[] }>(`/api/vendor-documents${suffix}`)
       .then(data => setRows(data.records ?? []))
       .catch(cause => setError(cause instanceof Error ? cause.message : 'Could not load uploaded invoices.'));
@@ -123,7 +134,7 @@ function InvoiceList() {
       <div className="flex items-end justify-between gap-3 flex-wrap">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Invoice history</h1>
-          <p className="text-muted-foreground mt-1">Every uploaded vendor invoice. Open one to see the file and line items, or clean up a flagged duplicate.</p>
+          <p className="text-muted-foreground mt-1">Vendor invoices whose lines are classified. Open one to see the file and line items, or clean up a flagged duplicate. New uploads stay in invoice intake until every line is classified.</p>
         </div>
         <Link href="/vendors/documents/process"><Button variant="outline">Upload an invoice</Button></Link>
       </div>
@@ -186,23 +197,30 @@ function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
   const [addingLine, setAddingLine] = useState<Line | null>(null);
 
   const load = () => customFetch<InvoiceDetail>(`/api/vendor-documents/${invoiceId}`)
-    .then(data => setInvoice({
-      ...data,
-      taxAmount: Number(data.taxAmount ?? 0),
-      shippingAmount: Number(data.shippingAmount ?? 0),
-      totalAmount: Number(data.totalAmount ?? 0),
-      lines: (data.lines ?? []).map(line => ({
-        ...line,
-        quantity: Number(line.quantity ?? 0),
-        unitPrice: Number(line.unitPrice ?? 0),
-        totalPrice: Number(line.totalPrice ?? 0),
-        sku: line.sku ?? '',
-        unit: line.unit ?? '',
-        inventoryItemId: line.inventoryItemId == null ? null : Number(line.inventoryItemId),
-        inventoryItemName: line.inventoryItemName ?? null,
-        inventoryItemSku: line.inventoryItemSku ?? null,
-      })),
-    }))
+    .then(data => {
+      if (data.classificationComplete === false) {
+        setLocation(`/vendors/documents/process?invoiceId=${invoiceId}`);
+        return;
+      }
+      setInvoice({
+        ...data,
+        taxAmount: Number(data.taxAmount ?? 0),
+        shippingAmount: Number(data.shippingAmount ?? 0),
+        totalAmount: Number(data.totalAmount ?? 0),
+        lines: (data.lines ?? []).map(line => ({
+          ...line,
+          quantity: Number(line.quantity ?? 0),
+          unitPrice: Number(line.unitPrice ?? 0),
+          totalPrice: Number(line.totalPrice ?? 0),
+          sku: line.sku ?? '',
+          unit: line.unit ?? '',
+          inventoryItemId: line.inventoryItemId == null ? null : Number(line.inventoryItemId),
+          inventoryItemName: line.inventoryItemName ?? null,
+          inventoryItemSku: line.inventoryItemSku ?? null,
+          classified: line.classified !== false,
+        })),
+      });
+    })
     .catch(cause => setError(cause instanceof Error ? cause.message : 'Could not open that invoice.'));
 
   useEffect(() => { void load(); }, [invoiceId]);
@@ -384,25 +402,36 @@ function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
                   <label className="text-sm">Qty<Input type="number" min={0} step="any" value={line.quantity} onChange={event => setInvoice({ ...invoice, lines: invoice.lines.map(row => row.id === line.id ? { ...row, quantity: Number(event.target.value) } : row) })} /></label>
                   <label className="text-sm">Unit cost<Input type="number" value={line.unitPrice} onChange={event => setInvoice({ ...invoice, lines: invoice.lines.map(row => row.id === line.id ? { ...row, unitPrice: Number(event.target.value) } : row) })} /></label>
                   <label className="text-sm">Total<Input type="number" value={line.totalPrice} onChange={event => setInvoice({ ...invoice, lines: invoice.lines.map(row => row.id === line.id ? { ...row, totalPrice: Number(event.target.value) } : row) })} /></label>
+                  <label className="text-sm">Send to
+                    <select className="mt-1 w-full rounded border p-2" data-testid={`history-destination-${line.id}`} value={line.destinationType} onChange={event => setInvoice({ ...invoice, lines: invoice.lines.map(row => row.id === line.id ? { ...row, destinationType: event.target.value, destinationId: event.target.value === 'inventory' ? row.destinationId : null, inventoryItemId: event.target.value === 'inventory' ? row.inventoryItemId : null, inventoryItemName: event.target.value === 'inventory' ? row.inventoryItemName : null, inventoryItemSku: event.target.value === 'inventory' ? row.inventoryItemSku : null } : row) })}>
+                      {destinations.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    </select>
+                  </label>
                 </div>
-                <label className="block text-sm">Inventory part
-                  <div className="mt-1">
-                    <InvoiceInventoryPicker
-                      value={line.inventoryItemId}
-                      selectedName={line.inventoryItemName}
-                      selectedSku={line.inventoryItemSku}
-                      suggestName={line.description}
-                      suggestSku={line.sku}
-                      disabled={busy}
-                      testId={`history-inventory-${line.id}`}
-                      placeholder="Search inventory by name or SKU"
-                      onSelect={item => void linkPart(line, item.id)}
-                      onCreateNew={() => addPart(line)}
-                    />
-                  </div>
-                </label>
-                {!line.inventoryItemId && <Button type="button" variant="outline" size="sm" data-testid={`history-add-part-${line.id}`} disabled={busy} onClick={() => addPart(line)}>Add as new inventory part</Button>}
-                {line.inventoryItemName && <p className="text-xs text-muted-foreground">Linked to {line.inventoryItemName}</p>}
+                {line.destinationType === 'inventory' ? (
+                  <>
+                    <label className="block text-sm">Inventory part
+                      <div className="mt-1">
+                        <InvoiceInventoryPicker
+                          value={line.inventoryItemId}
+                          selectedName={line.inventoryItemName}
+                          selectedSku={line.inventoryItemSku}
+                          suggestName={line.description}
+                          suggestSku={line.sku}
+                          disabled={busy}
+                          testId={`history-inventory-${line.id}`}
+                          placeholder="Search inventory by name or SKU"
+                          onSelect={item => void linkPart(line, item.id)}
+                          onCreateNew={() => addPart(line)}
+                        />
+                      </div>
+                    </label>
+                    {!line.inventoryItemId && <Button type="button" variant="outline" size="sm" data-testid={`history-add-part-${line.id}`} disabled={busy} onClick={() => addPart(line)}>Add as new inventory part</Button>}
+                    {line.inventoryItemName && <p className="text-xs text-muted-foreground">Linked to {line.inventoryItemName}</p>}
+                  </>
+                ) : (
+                  <p className="text-xs text-muted-foreground" data-testid={`history-non-inventory-${line.id}`}>This line stays on the invoice for the total and tax. It does not add stock.</p>
+                )}
               </div>
             ))}
           </div>

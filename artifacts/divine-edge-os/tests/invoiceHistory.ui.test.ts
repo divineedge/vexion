@@ -34,6 +34,13 @@ describe("invoice intake history", () => {
     expect(examples).toContain('"terms":"Net 30"');
     expect(history).toContain("Add as new inventory part");
     expect(history).toContain("Mark receipt received");
+    expect(history).toContain("queue', 'history'");
+    expect(history).toContain("does not add stock");
+    expect(history).toContain("history-destination-");
+    expect(processPage).toContain("invoice-intake-queue");
+    expect(processPage).toContain("Save classification");
+    expect(processPage).toContain("Create inventory receipt");
+    expect(processPage).toContain("queue=intake");
     expect(examples).toContain('"kind":"inventory"');
     expect(examples).toContain("link_inventory");
   });

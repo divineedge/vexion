@@ -42,6 +42,7 @@ type InvoiceLine = {
   destinationType: string;
   destinationId: string | null;
   inventoryItemId: number | null;
+  classified: boolean;
 };
 
 type InventoryPart = {
@@ -109,6 +110,7 @@ export function linkedInventoryItemId(line: {
   destinationType?: string | null;
   destinationId?: string | null;
 }): number | null {
+  if (line.destinationType !== "inventory") return null;
   if (line.inventoryItemId != null && Number.isInteger(Number(line.inventoryItemId)) && Number(line.inventoryItemId) > 0) {
     return Number(line.inventoryItemId);
   }
@@ -117,6 +119,15 @@ export function linkedInventoryItemId(line: {
     if (Number.isInteger(id) && id > 0) return id;
   }
   return null;
+}
+
+/** Only inventory destinations add stock. Overhead, fuel, equipment, and job lines stay on the invoice. */
+export function lineGoesOnInventoryReceipt(destinationType: string | null | undefined): boolean {
+  return destinationType === "inventory";
+}
+
+export function lineIsClassified(classified: unknown): boolean {
+  return classified !== false && classified !== "f" && classified !== 0 && classified !== "false";
 }
 
 function generatedSku(name: string, lineId: string): string {
@@ -129,45 +140,44 @@ async function loadInvoiceLines(companyId: number, invoiceId: string): Promise<I
   try {
     const result = await db.execute(sql`
       SELECT id, description, quantity, unit_price AS "unitPrice", destination_type AS "destinationType",
-        destination_id AS "destinationId", inventory_item_id AS "inventoryItemId", bbox
+        destination_id AS "destinationId", inventory_item_id AS "inventoryItemId", classified, bbox
       FROM vendor_invoice_line_items WHERE invoice_id=${invoiceId} ORDER BY description
     `);
-    return result.rows.map((row) => {
-      const record = row as Record<string, unknown>;
-      return {
-        id: String(record.id),
-        description: String(record.description ?? ""),
-        quantity: asNumber(record.quantity),
-        unitPrice: asNumber(record.unitPrice),
-        sku: lineSku(record),
-        unit: lineUnit(record),
-        destinationType: String(record.destinationType ?? "overhead"),
-        destinationId: record.destinationId == null ? null : String(record.destinationId),
-        inventoryItemId: record.inventoryItemId == null ? null : Number(record.inventoryItemId),
-      };
-    });
+    return result.rows.map((row) => mapInvoiceLine(row as Record<string, unknown>, true));
   } catch (error) {
     if (!schemaNotReady(error)) throw error;
-    const result = await db.execute(sql`
-      SELECT id, description, quantity, unit_price AS "unitPrice", destination_type AS "destinationType",
-        destination_id AS "destinationId", bbox
-      FROM vendor_invoice_line_items WHERE invoice_id=${invoiceId} ORDER BY description
-    `);
-    return result.rows.map((row) => {
-      const record = row as Record<string, unknown>;
-      return {
-        id: String(record.id),
-        description: String(record.description ?? ""),
-        quantity: asNumber(record.quantity),
-        unitPrice: asNumber(record.unitPrice),
-        sku: lineSku(record),
-        unit: lineUnit(record),
-        destinationType: String(record.destinationType ?? "overhead"),
-        destinationId: record.destinationId == null ? null : String(record.destinationId),
-        inventoryItemId: null,
-      };
-    });
+    try {
+      const result = await db.execute(sql`
+        SELECT id, description, quantity, unit_price AS "unitPrice", destination_type AS "destinationType",
+          destination_id AS "destinationId", inventory_item_id AS "inventoryItemId", bbox
+        FROM vendor_invoice_line_items WHERE invoice_id=${invoiceId} ORDER BY description
+      `);
+      return result.rows.map((row) => mapInvoiceLine(row as Record<string, unknown>, true));
+    } catch (inner) {
+      if (!schemaNotReady(inner)) throw inner;
+      const result = await db.execute(sql`
+        SELECT id, description, quantity, unit_price AS "unitPrice", destination_type AS "destinationType",
+          destination_id AS "destinationId", bbox
+        FROM vendor_invoice_line_items WHERE invoice_id=${invoiceId} ORDER BY description
+      `);
+      return result.rows.map((row) => mapInvoiceLine(row as Record<string, unknown>, false));
+    }
   }
+}
+
+function mapInvoiceLine(record: Record<string, unknown>, hasInventoryItemId: boolean): InvoiceLine {
+  return {
+    id: String(record.id),
+    description: String(record.description ?? ""),
+    quantity: asNumber(record.quantity),
+    unitPrice: asNumber(record.unitPrice),
+    sku: lineSku(record),
+    unit: lineUnit(record),
+    destinationType: String(record.destinationType ?? "overhead"),
+    destinationId: record.destinationId == null ? null : String(record.destinationId),
+    inventoryItemId: !hasInventoryItemId || record.inventoryItemId == null ? null : Number(record.inventoryItemId),
+    classified: lineIsClassified(record.classified),
+  };
 }
 
 async function loadParts(companyId: number): Promise<InventoryPart[]> {
@@ -395,10 +405,17 @@ export async function createInventoryPartFromInvoiceLine(
 
 async function resolveReceiptLines(companyId: number, invoiceId: string): Promise<Array<InvoiceLine & { inventoryItemId: number; itemName: string }>> {
   const lines = await loadInvoiceLines(companyId, invoiceId);
+  const unclassified = lines.filter((line) => !line.classified);
+  if (unclassified.length) {
+    throw new InventoryReceiptError(400, "Classify every invoice line before creating a receipt.", {
+      unclassified: unclassified.map((line) => ({ id: line.id, item: line.description, sku: line.sku })),
+    });
+  }
   const parts = await loadParts(companyId);
   const resolved: Array<InvoiceLine & { inventoryItemId: number; itemName: string }> = [];
   const unmatched: Array<{ id: string; item: string; sku: string }> = [];
   for (const line of lines) {
+    if (!lineGoesOnInventoryReceipt(line.destinationType)) continue;
     if (line.quantity <= 0) continue;
     let itemId = linkedInventoryItemId(line);
     let part = itemId ? parts.find((row) => row.id === itemId) ?? null : null;
@@ -417,9 +434,9 @@ async function resolveReceiptLines(companyId: number, invoiceId: string): Promis
     resolved.push({ ...line, inventoryItemId: itemId, itemName: part.name });
   }
   if (unmatched.length) {
-    throw new InventoryReceiptError(400, "Link every invoice line to an inventory part, or add the unmatched line as a new part.", { unmatched });
+    throw new InventoryReceiptError(400, "Link every inventory line to an inventory part, or add the unmatched line as a new part.", { unmatched });
   }
-  if (!resolved.length) throw new InventoryReceiptError(400, "This invoice has no line items to receive.");
+  if (!resolved.length) throw new InventoryReceiptError(400, "This invoice has no inventory lines to receive.");
   return resolved;
 }
 

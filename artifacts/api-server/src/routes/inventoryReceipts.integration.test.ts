@@ -63,7 +63,7 @@ describe.skipIf(!RUN)("inventory receipts from vendor invoices", () => {
     await db.execute(sql`INSERT INTO vendor_invoice_records (id, company_id, document_id, vendor_id, invoice_number, invoice_date, total_amount, payment_status, vendor_confirmed)
       VALUES (${id}, ${companyId}, ${documentId}, ${vendor}, ${number}, ${"2026-12-01"}, ${quantity * unitPrice}, ${"unpaid"}, ${false})`);
     await db.execute(sql`INSERT INTO vendor_invoice_line_items (id, invoice_id, description, quantity, unit_price, total_price, destination_type, bbox)
-      VALUES (${line}, ${id}, ${description}, ${quantity}, ${unitPrice}, ${quantity * unitPrice}, ${"overhead"}, ${JSON.stringify({ sku, unit: "each" })}::jsonb)`);
+      VALUES (${line}, ${id}, ${description}, ${quantity}, ${unitPrice}, ${quantity * unitPrice}, ${"inventory"}, ${JSON.stringify({ sku, unit: "each" })}::jsonb)`);
     return { id, line };
   }
 

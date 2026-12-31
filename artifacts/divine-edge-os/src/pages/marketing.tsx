@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useLocation, useSearch } from 'wouter';
 import { useAuth } from '@/contexts/AuthContext';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { customFetch } from '@workspace/api-client-react';
@@ -14,14 +15,13 @@ import { Separator } from '@/components/ui/separator';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from 'sonner';
-import { Plus, Trash2, TrendingUp, DollarSign, Users, Trophy, Target, UserPlus, UserMinus, Send, Pencil, Mail, MessageSquare, MapPin, Megaphone, Star, Share2, FileText } from 'lucide-react';
+import { Plus, Trash2, TrendingUp, DollarSign, Users, Trophy, Target, UserPlus, UserMinus, Send, Pencil, Mail, MessageSquare, MapPin, Megaphone, Star, Share2 } from 'lucide-react';
 import { format } from 'date-fns';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 import BroadcastPanel from '@/components/marketing/BroadcastPanel';
 import AdsPanel from '@/components/marketing/AdsPanel';
 import DoorHangersPanel from '@/components/marketing/DoorHangersPanel';
 import AcquisitionRewardsPanel from '@/components/marketing/AcquisitionRewardsPanel';
-import TemplatesPanel from '@/components/marketing/TemplatesPanel';
 
 interface Campaign {
   id: number;
@@ -98,6 +98,8 @@ function RoasBadge({ roas }: { roas: number | null }) {
 export default function MarketingPage() {
   const { isOwner, canManageOffice } = useAuth();
   const qc = useQueryClient();
+  const [, setLocation] = useLocation();
+  const search = useSearch();
 
   const [selectedCampaign, setSelectedCampaign] = useState<Campaign | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
@@ -114,8 +116,12 @@ export default function MarketingPage() {
   } | null>(null);
   const [growthTab, setGrowthTab] = useState(() => {
     const tab = new URLSearchParams(window.location.search).get('tab');
-    return tab === 'templates' || tab === 'broadcast' || tab === 'ads' || tab === 'door-hangers' || tab === 'rewards' ? tab : 'campaigns';
+    return tab === 'broadcast' || tab === 'ads' || tab === 'door-hangers' || tab === 'rewards' ? tab : 'campaigns';
   });
+
+  useEffect(() => {
+    if (new URLSearchParams(search).get('tab') === 'templates') setLocation('/templates');
+  }, [search, setLocation]);
 
   const { data: campaigns, isLoading } = useQuery<Campaign[]>({
     queryKey: ['marketing-campaigns'],
@@ -249,7 +255,7 @@ export default function MarketingPage() {
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Growth</h1>
           <p className="text-muted-foreground mt-1">
-            Campaigns, broadcasts, and SMS and email templates
+            Campaigns, ads, broadcasts, door hangers, and rewards
           </p>
         </div>
       </div>
@@ -259,7 +265,6 @@ export default function MarketingPage() {
           <TabsTrigger value="campaigns" className="gap-1.5" title="View and manage marketing campaigns"><Target className="w-3.5 h-3.5" /> Campaigns</TabsTrigger>
           <TabsTrigger value="ads" className="gap-1.5" title="Google and Facebook ads, separate from email and text campaigns" data-testid="tab-ads"><Megaphone className="w-3.5 h-3.5" /> Ads</TabsTrigger>
           <TabsTrigger value="broadcast" className="gap-1.5" title="Send and schedule SMS/email broadcasts"><Send className="w-3.5 h-3.5" /> Broadcast</TabsTrigger>
-          <TabsTrigger value="templates" className="gap-1.5" title="Edit, duplicate, and test SMS and email templates" data-testid="tab-templates"><FileText className="w-3.5 h-3.5" /> Templates</TabsTrigger>
           <TabsTrigger value="door-hangers" className="gap-1.5" data-testid="tab-door-hangers"><MapPin className="w-3.5 h-3.5" /> Door Hangers</TabsTrigger>
           {canManageOffice && <TabsTrigger value="rewards" className="gap-1.5" data-testid="tab-rewards"><Trophy className="w-3.5 h-3.5" /> Rewards</TabsTrigger>}
         </TabsList>
@@ -269,9 +274,6 @@ export default function MarketingPage() {
         <TabsContent value="ads" className="mt-4"><AdsPanel /></TabsContent>
         <TabsContent value="broadcast" className="mt-4">
           <BroadcastPanel campaigns={(campaigns ?? []).map(c => ({ id: c.id, name: c.name }))} />
-        </TabsContent>
-        <TabsContent value="templates" className="mt-4">
-          <TemplatesPanel />
         </TabsContent>
 
         <TabsContent value="campaigns" className="mt-4 space-y-6">

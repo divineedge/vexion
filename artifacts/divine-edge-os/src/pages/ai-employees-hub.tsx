@@ -64,7 +64,12 @@ export default function AiEmployeesHubPage() {
     queryFn: () => customFetch<Hub>('/api/ai-hub'),
     enabled: canManageOffice,
   });
-  const reload = () => queryClient.invalidateQueries({ queryKey: hubKey });
+  const reload = () => {
+    void queryClient.invalidateQueries({ queryKey: hubKey });
+    void queryClient.invalidateQueries({ queryKey: ['ai-employee-drafts-badge'] });
+    void queryClient.invalidateQueries({ queryKey: ['ai-employee-drafts'] });
+    void queryClient.invalidateQueries({ queryKey: ['staff-alerts'] });
+  };
   const data = hub.data;
 
   if (!canManageOffice) {
@@ -292,24 +297,30 @@ function QuestionsTab({ employees, questions, onChanged }: { employees: Employee
 function DraftsTab({ drafts, employees, onChanged }: { drafts: Draft[]; employees: Employee[]; onChanged: () => void }) {
   const names = useMemo(() => new Map(employees.map((employee) => [employee.id, employee.displayName ?? employee.name])), [employees]);
   const measurementFlush = useMemo(() => new Map<number, () => Promise<void>>(), []);
+  const [removedIds, setRemovedIds] = useState<number[]>([]);
   const focusId = Number(new URLSearchParams(window.location.search).get('draftId'));
+  const pending = drafts.filter((draft) => (!draft.status || draft.status === 'pending') && !removedIds.includes(draft.id));
+
+  useEffect(() => {
+    setRemovedIds((current) => current.filter((id) => drafts.some((draft) => draft.id === id && (!draft.status || draft.status === 'pending'))));
+  }, [drafts]);
 
   useEffect(() => {
     if (!Number.isInteger(focusId) || focusId <= 0) return;
     document.querySelector(`[data-testid="hub-draft-${focusId}"]`)?.scrollIntoView({ block: 'center' });
-  }, [drafts, focusId]);
+  }, [pending, focusId]);
 
   return (
     <Card>
       <CardHeader>
         <CardTitle>Drafts waiting for approval</CardTitle>
         <CardDescription>
-          Review what will change, then Approve or Reject. A star marks a field that will change, with the current value beside the new one. Until then a campaign, template, customer, quote, inventory item, or property measurement stays off the live pages. A text or email campaign stays unsent, and marketing sends still follow receive-texts, receive-emails, and unsubscribe. Reject leaves the live record unchanged.
+          Review what will change, then Approve or Reject. A star marks a field that will change, shown as the current value to the new one. Until then a campaign, template, customer, quote, inventory item, or property measurement stays off the live pages. A text or email campaign stays unsent, and marketing sends still follow receive-texts, receive-emails, and unsubscribe. Reject leaves the live record unchanged.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        {drafts.length === 0 && <p className="text-sm text-muted-foreground">No drafts waiting.</p>}
-        {drafts.map((draft) => (
+        {pending.length === 0 && <p className="text-sm text-muted-foreground">No drafts waiting.</p>}
+        {pending.map((draft) => (
           <AiDraftReviewCard
             key={draft.id}
             draft={draft}
@@ -317,6 +328,9 @@ function DraftsTab({ drafts, employees, onChanged }: { drafts: Draft[]; employee
             focused={focusId === draft.id}
             testPrefix="hub"
             onChanged={onChanged}
+            onReviewed={() => {
+              setRemovedIds((current) => current.includes(draft.id) ? current : [...current, draft.id]);
+            }}
             onFlushReady={(flush) => { measurementFlush.set(draft.id, flush); }}
             beforeApprove={() => measurementFlush.get(draft.id)?.() ?? Promise.resolve()}
           />

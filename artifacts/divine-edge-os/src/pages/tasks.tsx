@@ -239,6 +239,7 @@ export default function TasksPage() {
                 void qc.invalidateQueries({ queryKey: ['ai-employee-drafts-badge'] });
                 void qc.invalidateQueries({ queryKey: ['operations-dashboard'] });
                 void qc.invalidateQueries({ queryKey: ['ai-hub'] });
+                void qc.invalidateQueries({ queryKey: ['staff-alerts'] });
               }}
             />
           </TabsContent>
@@ -446,24 +447,29 @@ function AiDraftAlerts({ drafts, loading, onOpenHub, onChanged }: {
   onOpenHub: (draftId: number) => void;
   onChanged: () => void;
 }) {
+  const [removedIds, setRemovedIds] = useState<number[]>([]);
+  const pending = drafts.filter((draft) => !removedIds.includes(draft.id));
   return (
     <Card data-testid="tasks-ai-drafts">
       <CardHeader>
         <CardTitle>AI drafts to add</CardTitle>
         <CardDescription>
-          Review the summary, record names, and before and after values. These records stay off the customer page, billing, and portal until you Approve them.
+          Review the summary, record names, and what will change. These records stay off the customer page, billing, and portal until you Approve them.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         {loading && <p className="text-sm text-muted-foreground">Loading drafts…</p>}
-        {!loading && drafts.length === 0 && <p className="text-sm text-muted-foreground">No AI drafts waiting.</p>}
-        {drafts.map((draft) => (
+        {!loading && pending.length === 0 && <p className="text-sm text-muted-foreground">No AI drafts waiting.</p>}
+        {pending.map((draft) => (
           <div key={draft.id} className="space-y-2">
             <AiDraftReviewCard
               draft={draft}
               employeeName="AI employee"
               testPrefix="tasks"
               onChanged={onChanged}
+              onReviewed={() => {
+                setRemovedIds((current) => current.includes(draft.id) ? current : [...current, draft.id]);
+              }}
             />
             <Button type="button" variant="outline" onClick={() => onOpenHub(draft.id)} data-testid={`tasks-ai-draft-review-${draft.id}`}>
               {draft.kind === 'property_measurement' ? 'Review measurements' : 'Open in AI Employees Hub'}

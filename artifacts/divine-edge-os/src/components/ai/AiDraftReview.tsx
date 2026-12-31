@@ -67,6 +67,19 @@ function imageSrc(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
 
+function isHiddenReviewField(field: DraftReviewField): boolean {
+  if (field.key === 'id' || /Ids?$/.test(field.key)) return true;
+  if (['area', 'kind', 'employeeId', 'action', 'photoBase64', 'photoMimeType'].includes(field.key)) return true;
+  if (field.image) return false;
+  const after = field.after;
+  if (typeof after === 'string' && (after.startsWith('/objects/') || after.startsWith('data:image/'))) return true;
+  return false;
+}
+
+function visibleFields(fields: DraftReviewField[]): DraftReviewField[] {
+  return fields.filter((field) => !isHiddenReviewField(field));
+}
+
 function fallbackReview(draft: ReviewableDraft): DraftReview {
   const name = typeof draft.payload.name === 'string' ? draft.payload.name : typeof draft.payload.title === 'string' ? draft.payload.title : 'this record';
   return {
@@ -94,12 +107,17 @@ function FieldValue({ field, side }: { field: DraftReviewField; side: 'before' |
   return <span>{displayValue(value)}</span>;
 }
 
+function changeText(field: DraftReviewField): string {
+  return `${displayValue(field.before)} to ${displayValue(field.after)}`;
+}
+
 export function AiDraftReviewCard({
   draft,
   employeeName,
   focused,
   testPrefix,
   onChanged,
+  onReviewed,
   onFlushReady,
   beforeApprove,
 }: {
@@ -108,19 +126,20 @@ export function AiDraftReviewCard({
   focused?: boolean;
   testPrefix: string;
   onChanged: () => void;
+  onReviewed?: () => void;
   onFlushReady?: (flush: () => Promise<void>) => void;
   beforeApprove?: () => Promise<void>;
 }) {
   const review = draft.review ?? fallbackReview(draft);
   const [edits, setEdits] = useState<Record<string, string>>({});
-  const [showUnchanged, setShowUnchanged] = useState<Record<number, boolean>>({});
+  const [reviewed, setReviewed] = useState<'approved' | 'rejected' | null>(null);
   const measurement = draft.kind === 'property_measurement';
   const bulkCreates = review.bulk && review.items.length > 0 && review.items.every((item) => item.action === 'create');
   const createColumns = useMemo(() => {
     const keys: string[] = [];
     const images: string[] = [];
     for (const item of review.items) {
-      for (const field of item.fields) {
+      for (const field of visibleFields(item.fields)) {
         if (keys.includes(field.key) || images.includes(field.key)) continue;
         const filled = review.items.some((row) => {
           const value = row.fields.find((entry) => entry.key === field.key)?.after;
@@ -145,7 +164,7 @@ export function AiDraftReviewCard({
       if (draft.kind === 'bulk') {
         const changes = review.items.map((item, index) => {
           const next = { ...item.payload };
-          for (const field of item.fields) {
+          for (const field of visibleFields(item.fields)) {
             const editKey = `${index}:${field.key}`;
             if (edits[editKey] !== undefined) next[field.key] = edits[editKey];
           }
@@ -171,7 +190,9 @@ export function AiDraftReviewCard({
     try {
       await beforeApprove?.();
       await customFetch(`/api/ai-employee-drafts/${draft.id}/convert`, { method: 'POST' });
+      setReviewed('approved');
       toast.success('Draft approved and converted');
+      onReviewed?.();
       onChanged();
     } catch (error) {
       toast.error(errorText(error));
@@ -181,12 +202,26 @@ export function AiDraftReviewCard({
   const reject = async () => {
     try {
       await customFetch(`/api/ai-employee-drafts/${draft.id}/reject`, { method: 'POST' });
+      setReviewed('rejected');
       toast.success('Draft rejected');
+      onReviewed?.();
       onChanged();
     } catch (error) {
       toast.error(errorText(error));
     }
   };
+
+  if (reviewed || (draft.status && draft.status !== 'pending')) {
+    const label = reviewed === 'rejected' || draft.status === 'rejected' ? 'Rejected' : 'Approved';
+    return (
+      <div className="rounded-lg border p-4" data-testid={`${testPrefix}-draft-${draft.id}`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="font-medium">{review.summary}</p>
+          <Badge variant="secondary" data-testid={`${testPrefix}-draft-approved-${draft.id}`}>{label}</Badge>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={`rounded-lg border p-4 space-y-3 ${focused ? 'border-primary ring-2 ring-primary/30' : ''}`} data-testid={`${testPrefix}-draft-${draft.id}`}>
@@ -224,14 +259,14 @@ export function AiDraftReviewCard({
                     return (
                       <TableCell key={key} className="min-w-[9rem] align-top">
                         <div className="space-y-1">
-                          {field?.image ? <PhotoPreview value={fieldValue(index, key, field.after)} alt={field.label} /> : null}
-                          <Input
-                            className="min-w-[8rem]"
-                            value={field?.image && String(fieldValue(index, key, field.after)).startsWith('data:') ? (edits[`${index}:${key}`] ?? '') : fieldValue(index, key, field?.after)}
-                            placeholder={field?.image ? 'Replace photo URL' : undefined}
-                            onChange={(event) => setEdits((current) => ({ ...current, [`${index}:${key}`]: event.target.value }))}
-                            data-testid={`${testPrefix}-draft-field-${draft.id}-${index}-${key}`}
-                          />
+                          {field?.image ? <PhotoPreview value={field.after} alt={field.label} /> : (
+                            <Input
+                              className="min-w-[8rem]"
+                              value={fieldValue(index, key, field?.after)}
+                              onChange={(event) => setEdits((current) => ({ ...current, [`${index}:${key}`]: event.target.value }))}
+                              data-testid={`${testPrefix}-draft-field-${draft.id}-${index}-${key}`}
+                            />
+                          )}
                         </div>
                       </TableCell>
                     );
@@ -246,7 +281,7 @@ export function AiDraftReviewCard({
           {review.items.map((item, index) => (
             <div key={`${item.recordName}-${index}`} className="rounded-md border p-3 space-y-2" data-testid={`${testPrefix}-draft-item-${draft.id}-${index}`}>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-medium">{item.action === 'edit' ? `Change ${item.recordName}` : `Add ${item.recordName}`}</p>
+                <p className="font-medium">{review.summary.startsWith('Link ') ? review.summary : item.action === 'edit' ? `Change ${item.recordName}` : `Add ${item.recordName}`}</p>
                 {item.applied && <Badge variant="secondary">Already applied</Badge>}
               </div>
               {item.stale && (
@@ -258,41 +293,52 @@ export function AiDraftReviewCard({
                 <MeasurementDraftReview draftId={draft.id} payload={item.payload} />
               ) : (
                 <div className="space-y-2">
-                  {item.fields.map((field) => (
+                  {visibleFields(item.fields).map((field) => (
                     <div
                       key={field.key}
-                      className={`grid gap-2 rounded-md p-2 sm:grid-cols-[10rem_1fr_1fr] ${field.changed && item.action === 'edit' ? 'bg-amber-50 ring-1 ring-amber-200' : ''}`}
+                      className={`grid gap-2 rounded-md p-2 sm:grid-cols-[10rem_1fr] ${field.changed && item.action === 'edit' ? 'bg-amber-50 ring-1 ring-amber-200' : ''}`}
                       data-testid={`${testPrefix}-draft-change-${draft.id}-${index}-${field.key}`}
                     >
                       <Label className="flex items-center gap-1">
                         {field.changed && item.action === 'edit' && <span aria-label="Changed field" data-testid={`${testPrefix}-draft-star-${draft.id}-${field.key}`}>★</span>}
                         {field.label}
                       </Label>
-                      {item.action === 'edit' && (
-                        <div className="text-sm">
-                          <p className="text-xs text-muted-foreground">Before</p>
-                          <FieldValue field={field} side="before" />
-                        </div>
-                      )}
                       <div className="space-y-1">
-                        {item.action === 'edit' && <p className="text-xs text-muted-foreground">After</p>}
-                        {field.image ? <FieldValue field={{ ...field, after: fieldValue(index, field.key, field.after) }} side="after" /> : null}
-                        <Input
-                          value={fieldValue(index, field.key, field.after)}
-                          onChange={(event) => setEdits((current) => ({ ...current, [`${index}:${field.key}`]: event.target.value }))}
-                          data-testid={`${testPrefix}-draft-field-${draft.id}-${field.key}`}
-                        />
+                        {item.action === 'edit' && !field.image && (
+                          <p className="text-sm" data-testid={`${testPrefix}-draft-diff-${draft.id}-${index}-${field.key}`}>
+                            {changeText(field)}
+                          </p>
+                        )}
+                        {field.image ? (
+                          <div className="flex flex-wrap items-center gap-3">
+                            {item.action === 'edit' && imageSrc(field.before) ? (
+                              <div>
+                                <p className="text-xs text-muted-foreground">Current photo</p>
+                                <PhotoPreview value={field.before} alt={`${field.label} now`} />
+                              </div>
+                            ) : null}
+                            <div>
+                              {item.action === 'edit' && <p className="text-xs text-muted-foreground">New photo</p>}
+                              <FieldValue field={{ ...field, after: fieldValue(index, field.key, field.after) }} side="after" />
+                            </div>
+                          </div>
+                        ) : item.action === 'create' ? (
+                          <p className="text-sm">{displayValue(field.after)}</p>
+                        ) : null}
+                        {!field.image && (
+                          <Input
+                            value={fieldValue(index, field.key, field.after)}
+                            onChange={(event) => setEdits((current) => ({ ...current, [`${index}:${field.key}`]: event.target.value }))}
+                            data-testid={`${testPrefix}-draft-field-${draft.id}-${field.key}`}
+                          />
+                        )}
                       </div>
                     </div>
                   ))}
                   {item.unchangedCount > 0 && (
-                    <button
-                      type="button"
-                      className="text-xs text-muted-foreground underline"
-                      onClick={() => setShowUnchanged((current) => ({ ...current, [index]: !current[index] }))}
-                    >
-                      {showUnchanged[index] ? 'Hide unchanged fields' : `${item.unchangedCount} unchanged fields hidden`}
-                    </button>
+                    <p className="text-xs text-muted-foreground">
+                      {item.unchangedCount} unchanged fields hidden
+                    </p>
                   )}
                 </div>
               )}

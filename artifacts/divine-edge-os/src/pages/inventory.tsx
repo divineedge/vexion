@@ -61,6 +61,8 @@ import { KitForm } from '@/components/inventory/KitForm';
 import { serverErrorMessage } from '@/lib/serverError';
 import { ShrinkageReport } from '@/components/inventory/ShrinkageReport';
 import { InventoryReceiptsPanel } from '@/components/inventory/InventoryReceiptsPanel';
+import { InventoryPhotoThumb } from '@/components/inventory/InventoryPhotoThumb';
+import { InventoryPhotoField } from '@/components/inventory/InventoryPhotoField';
 
 function ItemLocationSection({ inventoryItemId }: { inventoryItemId: number }) {
   const { data: locationStock } = useGetInventoryItemByLocation(inventoryItemId, {
@@ -244,6 +246,8 @@ type ItemForm = {
   applicationRate: string;
   applicationRateUnit: string;
   applicationRateArea: string;
+  photoUrl: string | null;
+  photoPreview: string | null;
 };
 
 const EMPTY_FORM: ItemForm = {
@@ -254,6 +258,7 @@ const EMPTY_FORM: ItemForm = {
   linkQuantity: '', links: [], linkCostOverride: '',
   purchaseSize: '', purchaseUnit: 'gal', usageUnit: '', coverageAmount: '', coverageUnit: 'sqft',
   applicationRate: '', applicationRateUnit: 'oz', applicationRateArea: '1000',
+  photoUrl: null, photoPreview: null,
 };
 
 export default function InventoryPage() {
@@ -928,6 +933,8 @@ export default function InventoryPage() {
       applicationRate: (item as InventoryItem & { applicationRate?: number | null }).applicationRate != null ? String((item as InventoryItem & { applicationRate?: number | null }).applicationRate) : '',
       applicationRateUnit: (item as InventoryItem & { applicationRateUnit?: string | null }).applicationRateUnit ?? 'oz',
       applicationRateArea: (item as InventoryItem & { applicationRateArea?: number | null }).applicationRateArea != null ? String((item as InventoryItem & { applicationRateArea?: number | null }).applicationRateArea) : '1000',
+      photoUrl: (item as InventoryItem & { photoUrl?: string | null }).photoUrl ?? null,
+      photoPreview: null,
     });
     setDraftCategories([]);
     updateSellPreview(costVal, mPct);
@@ -980,6 +987,7 @@ export default function InventoryPage() {
       stockAlerts: form.stockAlerts,
       catalogKind: linked.value ? 'kit' as const : 'part' as const,
       linkedParts: linked.value,
+      photoUrl: form.photoUrl,
     };
 
     const syncSprayLink = async (itemId: number) => {
@@ -1543,6 +1551,11 @@ export default function InventoryPage() {
                     )}
                     <TableCell className="font-medium" title={item.name}>
                       <span className="inline-flex items-center gap-2">
+                        <InventoryPhotoThumb
+                          photoUrl={(item as InventoryItem & { photoUrl?: string | null }).photoUrl}
+                          alt=""
+                          testId={`inventory-photo-${item.id}`}
+                        />
                         {item.name}
                         {isInventoryKit(item) && <Badge variant="secondary" data-testid={`badge-kit-${item.id}`}>Kit</Badge>}
                       </span>
@@ -1619,6 +1632,12 @@ export default function InventoryPage() {
                   <div className="flex-1 min-w-0">
                     <SheetTitle title={selectedItem.name}>
                       <span className="inline-flex items-center gap-2">
+                        <InventoryPhotoThumb
+                          photoUrl={(selectedItem as InventoryItem & { photoUrl?: string | null }).photoUrl}
+                          alt={selectedItem.name}
+                          className="h-12 w-12 rounded border object-cover bg-muted"
+                          testId="inventory-photo-view"
+                        />
                         {selectedItem.name}
                         {isInventoryKit(selectedItem) && <Badge variant="secondary" data-testid="badge-kit">Kit</Badge>}
                       </span>
@@ -1881,6 +1900,13 @@ export default function InventoryPage() {
               <div className="space-y-1.5 col-span-2">
                 <label className="text-sm font-medium">SKU <span className="text-destructive">*</span></label>
                 <Input title="Unique stock-keeping unit identifier for this item" placeholder="BGV-1IN" className="font-mono" data-testid="input-inventory-sku" value={form.sku} onChange={e => setForm(f => ({ ...f, sku: e.target.value }))} />
+              </div>
+              <div className="col-span-2">
+                <InventoryPhotoField
+                  photoUrl={form.photoUrl}
+                  previewUrl={form.photoPreview}
+                  onChange={({ photoUrl, previewUrl }) => setForm(current => ({ ...current, photoUrl, photoPreview: previewUrl }))}
+                />
               </div>
               <div className="space-y-1.5">
                 <label className="text-sm font-medium">Type</label>

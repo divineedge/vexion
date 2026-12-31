@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { InvoiceInventoryPicker, type InvoiceInventoryHit } from '@/components/inventory/InvoiceInventoryPicker';
+import { InventoryPhotoField } from '@/components/inventory/InventoryPhotoField';
 
 type Named = { id: number; name: string };
 type LinePrefill = {
@@ -41,6 +42,8 @@ type FormState = {
   pricePerFoot: string;
   stockAlerts: boolean;
   availableForBlueprint: boolean;
+  photoUrl: string | null;
+  photoPreview: string | null;
 };
 
 function skuHint(value: string): string {
@@ -88,6 +91,8 @@ function emptyForm(line: LinePrefill): FormState {
     pricePerFoot: '',
     stockAlerts: true,
     availableForBlueprint: false,
+    photoUrl: null,
+    photoPreview: null,
   };
 }
 
@@ -194,6 +199,7 @@ export function InvoiceInventoryCreateDialog({
             pricePerFoot: form.pricePerFoot === '' ? undefined : Number(form.pricePerFoot),
             stockAlerts: form.stockAlerts,
             availableForBlueprint: form.availableForBlueprint,
+            photoUrl: form.photoUrl,
           }),
         },
       );
@@ -245,6 +251,14 @@ export function InvoiceInventoryCreateDialog({
             <div className="grid grid-cols-2 gap-2">
               <label className="text-sm col-span-2">Name<Input data-testid="invoice-create-name" value={form.name} onChange={event => set({ name: event.target.value })} /></label>
               <label className="text-sm col-span-2">SKU<Input data-testid="invoice-create-sku" value={form.sku} onChange={event => set({ sku: event.target.value })} /></label>
+              <div className="col-span-2">
+                <InventoryPhotoField
+                  photoUrl={form.photoUrl}
+                  previewUrl={form.photoPreview}
+                  testId="invoice-create-photo"
+                  onChange={({ photoUrl, previewUrl }) => set({ photoUrl, photoPreview: previewUrl })}
+                />
+              </div>
               <label className="text-sm">Type
                 <select className="mt-1 w-full rounded border p-2" data-testid="invoice-create-type" value={form.typeId} onChange={event => set({ typeId: event.target.value, typeName: '' })}>
                   <option value="">No type</option>

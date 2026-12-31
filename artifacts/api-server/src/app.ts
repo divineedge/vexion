@@ -54,6 +54,7 @@ app.options('/{*path}', apiCors);
 // verification can compare against the exact bytes the provider signed.
 app.use(
   express.json({
+    limit: "8mb",
     verify: (req: express.Request & { rawBody?: Buffer }, _res, buf) => {
       req.rawBody = buf;
     },

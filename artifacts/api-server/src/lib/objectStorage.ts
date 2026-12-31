@@ -193,6 +193,21 @@ export class ObjectStorageService {
     });
     return `/objects/${key}`;
   }
+  /** Store image bytes in the same private object area staff uploads use. */
+  async savePrivateImage(bytes: Buffer, mimeType: string): Promise<string> {
+    const key = `uploads/${randomUUID()}`;
+    if (localObjectRoot()) {
+      writeLocalObject(`/objects/${key}`, bytes, mimeType);
+      return `/objects/${key}`;
+    }
+    const { bucketName, objectName } = parseObjectPath(`${this.getPrivateObjectDir()}/${key}`);
+    await objectStorageClient.bucket(bucketName).file(objectName).save(bytes, {
+      resumable: false,
+      metadata: { contentType: mimeType, cacheControl: "private, no-store" },
+    });
+    return `/objects/${key}`;
+  }
+
   async saveHrDocument(bytes:Buffer,mimeType:string):Promise<string>{
     const key=`hr-documents/${randomUUID()}`;
     const {bucketName,objectName}=parseObjectPath(`${this.getPrivateObjectDir()}/${key}`);

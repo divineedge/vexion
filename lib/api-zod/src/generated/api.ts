@@ -5710,6 +5710,7 @@ export const ListInventoryItemsResponseItem = zod.object({
   "supplierId": zod.int().nullish().describe('FK to inventory_suppliers. Null if no supplier assigned.'),
   "supplierName": zod.string().nullish().describe('Denormalized supplier name for display convenience.'),
   "stockItemId": zod.int().nullish().describe('Item that owns the on-hand quantity. Null when this row keeps its own stock. Copies share that pile.'),
+  "photoUrl": zod.string().nullish().describe('Object-storage path for the item photo. Null when the item has no photo.'),
   "createdAt": zod.string()
 })
 export const ListInventoryItemsResponse = zod.array(ListInventoryItemsResponseItem)
@@ -5755,7 +5756,8 @@ export const CreateInventoryItemBody = zod.object({
 })]).optional().describe('Parts this item uses, at a ratio. Sending components stores the row as a kit. Null leaves a new part unlinked.'),
   "lengthReceived": zod.number().nullish().describe('Feet of pipe received with this stock. Null clears it.'),
   "pricePerFoot": zod.number().nullish().describe('Per-foot sell price. Null clears it. When set, sales use this price.'),
-  "vendorId": zod.int().nullish().describe('Existing vendor to store as this part\'s supplier. Null clears it.')
+  "vendorId": zod.int().nullish().describe('Existing vendor to store as this part\'s supplier. Null clears it.'),
+  "photoUrl": zod.string().nullish().describe('Uploaded object path, https image URL, or data URL for a PNG, JPEG, or WebP photo up to 5 MB. Null leaves a new part without a photo.')
 })
 
 export const createInventoryItemResponseReorderPointMin = 0;
@@ -5806,6 +5808,7 @@ export const CreateInventoryItemResponse = zod.object({
   "supplierId": zod.int().nullish().describe('FK to inventory_suppliers. Null if no supplier assigned.'),
   "supplierName": zod.string().nullish().describe('Denormalized supplier name for display convenience.'),
   "stockItemId": zod.int().nullish().describe('Item that owns the on-hand quantity. Null when this row keeps its own stock. Copies share that pile.'),
+  "photoUrl": zod.string().nullish().describe('Object-storage path for the item photo. Null when the item has no photo.'),
   "createdAt": zod.string()
 })
 
@@ -5872,6 +5875,7 @@ export const DuplicateInventoryItemsResponse = zod.object({
   "supplierId": zod.int().nullish().describe('FK to inventory_suppliers. Null if no supplier assigned.'),
   "supplierName": zod.string().nullish().describe('Denormalized supplier name for display convenience.'),
   "stockItemId": zod.int().nullish().describe('Item that owns the on-hand quantity. Null when this row keeps its own stock. Copies share that pile.'),
+  "photoUrl": zod.string().nullish().describe('Object-storage path for the item photo. Null when the item has no photo.'),
   "createdAt": zod.string()
 }))
 })
@@ -6104,6 +6108,7 @@ export const GetInventoryItemResponse = zod.object({
   "supplierId": zod.int().nullish().describe('FK to inventory_suppliers. Null if no supplier assigned.'),
   "supplierName": zod.string().nullish().describe('Denormalized supplier name for display convenience.'),
   "stockItemId": zod.int().nullish().describe('Item that owns the on-hand quantity. Null when this row keeps its own stock. Copies share that pile.'),
+  "photoUrl": zod.string().nullish().describe('Object-storage path for the item photo. Null when the item has no photo.'),
   "createdAt": zod.string()
 })
 
@@ -6151,7 +6156,8 @@ export const UpdateInventoryItemBody = zod.object({
 })]).optional().describe('Parts this item uses, at a ratio. Sending components stores the row as a kit. Null clears the link and stores a part.'),
   "lengthReceived": zod.number().nullish().describe('Feet of pipe received with this stock. Null clears it.'),
   "pricePerFoot": zod.number().nullish().describe('Per-foot sell price. Null clears it. When set, sales use this price.'),
-  "vendorId": zod.int().nullish().describe('Existing vendor to store as this part\'s supplier. Null clears it.')
+  "vendorId": zod.int().nullish().describe('Existing vendor to store as this part\'s supplier. Null clears it.'),
+  "photoUrl": zod.string().nullish().describe('Uploaded object path, https image URL, or data URL for a PNG, JPEG, or WebP photo up to 5 MB. Null removes the photo.')
 })
 
 export const updateInventoryItemResponseReorderPointMin = 0;
@@ -6202,6 +6208,7 @@ export const UpdateInventoryItemResponse = zod.object({
   "supplierId": zod.int().nullish().describe('FK to inventory_suppliers. Null if no supplier assigned.'),
   "supplierName": zod.string().nullish().describe('Denormalized supplier name for display convenience.'),
   "stockItemId": zod.int().nullish().describe('Item that owns the on-hand quantity. Null when this row keeps its own stock. Copies share that pile.'),
+  "photoUrl": zod.string().nullish().describe('Object-storage path for the item photo. Null when the item has no photo.'),
   "createdAt": zod.string()
 })
 
@@ -6276,6 +6283,7 @@ export const AdjustInventoryStockResponse = zod.object({
   "supplierId": zod.int().nullish().describe('FK to inventory_suppliers. Null if no supplier assigned.'),
   "supplierName": zod.string().nullish().describe('Denormalized supplier name for display convenience.'),
   "stockItemId": zod.int().nullish().describe('Item that owns the on-hand quantity. Null when this row keeps its own stock. Copies share that pile.'),
+  "photoUrl": zod.string().nullish().describe('Object-storage path for the item photo. Null when the item has no photo.'),
   "createdAt": zod.string()
 })
 

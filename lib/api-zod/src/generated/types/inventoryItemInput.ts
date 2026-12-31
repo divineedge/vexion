@@ -72,4 +72,9 @@ export interface InventoryItemInput {
      * @nullable
      */
   vendorId?: number | null;
+  /**
+     * Uploaded object path, https image URL, or data URL for a PNG, JPEG, or WebP photo up to 5 MB. Null leaves a new part without a photo.
+     * @nullable
+     */
+  photoUrl?: string | null;
 }

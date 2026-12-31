@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { db } from "@workspace/db";
 import { isMissingColumnError } from "./settingsFallback";
 import { coverageOfficeFields } from "./inventoryCoverageAi";
+import { bindInventoryPhoto, resolveInventoryPhoto } from "./inventoryPhoto";
 import { parseReorderPoint } from "./reorderPoint";
 import { priceWithMarkup } from "./pipeStock";
 
@@ -345,23 +346,35 @@ export async function createInventoryPartFromInvoiceLine(
   const stockAlerts = overrides.stockAlerts === false || overrides.stockAlerts === "false" ? false : true;
   const availableForBlueprint = overrides.availableForBlueprint === true || overrides.availableForBlueprint === "true";
   const usageUnit = coverage.fields.usageUnit ?? unit;
+  const photo = await resolveInventoryPhoto(companyId, overrides);
+  if (!photo.ok) throw new InventoryReceiptError(photo.status, photo.error);
+  const photoUrl = photo.changed ? photo.photoUrl : null;
   const created = await db.execute(sql`
     INSERT INTO inventory_items (
       tenant_id, name, sku, description, category, material, schedule_rating, type_id, size_id, vendor_id,
       unit_price, marked_up_price, markup_pct, quantity, reorder_point, unit, usage_unit,
       purchase_size, purchase_unit, coverage_amount, coverage_unit,
       application_rate, application_rate_unit, application_rate_area, application_rate_area_unit,
-      stock_alerts, available_for_blueprint, commission_pct, length_received, price_per_foot
+      stock_alerts, available_for_blueprint, commission_pct, length_received, price_per_foot, photo_url
     ) VALUES (
       ${companyId}, ${name}, ${sku}, ${description}, ${category}, ${material}, ${scheduleRating}, ${grouping.typeId}, ${grouping.sizeId}, ${vendorId},
       ${unitCost}, ${sellPrice}, ${markup}, ${0}, ${reorderPoint}, ${usageUnit}, ${coverage.fields.usageUnit},
       ${coverage.fields.purchaseSize}, ${coverage.fields.purchaseUnit}, ${coverage.fields.coverageAmount}, ${coverage.fields.coverageUnit},
       ${coverage.fields.applicationRate}, ${coverage.fields.applicationRateUnit}, ${coverage.fields.applicationRateArea}, ${coverage.fields.applicationRateAreaUnit},
-      ${stockAlerts}, ${availableForBlueprint}, ${commission}, ${lengthReceived}, ${pricePerFoot}
+      ${stockAlerts}, ${availableForBlueprint}, ${commission}, ${lengthReceived}, ${pricePerFoot}, ${photoUrl}
     )
     RETURNING id, name, sku, quantity, unit, unit_price AS "unitPrice", category, material, schedule_rating AS "scheduleRating", type_id AS "typeId", size_id AS "sizeId"
   `);
   const item = created.rows[0] as Record<string, unknown>;
+  if (photo.changed && photo.photoUrl) {
+    await bindInventoryPhoto({
+      tenantId: companyId,
+      itemId: Number(item.id),
+      photoUrl: photo.photoUrl,
+      mimeType: photo.mimeType,
+      sizeBytes: photo.sizeBytes,
+    });
+  }
   await persistLineLink(companyId, invoiceId, lineId, Number(item.id), invoice.rows[0].vendorConfirmed === true);
   return {
     invoiceId,

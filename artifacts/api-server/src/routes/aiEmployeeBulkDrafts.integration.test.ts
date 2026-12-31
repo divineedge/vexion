@@ -1,4 +1,7 @@
 import { randomBytes } from "node:crypto";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import express from "express";
 import request from "supertest";
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -24,6 +27,8 @@ import { listPendingDraftRows, groupPendingDraftAlerts } from "../lib/aiDraftAle
 import aiRouter from "./aiEmployees";
 import apiRouter from "./aiEmployeeApi";
 import hubRouter from "./aiEmployeeHub";
+
+process.env.LOCAL_OBJECT_DIR ??= mkdtempSync(join(tmpdir(), "bulk-draft-photos-"));
 
 const RUN = !!process.env.DATABASE_URL;
 
@@ -124,7 +129,7 @@ describe.skipIf(!RUN)("AI employee bulk drafts", () => {
       area: "inventory",
       mode: "edit",
       changes: [
-        { name: "Male Adapter", sku: `MA-${suffix}`, category: "Irrigation", photoUrl: "https://cdn.example.com/ma.jpg", taxInclusiveUnitCost: 4.5 },
+        { name: "Male Adapter", sku: `MA-${suffix}`, category: "Irrigation", photoUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", taxInclusiveUnitCost: 4.5 },
         { name: "Female Adapter", sku: `FA-${suffix}`, category: "Irrigation" },
       ],
     });
@@ -141,6 +146,7 @@ describe.skipIf(!RUN)("AI employee bulk drafts", () => {
     expect(bulkDraft.review.items[0].recordName).toBe("Male Adapter");
     expect(bulkDraft.review.items[0].fields.some((field: { key: string; image?: boolean }) => field.key === "photoUrl" && field.image)).toBe(true);
     expect(JSON.stringify(bulkDraft.payload)).toContain("photoUrl");
+    expect(String(bulkDraft.payload.changes[0].payload.photoUrl)).toMatch(/^\/objects\//);
 
     const alerts = groupPendingDraftAlerts(await listPendingDraftRows(tenant));
     expect(alerts?.draftCount).toBe(2);
@@ -177,8 +183,9 @@ describe.skipIf(!RUN)("AI employee bulk drafts", () => {
 
     const approved = await request(app).post(`/ai-employee-drafts/${bulkId}/convert`);
     expect(approved.status, JSON.stringify(approved.body)).toBe(200);
-    const added = await db.execute(sql`SELECT name FROM inventory_items WHERE tenant_id = ${tenant} AND sku IN (${`MA-${suffix}`}, ${`FA-${suffix}`})`);
+    const added = await db.execute(sql`SELECT name, photo_url FROM inventory_items WHERE tenant_id = ${tenant} AND sku IN (${`MA-${suffix}`}, ${`FA-${suffix}`})`);
     expect(added.rows).toHaveLength(2);
+    expect(added.rows.find((row: { name: string; photo_url: string | null }) => row.name === "Male Adapter")?.photo_url).toMatch(/^\/objects\//);
     expect((await request(app).post(`/ai-employee-drafts/${bulkId}/convert`)).status).toBe(409);
 
     const noDollars = await request(app).post("/ai-employees").send({ name: "No Dollars" });

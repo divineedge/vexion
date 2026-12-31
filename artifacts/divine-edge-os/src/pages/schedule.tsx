@@ -7,6 +7,7 @@ import { collapsedJobPartsLine, type UsedPartCost } from '@/lib/jobPartsInvoice'
 import { PartsInvoiceLine } from '@/components/documents/PartsInvoiceLine';
 import { serverErrorMessage } from '@/lib/serverError';
 import { CapacityOverrideDialog, isCapacityConflict, capacityConflictMessage, capacityConflictWarnings } from '@/components/schedule/CapacityOverrideDialog';
+import { RequiredCardDialog, isRequiredCardError } from '@/components/schedule/RequiredCardDialog';
 import { RescheduleFeeDialog, defaultRescheduleFee, moveToDay, apiErrorMessage, type RescheduleFeeChoice } from '@/components/schedule/RescheduleFeeDialog';
 import { useLocation, useSearch, Link } from 'wouter';
 import {
@@ -1011,14 +1012,17 @@ export default function SchedulePage() {
   };
 
   const [noCardJobWarning, setNoCardJobWarning] = useState(false);
+  const [requiredCardPrompt, setRequiredCardPrompt] = useState<{ customerId: number; customerName: string } | null>(null);
   const pendingJobDraft = React.useRef<NewJobForm | null>(null);
   // Schedule Anyway is the acknowledgment. Capacity retries reuse it. Create Job starts over.
   const scheduleAcknowledgesNoCard = React.useRef(false);
+  const scheduleBypassesCard = React.useRef(false);
 
   const doCreateJob = (capacityOverrideReason?: string, correctedDuration?: number) => {
     const draft = capacityOverrideReason || correctedDuration !== undefined ? pendingJobDraft.current ?? newJob : newJob;
     pendingJobDraft.current = { ...draft };
     const acknowledgeNoCard = scheduleAcknowledgesNoCard.current;
+    const bypassCardRequirement = scheduleBypassesCard.current;
     const scheduledDate = new Date(draft.scheduledAt);
     if (!Number.isFinite(scheduledDate.getTime())) { toast.error('Choose a valid date and time for this job.'); return; }
     const durationMins = correctedDuration ?? (draft.estimatedDuration
@@ -1049,12 +1053,15 @@ export default function SchedulePage() {
         ...(draft.offSeasonEnabled ? { offSeasonStart: draft.offSeasonStart, offSeasonEnd: draft.offSeasonEnd } : {}),
         ...(capacityOverrideReason ? { capacityOverrideReason } : {}),
         ...(acknowledgeNoCard ? { acknowledgeNoCard: true } : {}),
+        ...(bypassCardRequirement ? { bypassCardRequirement: true } : {}),
       } as any,
     }, {
       onSuccess: (created) => {
         pendingJobDraft.current = null;
         scheduleAcknowledgesNoCard.current = false;
-        if (acknowledgeNoCard) qc.invalidateQueries({ queryKey: getListCustomersQueryKey() });
+        scheduleBypassesCard.current = false;
+        setRequiredCardPrompt(null);
+        if (acknowledgeNoCard || bypassCardRequirement) qc.invalidateQueries({ queryKey: getListCustomersQueryKey() });
         setCapConflict(null); setCapError(null);
         const placedOnHold = !!(created as { paymentHoldUntil?: string | null }).paymentHoldUntil;
         toast.success(recurrenceRule ? 'Recurring job series created' : placedOnHold ? 'Job placed on a payment hold' : 'Job created');
@@ -1073,20 +1080,51 @@ export default function SchedulePage() {
         }
         const message = serverErrorMessage(err, 'Failed to create job');
         if (/required prior to scheduling/i.test(message)) setDepositScheduleBlock(message);
+        else if (isRequiredCardError(message) && draft.customerId) {
+          const cust = (customers?.items ?? []).find(c => String(c.id) === String(draft.customerId));
+          setRequiredCardPrompt({ customerId: Number(draft.customerId), customerName: cust?.name ?? 'This customer' });
+        }
         else toast.error(message);
       },
     });
   };
 
-  const handleCreateJob = () => {
+  const customerHasValidCard = (cust: { hasPaymentMethod?: boolean; paymentMethodType?: string | null; cardExpiresAt?: string | null } | undefined) => {
+    if (!cust?.hasPaymentMethod) return false;
+    if (cust.paymentMethodType === 'us_bank_account') return false;
+    if (cust.cardExpiresAt && cust.cardExpiresAt < new Date().toISOString().slice(0, 10)) return false;
+    return true;
+  };
+
+  const requiredCardBlocksSchedule = async (customerId: string, serviceId: string) => {
+    if (!canManageOffice) return false;
+    try {
+      const [company, customerPolicy, servicePolicy] = await Promise.all([
+        customFetch<{ policy: { requireCard: boolean | null } }>('/api/billing/payment-policy/company/0'),
+        customFetch<{ policy: { requireCard: boolean | null } }>(`/api/billing/payment-policy/customer/${customerId}`),
+        serviceId ? customFetch<{ policy: { requireCard: boolean | null } }>(`/api/billing/payment-policy/service/${serviceId}`) : Promise.resolve(null),
+      ]);
+      return company.policy.requireCard === true
+        || (customerPolicy.policy.requireCard ?? servicePolicy?.policy.requireCard ?? false);
+    } catch {
+      return false;
+    }
+  };
+
+  const handleCreateJob = async () => {
     if (!newJob.title || !newJob.scheduledAt) {
       toast.error('Title and scheduled date are required');
       return;
     }
     scheduleAcknowledgesNoCard.current = false;
-    // Soft gate: warn if customer has no card on file (unless alert is silenced)
+    scheduleBypassesCard.current = false;
     if (newJob.customerId) {
       const cust = (customers?.items ?? []).find(c => String(c.id) === String(newJob.customerId));
+      if (cust && !(cust as any).cardRequirementBypassed && !customerHasValidCard(cust as any) && await requiredCardBlocksSchedule(String(newJob.customerId), newJob.serviceId)) {
+        setRequiredCardPrompt({ customerId: Number(newJob.customerId), customerName: cust.name ?? 'This customer' });
+        return;
+      }
+      // Soft gate: warn if customer has no card on file (unless alert is silenced)
       if (cust && !(cust as any).hasPaymentMethod && !(cust as any).noCardAlertSilenced) {
         setNoCardJobWarning(true);
         return;
@@ -1159,6 +1197,19 @@ export default function SchedulePage() {
           </div>
         </DialogContent>
       </Dialog>
+      <RequiredCardDialog
+        open={!!requiredCardPrompt}
+        customerId={requiredCardPrompt?.customerId ?? null}
+        customerName={requiredCardPrompt?.customerName ?? 'This customer'}
+        canBypass={canManageOffice}
+        pending={createJob.isPending}
+        onCancel={() => setRequiredCardPrompt(null)}
+        onBypass={() => {
+          scheduleBypassesCard.current = true;
+          setRequiredCardPrompt(null);
+          doCreateJob();
+        }}
+      />
       {/* No-card warning */}
       <Dialog open={noCardJobWarning} onOpenChange={open => { if (!open) setNoCardJobWarning(false); }}>
         <DialogContent>

@@ -14,6 +14,8 @@ import type { SupplyItem } from './supplyItem';
 
 export interface JobUpdate {
   capacityOverrideReason?: string;
+  /** Admin-only scheduling waiver of the saved credit card requirement when putting a job on the calendar. */
+  bypassCardRequirement?: boolean;
   chargeRescheduleFee?: boolean;
   /** @minimum 0 */
   rescheduleFeeAmount?: number;

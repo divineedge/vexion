@@ -18,7 +18,7 @@ const NOTES: AreaNotes[] = [
       "notes", "tags", "customFieldValues",
       "smsOptOut", "emailOptOut", "receiveTexts", "receiveEmails",
       "preferredInvoiceDelivery", "preferredEstimateDelivery", "preferredContactMethod",
-      "autoInvoiceOnCompletion", "requirePrepayment", "paymentTermsDays", "paymentTerms", "noCardAlertSilenced", "cardOnFile",
+      "autoInvoiceOnCompletion", "requirePrepayment", "paymentTermsDays", "paymentTerms", "noCardAlertSilenced", "cardRequirementBypassed", "cardOnFile",
       "prepaid", "servicePlanStatus", "servicePlanName", "servicePlanStart", "servicePlanEnd",
       "engagement", "recordKind", "acquiredFromCampaignId", "acquiredByEmployeeId", "doorHangerVisitId",
       "quoteLinkId", "quoteLinkChannel", "quoteLinkName", "archivedAt", "hiddenAt",

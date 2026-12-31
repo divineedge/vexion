@@ -3644,6 +3644,7 @@ export const createJobBodyOffSeasonEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
 export const CreateJobBody = zod.object({
   "capacityOverrideReason": zod.string().optional(),
   "acknowledgeNoCard": zod.boolean().optional().describe('Schedule dialog acknowledgment that no card is on file. Records customers.no_card_alert_silenced when the customer has no saved payment method. Does not waive a bank account, an expired card, or deposit rules.'),
+  "bypassCardRequirement": zod.boolean().optional().describe('Admin-only scheduling waiver of the saved credit card requirement. Records customers.card_requirement_bypassed. Ignored for pending and waitlist inserts. Does not waive deposit or prepayment rules.'),
   "title": zod.string(),
   "description": zod.string().optional(),
   "status": zod.enum(['scheduled', 'in_progress', 'completed', 'cancelled', 'on_hold', 'waitlist']).optional(),
@@ -3968,6 +3969,7 @@ export const updateJobBodyOffSeasonEndRegExp = new RegExp('^\\d{2}-\\d{2}$');
 
 export const UpdateJobBody = zod.object({
   "capacityOverrideReason": zod.string().optional(),
+  "bypassCardRequirement": zod.boolean().optional().describe('Admin-only scheduling waiver of the saved credit card requirement when putting a job on the calendar.'),
   "chargeRescheduleFee": zod.boolean().optional(),
   "rescheduleFeeAmount": zod.number().min(updateJobBodyRescheduleFeeAmountMin).optional(),
   "title": zod.string().optional(),

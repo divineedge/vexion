@@ -14026,6 +14026,9 @@ components:
         acknowledgeNoCard:
           type: boolean
           description: "Schedule dialog acknowledgment that no card is on file. Records customers.no_card_alert_silenced when the customer has no saved payment method. Does not waive a bank account, an expired card, or deposit rules."
+        bypassCardRequirement:
+          type: boolean
+          description: "Admin-only scheduling waiver of the saved credit card requirement. Records customers.card_requirement_bypassed. Ignored for pending and waitlist inserts. Does not waive deposit or prepayment rules."
         title:
           type: string
         description:
@@ -14100,6 +14103,9 @@ components:
       type: object
       properties:
         capacityOverrideReason: { type: string }
+        bypassCardRequirement:
+          type: boolean
+          description: "Admin-only scheduling waiver of the saved credit card requirement when putting a job on the calendar."
         chargeRescheduleFee:
           type: boolean
         rescheduleFeeAmount:

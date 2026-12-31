@@ -318,6 +318,7 @@ function assembleAiCustomer(
     requirePrepayment: customer.requirePrepayment === true,
     paymentTermsDays: customer.paymentTermsDays ?? 7,
     noCardAlertSilenced: customer.noCardAlertSilenced === true,
+    cardRequirementBypassed: customer.cardRequirementBypassed === true,
     cardOnFile: Boolean(customer.stripeDefaultPaymentMethodId),
     engagement: customer.engagement,
     recordKind: customer.recordKind,

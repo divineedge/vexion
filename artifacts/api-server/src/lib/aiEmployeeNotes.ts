@@ -66,7 +66,7 @@ const NOTES: AreaNotes[] = [
     view: ["id", "name", "channel", "subject", "body", "category", "templateKind", "createdAt", "updatedAt"],
     create: ["name", "channel", "subject", "body", "category", "templateKind"],
     edit: [],
-    notes: "Broadcast templates are edited on Marketing, Broadcast. Communication templates are edited on Settings, Message Templates. channel is email or sms. Email needs subject. category makes a communication template: quick_reply, appointment_reminder, delay_notice, pre_service, or follow_up. Create stays a draft until an employee approves it. The bot can create a template. Staff edit a saved template in the office app.",
+    notes: "Broadcast and communication templates are edited on Growth, Templates. Staff can edit, duplicate, and test a saved template there. channel is email or sms. Email needs subject. category makes a communication template: quick_reply, appointment_reminder, delay_notice, pre_service, or follow_up. Create stays a draft until an employee approves it. The bot can create a template. Staff edit a saved template in the office app.",
   },
   {
     area: "broadcast",

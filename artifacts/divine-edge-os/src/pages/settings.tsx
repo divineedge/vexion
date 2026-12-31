@@ -24,7 +24,6 @@ import type { PaymentReminderRule } from '@workspace/api-client-react';
 import { Repeat as RepeatIcon, ClipboardList, Search } from 'lucide-react';
 import { format } from 'date-fns';
 import PlanTemplatesSettings from '@/components/settings/PlanTemplatesSettings';
-import { CommunicationTemplateManager } from '@/components/communications/TemplateMessaging';
 import RolePermissionsSettings from '@/components/settings/RolePermissionsSettings';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
@@ -675,7 +674,7 @@ export default function SettingsPage() {
           <TabsTrigger value="skip-reasons"><SkipForward className="w-4 h-4 mr-2" />Skip Reasons</TabsTrigger>
           <p className="w-full text-[11px] font-semibold uppercase tracking-wide text-muted-foreground px-2 pt-3 first:pt-1">Messaging</p>
           <TabsTrigger value="communications"><MessageSquare className="w-4 h-4 mr-2" />Email & SMS</TabsTrigger>
-          <TabsTrigger value="notification-templates"><MessageSquare className="w-4 h-4 mr-2" />Message Templates</TabsTrigger>
+          <TabsTrigger value="notification-templates"><MessageSquare className="w-4 h-4 mr-2" />Notification Templates</TabsTrigger>
           <p className="w-full text-[11px] font-semibold uppercase tracking-wide text-muted-foreground px-2 pt-3 first:pt-1">Integrations & developer</p>
           <TabsTrigger value="payments"><CreditCard className="w-4 h-4 mr-2" />Payments & Integrations</TabsTrigger>
           {canManageOffice && <TabsTrigger value="api-access"><Zap className="w-4 h-4 mr-2" />API & AI Access</TabsTrigger>}
@@ -2871,7 +2870,17 @@ export default function SettingsPage() {
 
         {/* ── Notification Templates ── */}
         <TabsContent value="notification-templates" className="space-y-6 focus-visible:outline-none">
-          <CommunicationTemplateManager />
+          <Card>
+            <CardHeader>
+              <CardTitle>Message templates</CardTitle>
+              <CardDescription>
+                Broadcast and communication SMS and email templates live on Growth → Templates. You can edit, duplicate, and run a test there.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <button type="button" className="text-sm font-medium text-primary underline" data-testid="link-growth-templates" onClick={() => setLocation('/growth?tab=templates')}>Open Growth templates</button>
+            </CardContent>
+          </Card>
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2"><MessageSquare className="w-5 h-5" /> Notification Templates</CardTitle>

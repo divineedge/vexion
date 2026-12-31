@@ -40,6 +40,7 @@ import { authorizeSavedCard } from "../lib/cardAuthorization";
 import { sendSms, type SmsProviderConfig } from "../lib/smsProvider";
 import { storedPhone, storedPhoneOrNull } from "@workspace/phone-format";
 import { phoneColumnContainsDigits } from "../lib/phoneMatch";
+import { customerLinkedPropertySearch } from "../lib/directoryCrossSearch";
 import { type EmailProviderConfig } from "../lib/emailProvider";
 import { CustomerDeleteBlocked, CustomerDeleteSchemaError, permanentlyDeleteCustomer } from "../lib/customerPermanentDelete";
 import { logger } from "../lib/logger";
@@ -422,7 +423,15 @@ const customersImportExportConfig: ImportExportEntityConfig = {
     const baseWhere = requestedKind
       ? and(eq(customersTable.tenantId, tenantId), eq(customersTable.recordKind, requestedKind))
       : eq(customersTable.tenantId, tenantId);
-    const where = query.q ? and(baseWhere, ilike(customersTable.name, `%${query.q}%`)) : baseWhere;
+    const where = query.q
+      ? and(baseWhere, or(
+          ilike(customersTable.name, `%${query.q}%`),
+          ilike(customersTable.company, `%${query.q}%`),
+          ilike(customersTable.email, `%${query.q}%`),
+          ilike(customersTable.phone, `%${query.q}%`),
+          customerLinkedPropertySearch(tenantId, query.q),
+        ))
+      : baseWhere;
     const rows = await db.select().from(customersTable).where(where).orderBy(customersTable.createdAt);
     const referrerIds = rows.map((customer) => customer.referringCustomerId).filter((value): value is number => value !== null);
     const referrers = referrerIds.length > 0
@@ -878,6 +887,7 @@ async function readCustomerListRows(req: Request, tenantId: number, applyHiddenF
         ilike(customersTable.secondaryPhone, needle),
         phoneColumnContainsDigits(customersTable.phone, q),
         phoneColumnContainsDigits(customersTable.secondaryPhone, q),
+        customerLinkedPropertySearch(tenantId, q),
         sql`exists (
           select 1 from customer_contacts
           where customer_contacts.customer_id = ${customersTable.id}

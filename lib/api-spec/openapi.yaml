@@ -870,7 +870,7 @@ paths:
           in: query
           schema:
             type: string
-          description: Search query
+          description: Search by name, company, email, phone, or a linked property address
         - name: page
           in: query
           schema:
@@ -1104,6 +1104,7 @@ paths:
           in: query
           schema:
             type: string
+          description: Search by property address, nickname, or the linked customer or lead name
         - name: includeArchived
           in: query
           schema:

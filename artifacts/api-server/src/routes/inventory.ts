@@ -1,11 +1,10 @@
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
 import { db, inventoryItemsTable, inventoryPartSizesTable, inventoryPartTypesTable, inventorySuppliersTable, tenantsTable, vendorsTable } from "@workspace/db";
-import { displayInventoryUnit } from "../lib/chemicalInventory";
-import { presentCoverage } from "../lib/inventoryCoverage";
+import { formatInventoryItem } from "../lib/inventoryPresent";
 import { coverageOfficeFields, estimateForProperty } from "../lib/inventoryCoverageAi";
 import { parseCatalogKind, parseLinkedPartsBody, resolveCatalogKind } from "../lib/inventoryKits";
 import { ensureInventoryKitIdentity } from "../lib/inventoryKitSchema";
-import { linkedPartsByParent, readKitRatio, saveLinkedPartsFromBody, writeLinkedParts, type LinkedPartsView } from "../lib/inventoryKitStore";
+import { linkedPartsByParent, readKitRatio, saveLinkedPartsFromBody, writeLinkedParts } from "../lib/inventoryKitStore";
 import { consumeInventoryUnits } from "../lib/inventoryCosting";
 import { lowStockItems, parseReorderPoint, readStockAlerts, stockNeedsReorder } from "../lib/reorderPoint";
 import { parseStockDelta } from "../lib/stockQuantity";

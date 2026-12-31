@@ -31,15 +31,14 @@ import { eq, and, or, ilike, sql, desc, isNull, isNotNull, ne, inArray } from "d
 import { customerColumnsWithoutHidden, isHiddenColumnMissing } from "../lib/customerVisibility";
 import { getTenantId, getUserId } from "../lib/tenantHelper";
 import { syncCustomerToMailchimp } from "../lib/mailchimpSync";
-import { isAdminRole, isOwnerRole } from "../lib/roles";
-import { clearCopiedSecondaryPhones, previewCopiedSecondaryPhones } from "../lib/customerSecondaryPhoneRepair";
+import { isAdminRole } from "../lib/roles";
 import { customerAdSourceError } from "./ads";
 import { customerPreferenceUpdates } from "../lib/deliveryFee";
 import { applyReviewUpdates, presentCustomerReviews } from "../lib/customerReviews";
 import { getStripeClient } from "../lib/stripe";
 import { authorizeSavedCard } from "../lib/cardAuthorization";
 import { sendSms, type SmsProviderConfig } from "../lib/smsProvider";
-import { sendEmail, type EmailProviderConfig } from "../lib/emailProvider";
+import { type EmailProviderConfig } from "../lib/emailProvider";
 import { CustomerDeleteBlocked, CustomerDeleteSchemaError, permanentlyDeleteCustomer } from "../lib/customerPermanentDelete";
 import { logger } from "../lib/logger";
 import { customerPortalLoginUrlFromBase } from "../lib/publicPortalUrl";
@@ -612,26 +611,6 @@ router.post("/customers/import/preview", importUpload.single("file"), async (req
 
 router.post("/customers/import/commit", importUpload.single("file"), async (req, res): Promise<void> => {
   await handleImportCommit(req, res, getTenantId(req), customersImportExportConfig);
-});
-
-async function requireOwner(req: Request, res: import("express").Response): Promise<boolean> {
-  const tenantId = getTenantId(req);
-  const userId = getUserId(req);
-  if (!(await isOwnerRole(tenantId, userId))) {
-    res.status(403).json({ error: "Only the company owner can correct imported secondary phone numbers" });
-    return false;
-  }
-  return true;
-}
-
-router.get("/customers/secondary-phone-repair", async (req, res): Promise<void> => {
-  if (!(await requireOwner(req, res))) return;
-  res.json(await previewCopiedSecondaryPhones(getTenantId(req)));
-});
-
-router.post("/customers/secondary-phone-repair", async (req, res): Promise<void> => {
-  if (!(await requireOwner(req, res))) return;
-  res.json(await clearCopiedSecondaryPhones(getTenantId(req)));
 });
 
 type PaymentStanding = {
@@ -1933,7 +1912,8 @@ router.post("/customers/:id/send-expiry-reminder", async (req, res): Promise<voi
       fromAddress: tenant?.businessEmail ?? (tenant?.emailProviderConfig as Record<string, string>)?.["fromAddress"] ?? null,
     };
     const html = `<p>Hi ${firstName},</p><p>The payment card${expLabel} we have on file for your account is expiring soon. Please log in to update your card to avoid any service interruptions.</p><p><a href="${portalUrl}" style="display:inline-block;padding:10px 20px;background:#1d4ed8;color:#fff;border-radius:6px;text-decoration:none">Update my payment card →</a></p><p>Thanks,<br>${businessName}</p>`;
-    const result = await sendEmail(emailConfig, customer.email, `Action needed: update your card on file`, `Hi ${firstName}, your card${expLabel} is expiring soon. Update it here: ${portalUrl}`, html);
+    const { sendTrackedCustomerEmail } = await import("../lib/customerViewTracking");
+    const result = await sendTrackedCustomerEmail(emailConfig, customer.email, `Action needed: update your card on file`, `Hi ${firstName}, your card${expLabel} is expiring soon. Update it here: ${portalUrl}`, html, { tenantId, customerId: id, messageType: "card_expiry" });
     if (result.success) sent.push("email");
     else logger.warn({ error: result.error, customerId: id }, "Card expiry email failed");
   }

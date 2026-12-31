@@ -194,11 +194,14 @@ export async function processRenewals() {
 
       const [customer] = await db.select().from(customersTable).where(eq(customersTable.id, plan.customerId));
       if (customer?.email) {
-        await sendEmail(
+        const { sendTrackedCustomerEmail } = await import("./customerViewTracking");
+        await sendTrackedCustomerEmail(
           { provider: null, config: {}, fromAddress: null },
           customer.email,
           `Your ${plan.templateName} plan has renewed`,
           `Hi ${customer.name},\n\nYour "${plan.templateName}" plan has automatically renewed for another ${plan.billingCycle} period. An invoice has been sent to you separately.\n\nThank you for your continued business.`,
+          undefined,
+          { tenantId: plan.tenantId, customerId: customer.id, messageType: "plan_renewal" },
         ).catch(err => logger.warn({ err, planId: plan.id }, "Plan renewal notification email failed"));
       }
 
@@ -255,12 +258,14 @@ async function processRenewalReminders() {
     </td></tr>
   </table>
 </body></html>`;
-        await sendEmail(
+        const { sendTrackedCustomerEmail } = await import("./customerViewTracking");
+        await sendTrackedCustomerEmail(
           { provider: null, config: {}, fromAddress: null },
           customer.email,
           subject,
           plainBody,
           html,
+          { tenantId: plan.tenantId, customerId: customer.id, messageType: "plan_renewal_reminder" },
         ).catch(err => logger.warn({ err, planId: plan.id }, "Renewal reminder email failed"));
       }
       await db.update(customerPlansTable).set({ renewalReminderSentAt: new Date(), status: "pending_renewal" }).where(eq(customerPlansTable.id, plan.id));

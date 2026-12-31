@@ -19,7 +19,7 @@ import {
   rotateAiEmployeeCredentials,
   type AiEmployeeCredentialPublic,
 } from "../lib/aiEmployeeCredentials";
-import { approveDraft, listDrafts, updateDraft } from "../lib/aiEmployeeDrafts";
+import { approveDraft, listDrafts, rejectDraft, updateDraft } from "../lib/aiEmployeeDrafts";
 import {
   addAnswerToSop,
   createQuestion,
@@ -309,6 +309,16 @@ router.post("/ai-employee-drafts/:id/convert", async (req, res): Promise<void> =
   if (!admin) return;
   try {
     res.json(await approveDraft(admin.tenantId, Number(req.params.id), admin.userId));
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.post("/ai-employee-drafts/:id/reject", async (req, res): Promise<void> => {
+  const admin = await requireAdmin(req, res);
+  if (!admin) return;
+  try {
+    res.json(await rejectDraft(admin.tenantId, Number(req.params.id), admin.userId));
   } catch (error) {
     sendError(res, error);
   }

@@ -161,7 +161,8 @@ describe("AI employee grants", () => {
     expect(applyAreaLevels({}, { timeTracking: "edit" }).ok).toBe(true);
     expect(applyAreaLevels({}, { kpis: "edit" }).ok).toBe(true);
     expect(applyAreaLevels({}, { invoiceIntake: "draft" }).ok).toBe(true);
-    expect(publicAiAreas().every((area) => area.canEdit)).toBe(true);
+    expect(publicAiAreas().filter((area) => area.id !== "settings" && area.id !== "gettingStarted" && area.id !== "aiEmployees").every((area) => area.canEdit)).toBe(true);
+    expect(publicAiAreas().find((area) => area.id === "settings")?.canEdit).toBe(false);
   });
 
   it("keeps one dollar-amount choice for every area and starts a new employee hidden", () => {

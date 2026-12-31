@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { customFetch } from '@workspace/api-client-react';
+import { useSearch } from 'wouter';
 import { useAuth } from '@/contexts/AuthContext';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -15,6 +16,7 @@ import { AiPermissionHelp } from '@/components/settings/AiPermissionHelp';
 import { type AccessLevel } from '@/components/settings/AiPermissionGrid';
 import { AiEmployeeCodesDialog, type AiEmployeeCredentialPublic, type RevealedCodes } from '@/components/settings/AiEmployeeCredentials';
 import { AiEmployeeRosterCard } from '@/components/settings/AiEmployeeRosterCard';
+import { MeasurementDraftReview } from '@/components/ai/MeasurementDraftReview';
 type Area = { id: string; label: string; description: string; canEdit: boolean; group?: string; dollarNote?: string | null };
 type Employee = {
   id: number; name: string; displayName?: string; email: string; isActive: boolean;
@@ -27,7 +29,7 @@ type Sop = { id: number; employeeId: number | null; title: string; body: string;
 type Hub = { areas: Area[]; employees: Employee[]; questions: Question[]; drafts: Draft[]; allDrafts?: Draft[]; sops: Sop[] };
 
 const KIND_LABEL: Record<string, string> = {
-  customer: 'Customer', customer_update: 'Customer change', lead: 'Lead', estimate: 'Quote', invoice: 'Invoice',
+  customer: 'Customer', customer_update: 'Customer change', lead: 'Lead', lead_update: 'Lead change', estimate: 'Quote', invoice: 'Invoice',
   job: 'Job', job_update: 'Job change', job_price: 'Job price', equipment_update: 'Equipment change',
   service_update: 'Service change', pricing_update: 'Price change', campaign: 'Campaign', broadcast: 'Text or email campaign',
   message_template: 'Template', quote_link: 'Quote link', task: 'Task',
@@ -52,7 +54,11 @@ function hubTabFromSearch(): (typeof HUB_TABS)[number] {
 export default function AiEmployeesHubPage() {
   const { canManageOffice } = useAuth();
   const queryClient = useQueryClient();
+  const search = useSearch();
   const [tab, setTab] = useState(hubTabFromSearch);
+  useEffect(() => {
+    setTab(hubTabFromSearch());
+  }, [search]);
   const hub = useQuery({
     queryKey: hubKey,
     queryFn: () => customFetch<Hub>('/api/ai-hub'),
@@ -286,6 +292,7 @@ function QuestionsTab({ employees, questions, onChanged }: { employees: Employee
 function DraftsTab({ drafts, employees, onChanged }: { drafts: Draft[]; employees: Employee[]; onChanged: () => void }) {
   const names = useMemo(() => new Map(employees.map((employee) => [employee.id, employee.displayName ?? employee.name])), [employees]);
   const [edits, setEdits] = useState<Record<number, Record<string, string>>>({});
+  const measurementFlush = useMemo(() => new Map<number, () => Promise<void>>(), []);
   const focusId = Number(new URLSearchParams(window.location.search).get('draftId'));
 
   useEffect(() => {
@@ -313,8 +320,19 @@ function DraftsTab({ drafts, employees, onChanged }: { drafts: Draft[]; employee
 
   const convert = async (id: number) => {
     try {
+      await measurementFlush.get(id)?.();
       await customFetch(`/api/ai-employee-drafts/${id}/convert`, { method: 'POST' });
       toast.success('Draft approved and converted');
+      onChanged();
+    } catch (error) {
+      toast.error(errorText(error));
+    }
+  };
+
+  const reject = async (id: number) => {
+    try {
+      await customFetch(`/api/ai-employee-drafts/${id}/reject`, { method: 'POST' });
+      toast.success('Draft rejected');
       onChanged();
     } catch (error) {
       toast.error(errorText(error));
@@ -326,7 +344,7 @@ function DraftsTab({ drafts, employees, onChanged }: { drafts: Draft[]; employee
       <CardHeader>
         <CardTitle>Drafts waiting for approval</CardTitle>
         <CardDescription>
-          Edit a draft, then Approve and Convert. Until then a campaign, template, customer, or quote stays off the live pages. A text or email campaign stays unsent, and marketing sends still follow receive-texts, receive-emails, and unsubscribe.
+          Edit a draft, then Approve and Convert. Until then a campaign, template, customer, quote, or property measurement stays off the live pages. A text or email campaign stays unsent, and marketing sends still follow receive-texts, receive-emails, and unsubscribe. Reject leaves the live record unchanged.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -338,21 +356,32 @@ function DraftsTab({ drafts, employees, onChanged }: { drafts: Draft[]; employee
               <Badge variant="secondary">Waiting for approval</Badge>
             </div>
             <p className="text-xs text-muted-foreground">{names.get(draft.employeeId) ?? 'AI employee'}</p>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {Object.entries(draft.payload).filter(([key, value]) => !['recordKind', 'lineItems', 'templateKind', 'status', 'audience', 'purpose', 'measurements'].includes(key) && value !== null && value !== undefined).map(([key]) => (
-                <div key={key} className="space-y-1">
-                  <Label>{key}</Label>
-                  <Input
-                    value={fieldValue(draft, key)}
-                    onChange={(event) => setEdits((current) => ({ ...current, [draft.id]: { ...(current[draft.id] ?? {}), [key]: event.target.value } }))}
-                    data-testid={`hub-draft-field-${draft.id}-${key}`}
-                  />
-                </div>
-              ))}
-            </div>
+            {draft.kind === 'property_measurement' ? (
+              <MeasurementDraftReview
+                draftId={draft.id}
+                payload={draft.payload}
+                onFlushReady={(flush) => { measurementFlush.set(draft.id, flush); }}
+              />
+            ) : (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {Object.entries(draft.payload).filter(([key, value]) => !['recordKind', 'lineItems', 'templateKind', 'status', 'audience', 'purpose', 'measurements'].includes(key) && value !== null && value !== undefined).map(([key]) => (
+                  <div key={key} className="space-y-1">
+                    <Label>{key}</Label>
+                    <Input
+                      value={fieldValue(draft, key)}
+                      onChange={(event) => setEdits((current) => ({ ...current, [draft.id]: { ...(current[draft.id] ?? {}), [key]: event.target.value } }))}
+                      data-testid={`hub-draft-field-${draft.id}-${key}`}
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
             <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="outline" onClick={() => { void save(draft); }} data-testid={`hub-draft-save-${draft.id}`}>Save edit</Button>
+              {draft.kind !== 'property_measurement' && (
+                <Button type="button" variant="outline" onClick={() => { void save(draft); }} data-testid={`hub-draft-save-${draft.id}`}>Save edit</Button>
+              )}
               <Button type="button" onClick={() => { void convert(draft.id); }} data-testid={`hub-draft-convert-${draft.id}`}>Approve and Convert</Button>
+              <Button type="button" variant="outline" onClick={() => { void reject(draft.id); }} data-testid={`hub-draft-reject-${draft.id}`}>Reject</Button>
             </div>
           </div>
         ))}

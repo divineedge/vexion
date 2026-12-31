@@ -14,7 +14,8 @@ import { sql } from "drizzle-orm";
 import { logger } from "./logger";
 import { sendSms, type SmsProviderConfig } from "./smsProvider";
 import { sendCustomerVisitPush } from "./customerPush";
-import { sendEmail, buildReminderEmailBody, buildReminderSmsBody, applyTemplate, type EmailProviderConfig } from "./emailProvider";
+import { buildReminderEmailBody, buildReminderSmsBody, applyTemplate, type EmailProviderConfig } from "./emailProvider";
+import { sendTrackedCustomerEmail } from "./customerViewTracking";
 import { automatedServiceReminderAllowed, jobServiceIds } from "./serviceReminderPolicy";
 
 interface RemindersSent {
@@ -161,7 +162,7 @@ async function sendReminder(params: {
       ? applyTemplate(notifTemplates.serviceReminderSms, templateVars)
       : buildReminderSmsBody({ customerName: firstName, jobTitle: job.title, scheduledAt: job.scheduledAt, propertyAddress, companyName });
 
-    const smsResult = await sendSms(smsProviderConfig, customer.phone, smsBody);
+    const smsResult = await sendSms(smsProviderConfig, customer.phone, smsBody, { tenantId: tenant.id, customerId: customer.id });
 
     await db.insert(communicationsLogTable).values({
       tenantId: tenant.id,
@@ -193,22 +194,7 @@ async function sendReminder(params: {
     // Use branded HTML unless a custom plain-text template is set
     const html = notifTemplates.serviceReminderEmailBody ? undefined : defaultEmail.html;
 
-    const emailResult = await sendEmail(emailProviderConfig, customer.email, subject, body, html);
-
-    await db.insert(communicationsLogTable).values({
-      tenantId: tenant.id,
-      customerId: customer.id,
-      direction: "outbound",
-      channel: "email",
-      toAddress: customer.email,
-      subject,
-      body,
-      status: emailResult.success ? "sent" : "failed",
-      externalId: emailResult.externalId ?? null,
-      errorNote: emailResult.success ? null : (emailResult.error ?? "Unknown email error"),
-      messageType,
-      jobId: job.id,
-    });
+    const emailResult = await sendTrackedCustomerEmail(emailProviderConfig, customer.email, subject, body, html, { tenantId: tenant.id, customerId: customer.id, messageType, jobId: job.id });
 
     if (emailResult.success) results.push("email");
     else {
@@ -410,7 +396,7 @@ export async function resendReminderForJob(
       propertyAddress: propertyAddress ?? null,
       companyName,
     });
-    const smsResult = await sendSms(smsProviderConfig, customer.phone, smsBody);
+    const smsResult = await sendSms(smsProviderConfig, customer.phone, smsBody, { tenantId: tenant.id, customerId: customer.id });
     await db.insert(communicationsLogTable).values({
       tenantId: tenant.id,
       customerId: customer.id,
@@ -437,21 +423,7 @@ export async function resendReminderForJob(
       propertyAddress: propertyAddress ?? null,
       companyName,
     });
-    const emailResult = await sendEmail(emailProviderConfig, customer.email, defaultEmail.subject, defaultEmail.body, defaultEmail.html);
-    await db.insert(communicationsLogTable).values({
-      tenantId: tenant.id,
-      customerId: customer.id,
-      direction: "outbound",
-      channel: "email",
-      toAddress: customer.email,
-      subject: defaultEmail.subject,
-      body: defaultEmail.body,
-      status: emailResult.success ? "sent" : "failed",
-      externalId: emailResult.externalId ?? null,
-      errorNote: emailResult.success ? null : (emailResult.error ?? "Unknown email error"),
-      messageType,
-      jobId: job.id,
-    });
+    const emailResult = await sendTrackedCustomerEmail(emailProviderConfig, customer.email, defaultEmail.subject, defaultEmail.body, defaultEmail.html, { tenantId: tenant.id, customerId: customer.id, messageType, jobId: job.id });
     if (emailResult.success) channels.push("email");
     else failures.push(`email: ${emailResult.error}`);
   }

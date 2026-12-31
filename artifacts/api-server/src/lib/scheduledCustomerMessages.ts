@@ -13,6 +13,7 @@ import {
 } from "@workspace/db";
 import { deliverBroadcast, emptyProviderMessage } from "./outreachDelivery";
 import { sendEmail, type EmailProviderConfig } from "./emailProvider";
+import { prepareTrackedEmail } from "./customerViewTracking";
 import { sendSms, type SmsProviderConfig } from "./smsProvider";
 import { hasContact, includeInMarketing, messagingProviderReady, type OutreachChannel } from "./outreachAccess";
 import { hasSoftwareFeature } from "./softwareFeatures";
@@ -122,7 +123,7 @@ export async function deliverScheduledService(log: LogRow) {
       platform: (tenant.phonePlatform as SmsProviderConfig["platform"]) ?? null,
       config: (tenant.phonePlatformConfig as Record<string, string>) ?? {},
       fromNumber: tenant.mainPhoneNumber ?? null,
-    }, toAddress, log.body, { tenantId: log.tenantId });
+    }, toAddress, log.body, { tenantId: log.tenantId, customerId: log.customerId, communicationId: log.id });
     if (!result.success || result.externalId?.startsWith("dev-")) {
       await markRecorded(log.id, result.error ?? emptyProviderMessage(channel));
       return;
@@ -130,11 +131,12 @@ export async function deliverScheduledService(log: LogRow) {
     await db.update(communicationsLogTable).set({ status: "sent", externalId: result.externalId ?? null, errorNote: null, toAddress }).where(eq(communicationsLogTable.id, log.id));
     return;
   }
+  const tracked = await prepareTrackedEmail({ body: log.body, tracking: { tenantId: log.tenantId, customerId: log.customerId, communicationId: log.id } });
   const result = await sendEmail({
     provider: (tenant.emailProvider as EmailProviderConfig["provider"]) ?? null,
     config: (tenant.emailProviderConfig as Record<string, string>) ?? {},
     fromAddress: (tenant.emailProviderConfig as Record<string, string> | null)?.fromAddress ?? null,
-  }, toAddress, log.subject ?? "(no subject)", log.body);
+  }, toAddress, log.subject ?? "(no subject)", tracked.body, tracked.html);
   if (!result.success || result.devOnly || result.externalId?.startsWith("dev-")) {
     await markRecorded(log.id, result.error ?? emptyProviderMessage(channel));
     return;

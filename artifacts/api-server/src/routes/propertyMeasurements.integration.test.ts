@@ -31,6 +31,7 @@ import { requireVerifiedStaff } from "../lib/verifiedStaff";
 import { installPropertyMeasurementSchema } from "../lib/propertyMeasurementSchema";
 import { polygonAreaSqft } from "../lib/satelliteMeasurements";
 import aiRouter from "./aiEmployees";
+import hubRouter from "./aiEmployeeHub";
 import apiRouter from "./aiEmployeeApi";
 import propertiesRouter from "./properties";
 
@@ -64,6 +65,7 @@ describe.skipIf(!RUN)("AI employee property measurements", () => {
     next();
   });
   app.use(aiRouter);
+  app.use(hubRouter);
   app.use(apiRouter);
   app.use(propertiesRouter);
 
@@ -84,7 +86,17 @@ describe.skipIf(!RUN)("AI employee property measurements", () => {
       }
       return new Response("{}", { status: 404, headers: { "content-type": "application/json" } });
     });
+    await pool.query(`CREATE TABLE IF NOT EXISTS staff_web_push_keys(tenant_id integer PRIMARY KEY REFERENCES tenants(id),public_key text NOT NULL,encrypted_private text NOT NULL)`);
+    await pool.query(`CREATE TABLE IF NOT EXISTS staff_web_push_subscriptions(id serial PRIMARY KEY,tenant_id integer NOT NULL REFERENCES tenants(id),
+      user_id integer NOT NULL REFERENCES users(id),endpoint text NOT NULL UNIQUE,keys jsonb NOT NULL,created_at timestamptz NOT NULL DEFAULT now())`);
     client = await pool.connect() as unknown as typeof client;
+    const rawQuery = client.query.bind(client);
+    let queued = Promise.resolve();
+    client.query = ((...args: unknown[]) => {
+      const run = queued.then(() => rawQuery(...(args as [string])));
+      queued = run.then(() => undefined, () => undefined);
+      return run;
+    }) as typeof client.query;
     await client.query("BEGIN");
     let savepoint = 0;
     const base = drizzle(client as never);
@@ -320,5 +332,111 @@ describe.skipIf(!RUN)("AI employee property measurements", () => {
     expect((await api.post("/ai-employee-api/v1/work").send({
       area: "properties", mode: "view", tenantId: otherTenant, change: { page: 1, limit: 50 },
     })).status).toBe(403);
+  });
+
+  it("lets staff review and edit a measurement draft, then apply or reject it", async () => {
+    const reviewProperty = (await db.insert(propertiesTable).values({
+      tenantId: tenant, customerId, address: "22 Review St", city: "Denver", state: "CO", zip: "80202",
+      lat: 39.7392, lng: -104.9903,
+    }).returning())[0].id;
+    const drafter = await request(app).post("/ai-employees").send({ name: "Review Measure" });
+    expect((await request(app).patch(`/ai-employees/${drafter.body.id}`).send({ areas: { propertyMeasurements: "draft" } })).status).toBe(200);
+    const drafterApi = asEmployee(drafter.body.apiCode, drafter.body.accessCode);
+    const editedSquare: [number, number][] = [
+      [39.7392, -104.9903],
+      [39.7392, -104.9899],
+      [39.7395, -104.9899],
+      [39.7395, -104.9903],
+    ];
+
+    const drafted = await drafterApi.post("/ai-employee-api/v1/work").send({
+      area: "propertyMeasurements", mode: "edit", recordId: reviewProperty,
+      change: { measurements: [{ label: "Front Lawn", zoneTypeId: "1", mode: "area", vertices: square }] },
+    });
+    expect(drafted.status).toBe(200);
+    const draftId = drafted.body.record.draftId as number;
+    const pending = await request(app).get("/ai-employee-drafts");
+    const row = pending.body.drafts.find((draft: { id: number }) => draft.id === draftId);
+    expect(row.kind).toBe("property_measurement");
+    expect(row.payload.measurements[0].vertices).toHaveLength(4);
+    expect(row.payload.measurements[0].areaSqft).toBeGreaterThan(100);
+
+    const edited = await request(app).patch(`/ai-employee-drafts/${draftId}`).send({
+      measurements: [{ id: row.payload.measurements[0].id, label: "Edited Lawn", zoneTypeId: "1", mode: "area", vertices: editedSquare }],
+    });
+    expect(edited.status).toBe(200);
+    expect(edited.body.payload.measurements[0].label).toBe("Edited Lawn");
+    expect(edited.body.payload.replace).toBe(true);
+    expect(edited.body.payload.measurements[0].areaSqft).toBeGreaterThan(row.payload.measurements[0].areaSqft);
+
+    const [beforeApprove] = await db.select({ measurementPolygons: propertiesTable.measurementPolygons })
+      .from(propertiesTable).where(eq(propertiesTable.id, reviewProperty));
+    expect(beforeApprove.measurementPolygons ?? []).toHaveLength(0);
+
+    expect((await request(app).post(`/ai-employee-drafts/${draftId}/convert`)).status).toBe(200);
+    const [afterApprove] = await db.select({ measurementPolygons: propertiesTable.measurementPolygons })
+      .from(propertiesTable).where(eq(propertiesTable.id, reviewProperty));
+    const approvedZones = (afterApprove.measurementPolygons ?? []) as Array<{ label: string; areaSqft: number }>;
+    expect(approvedZones).toHaveLength(1);
+    expect(approvedZones[0].label).toBe("Edited Lawn");
+    expect(approvedZones[0].areaSqft).toBeCloseTo(polygonAreaSqft(editedSquare), 0);
+
+    const second = await drafterApi.post("/ai-employee-api/v1/work").send({
+      area: "propertyMeasurements", mode: "edit", recordId: reviewProperty,
+      change: {
+        replace: true,
+        measurements: [{ label: "Rejected Lawn", zoneTypeId: "1", mode: "area", vertices: square }],
+      },
+    });
+    expect(second.status).toBe(200);
+    expect((await request(app).patch(`/ai-employee-drafts/${second.body.record.draftId}`).send({
+      measurements: [{ label: "Still rejected", zoneTypeId: "1", mode: "area", vertices: square }],
+    })).status).toBe(200);
+    expect((await request(app).post(`/ai-employee-drafts/${second.body.record.draftId}/reject`)).status).toBe(200);
+    const [afterReject] = await db.select({ measurementPolygons: propertiesTable.measurementPolygons })
+      .from(propertiesTable).where(eq(propertiesTable.id, reviewProperty));
+    const rejectedZones = (afterReject.measurementPolygons ?? []) as Array<{ label: string }>;
+    expect(rejectedZones).toHaveLength(1);
+    expect(rejectedZones[0].label).toBe("Edited Lawn");
+
+    const tech = (await db.insert(usersTable).values({
+      tenantId: tenant, role: "technician", name: "tech", email: `tech-measure-${suffix}@example.invalid`, passwordHash: "mock",
+    }).returning())[0].id;
+    const otherOwner = (await db.insert(usersTable).values({
+      tenantId: otherTenant, role: "company_owner", name: "other", email: `other-owner-measure-${suffix}@example.invalid`, passwordHash: "mock",
+    }).returning())[0].id;
+    const third = await drafterApi.post("/ai-employee-api/v1/work").send({
+      area: "propertyMeasurements", mode: "edit", recordId: reviewProperty,
+      change: { measurements: [{ label: "Hold Lawn", zoneTypeId: "1", mode: "area", vertices: square }] },
+    });
+    const holdId = third.body.record.draftId as number;
+    const techApp = express();
+    techApp.use(express.json());
+    techApp.use((req, _res, next) => {
+      Object.assign(req, { verifiedTenantId: tenant, verifiedUserId: tech });
+      next();
+    });
+    techApp.use(hubRouter);
+    expect((await request(techApp).patch(`/ai-employee-drafts/${holdId}`).send({
+      measurements: [{ label: "Nope", zoneTypeId: "1", mode: "area", vertices: square }],
+    })).status).toBe(403);
+    expect((await request(techApp).post(`/ai-employee-drafts/${holdId}/convert`)).status).toBe(403);
+
+    const otherApp = express();
+    otherApp.use(express.json());
+    otherApp.use((req, _res, next) => {
+      Object.assign(req, { verifiedTenantId: otherTenant, verifiedUserId: otherOwner });
+      next();
+    });
+    otherApp.use(hubRouter);
+    otherApp.use(propertiesRouter);
+    expect((await request(otherApp).patch(`/ai-employee-drafts/${holdId}`).send({
+      measurements: [{ label: "Stolen", zoneTypeId: "1", mode: "area", vertices: square }],
+    })).status).toBe(404);
+    expect((await request(otherApp).post(`/ai-employee-drafts/${holdId}/convert`)).status).toBe(404);
+    const [stillSaved] = await db.select({ measurementPolygons: propertiesTable.measurementPolygons, tenantId: propertiesTable.tenantId })
+      .from(propertiesTable).where(eq(propertiesTable.id, reviewProperty));
+    expect(stillSaved.tenantId).toBe(tenant);
+    expect(((stillSaved.measurementPolygons ?? []) as Array<{ label: string }>)[0].label).toBe("Edited Lawn");
   });
 });

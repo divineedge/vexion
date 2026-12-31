@@ -42,6 +42,7 @@ export type StaffAlert = {
   href: string;
   createdAt: string;
   handleHint: string;
+  draftKind?: string;
 };
 
 export type StaffAlertsPayload = {
@@ -356,6 +357,7 @@ export async function listStaffAlerts(tenantId: number, userId: number): Promise
         href: draftAlert.href,
         createdAt: draftAlert.createdAt,
         handleHint: draftAlert.handleHint,
+        draftKind: draftAlert.draftKind,
       });
     }
 

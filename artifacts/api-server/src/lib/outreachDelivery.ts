@@ -19,6 +19,7 @@ import { renderMergeTags } from "./messageTemplates";
 import { includeInMarketing, messagingProviderReady, type OutreachChannel, type OutreachPurpose } from "./outreachAccess";
 import { logger } from "./logger";
 import { publicAppUrl } from "./publicSite";
+import { prepareTrackedEmail } from "./customerViewTracking";
 
 export type OutreachPerson = {
   kind: "customer" | "prospective";
@@ -49,7 +50,7 @@ type OutreachLogWrite = {
 };
 
 /** Updates a queued one-to-one row, or inserts the campaign log the broadcast path already writes. */
-async function saveOutreachLog(existingLogId: number | undefined, values: OutreachLogWrite) {
+async function saveOutreachLog(existingLogId: number | undefined, values: OutreachLogWrite): Promise<number> {
   if (existingLogId) {
     await db.update(communicationsLogTable).set({
       toAddress: values.toAddress,
@@ -60,9 +61,9 @@ async function saveOutreachLog(existingLogId: number | undefined, values: Outrea
       errorNote: values.errorNote ?? null,
       messageType: values.messageType,
     }).where(eq(communicationsLogTable.id, existingLogId));
-    return;
+    return existingLogId;
   }
-  await db.insert(communicationsLogTable).values({
+  const [row] = await db.insert(communicationsLogTable).values({
     tenantId: values.tenantId,
     customerId: values.customerId,
     direction: "outbound",
@@ -74,7 +75,8 @@ async function saveOutreachLog(existingLogId: number | undefined, values: Outrea
     externalId: values.externalId ?? null,
     errorNote: values.errorNote ?? null,
     messageType: values.messageType,
-  });
+  }).returning({ id: communicationsLogTable.id });
+  return row.id;
 }
 
 async function preferencePath(
@@ -259,7 +261,16 @@ export async function deliverBroadcast(input: {
           config: (tenant?.phonePlatformConfig as Record<string, string>) ?? {},
           fromNumber: tenant?.marketingPhoneNumber ?? tenant?.mainPhoneNumber ?? null,
         };
-        const result = await sendSms(smsConfig, contact, outbound);
+        const smsLogId = await saveOutreachLog(input.existingLogId, {
+          tenantId: input.tenantId, customerId: person.kind === "customer" ? person.id : null,
+          channel: "sms", toAddress: contact, subject: null, body: outbound, status: "sending", messageType,
+        });
+        const result = await sendSms(smsConfig, contact, outbound, {
+          tenantId: input.tenantId,
+          customerId: person.kind === "customer" ? person.id : null,
+          communicationId: smsLogId,
+          broadcastId: input.broadcastId,
+        });
         if (result.externalId?.startsWith("dev-")) {
           recorded++;
           await db.insert(broadcastRecipientsTable).values({
@@ -268,16 +279,14 @@ export async function deliverBroadcast(input: {
             prospectivePersonId: person.kind === "prospective" ? person.id : null,
             status: "recorded", note, error: "No text provider accepted this message.",
           });
-          if (input.existingLogId) {
-            await saveOutreachLog(input.existingLogId, {
-              tenantId: input.tenantId, customerId: person.kind === "customer" ? person.id : null,
-              channel: "sms", toAddress: contact, subject: null, body: outbound, status: "recorded",
-              errorNote: emptyProviderMessage("sms"), messageType,
-            });
-          }
+          await saveOutreachLog(smsLogId, {
+            tenantId: input.tenantId, customerId: person.kind === "customer" ? person.id : null,
+            channel: "sms", toAddress: contact, subject: null, body: outbound, status: "recorded",
+            errorNote: emptyProviderMessage("sms"), messageType,
+          });
           continue;
         }
-        await saveOutreachLog(input.existingLogId, {
+        await saveOutreachLog(smsLogId, {
           tenantId: input.tenantId, customerId: person.kind === "customer" ? person.id : null,
           channel: "sms", toAddress: contact, subject: null, body: outbound,
           status: result.success ? "sent" : "failed", externalId: result.externalId ?? null,
@@ -310,7 +319,19 @@ export async function deliverBroadcast(input: {
           service_name: serviceName,
           company_name: tenant?.name ?? "",
         });
-        const result = await sendEmail(emailConfig, contact, subject, text, html);
+        const emailLogId = await saveOutreachLog(input.existingLogId, {
+          tenantId: input.tenantId, customerId: person.kind === "customer" ? person.id : null,
+          channel: "email", toAddress: contact, subject, body: text, status: "sending", messageType,
+        });
+        const tracked = await prepareTrackedEmail({
+          body: text, html, tracking: {
+            tenantId: input.tenantId,
+            customerId: person.kind === "customer" ? person.id : null,
+            communicationId: emailLogId,
+            broadcastId: input.broadcastId,
+          },
+        });
+        const result = await sendEmail(emailConfig, contact, subject, tracked.body, tracked.html);
         if (result.devOnly || result.externalId?.startsWith("dev-")) {
           recorded++;
           await db.insert(broadcastRecipientsTable).values({
@@ -319,16 +340,14 @@ export async function deliverBroadcast(input: {
             prospectivePersonId: person.kind === "prospective" ? person.id : null,
             status: "recorded", note, error: emptyProviderMessage("email"),
           });
-          if (input.existingLogId) {
-            await saveOutreachLog(input.existingLogId, {
-              tenantId: input.tenantId, customerId: person.kind === "customer" ? person.id : null,
-              channel: "email", toAddress: contact, subject, body: text, status: "recorded",
-              errorNote: emptyProviderMessage("email"), messageType,
-            });
-          }
+          await saveOutreachLog(emailLogId, {
+            tenantId: input.tenantId, customerId: person.kind === "customer" ? person.id : null,
+            channel: "email", toAddress: contact, subject, body: text, status: "recorded",
+            errorNote: emptyProviderMessage("email"), messageType,
+          });
           continue;
         }
-        await saveOutreachLog(input.existingLogId, {
+        await saveOutreachLog(emailLogId, {
           tenantId: input.tenantId, customerId: person.kind === "customer" ? person.id : null,
           channel: "email", toAddress: contact, subject, body: text,
           status: result.success ? "sent" : "failed", externalId: result.externalId ?? null,

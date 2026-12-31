@@ -98,6 +98,7 @@ function BotAddress() {
       <StaffMessageExamples address={address} />
       <CustomerReviewExamples address={address} />
       <CustomerRecordExamples address={address} />
+      <PhoneAccessExamples address={address} />
       <JobsVisitsExamples address={address} />
       <AutopayExamples address={address} />
       <InvoiceIntakeExamples address={address} />
@@ -219,7 +220,7 @@ function StaffMessageExamples({ address }: { address: string }) {
     <div className="space-y-2 rounded-md border p-2" data-testid="ai-employee-api-examples">
       <p className="text-xs text-muted-foreground">
         Staff Messages needs Read, Draft write, or Write. POST {address}/work with Authorization Bearer API code and header x-access-code.
-        List staff and list messages use the same view request. recipients has each staff member id and name. records has conversation id and title. Message bodies stay off on Read.
+        List staff and list messages use the same view request. recipients has each staff member id and name. records has conversation id, title, and message bodies.
         Replace threadUserId with the staff id from that list.
       </p>
       {examples.map((example) => (
@@ -298,6 +299,43 @@ function CustomerRecordExamples({ address }: { address: string }) {
         Include dollar amounts shows spend, balances, job prices, invoice totals, and plan prices.
         Portal passwords, tokens, and payment credentials stay off. Draft write waits for approval.
         Replace recordId with the customer id.
+      </p>
+      {examples.map((example) => (
+        <div key={example.label} className="space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <Label className="text-xs">{example.label}</Label>
+            <Button type="button" variant="outline" size="sm" onClick={() => { void copy(example.body, example.label); }}>Copy</Button>
+          </div>
+          <pre className="overflow-x-auto rounded bg-muted p-2 font-mono text-[11px] leading-4">{example.body}</pre>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function PhoneAccessExamples({ address }: { address: string }) {
+  const examples = [
+    { label: 'List customers with phone numbers', body: '{"area":"customers","mode":"view","change":{"page":1,"limit":50}}' },
+    { label: 'List leads with phone numbers', body: '{"area":"leads","mode":"view"}' },
+    { label: 'Open one lead record', body: '{"area":"leads","mode":"view","recordId":2}' },
+    { label: 'Edit a lead phone number', body: '{"area":"leads","mode":"edit","recordId":2,"change":{"phone":"555-0142","secondaryPhone":"555-0199"}}' },
+    { label: 'Create a customer with phone numbers', body: '{"area":"customers","mode":"edit","change":{"action":"create","name":"Pat Rivera","email":"pat@example.com","phone":"555-0100","secondaryPhone":"555-0101"}}' },
+    { label: 'Create a lead with phone numbers', body: '{"area":"leads","mode":"edit","change":{"action":"create","name":"Lee Nguyen","email":"lee@example.com","phone":"555-0120","secondaryPhone":"555-0121"}}' },
+  ];
+  const copy = async (value: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success(`${label} copied`);
+    } catch {
+      toast.error('Could not copy');
+    }
+  };
+  return (
+    <div className="space-y-2 rounded-md border p-2" data-testid="ai-employee-phone-access-examples">
+      <p className="text-xs text-muted-foreground">
+        Customers and Leads need Read, Draft write, or Write. POST {address}/work with Authorization Bearer API code and header x-access-code.
+        Customer and lead lists and records include phone and secondaryPhone. Create needs name, email, and phone. secondaryPhone is optional.
+        Draft write waits for approval. Replace recordId with the lead id.
       </p>
       {examples.map((example) => (
         <div key={example.label} className="space-y-1">

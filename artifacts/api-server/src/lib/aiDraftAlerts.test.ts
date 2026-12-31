@@ -14,6 +14,18 @@ describe("AI draft staff alerts", () => {
     expect(one?.href).toBe("/ai-employees?tab=drafts&draftId=9");
     expect(one?.sourceId).toBe(9);
     expect(one?.draftCount).toBe(1);
+    expect(one?.draftKind).toBe("customer");
+
+    const measured = groupPendingDraftAlerts([{
+      id: 21,
+      kind: "property_measurement",
+      payload: { name: "10 Main St" },
+      createdAt: new Date("2026-12-30T18:00:00Z"),
+    }]);
+    expect(measured?.title).toBe("Review property measurements for 10 Main St");
+    expect(measured?.href).toBe("/ai-employees?tab=drafts&draftId=21");
+    expect(measured?.handleHint).toContain("measurements on the map");
+    expect(measured?.draftKind).toBe("property_measurement");
 
     const many = groupPendingDraftAlerts([
       { id: 12, kind: "invoice", payload: {}, createdAt: new Date("2026-12-30T19:00:00Z") },

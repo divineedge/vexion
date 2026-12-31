@@ -28,6 +28,7 @@ import { sendEmail } from "../lib/emailProvider";
 import { logger } from "../lib/logger";
 import { chargeDeliveryMethod } from "../lib/deliveryFee";
 import { sendPaymentReminder, type ReminderRule } from "../lib/paymentReminderScheduler";
+import { omitViewFields, recordDocumentView } from "../lib/customerViewTracking";
 import { syncInvoicePaymentToQBO } from "../lib/quickbooksSync";
 import { promoteLeadAfterAcceptedWork } from "../lib/leadRelationship";
 import {
@@ -201,6 +202,9 @@ function formatInvoice(i: typeof invoicesTable.$inferSelect, customerName?: stri
     stripePaymentUrl: i.stripePaymentUrl ?? null,
     publicToken: i.publicToken ?? null,
     createdAt: i.createdAt.toISOString(),
+    viewCount: i.viewCount ?? 0,
+    firstViewedAt: i.firstViewedAt?.toISOString() ?? null,
+    lastViewedAt: i.lastViewedAt?.toISOString() ?? null,
     jobCompletedAt: i.jobCompletedAt?.toISOString() ?? null,
     // Template-derived fields
     layout: i.layout ?? "clean",
@@ -1200,6 +1204,7 @@ router.get("/public/invoices/:token", async (req, res): Promise<void> => {
     .where(eq(invoicesTable.publicToken, token));
 
   if (!row) { res.status(404).json({ error: "Invoice not found" }); return; }
+  await recordDocumentView(req, { tenantId: row.invoice.tenantId, documentType: "invoice", documentId: row.invoice.id, customerId: row.invoice.customerId, source: "public_link" });
 
   const [tenant] = await db.select().from(tenantsTable).where(eq(tenantsTable.id, row.invoice.tenantId));
   const physicalAddress = [tenant?.businessAddress, tenant?.businessCity, tenant?.businessState, tenant?.businessZip]
@@ -1213,7 +1218,7 @@ router.get("/public/invoices/:token", async (req, res): Promise<void> => {
   const balanceCents = Math.max(0, Math.round(invoiceBalance(row.invoice) * 100));
   const methods = tenant?.stripeEnabled ? allowedInvoiceMethods(readAchPolicy(tenant.paymentPolicy), balanceCents) : [];
   const body = {
-    ...formatInvoice(row.invoice, row.customerName),
+    ...omitViewFields(formatInvoice(row.invoice, row.customerName) as Record<string, unknown>),
     publicToken: undefined, // don't expose token in response
     cardFee: methods.includes("card") ? cardFeeRule(tenant) : null,
     measurementNote: note,

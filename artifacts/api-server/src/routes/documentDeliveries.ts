@@ -4,15 +4,11 @@ import { sql, eq } from "drizzle-orm";
 import { getTenantId, getUserId } from "../lib/tenantHelper";
 import { isAdminRole } from "../lib/roles";
 import { requireVerifiedStaff } from "../lib/verifiedStaff";
+import { recordDocumentDeliveryOpen, trackingPixelGif } from "../lib/customerViewTracking";
 const router=Router();
 router.get("/public/delivery/open/:token.gif",async(req,res)=>{
-  const token=String(req.params.token);
-  if(/^[0-9a-f-]{36}$/i.test(token))await db.execute(sql`WITH recorded AS (
-    INSERT INTO document_delivery_opens(delivery_id)
-    SELECT id FROM document_deliveries WHERE open_token=${token} AND channel='email' AND status NOT IN ('failed','dev_only') RETURNING delivery_id)
-    UPDATE document_deliveries SET open_count=open_count+1,first_opened_at=COALESCE(first_opened_at,now()),last_opened_at=now()
-    WHERE id IN (SELECT delivery_id FROM recorded)`);
-  res.set({"Content-Type":"image/gif","Cache-Control":"no-store"}).end(Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7","base64"));
+  await recordDocumentDeliveryOpen(req,String(req.params.token)).catch(()=>undefined);
+  res.set({"Content-Type":"image/gif","Cache-Control":"no-store"}).end(trackingPixelGif());
 });
 router.use("/document-deliveries",requireVerifiedStaff,async(req,res,next)=>{
   if(!await isAdminRole(getTenantId(req),getUserId(req))){res.status(403).json({error:"Office access required"});return;}next();

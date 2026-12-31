@@ -11,7 +11,7 @@ import { isAdminRole } from "../lib/roles";
 import { resolveRecipients, type BroadcastFilter } from "./broadcasts";
 import { includeInMarketing } from "../lib/outreachAccess";
 import { sendSms, type SmsProviderConfig } from "../lib/smsProvider";
-import { sendEmail, type EmailProviderConfig } from "../lib/emailProvider";
+import { type EmailProviderConfig } from "../lib/emailProvider";
 import { intakeApplication } from "../lib/hiring";
 import { HrError } from "../lib/hrAccess";
 import { lookupActiveQuoteLink, quoteLinkCustomerStamp } from "../lib/quoteLinks";
@@ -173,16 +173,19 @@ router.post("/communication-templates/:id/send", async (req, res) => {
     };
     const body = renderMergeTags(template.body, values);
     const subject = renderMergeTags(template.subject ?? "", values);
+    const { sendTrackedCustomerEmail } = await import("../lib/customerViewTracking");
     const result = template.channel === "sms"
-      ? await sendSms(smsConfig(tenant), customer.phone, body)
-      : await sendEmail(emailConfig(tenant), customer.email, subject, body);
-    await db.insert(communicationsLogTable).values({
-      tenantId, customerId: customer.id, direction: "outbound", channel: template.channel,
-      toAddress: template.channel === "sms" ? customer.phone : customer.email,
-      subject: template.channel === "email" ? subject : null, body,
-      status: result.success ? "sent" : "failed", externalId: result.externalId ?? null, errorNote: result.error ?? null,
-      messageType: "template",
-    });
+      ? await sendSms(smsConfig(tenant), customer.phone, body, { tenantId, customerId: customer.id })
+      : await sendTrackedCustomerEmail(emailConfig(tenant), customer.email, subject, body, undefined, { tenantId, customerId: customer.id, messageType: "template" });
+    if (template.channel === "sms") {
+      await db.insert(communicationsLogTable).values({
+        tenantId, customerId: customer.id, direction: "outbound", channel: template.channel,
+        toAddress: customer.phone,
+        subject: null, body,
+        status: result.success ? "sent" : "failed", externalId: result.externalId ?? null, errorNote: result.error ?? null,
+        messageType: "template",
+      });
+    }
     result.success ? sent++ : failed++;
   }
   res.json({ sent, failed, count: recipients.length });

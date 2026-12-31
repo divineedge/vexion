@@ -195,7 +195,7 @@ export default function PortalInbox() {
                 {!threadLoading && thread?.messages.length === 0 && (
                   <p className="text-sm text-muted-foreground text-center py-8">No messages in this thread.</p>
                 )}
-                {thread?.messages.map((msg: { id: number; direction: string; body: string; createdAt: string }) => (
+                {thread?.messages.map((msg: { id: number; direction: string; body: string; createdAt: string; readAt?: string | null }) => (
                   <div key={msg.id} className={cn('flex', msg.direction === 'outbound' ? 'justify-end' : 'justify-start')}>
                     <div
                       className={cn(
@@ -209,6 +209,9 @@ export default function PortalInbox() {
                       <p className={cn('text-[11px] mt-1', msg.direction === 'outbound' ? 'text-primary-foreground/60' : 'text-muted-foreground')}>
                         {msg.direction === 'inbound' ? (thread?.customer.name ?? 'Customer') : 'Staff'} ·{' '}
                         {formatDistanceToNow(new Date(msg.createdAt), { addSuffix: true })}
+                        {msg.direction === 'outbound' && (
+                          <> · {msg.readAt ? `Read ${formatDistanceToNow(new Date(msg.readAt), { addSuffix: true })}` : 'Not read yet'}</>
+                        )}
                       </p>
                     </div>
                   </div>

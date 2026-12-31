@@ -1383,7 +1383,8 @@ router.patch("/jobs/:id", async (req, res): Promise<void> => {
           companyName,
         ].filter((l) => l !== null).join("\n");
 
-        await sendEmail(emailProviderConfig, customer.email, subject, body);
+        const { sendTrackedCustomerEmail } = await import("../lib/customerViewTracking");
+        await sendTrackedCustomerEmail(emailProviderConfig, customer.email, subject, body, undefined, { tenantId, customerId: portalCustomerId, messageType: "job_status" });
       } catch (err) {
         // fire-and-forget — never breaks the response already sent
       }
@@ -2149,7 +2150,7 @@ router.post("/jobs/:id/skip-next", async (req, res): Promise<void> => {
               config: (t.phonePlatformConfig as Record<string, string>) ?? {},
               fromNumber: t.mainPhoneNumber ?? null,
             };
-            await sendSms(smsConfig, c.phone, msg).catch(() => {});
+            await sendSms(smsConfig, c.phone, msg, { tenantId, customerId }).catch(() => {});
           }
         }
 

@@ -1,6 +1,7 @@
 import { Router, type IRouter, type Request, type Response as ExpressResponse } from "express";
 import crypto from "node:crypto";
 import { pool } from "@workspace/db";
+import { recordDocumentView } from "../lib/customerViewTracking";
 import { getTenantId, getUserId } from "../lib/tenantHelper";
 import { isAdminRole, isOwnerRole } from "../lib/roles";
 import { clientIp, last4Only } from "../lib/autopayConsent";
@@ -175,6 +176,7 @@ async function estimateContext(token: string) {
 router.get("/public/estimates/:token/autopay", async (req, res): Promise<void> => {
   const row = await estimateContext(req.params.token);
   if (!row?.customer_id) { res.status(404).json({ error: "Estimate not found" }); return; }
+  await recordDocumentView(req, { tenantId: Number(row.tenant_id), documentType: "estimate", documentId: Number(row.id), customerId: Number(row.customer_id), source: "autopay" });
   const amountText = row.total != null ? `$${Number(row.total).toFixed(2)} for this quote, then each invoice for the accepted work` : "the accepted quote amount, then each invoice for the accepted work";
   const wording = await wordingForTenant(row.tenant_id, {
     businessName: row.business,

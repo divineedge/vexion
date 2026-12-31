@@ -211,8 +211,26 @@ export async function buildPropertyMeasurementSave(
   const property = await loadProperty(tenantId, propertyId);
   if (!property || property.isArchived) return { ok: false, status: 404, error: "Record not found" };
   const raw = submittedMeasurements(change);
-  if (!Array.isArray(raw) || raw.length === 0) {
+  const replace = change?.replace === true;
+  if (!Array.isArray(raw) || (raw.length === 0 && !replace)) {
     return { ok: false, status: 400, error: "Submit measurements as points. Area and length are computed from those points." };
+  }
+  if (raw.length === 0) {
+    return {
+      ok: true,
+      zones: [],
+      totals: { area: 0, perimeter: 0 },
+      payload: {
+        propertyId: property.id,
+        address: property.address,
+        name: property.nickname?.trim() || property.address,
+        replace: true,
+        measurements: [],
+        measurementSummary: "",
+        serviceableAreaSqft: 0,
+        perimeterLinearFeet: 0,
+      },
+    };
   }
   if (raw.length > 40) return { ok: false, status: 400, error: "Too many measurements" };
   const types = await zoneTypesFor(tenantId);
@@ -248,7 +266,6 @@ export async function buildPropertyMeasurementSave(
       color: zoneType?.color ?? "#3B82F6",
     });
   }
-  const replace = change?.replace === true;
   const existing = replace ? [] : presentMeasurements(property.measurementPolygons);
   const byId = new Map(existing.map((zone) => [zone.id, zone]));
   for (const zone of incoming) byId.set(zone.id, zone);

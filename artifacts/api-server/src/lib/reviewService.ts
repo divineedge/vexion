@@ -8,7 +8,7 @@ import crypto from "crypto";
 import { db, reviewRequestsTable, communicationsLogTable, tenantsTable, customersTable } from "@workspace/db";
 import { logger } from "./logger";
 import { sendSms, type SmsProviderConfig } from "./smsProvider";
-import { sendEmail, type EmailProviderConfig } from "./emailProvider";
+import { type EmailProviderConfig } from "./emailProvider";
 import { stampCustomerReviewRequest } from "./customerReviews";
 
 export function generateReviewToken(): string {
@@ -76,20 +76,8 @@ export async function sendReviewRequest(params: {
       config: (tenant.emailProviderConfig as Record<string, string>) ?? {},
       fromAddress: tenant.businessEmail ?? (tenant.emailProviderConfig as Record<string, string>)?.["fromAddress"] ?? null,
     };
-    const result = await sendEmail(emailProviderConfig, customer.email, subject, body);
-    await db.insert(communicationsLogTable).values({
-      tenantId: tenant.id,
-      customerId: customer.id,
-      direction: "outbound",
-      channel: "email",
-      toAddress: customer.email,
-      subject,
-      body,
-      status: result.success ? "sent" : "failed",
-      externalId: result.externalId ?? null,
-      messageType: "review_request",
-      jobId: jobId ?? null,
-    });
+    const { sendTrackedCustomerEmail } = await import("./customerViewTracking");
+    const result = await sendTrackedCustomerEmail(emailProviderConfig, customer.email, subject, body, undefined, { tenantId: tenant.id, customerId: customer.id, messageType: "review_request", jobId: jobId ?? null });
     if (result.success) sentChannels.push("email");
     else logger.warn({ error: result.error, customerId: customer.id }, "Review request email failed");
   }
@@ -101,7 +89,7 @@ export async function sendReviewRequest(params: {
       config: (tenant.phonePlatformConfig as Record<string, string>) ?? {},
       fromNumber: tenant.mainPhoneNumber ?? null,
     };
-    const result = await sendSms(smsProviderConfig, customer.phone, smsBody);
+    const result = await sendSms(smsProviderConfig, customer.phone, smsBody, { tenantId: tenant.id, customerId: customer.id });
     await db.insert(communicationsLogTable).values({
       tenantId: tenant.id,
       customerId: customer.id,

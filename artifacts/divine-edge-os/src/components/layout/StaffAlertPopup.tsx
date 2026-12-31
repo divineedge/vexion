@@ -16,6 +16,7 @@ export type StaffAlert = {
   href: string;
   createdAt: string;
   handleHint: string;
+  draftKind?: string;
 };
 
 export type StaffAlertsPayload = {
@@ -299,7 +300,7 @@ export function StaffAlertPopup() {
               setLocation(popupAlert.href);
             }}
           >
-            {isDraft ? 'Review' : 'Open'}
+            {isDraft ? (popupAlert.draftKind === 'property_measurement' ? 'Review measurements' : 'Review') : 'Open'}
           </Button>
           {isDraft && (
             <Button

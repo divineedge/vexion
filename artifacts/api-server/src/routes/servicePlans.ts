@@ -16,7 +16,6 @@ import {
   type ClusterCandidate, type PlanVisitCandidate,
 } from "../lib/planSchedulingEngine";
 import { enqueueInvoiceEmail } from "../lib/billingScheduler";
-import { sendEmail } from "../lib/emailProvider";
 import { logger } from "../lib/logger";
 import { resolveServicePrice, type PricingTier } from "../lib/pricingMatrix";
 import { generateRangeVisits, validateVisitRange, VisitRangeError, type VisitRange } from "../lib/planVisitRange";
@@ -872,7 +871,8 @@ router.patch("/customer-plans/:id", async (req, res): Promise<void> => {
           tenant?.name ?? "Your Service Provider",
         ].join("\n");
 
-        await sendEmail(providerConfig, customer.email, subject, body)
+        const { sendTrackedCustomerEmail } = await import("../lib/customerViewTracking");
+        await sendTrackedCustomerEmail(providerConfig, customer.email, subject, body, undefined, { tenantId, customerId: current.customerId, messageType: "plan_cancel" })
           .catch(err => logger.warn({ err, planId: id }, "Plan cancellation notification email failed"));
       }
     } catch (err) {

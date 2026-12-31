@@ -126,8 +126,14 @@ export async function listStaffConversationsForUser(tenantId: number, userId: nu
       const pair = staffConversationPair(conversation as typeof staffMessageConversationsTable.$inferSelect);
       return pair?.includes(userId) === true;
     })
-    .slice(0, 40)
-    .map((conversation) => ({ id: conversation.id, title: conversation.title }));
+    .map((conversation) => ({
+      id: conversation.id,
+      title: conversation.title,
+      audienceType: conversation.audienceType,
+      audienceId: conversation.audienceId,
+      audienceKey: conversation.audienceKey,
+      createdBy: conversation.createdBy,
+    }));
 }
 
 export async function listStaffMessageRecipients(tenantId: number, senderId: number) {

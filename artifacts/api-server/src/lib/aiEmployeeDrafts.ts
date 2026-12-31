@@ -27,6 +27,7 @@ import {
   readCustomerChange,
 } from "./aiCustomerRecord";
 import { applyPropertyMeasurements, buildPropertyMeasurementSave, measurementsFromDraftPayload } from "./propertyMeasurementsAi";
+import { parseOutreachAudience, readOutreachAudience } from "./outreachAccess";
 import { logger } from "./logger";
 
 export const EMPLOYEE_DRAFT_STATUSES = ["pending", "approved", "rejected", "withdrawn"] as const;
@@ -35,6 +36,7 @@ export type EmployeeDraftStatus = (typeof EMPLOYEE_DRAFT_STATUSES)[number];
 export const DRAFT_KINDS = [
   "customer",
   "customer_update",
+  "lead_update",
   "customer_review_update",
   "property_measurement",
   "lead",
@@ -312,15 +314,16 @@ export async function buildDraftPayload(
       payload: { customerId: customer.id, ...picked.change },
     };
   }
-  if (kind === "customer_update") {
+  if (kind === "customer_update" || kind === "lead_update") {
     const customerId = recordId ?? id(input.customerId);
     if (!customerId) return { ok: false, status: 400, error: "recordId is required" };
     const picked = await readCustomerChange(tenantId, customerId, input);
     if (!picked.ok) return picked;
     const [customer] = await db.select({
-      id: customersTable.id, name: customersTable.name, company: customersTable.company,
+      id: customersTable.id, name: customersTable.name, company: customersTable.company, recordKind: customersTable.recordKind,
     }).from(customersTable).where(and(eq(customersTable.id, customerId), eq(customersTable.tenantId, tenantId))).limit(1);
-    if (!customer) return { ok: false, status: 404, error: "Record not found" };
+    const expectedKind = kind === "lead_update" ? "lead" : "customer";
+    if (!customer || customer.recordKind !== expectedKind) return { ok: false, status: 404, error: "Record not found" };
     return {
       ok: true,
       targetId: customer.id,
@@ -610,9 +613,14 @@ async function promote(
     if (!updated) throw new Error("Customer not found");
     return updated.id;
   }
-  if (kind === "customer_update") {
+  if (kind === "customer_update" || kind === "lead_update") {
     const customerId = targetId ?? id(payload.customerId);
     if (!customerId) throw new Error("Customer draft is incomplete");
+    const [person] = await db.select({ id: customersTable.id, recordKind: customersTable.recordKind }).from(customersTable).where(and(
+      eq(customersTable.id, customerId), eq(customersTable.tenantId, tenantId),
+    )).limit(1);
+    const expectedKind = kind === "lead_update" ? "lead" : "customer";
+    if (!person || person.recordKind !== expectedKind) throw new Error("Customer not found");
     const change = customerChangeFromPayload(payload);
     if (Object.keys(change.updates).length === 0 && !change.contacts && !change.staffNote) {
       const company = text(payload.company, 120);
@@ -840,7 +848,9 @@ export async function updateDraft(
   const kind = row.kind as DraftKind;
   if (!isDraftKind(kind)) throw Object.assign(new Error("Unknown draft"), { status: 400 });
   const current = (row.payload && typeof row.payload === "object" && !Array.isArray(row.payload) ? row.payload : {}) as Record<string, unknown>;
-  const built = await buildDraftPayload(tenantId, kind, { ...current, ...change }, row.targetId ?? undefined);
+  const merged = { ...current, ...change };
+  if (kind === "property_measurement") merged.replace = true;
+  const built = await buildDraftPayload(tenantId, kind, merged, row.targetId ?? undefined);
   if (!built.ok) throw Object.assign(new Error(built.error), { status: built.status });
   const [updated] = await db.update(aiEmployeeDraftsTable).set({
     payload: built.payload,
@@ -903,6 +913,7 @@ export function draftWriteKindFor(area: string, change: Record<string, unknown> 
   if (area === "customerReviews" && recordId) return "customer_review_update";
   if (area === "propertyMeasurements" && recordId) return "property_measurement";
   if (area === "customers" && recordId) return "customer_update";
+  if (area === "leads" && recordId) return "lead_update";
   if (area === "jobs" && recordId) return "job_update";
   if (area === "equipment" && recordId) return "equipment_update";
   if (area === "services" && (change?.action === "delete" || change?.action === "archive") && recordId) return "service_update";

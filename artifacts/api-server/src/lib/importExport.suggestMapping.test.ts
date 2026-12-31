@@ -49,6 +49,21 @@ describe("suggestMapping", () => {
     });
   });
 
+  it("keeps realistic primary phone headers on Phone", () => {
+    const fields: ImportFieldMeta[] = [
+      { key: "name", header: "Name" },
+      { key: "phone", header: "Phone", aliases: ["Phone Number", "Mobile", "Cell", "Primary Phone", "Customer Phone"] },
+      { key: "secondaryPhone", header: "Secondary Phone", aliases: ["Phone 2", "Alt Phone", "Alternate Phone", "Other Phone"] },
+    ];
+    for (const header of ["Mobile Phone", "Home Phone", "Phone 1", "Customer Phone", "Telephone", "Phone Number", "Mobile", "Cell"]) {
+      expect(suggestMapping(["Name", header], fields)).toEqual({
+        name: "Name",
+        phone: header,
+        secondaryPhone: null,
+      });
+    }
+  });
+
   it("maps separate first and last name columns", () => {
     expect(suggestMapping(["First Name", "Last Name", "Email", "Phone"], customerFields)).toEqual({
       name: null,

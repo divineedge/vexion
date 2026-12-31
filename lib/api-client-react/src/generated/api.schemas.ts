@@ -4284,6 +4284,11 @@ export interface InventoryItem {
      * @nullable
      */
   stockItemId?: number | null;
+  /**
+     * Object-storage path for the item photo. Null when the item has no photo.
+     * @nullable
+     */
+  photoUrl?: string | null;
   createdAt: string;
 }
 
@@ -4373,6 +4378,11 @@ export interface InventoryItemInput {
      * @nullable
      */
   vendorId?: number | null;
+  /**
+     * Uploaded object path, https image URL, or data URL for a PNG, JPEG, or WebP photo up to 5 MB. Null leaves a new part without a photo.
+     * @nullable
+     */
+  photoUrl?: string | null;
 }
 
 /**
@@ -4450,6 +4460,11 @@ export interface InventoryItemUpdate {
      * @nullable
      */
   vendorId?: number | null;
+  /**
+     * Uploaded object path, https image URL, or data URL for a PNG, JPEG, or WebP photo up to 5 MB. Null removes the photo.
+     * @nullable
+     */
+  photoUrl?: string | null;
 }
 
 export interface InventorySupplier {

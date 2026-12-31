@@ -297,6 +297,7 @@ export function publicEmployeeApiIdentity(context: AiEmployeeApiContext) {
     name: context.name,
     role: AI_EMPLOYEE_ROLE,
     areas: areasSnapshot(context.grants),
+    areaCatalog: publicAiAreas(),
     reportAmounts: reportAmountsOn(context.grants),
     work: {
       path: "/work",

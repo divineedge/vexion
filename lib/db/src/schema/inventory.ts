@@ -201,6 +201,8 @@ export const inventoryItemsTable = pgTable("inventory_items", {
   /** Area the application rate is measured against, such as 1000 sq ft. */
   applicationRateArea: doublePrecision("application_rate_area"),
   applicationRateAreaUnit: text("application_rate_area_unit"),
+  /** Object-storage path for the item photo. Null when the item has no photo. */
+  photoUrl: text("photo_url"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 });

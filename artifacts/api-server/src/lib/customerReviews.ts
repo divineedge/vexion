@@ -74,18 +74,11 @@ export function reviewFieldsFromCustomer(customer: typeof customersTable.$inferS
 }
 
 /** Prefer the later of the customer stamp and the latest existing review request. */
-export async function presentCustomerReviews(
-  tenantId: number,
+export function mergeCustomerReviews(
   customer: typeof customersTable.$inferSelect,
-): Promise<CustomerReviewFields> {
+  latest: { sentAt: Date; channel: string } | null | undefined,
+): CustomerReviewFields {
   const stored = reviewFieldsFromCustomer(customer);
-  const [latest] = await db.select({
-    sentAt: reviewRequestsTable.sentAt,
-    channel: reviewRequestsTable.channel,
-  }).from(reviewRequestsTable).where(and(
-    eq(reviewRequestsTable.tenantId, tenantId),
-    eq(reviewRequestsTable.customerId, customer.id),
-  )).orderBy(desc(reviewRequestsTable.sentAt)).limit(1);
   if (!latest) return stored;
   const latestAt = latest.sentAt;
   const storedAt = customer.lastReviewRequestSentAt;
@@ -95,6 +88,21 @@ export async function presentCustomerReviews(
     lastReviewRequestSentAt: latestAt.toISOString(),
     lastReviewRequestChannel: parseReviewChannel(latest.channel) ?? stored.lastReviewRequestChannel,
   };
+}
+
+/** Prefer the later of the customer stamp and the latest existing review request. */
+export async function presentCustomerReviews(
+  tenantId: number,
+  customer: typeof customersTable.$inferSelect,
+): Promise<CustomerReviewFields> {
+  const [latest] = await db.select({
+    sentAt: reviewRequestsTable.sentAt,
+    channel: reviewRequestsTable.channel,
+  }).from(reviewRequestsTable).where(and(
+    eq(reviewRequestsTable.tenantId, tenantId),
+    eq(reviewRequestsTable.customerId, customer.id),
+  )).orderBy(desc(reviewRequestsTable.sentAt)).limit(1);
+  return mergeCustomerReviews(customer, latest);
 }
 
 export async function loadCustomerReviews(tenantId: number, customerId: number): Promise<CustomerReviewFields | null> {

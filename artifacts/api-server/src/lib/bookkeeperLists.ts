@@ -324,7 +324,7 @@ export async function listCustomersForBookkeeper(
   dollars = false,
   grants?: Record<string, boolean>,
 ): Promise<Record<string, unknown>> {
-  const { presentAiCustomer } = await import("./aiCustomerRecord");
+  const { presentAiCustomerRows } = await import("./aiCustomerRecord");
   const page = readPage({ page: change?.page ?? 1, limit: change?.limit ?? 50 });
   const filter = customerListFilter(change);
   const kind = filter === "leads" ? "lead" : "customer";
@@ -338,13 +338,8 @@ export async function listCustomersForBookkeeper(
   if (filter === "past") filters.push(sql`${customersTable.engagement} IN ('cold', 'warm')`);
   const where = and(...filters);
   const [totalRow] = await db.select({ n: count() }).from(customersTable).where(where);
-  const query = db.select({ id: customersTable.id }).from(customersTable).where(where).orderBy(customersTable.id);
-  const rows = await query.limit(page.limit).offset(page.offset);
-  const records = [];
-  for (const row of rows) {
-    const presented = await presentAiCustomer(tenantId, row.id, { grants, dollars, related: false, recordKind: kind });
-    if (presented) records.push(presented);
-  }
+  const rows = await db.select().from(customersTable).where(where).orderBy(customersTable.id).limit(page.limit).offset(page.offset);
+  const records = await presentAiCustomerRows(tenantId, rows, { dollars });
   return { ...pageResult(records, Number(totalRow?.n ?? 0), page), filter };
 }
 

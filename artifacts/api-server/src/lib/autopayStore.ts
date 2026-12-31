@@ -61,6 +61,56 @@ export async function readCustomerAutopay(tenantId: number, customerId: number):
   };
 }
 
+const EMPTY_AUTOPAY: AutopayPublic = {
+  autopayOnFile: false,
+  autopayMethodType: null,
+  autopayLast4: null,
+  autopayProcessor: null,
+  autopayConsentAt: null,
+  autopayFailed: false,
+};
+
+export async function readCustomersAutopay(tenantId: number, customerIds: number[]): Promise<Map<number, AutopayPublic>> {
+  const ids = [...new Set(customerIds.filter((id) => Number.isInteger(id) && id > 0))];
+  const map = new Map<number, AutopayPublic>();
+  if (!ids.length) return map;
+  const result = await pool.query<{
+    id: number;
+    autopay_on_file: boolean;
+    autopay_method_type: string | null;
+    autopay_last4: string | null;
+    autopay_processor: string | null;
+    autopay_consent_at: Date | null;
+    autopay_failed_at: Date | null;
+  }>(
+    `SELECT id, autopay_on_file, autopay_method_type, autopay_last4, autopay_processor, autopay_consent_at, autopay_failed_at
+     FROM customers WHERE tenant_id = $1 AND id = ANY($2::int[])`,
+    [tenantId, ids],
+  ).catch(() => ({ rows: [] as Array<{
+    id: number;
+    autopay_on_file: boolean;
+    autopay_method_type: string | null;
+    autopay_last4: string | null;
+    autopay_processor: string | null;
+    autopay_consent_at: Date | null;
+    autopay_failed_at: Date | null;
+  }> }));
+  for (const row of result.rows) {
+    map.set(row.id, {
+      autopayOnFile: row.autopay_on_file === true,
+      autopayMethodType: row.autopay_method_type ?? null,
+      autopayLast4: row.autopay_last4 ?? null,
+      autopayProcessor: row.autopay_processor ?? null,
+      autopayConsentAt: row.autopay_consent_at ? row.autopay_consent_at.toISOString() : null,
+      autopayFailed: Boolean(row.autopay_failed_at),
+    });
+  }
+  for (const id of ids) {
+    if (!map.has(id)) map.set(id, EMPTY_AUTOPAY);
+  }
+  return map;
+}
+
 export function presentAutopay(row: AutopayPublic): AutopayPublic {
   return {
     autopayOnFile: row.autopayOnFile,

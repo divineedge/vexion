@@ -34,6 +34,7 @@ const OWNER_PAGES: Array<{ page: string; area: string }> = [
   { page: "Plans", area: "plans" },
   { page: "Chemicals", area: "chemicals" },
   { page: "Growth", area: "campaigns" },
+  { page: "Templates", area: "templates" },
   { page: "Reviews", area: "reviews" },
   { page: "Website Forms", area: "websiteForms" },
   { page: "Employees", area: "employees" },

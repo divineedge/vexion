@@ -31,6 +31,7 @@ import CrewsPage from '@/pages/crews';
 import EfficiencyPage from '@/pages/efficiency';
 import CallbacksPage from '@/pages/callbacks';
 import MarketingPage from '@/pages/marketing';
+import TemplatesPage from '@/pages/templates';
 import PayrollPage from '@/pages/payroll';
 import ServicesPage from '@/pages/services';
 import ChemicalsPage from '@/pages/chemicals';
@@ -133,6 +134,7 @@ function ProtectedRoutes() {
         <Route path="/daily-tasks" component={TaskBundlesPage} />
         <Route path="/growth" component={MarketingPage} />
         <Route path="/marketing" component={MarketingPage} />
+        <Route path="/templates" component={TemplatesPage} />
         <Route path="/payroll" component={PayrollPage} />
         <Route path="/services" component={ServicesPage} />
         <Route path="/chemicals" component={ChemicalsPage} />

@@ -2874,11 +2874,11 @@ export default function SettingsPage() {
             <CardHeader>
               <CardTitle>Message templates</CardTitle>
               <CardDescription>
-                Broadcast and communication SMS and email templates live on Growth → Templates. You can edit, duplicate, and run a test there.
+                Broadcast and communication SMS and email templates live on Templates in the Growth sidebar. You can edit, duplicate, and run a test there.
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <button type="button" className="text-sm font-medium text-primary underline" data-testid="link-growth-templates" onClick={() => setLocation('/growth?tab=templates')}>Open Growth templates</button>
+              <button type="button" className="text-sm font-medium text-primary underline" data-testid="link-growth-templates" onClick={() => setLocation('/templates')}>Open Templates</button>
             </CardContent>
           </Card>
           <Card>

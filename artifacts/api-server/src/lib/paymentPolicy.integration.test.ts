@@ -79,7 +79,7 @@ describe("payment requirements", () => {
     expect(saved.customerId).toBe(customer.id);
     await expect(paymentGuardedJobInsert(db).values({ ...pending, title:"Needs a card", status:"scheduled" })).rejects.toThrow("saved credit card");
   });
-  it("lets a recorded no-card acknowledgment schedule without a saved card", async () => {
+  it("keeps a required card in place after a no-card acknowledgment and still blocks a bank account or expired card", async () => {
     const [tenant] = await db.insert(tenantsTable).values({ name:"QA acknowledged card", taxRate:0 }).returning();
     const [customer] = await db.insert(customersTable).values({ tenantId:tenant.id, name:"No card QA", email:"", phone:"" }).returning();
     await db.execute(sql`UPDATE customers SET payment_policy='{"requireCard":true}'::jsonb WHERE id=${customer.id}`);
@@ -123,14 +123,11 @@ describe("payment requirements", () => {
     expect(scheduled.status).toBe("scheduled");
     expect(scheduled.totalAmount).toBe(40);
     await db.update(customersTable).set({ cardRequirementBypassed: false }).where(eq(customersTable.id, customer.id));
-    try {
-      await paymentGuardedJobInsert(db, { bypassCardRequirement: true }).values({ ...input, title: "Pending stays pending", status: "pending" }).returning();
-    } catch (error) {
-      expect(String(error)).toMatch(/saved credit card/);
-    }
+    const [pending] = await paymentGuardedJobInsert(db, { bypassCardRequirement: true }).values({ ...input, title: "Pending stays pending", status: "pending" }).returning();
+    expect(pending.status).toBe("pending");
     const [afterPending] = await db.select({ bypassed: customersTable.cardRequirementBypassed }).from(customersTable).where(eq(customersTable.id, customer.id));
     expect(afterPending.bypassed).toBe(false);
-    expect((await db.select().from(jobsTable).where(eq(jobsTable.tenantId, tenant.id))).length).toBeGreaterThanOrEqual(4);
+    expect((await db.select().from(jobsTable).where(eq(jobsTable.tenantId, tenant.id))).length).toBeGreaterThanOrEqual(5);
   });
   it("holds or blocks only jobs at or above the company threshold", async () => {
     const [tenant] = await db.insert(tenantsTable).values({ name:"QA schedule threshold", taxRate:0 }).returning();

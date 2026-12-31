@@ -9,8 +9,10 @@ import { ObjectPermission } from '../lib/objectAcl';
 // Note: objectStorageService.canAccessObjectEntity is used below to verify
 // an object's ACL policy is explicitly public before serving it unauthenticated.
 import {
+  localObjectRoot,
   ObjectNotFoundError,
   ObjectStorageService,
+  verifyLocalObjectAccess,
   writeLocalObject,
 } from '../lib/objectStorage';
 import { db, mediaAttachmentsTable, customerOtpSessionsTable, tenantsTable, tenantLogosTable, jobsTable, visitsTable, crewMembersTable, chemicalProductsTable } from '@workspace/db';
@@ -190,11 +192,15 @@ function localObjectPathFromParam(raw: string | string[] | undefined): string {
 }
 
 router.put('/storage/local-objects/*objectPath', async (req: Request, res: Response) => {
-  if (!process.env.LOCAL_OBJECT_DIR?.trim()) {
+  if (!localObjectRoot()) {
     res.status(404).json({ error: 'Not found' });
     return;
   }
   const objectPath = localObjectPathFromParam(req.params.objectPath);
+  if (!verifyLocalObjectAccess(objectPath, 'PUT', req.query.exp, req.query.sig)) {
+    res.status(403).json({ error: 'Forbidden' });
+    return;
+  }
   const chunks: Buffer[] = [];
   req.on('data', (chunk) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
   req.on('end', () => {
@@ -208,12 +214,38 @@ router.put('/storage/local-objects/*objectPath', async (req: Request, res: Respo
 });
 
 router.get('/storage/local-objects/*objectPath', async (req: Request, res: Response) => {
-  if (!process.env.LOCAL_OBJECT_DIR?.trim()) {
+  if (!localObjectRoot()) {
     res.status(404).json({ error: 'Not found' });
     return;
   }
   try {
     const objectPath = localObjectPathFromParam(req.params.objectPath);
+    if (objectPath.startsWith('/objects/hr-documents/')) {
+      res.status(403).json({ error: 'Forbidden' });
+      return;
+    }
+    const signed = verifyLocalObjectAccess(objectPath, 'GET', req.query.exp, req.query.sig);
+    if (!signed) {
+      const principal = await resolveObjectReadPrincipal(req);
+      if (!principal) {
+        res.status(401).json({ error: 'Unauthorized' });
+        return;
+      }
+      const [attachment] = await db
+        .select({ id: mediaAttachmentsTable.id, entityType: mediaAttachmentsTable.entityType, entityId: mediaAttachmentsTable.entityId })
+        .from(mediaAttachmentsTable)
+        .where(
+          and(
+            eq(mediaAttachmentsTable.fileKey, objectPath),
+            eq(mediaAttachmentsTable.tenantId, principal.tenantId),
+          ),
+        )
+        .limit(1);
+      if (!attachment || ((!principal.userId || req.headers['x-portal-token']) && ['chemical_sds', 'chemical_msds', 'chemical_label'].includes(attachment.entityType)) || (principal.userId && !(await staffCanReadAttachment(principal.tenantId, principal.userId, attachment)))) {
+        res.status(403).json({ error: 'Forbidden' });
+        return;
+      }
+    }
     const objectFile = await objectStorageService.getObjectEntityFile(objectPath);
     const response = await objectStorageService.downloadObject(objectFile, 60);
     res.status(response.status);

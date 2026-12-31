@@ -9,10 +9,11 @@ import {
   jobsTable,
   mediaAttachmentsTable,
   propertiesTable,
+  tenantsTable,
   vendorsTable,
 } from "@workspace/db";
 import { pageResult, readPage } from "./bookkeeperLists";
-import { priceWithMarkup, roundMoney } from "./pipeStock";
+import { priceWithMarkup, resolveInventorySell, roundMoney } from "./pipeStock";
 import { parseReorderPoint, stockNeedsReorder } from "./reorderPoint";
 import {
   coverageFieldError,
@@ -66,6 +67,26 @@ function quantity(value: unknown): number | null {
   const amount = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(amount) || amount < 0) return null;
   return amount;
+}
+
+function payloadHas(payload: Record<string, unknown>, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(payload, key);
+}
+
+function payloadHasAny(payload: Record<string, unknown>, keys: string[]): boolean {
+  return keys.some((key) => payloadHas(payload, key));
+}
+
+function draftMarkupPct(
+  input: Record<string, unknown>,
+  viewed: Record<string, unknown>,
+): number | null {
+  if (payloadHas(input, "markupPct")) {
+    if (input.markupPct === null || input.markupPct === "") return null;
+    return money(input.markupPct);
+  }
+  const viewedMarkup = money(viewed.markupPct);
+  return viewedMarkup;
 }
 
 async function resolveVendor(tenantId: number, input: Record<string, unknown>): Promise<{ ok: true; id: number | null; name: string | null } | { ok: false; status: number; error: string }> {
@@ -466,6 +487,10 @@ export async function buildInventoryDraft(
         taxInclusiveUnitCost: cost ?? viewed.data.taxInclusiveUnitCost ?? viewed.data.costPrice ?? null,
         quantity: quantity(input.quantity) ?? viewed.data.quantity,
         reorderPoint: reorderFromInput(input.reorderPoint, viewed.data.reorderPoint),
+        markupPct: draftMarkupPct(input, viewed.data),
+        usesDefaultMarkup: payloadHas(input, "markupPct")
+          ? input.markupPct === null || input.markupPct === ""
+          : viewed.data.usesDefaultMarkup === true,
         ...coverage.fields,
         usageUnit: coverage.fields.usageUnit ?? viewed.data.usageUnit ?? viewed.data.unit,
       },
@@ -588,30 +613,55 @@ export async function buildChemicalDraft(
 }
 
 export async function applyInventoryPayload(tenantId: number, payload: Record<string, unknown>, targetId: number | null): Promise<number> {
-  const name = text(payload.name, 120);
+  let existing: typeof inventoryItemsTable.$inferSelect | undefined;
+  if (targetId) {
+    const [row] = await db.select().from(inventoryItemsTable)
+      .where(and(eq(inventoryItemsTable.id, targetId), eq(inventoryItemsTable.tenantId, tenantId))).limit(1);
+    if (!row) throw new Error("Record not found");
+    existing = row;
+  }
+  const name = text(payload.name, 120) ?? existing?.name ?? null;
   if (!name) throw new Error("Catalog draft is incomplete");
-  const sku = text(payload.sku, 80) ?? name;
-  const coverage = readCoverageFields(payload);
-  const usageUnit = coverage.usageUnit ?? text(payload.unit, 40) ?? "each";
-  const qty = quantity(payload.quantity) ?? 0;
-  const cost = money(payload.taxInclusiveUnitCost ?? payload.costPrice) ?? 0;
-  const explicit = money(payload.markupPct);
+  const sku = text(payload.sku, 80) ?? existing?.sku ?? name;
+  const coverage = readCoverageFields(payload, existing ? presentCoverage(existing) : undefined);
+  const usageUnit = coverage.usageUnit ?? text(payload.unit, 40) ?? existing?.usageUnit ?? existing?.unit ?? "each";
+  const qty = quantity(payload.quantity) ?? existing?.quantity ?? 0;
+  const cost = money(payload.taxInclusiveUnitCost ?? payload.costPrice) ?? existing?.unitPrice ?? 0;
+  const [tenant] = await db.select({ defaultMarkupPct: tenantsTable.defaultMarkupPct }).from(tenantsTable)
+    .where(eq(tenantsTable.id, tenantId)).limit(1);
+  const tenantDefault = tenant?.defaultMarkupPct ?? 20;
+  let explicit = money(payload.markupPct);
+  if (existing && !payloadHas(payload, "markupPct")) {
+    explicit = existing.markupPct;
+  } else if (existing && existing.markupPct == null && explicit != null) {
+    const resolved = resolveInventorySell({
+      cost: existing.unitPrice,
+      pricePerFoot: existing.pricePerFoot,
+      markedUpPrice: existing.markedUpPrice,
+      defaultMarkupPct: tenantDefault,
+      itemMarkupPct: existing.markupPct,
+    });
+    if (resolved.usesDefaultMarkup && Math.abs(explicit - resolved.markupPct) < 0.001) {
+      explicit = null;
+    }
+  }
   // Blank markup stays unmarked so the company standard applies live, matching office inventory saves.
   const sell = explicit != null ? roundMoney(priceWithMarkup(cost, explicit)) : cost;
-  const vendorId = await ensureVendor(tenantId, id(payload.vendorId), text(payload.vendorName ?? payload.vendor, 120));
-  const reorderPoint = payload.reorderPoint === undefined ? undefined : reorderFromInput(payload.reorderPoint, 5);
-  let existingGrouping = { typeId: null as number | null, sizeId: null as number | null };
-  if (targetId) {
-    const [existing] = await db.select({ typeId: inventoryItemsTable.typeId, sizeId: inventoryItemsTable.sizeId }).from(inventoryItemsTable)
-      .where(and(eq(inventoryItemsTable.id, targetId), eq(inventoryItemsTable.tenantId, tenantId))).limit(1);
-    if (existing) existingGrouping = existing;
-  }
+  const vendorTouched = payloadHasAny(payload, ["vendorId", "vendor", "vendorName"]);
+  const vendorId = vendorTouched || !existing
+    ? await ensureVendor(tenantId, id(payload.vendorId), text(payload.vendorName ?? payload.vendor, 120))
+    : existing.vendorId;
+  const reorderPoint = payload.reorderPoint === undefined
+    ? existing?.reorderPoint
+    : reorderFromInput(payload.reorderPoint, existing?.reorderPoint ?? 5);
+  const existingGrouping = { typeId: existing?.typeId ?? null, sizeId: existing?.sizeId ?? null };
   const grouping = await resolveAiSize(tenantId, payload, existingGrouping);
   if (!grouping.ok) throw new Error(grouping.error);
+  const category = payloadHas(payload, "category") || !existing ? text(payload.category, 80) : existing.category;
   const values = {
     name,
     sku,
-    category: text(payload.category, 80),
+    category,
     ...(payload.material !== undefined || !targetId ? { material: text(payload.material, 80) } : {}),
     ...(payload.scheduleRating !== undefined || !targetId ? { scheduleRating: text(payload.scheduleRating, 80) } : {}),
     ...(payload.typeId !== undefined || payload.type !== undefined || payload.typeName !== undefined || payload.sizeId !== undefined || payload.size !== undefined || payload.sizeName !== undefined || !targetId
@@ -633,7 +683,7 @@ export async function applyInventoryPayload(tenantId: number, payload: Record<st
     applicationRateUnit: coverage.applicationRateUnit,
     applicationRateArea: coverage.applicationRateArea,
     applicationRateAreaUnit: coverage.applicationRateAreaUnit,
-    isLowStock: stockNeedsReorder(qty, reorderPoint ?? 5, true),
+    isLowStock: stockNeedsReorder(qty, reorderPoint ?? existing?.reorderPoint ?? 5, existing?.stockAlerts !== false),
     ...(wantsInventoryPhoto(payload) || payload.photoUrl !== undefined
       ? { photoUrl: typeof payload.photoUrl === "string" && payload.photoUrl.trim() ? payload.photoUrl.trim() : null }
       : {}),

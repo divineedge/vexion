@@ -1,5 +1,6 @@
-import { randomUUID } from 'crypto';
-import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'fs';
+import { createHmac, randomUUID, timingSafeEqual } from 'crypto';
+import { accessSync, constants, createReadStream, existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { Readable } from 'stream';
 import { File, Storage } from '@google-cloud/storage';
@@ -40,8 +41,99 @@ export class ObjectNotFoundError extends Error {
   }
 }
 
-function localObjectRoot(): string {
-  return process.env.LOCAL_OBJECT_DIR?.trim() || '';
+const STORAGE_UNAVAILABLE =
+  'Photo storage is not available. Set LOCAL_OBJECT_DIR to a writable private directory, or set PRIVATE_OBJECT_DIR for cloud object storage.';
+
+let warnedEphemeralLocalDir = false;
+
+function directoryIsWritable(dir: string): boolean {
+  try {
+    mkdirSync(dir, { recursive: true });
+    accessSync(dir, constants.W_OK);
+    const probe = join(dir, `.write-probe-${process.pid}`);
+    writeFileSync(probe, 'ok');
+    unlinkSync(probe);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function defaultLocalObjectCandidates(): string[] {
+  const volume = process.env.RAILWAY_VOLUME_MOUNT_PATH?.trim();
+  return [
+    volume ? join(volume, 'private-objects') : '',
+    volume || '',
+    '/data/private-objects',
+    join(process.cwd(), 'data', 'private-objects'),
+    join(tmpdir(), 'vexion-private-objects'),
+  ].filter((dir) => dir.length > 0);
+}
+
+/** Local disk root for private objects. Empty when cloud PRIVATE_OBJECT_DIR should be used. */
+export function localObjectRoot(): string {
+  const configured = process.env.LOCAL_OBJECT_DIR?.trim() || '';
+  if (configured) {
+    if (!directoryIsWritable(configured)) {
+      throw new Error(`LOCAL_OBJECT_DIR is set but cannot be written: ${configured}`);
+    }
+    return configured;
+  }
+  if (process.env.PRIVATE_OBJECT_DIR?.trim()) return '';
+  for (const candidate of defaultLocalObjectCandidates()) {
+    if (!directoryIsWritable(candidate)) continue;
+    process.env.LOCAL_OBJECT_DIR = candidate;
+    const volume = process.env.RAILWAY_VOLUME_MOUNT_PATH?.trim();
+    const durable = Boolean(volume && (candidate === volume || candidate.startsWith(`${volume}/`)));
+    if (!durable && !warnedEphemeralLocalDir) {
+      warnedEphemeralLocalDir = true;
+      console.warn(
+        `PRIVATE_OBJECT_DIR and LOCAL_OBJECT_DIR are unset. Private uploads are stored in ${candidate}. ` +
+          'Attach a Railway volume and set LOCAL_OBJECT_DIR to that mount path so photos survive deploys.',
+      );
+    }
+    return candidate;
+  }
+  return '';
+}
+
+export function ensureObjectStorageReady(): void {
+  if (localObjectRoot()) return;
+  const privateDir = process.env.PRIVATE_OBJECT_DIR?.trim() || '';
+  if (!privateDir) throw new Error(STORAGE_UNAVAILABLE);
+}
+
+function localApiOrigin(): string {
+  const configured = process.env.PUBLIC_API_ORIGIN?.trim();
+  if (configured) return configured.replace(/\/$/, '');
+  const railway = process.env.RAILWAY_PUBLIC_DOMAIN?.trim();
+  if (railway) return `https://${railway.replace(/^https?:\/\//, '').replace(/\/$/, '')}`;
+  return `http://127.0.0.1:${process.env.PORT || 4000}`;
+}
+
+function localSigningSecret(): string {
+  return process.env.SESSION_SECRET?.trim() || 'dev-only-insecure-secret-change-me';
+}
+
+export function signLocalObjectAccess(objectPath: string, method: 'GET' | 'PUT', ttlSec: number): string {
+  const exp = Math.floor(Date.now() / 1000) + ttlSec;
+  const sig = createHmac('sha256', localSigningSecret()).update(`${method}\n${objectPath}\n${exp}`).digest('hex');
+  return `exp=${exp}&sig=${sig}`;
+}
+
+export function verifyLocalObjectAccess(
+  objectPath: string,
+  method: 'GET' | 'PUT',
+  expRaw: unknown,
+  sigRaw: unknown,
+): boolean {
+  const exp = typeof expRaw === 'string' ? Number(expRaw) : typeof expRaw === 'number' ? expRaw : NaN;
+  const sig = typeof sigRaw === 'string' ? sigRaw : '';
+  if (!Number.isFinite(exp) || exp < Math.floor(Date.now() / 1000) || !/^[0-9a-f]+$/i.test(sig)) return false;
+  const expected = createHmac('sha256', localSigningSecret()).update(`${method}\n${objectPath}\n${exp}`).digest('hex');
+  const left = Buffer.from(sig, 'hex');
+  const right = Buffer.from(expected, 'hex');
+  return left.length === right.length && timingSafeEqual(left, right);
 }
 
 function localObjectFile(objectPath: string): string {
@@ -106,10 +198,7 @@ export class ObjectStorageService {
   getPrivateObjectDir(): string {
     const dir = process.env.PRIVATE_OBJECT_DIR || '';
     if (!dir) {
-      throw new Error(
-        "PRIVATE_OBJECT_DIR not set. Create a bucket in 'Object Storage' " +
-          'tool and set PRIVATE_OBJECT_DIR env var.',
-      );
+      throw new Error(STORAGE_UNAVAILABLE);
     }
     return dir;
   }
@@ -158,16 +247,11 @@ export class ObjectStorageService {
   async getObjectEntityUploadURL(): Promise<string> {
     if (localObjectRoot()) {
       const objectId = randomUUID();
-      const origin = (process.env.PUBLIC_API_ORIGIN || `http://127.0.0.1:${process.env.PORT || 4000}`).replace(/\/$/, '');
-      return `${origin}/api/storage/local-objects/uploads/${objectId}`;
+      const objectPath = `/objects/uploads/${objectId}`;
+      return `${localApiOrigin()}/api/storage/local-objects/uploads/${objectId}?${signLocalObjectAccess(objectPath, 'PUT', 900)}`;
     }
+    ensureObjectStorageReady();
     const privateObjectDir = this.getPrivateObjectDir();
-    if (!privateObjectDir) {
-      throw new Error(
-        "PRIVATE_OBJECT_DIR not set. Create a bucket in 'Object Storage' " +
-          'tool and set PRIVATE_OBJECT_DIR env var.',
-      );
-    }
 
     const objectId = randomUUID();
     const fullPath = `${privateObjectDir}/uploads/${objectId}`;
@@ -185,6 +269,10 @@ export class ObjectStorageService {
   /** Server-proxied documents: no public ACL and no generic upload intent. */
   async savePrivatePdf(bytes: Buffer): Promise<string> {
     const key = `chemical-documents/${randomUUID()}`;
+    if (localObjectRoot()) {
+      writeLocalObject(`/objects/${key}`, bytes, 'application/pdf');
+      return `/objects/${key}`;
+    }
     const { bucketName, objectName } = parseObjectPath(`${this.getPrivateObjectDir()}/${key}`);
     const file = objectStorageClient.bucket(bucketName).file(objectName);
     await file.save(bytes, {
@@ -200,6 +288,7 @@ export class ObjectStorageService {
       writeLocalObject(`/objects/${key}`, bytes, mimeType);
       return `/objects/${key}`;
     }
+    ensureObjectStorageReady();
     const { bucketName, objectName } = parseObjectPath(`${this.getPrivateObjectDir()}/${key}`);
     await objectStorageClient.bucket(bucketName).file(objectName).save(bytes, {
       resumable: false,
@@ -210,6 +299,10 @@ export class ObjectStorageService {
 
   async saveHrDocument(bytes:Buffer,mimeType:string):Promise<string>{
     const key=`hr-documents/${randomUUID()}`;
+    if (localObjectRoot()) {
+      writeLocalObject(`/objects/${key}`, bytes, mimeType);
+      return `/objects/${key}`;
+    }
     const {bucketName,objectName}=parseObjectPath(`${this.getPrivateObjectDir()}/${key}`);
     await objectStorageClient.bucket(bucketName).file(objectName).save(bytes,{resumable:false,
       metadata:{contentType:mimeType,cacheControl:"private, no-store",metadata:{hrPrivate:"true"}}});
@@ -305,7 +398,7 @@ export class ObjectStorageService {
     const localMarker = '/api/storage/local-objects/';
     const localAt = rawPath.indexOf(localMarker);
     if (localAt >= 0) {
-      return `/objects/${rawPath.slice(localAt + localMarker.length)}`;
+      return `/objects/${rawPath.slice(localAt + localMarker.length).split('?')[0]}`;
     }
     if (!rawPath.startsWith('https://storage.googleapis.com/')) {
       return rawPath;
@@ -372,8 +465,8 @@ export class ObjectStorageService {
   async generateSignedReadUrl(objectPath: string, ttlSec = 3600): Promise<string> {
     if(objectPath.startsWith("/objects/hr-documents/"))throw new Error("HR files cannot use generic signed URLs");
     if (localObjectRoot()) {
-      const origin = (process.env.PUBLIC_API_ORIGIN || `http://127.0.0.1:${process.env.PORT || 4000}`).replace(/\/$/, '');
-      return `${origin}/api/storage/local-objects/${objectPath.replace(/^\/objects\//, '')}`;
+      const entity = objectPath.replace(/^\/objects\//, '');
+      return `${localApiOrigin()}/api/storage/local-objects/${entity}?${signLocalObjectAccess(objectPath, 'GET', ttlSec)}`;
     }
     const { bucketName, objectName } = parseObjectPath(
       `${this.getPrivateObjectDir()}/${objectPath.replace(/^\/objects\//, '')}`,

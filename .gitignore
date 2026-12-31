@@ -47,3 +47,6 @@ Thumbs.db
 # Replit
 .cache/
 .local/
+
+# Default private object store when LOCAL_OBJECT_DIR is unset
+**/data/private-objects/

@@ -145,4 +145,24 @@ describe.skipIf(!RUN)("inventory photos", () => {
     const inventory = (me.body.areaCatalog as Array<{ id: string; description: string }>).find((area) => area.id === "inventory");
     expect(inventory?.description).toMatch(/photoUrl/);
   });
+
+  it("stores inventory photos when production object env vars are missing", async () => {
+    const previousLocal = process.env.LOCAL_OBJECT_DIR;
+    const previousPrivate = process.env.PRIVATE_OBJECT_DIR;
+    delete process.env.LOCAL_OBJECT_DIR;
+    delete process.env.PRIVATE_OBJECT_DIR;
+    try {
+      const created = await request(app).post("/inventory").set(asOwner()).send({
+        name: "Default store valve", sku: `DSV-${suffix}`, costPrice: 4, quantity: 1, photoUrl: PNG,
+      });
+      expect(created.status, JSON.stringify(created.body)).toBe(201);
+      expect(created.body.photoUrl).toMatch(/^\/objects\//);
+      expect(JSON.stringify(created.body)).not.toMatch(/PRIVATE_OBJECT_DIR/);
+    } finally {
+      if (previousLocal === undefined) delete process.env.LOCAL_OBJECT_DIR;
+      else process.env.LOCAL_OBJECT_DIR = previousLocal;
+      if (previousPrivate === undefined) delete process.env.PRIVATE_OBJECT_DIR;
+      else process.env.PRIVATE_OBJECT_DIR = previousPrivate;
+    }
+  });
 });

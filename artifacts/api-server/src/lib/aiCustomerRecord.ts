@@ -27,6 +27,7 @@ import {
 import { customerPreferenceUpdates } from "./deliveryFee";
 import { applyReviewUpdates, loadCustomerReviews } from "./customerReviews";
 import { saveAcquisitionAttribution } from "./acquisitionRewards";
+import { staffVisibleRecord } from "./staffVisibleRecord";
 
 const TEXT_FIELDS = {
   name: 120,
@@ -108,12 +109,8 @@ async function relatedTabs(
 ): Promise<Record<string, unknown>> {
   const related: Record<string, unknown> = {};
   const notes = await db.select({
-    id: staffNotesTable.id,
-    body: staffNotesTable.body,
-    authorId: staffNotesTable.authorId,
+    note: staffNotesTable,
     authorName: usersTable.name,
-    createdAt: staffNotesTable.createdAt,
-    updatedAt: staffNotesTable.updatedAt,
   }).from(staffNotesTable)
     .leftJoin(usersTable, eq(staffNotesTable.authorId, usersTable.id))
     .where(and(
@@ -122,220 +119,79 @@ async function relatedTabs(
       eq(staffNotesTable.entityId, customerId),
       isNull(staffNotesTable.deletedAt),
     ))
-    .orderBy(desc(staffNotesTable.createdAt))
-    .limit(100);
-  related.staffNotes = notes.map((row) => ({
-    id: row.id,
-    body: row.body,
-    authorId: row.authorId,
+    .orderBy(desc(staffNotesTable.createdAt));
+  related.staffNotes = notes.map((row) => staffVisibleRecord({
+    ...(row.note as unknown as Record<string, unknown>),
     authorName: row.authorName,
-    createdAt: row.createdAt.toISOString(),
-    updatedAt: row.updatedAt?.toISOString() ?? null,
-  }));
+  }, dollars));
 
-  const messages = await db.select({
-    id: communicationsLogTable.id,
-    direction: communicationsLogTable.direction,
-    channel: communicationsLogTable.channel,
-    fromAddress: communicationsLogTable.fromAddress,
-    toAddress: communicationsLogTable.toAddress,
-    subject: communicationsLogTable.subject,
-    body: communicationsLogTable.body,
-    status: communicationsLogTable.status,
-    messageType: communicationsLogTable.messageType,
-    openCount: communicationsLogTable.openCount,
-    firstOpenedAt: communicationsLogTable.firstOpenedAt,
-    lastOpenedAt: communicationsLogTable.lastOpenedAt,
-    clickCount: communicationsLogTable.clickCount,
-    firstClickedAt: communicationsLogTable.firstClickedAt,
-    lastClickedAt: communicationsLogTable.lastClickedAt,
-    createdAt: communicationsLogTable.createdAt,
-  }).from(communicationsLogTable).where(and(
+  const messages = await db.select().from(communicationsLogTable).where(and(
     eq(communicationsLogTable.tenantId, tenantId),
     eq(communicationsLogTable.customerId, customerId),
-  )).orderBy(desc(communicationsLogTable.createdAt)).limit(100);
-  const portal = await db.select({
-    id: portalMessagesTable.id,
-    direction: portalMessagesTable.direction,
-    body: portalMessagesTable.body,
-    readAt: portalMessagesTable.readAt,
-    createdAt: portalMessagesTable.createdAt,
-  }).from(portalMessagesTable).where(and(
+  )).orderBy(desc(communicationsLogTable.createdAt));
+  const portal = await db.select().from(portalMessagesTable).where(and(
     eq(portalMessagesTable.tenantId, tenantId),
     eq(portalMessagesTable.customerId, customerId),
-  )).orderBy(desc(portalMessagesTable.createdAt)).limit(100);
+  )).orderBy(desc(portalMessagesTable.createdAt));
   related.messages = [
-    ...messages.map((row) => ({
-      id: row.id,
+    ...messages.map((row) => staffVisibleRecord({
+      ...(row as unknown as Record<string, unknown>),
       source: "communications",
-      direction: row.direction,
-      channel: row.channel,
-      fromAddress: row.fromAddress,
-      toAddress: row.toAddress,
-      subject: row.subject,
-      body: row.body,
-      status: row.status,
-      messageType: row.messageType,
-      openCount: row.openCount ?? 0,
-      firstOpenedAt: row.firstOpenedAt?.toISOString() ?? null,
-      lastOpenedAt: row.lastOpenedAt?.toISOString() ?? null,
-      clickCount: row.clickCount ?? 0,
-      firstClickedAt: row.firstClickedAt?.toISOString() ?? null,
-      lastClickedAt: row.lastClickedAt?.toISOString() ?? null,
-      createdAt: row.createdAt.toISOString(),
-    })),
-    ...portal.map((row) => ({
-      id: row.id,
+    }, dollars)),
+    ...portal.map((row) => staffVisibleRecord({
+      ...(row as unknown as Record<string, unknown>),
       source: "portal",
-      direction: row.direction,
       channel: "portal",
-      body: row.body,
-      readAt: row.readAt?.toISOString() ?? null,
-      createdAt: row.createdAt.toISOString(),
-    })),
+    }, dollars)),
   ];
 
   if (aiEmployeeMay(grants, "properties", "view")) {
-    const properties = await db.select({
-      id: propertiesTable.id,
-      address: propertiesTable.address,
-      nickname: propertiesTable.nickname,
-      city: propertiesTable.city,
-      state: propertiesTable.state,
-      zip: propertiesTable.zip,
-      notes: propertiesTable.notes,
-      type: propertiesTable.type,
-      size: propertiesTable.size,
-      sizeUnit: propertiesTable.sizeUnit,
-      tags: propertiesTable.tags,
-      isArchived: propertiesTable.isArchived,
-    }).from(propertiesTable).where(and(
+    const properties = await db.select().from(propertiesTable).where(and(
       eq(propertiesTable.tenantId, tenantId),
       eq(propertiesTable.customerId, customerId),
     )).orderBy(propertiesTable.id);
-    related.properties = properties;
+    related.properties = properties.map((row) => staffVisibleRecord(row as unknown as Record<string, unknown>, dollars));
   }
 
   if (aiEmployeeMay(grants, "jobs", "view")) {
-    const jobs = await db.select({
-      id: jobsTable.id,
-      title: jobsTable.title,
-      status: jobsTable.status,
-      scheduledAt: jobsTable.scheduledAt,
-      totalAmount: jobsTable.totalAmount,
-      propertyId: jobsTable.propertyId,
-    }).from(jobsTable).where(and(
+    const jobs = await db.select().from(jobsTable).where(and(
       eq(jobsTable.tenantId, tenantId),
       eq(jobsTable.customerId, customerId),
       isNull(jobsTable.archivedAt),
-    )).orderBy(desc(jobsTable.scheduledAt)).limit(100);
-    related.jobs = jobs.map((row) => ({
-      id: row.id,
-      title: row.title,
-      status: row.status,
-      scheduledAt: row.scheduledAt.toISOString(),
-      propertyId: row.propertyId,
-      ...(dollars ? { totalAmount: row.totalAmount } : {}),
-    }));
+    )).orderBy(desc(jobsTable.scheduledAt));
+    related.jobs = jobs.map((row) => staffVisibleRecord(row as unknown as Record<string, unknown>, dollars));
   }
 
   if (aiEmployeeMay(grants, "visits", "view")) {
-    const visits = await db.select({
-      id: visitsTable.id,
-      purpose: visitsTable.purpose,
-      visitMode: visitsTable.visitMode,
-      notes: visitsTable.notes,
-      scheduledAt: visitsTable.scheduledAt,
-      completedAt: visitsTable.completedAt,
-      outcomeNotes: visitsTable.outcomeNotes,
-      propertyId: visitsTable.propertyId,
-    }).from(visitsTable).where(and(
+    const visits = await db.select().from(visitsTable).where(and(
       eq(visitsTable.tenantId, tenantId),
       eq(visitsTable.customerId, customerId),
-    )).orderBy(desc(visitsTable.scheduledAt)).limit(100);
-    related.visits = visits.map((row) => ({
-      ...row,
-      scheduledAt: row.scheduledAt?.toISOString() ?? null,
-      completedAt: row.completedAt?.toISOString() ?? null,
-    }));
+    )).orderBy(desc(visitsTable.scheduledAt));
+    related.visits = visits.map((row) => staffVisibleRecord(row as unknown as Record<string, unknown>, dollars));
   }
 
   if (aiEmployeeMay(grants, "billing", "view")) {
-    const invoices = await db.select({
-      id: invoicesTable.id,
-      invoiceNumber: invoicesTable.invoiceNumber,
-      status: invoicesTable.status,
-      total: invoicesTable.total,
-      dueDate: invoicesTable.dueDate,
-      viewCount: invoicesTable.viewCount,
-      firstViewedAt: invoicesTable.firstViewedAt,
-      lastViewedAt: invoicesTable.lastViewedAt,
-      createdAt: invoicesTable.createdAt,
-    }).from(invoicesTable).where(and(
+    const invoices = await db.select().from(invoicesTable).where(and(
       eq(invoicesTable.tenantId, tenantId),
       eq(invoicesTable.customerId, customerId),
-    )).orderBy(desc(invoicesTable.createdAt)).limit(100);
-    related.invoices = invoices.map((row) => ({
-      id: row.id,
-      invoiceNumber: row.invoiceNumber,
-      status: row.status,
-      dueDate: row.dueDate?.toISOString() ?? null,
-      viewCount: row.viewCount ?? 0,
-      firstViewedAt: row.firstViewedAt?.toISOString() ?? null,
-      lastViewedAt: row.lastViewedAt?.toISOString() ?? null,
-      createdAt: row.createdAt.toISOString(),
-      ...(dollars ? { total: row.total } : {}),
-    }));
+    )).orderBy(desc(invoicesTable.createdAt));
+    related.invoices = invoices.map((row) => staffVisibleRecord(row as unknown as Record<string, unknown>, dollars));
   }
 
   if (aiEmployeeMay(grants, "estimates", "view")) {
-    const estimates = await db.select({
-      id: estimatesTable.id,
-      status: estimatesTable.status,
-      total: estimatesTable.total,
-      viewCount: estimatesTable.viewCount,
-      firstViewedAt: estimatesTable.firstViewedAt,
-      lastViewedAt: estimatesTable.lastViewedAt,
-      createdAt: estimatesTable.createdAt,
-    }).from(estimatesTable).where(and(
+    const estimates = await db.select().from(estimatesTable).where(and(
       eq(estimatesTable.tenantId, tenantId),
       eq(estimatesTable.customerId, customerId),
-    )).orderBy(desc(estimatesTable.createdAt)).limit(100);
-    related.estimates = estimates.map((row) => ({
-      id: row.id,
-      status: row.status,
-      viewCount: row.viewCount ?? 0,
-      firstViewedAt: row.firstViewedAt?.toISOString() ?? null,
-      lastViewedAt: row.lastViewedAt?.toISOString() ?? null,
-      createdAt: row.createdAt.toISOString(),
-      ...(dollars ? { total: row.total } : {}),
-    }));
+    )).orderBy(desc(estimatesTable.createdAt));
+    related.estimates = estimates.map((row) => staffVisibleRecord(row as unknown as Record<string, unknown>, dollars));
   }
 
   if (aiEmployeeMay(grants, "plans", "view")) {
-    const plans = await db.select({
-      id: customerPlansTable.id,
-      templateName: customerPlansTable.templateName,
-      status: customerPlansTable.status,
-      startDate: customerPlansTable.startDate,
-      endDate: customerPlansTable.endDate,
-      billingCycle: customerPlansTable.billingCycle,
-      billingPrice: customerPlansTable.billingPrice,
-      propertyId: customerPlansTable.propertyId,
-    }).from(customerPlansTable).where(and(
+    const plans = await db.select().from(customerPlansTable).where(and(
       eq(customerPlansTable.tenantId, tenantId),
       eq(customerPlansTable.customerId, customerId),
     )).orderBy(desc(customerPlansTable.startDate));
-    related.plans = plans.map((row) => ({
-      id: row.id,
-      templateName: row.templateName,
-      status: row.status,
-      startDate: row.startDate.toISOString(),
-      endDate: row.endDate.toISOString(),
-      billingCycle: row.billingCycle,
-      propertyId: row.propertyId,
-      ...(dollars ? { billingPrice: row.billingPrice } : {}),
-    }));
+    related.plans = plans.map((row) => staffVisibleRecord(row as unknown as Record<string, unknown>, dollars));
   }
 
   if (aiEmployeeMay(grants, "blueprints", "view")) {
@@ -343,16 +199,11 @@ async function relatedTabs(
       eq(propertiesTable.tenantId, tenantId),
       eq(propertiesTable.customerId, customerId),
     ))).map((row) => row.id);
-    const blueprints = propertyIds.length === 0 ? [] : await db.select({
-      id: blueprintsTable.id,
-      name: blueprintsTable.name,
-      mode: blueprintsTable.mode,
-      propertyId: blueprintsTable.propertyId,
-    }).from(blueprintsTable).where(and(
+    const blueprints = propertyIds.length === 0 ? [] : await db.select().from(blueprintsTable).where(and(
       eq(blueprintsTable.tenantId, tenantId),
       inArray(blueprintsTable.propertyId, propertyIds),
     )).orderBy(blueprintsTable.id);
-    related.blueprints = blueprints;
+    related.blueprints = blueprints.map((row) => staffVisibleRecord(row as unknown as Record<string, unknown>, dollars));
   }
 
   const timeline: Array<Record<string, unknown>> = [];
@@ -394,7 +245,9 @@ export async function presentAiCustomer(
   const billing = await presentCustomerBilling(tenantId, customerId);
   const reviews = await loadCustomerReviews(tenantId, customerId);
   const contacts = (await contactsForCustomers(tenantId, [customerId])).get(customerId) ?? [];
+  const stored = { ...(customer as unknown as Record<string, unknown>) };
   const data: Record<string, unknown> = {
+    ...stored,
     ...(billing ?? {}),
     ...(reviews ?? {}),
     id: customer.id,
@@ -453,9 +306,9 @@ export async function presentAiCustomer(
     updatedAt: customer.updatedAt.toISOString(),
   };
   if (options.dollars) data.totalSpend = customer.totalSpend;
-  const safe = hideDollars(data, options.dollars === true);
+  const safe = staffVisibleRecord(hideDollars(data, options.dollars === true), options.dollars === true);
   if (options.related) {
-    Object.assign(safe, await relatedTabs(tenantId, customerId, options.grants, options.dollars === true));
+    Object.assign(safe, staffVisibleRecord(await relatedTabs(tenantId, customerId, options.grants, options.dollars === true), options.dollars === true));
   }
   return safe;
 }

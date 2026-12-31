@@ -27,6 +27,7 @@ import {
   readCustomerChange,
 } from "./aiCustomerRecord";
 import { applyPropertyMeasurements, buildPropertyMeasurementSave, measurementsFromDraftPayload } from "./propertyMeasurementsAi";
+import { parseOutreachAudience, readOutreachAudience } from "./outreachAccess";
 import { logger } from "./logger";
 
 export const EMPLOYEE_DRAFT_STATUSES = ["pending", "approved", "rejected", "withdrawn"] as const;

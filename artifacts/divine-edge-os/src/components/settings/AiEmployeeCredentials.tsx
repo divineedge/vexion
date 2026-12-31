@@ -219,7 +219,7 @@ function StaffMessageExamples({ address }: { address: string }) {
     <div className="space-y-2 rounded-md border p-2" data-testid="ai-employee-api-examples">
       <p className="text-xs text-muted-foreground">
         Staff Messages needs Read, Draft write, or Write. POST {address}/work with Authorization Bearer API code and header x-access-code.
-        List staff and list messages use the same view request. recipients has each staff member id and name. records has conversation id and title. Message bodies stay off on Read.
+        List staff and list messages use the same view request. recipients has each staff member id and name. records has conversation id, title, and message bodies.
         Replace threadUserId with the staff id from that list.
       </p>
       {examples.map((example) => (

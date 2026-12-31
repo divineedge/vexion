@@ -19,9 +19,13 @@ import {
   vendorsTable,
   websiteIntakeFormsTable,
   websiteIntakeSubmissionsTable,
+  employeeProfilesTable,
+  hrApplicationsTable,
 } from "@workspace/db";
 import { loadCustomerReviews } from "./customerReviews";
 import { listInvoiceIntakeForBookkeeper, listPlansForBookkeeper, listPropertiesForAi } from "./bookkeeperLists";
+import { listStaffTable, presentStaffRows, viewStaffTable } from "./staffVisibleList";
+import { staffVisibleRecord } from "./staffVisibleRecord";
 
 export const CRM_AREAS = [
   "dashboard",
@@ -81,10 +85,19 @@ export async function listCrm(
     const [customers] = await db.select({ n: count() }).from(customersTable).where(and(
       eq(customersTable.tenantId, tenantId), eq(customersTable.recordKind, "customer"), isNull(customersTable.archivedAt),
     ));
-    const counts = { jobCount: Number(jobs?.n ?? 0), customerCount: Number(customers?.n ?? 0) };
+    const jobRows = await db.select().from(jobsTable).where(and(eq(jobsTable.tenantId, tenantId), isNull(jobsTable.archivedAt)));
+    const customerRows = await db.select().from(customersTable).where(and(
+      eq(customersTable.tenantId, tenantId), eq(customersTable.recordKind, "customer"), isNull(customersTable.archivedAt),
+    ));
+    const counts: Record<string, unknown> = {
+      jobCount: Number(jobs?.n ?? 0),
+      customerCount: Number(customers?.n ?? 0),
+      jobs: jobRows.map((row) => staffVisibleRecord(row as unknown as Record<string, unknown>, dollars)),
+      customers: customerRows.map((row) => staffVisibleRecord(row as unknown as Record<string, unknown>, dollars)),
+    };
     if (!dollars) return counts;
-    const priced = await db.select({ totalAmount: jobsTable.totalAmount }).from(jobsTable).where(and(eq(jobsTable.tenantId, tenantId), isNull(jobsTable.archivedAt)));
-    return { ...counts, jobRevenue: priced.reduce((sum, row) => sum + Number(row.totalAmount ?? 0), 0) };
+    counts.jobRevenue = jobRows.reduce((sum, row) => sum + Number(row.totalAmount ?? 0), 0);
+    return counts;
   }
   if (area === "properties") {
     return listPropertiesForAi(tenantId, options.change);
@@ -100,10 +113,16 @@ export async function listCrm(
     const [done] = await db.select({ n: count() }).from(jobsTable).where(and(
       eq(jobsTable.tenantId, tenantId), eq(jobsTable.status, "completed"), isNull(jobsTable.archivedAt),
     ));
-    const counts = { jobCount: Number(jobs?.n ?? 0), completedCount: Number(done?.n ?? 0), settings: settings?.settings ?? {} };
+    const jobRows = await db.select().from(jobsTable).where(and(eq(jobsTable.tenantId, tenantId), isNull(jobsTable.archivedAt)));
+    const counts: Record<string, unknown> = {
+      jobCount: Number(jobs?.n ?? 0),
+      completedCount: Number(done?.n ?? 0),
+      settings: settings?.settings ?? {},
+      records: jobRows.map((row) => staffVisibleRecord(row as unknown as Record<string, unknown>, dollars)),
+    };
     if (!dollars) return counts;
-    const priced = await db.select({ totalAmount: jobsTable.totalAmount }).from(jobsTable).where(and(eq(jobsTable.tenantId, tenantId), isNull(jobsTable.archivedAt)));
-    return { ...counts, jobRevenue: priced.reduce((sum, row) => sum + Number(row.totalAmount ?? 0), 0) };
+    counts.jobRevenue = jobRows.reduce((sum, row) => sum + Number(row.totalAmount ?? 0), 0);
+    return counts;
   }
   if (area === "budget") {
     const result = await db.execute(sql`SELECT budget_data FROM tenants WHERE id = ${tenantId}`);
@@ -111,33 +130,18 @@ export async function listCrm(
     const years = raw && typeof raw === "object" && !Array.isArray(raw) && Array.isArray((raw as { years?: unknown }).years)
       ? (raw as { years: Array<Record<string, unknown>> }).years
       : [];
-    const records = years.slice(0, 20).map((year, index) => ({
+    const records = years.map((year, index) => staffVisibleRecord({
       id: index + 1,
-      year: typeof year.year === "number" ? year.year : null,
-      divisions: Array.isArray(year.divisions)
-        ? year.divisions.slice(0, 20).map((division) => {
-          const row = division && typeof division === "object" ? division as Record<string, unknown> : {};
-          return {
-            id: typeof row.id === "string" ? row.id : null,
-            name: typeof row.name === "string" ? row.name : null,
-            ...(dollars && typeof row.revenue === "number" ? { revenue: row.revenue } : {}),
-          };
-        })
-        : [],
-    }));
-    return { records };
+      ...year,
+    }, dollars));
+    return { records, budget: raw ?? null };
   }
   if (area === "pricingReview") {
-    const records = await db.select({
-      id: jobsTable.id, title: jobsTable.title, status: jobsTable.status, totalAmount: jobsTable.totalAmount,
-    }).from(jobsTable).where(and(eq(jobsTable.tenantId, tenantId), eq(jobsTable.status, "completed"), isNull(jobsTable.archivedAt))).limit(40);
-    return { records: records.map((row) => dollars ? row : { id: row.id, title: row.title, status: row.status }) };
+    const rows = await db.select().from(jobsTable).where(and(eq(jobsTable.tenantId, tenantId), eq(jobsTable.status, "completed"), isNull(jobsTable.archivedAt)));
+    return presentStaffRows(rows as unknown as Array<Record<string, unknown>>, dollars, options.change);
   }
   if (area === "vendors") {
-    const records = await db.select({
-      id: vendorsTable.id, name: vendorsTable.name, category: vendorsTable.category,
-    }).from(vendorsTable).where(eq(vendorsTable.tenantId, tenantId)).limit(40);
-    return { records };
+    return listStaffTable(vendorsTable, tenantId, dollars, options.change);
   }
   if (area === "invoiceIntake") {
     const { listVendorInvoices } = await import("./vendorInvoiceHistory");
@@ -151,103 +155,87 @@ export async function listCrm(
     return listChemicalCoverage(tenantId, dollars, options.change);
   }
   if (area === "ads") {
-    const records = await db.select({
-      id: adsTable.id, name: adsTable.name, platform: adsTable.platform, status: adsTable.status,
-      ...(dollars ? { spend: adsTable.spend } : {}),
-    }).from(adsTable).where(and(eq(adsTable.tenantId, tenantId), isNull(adsTable.archivedAt))).limit(40);
-    return { records };
+    const rows = await db.select().from(adsTable).where(and(eq(adsTable.tenantId, tenantId), isNull(adsTable.archivedAt)));
+    return presentStaffRows(rows as unknown as Array<Record<string, unknown>>, dollars, options.change);
   }
-  if (area === "doorHangers") {
-    const records = await db.select({
-      id: doorHangerVisitsTable.id, address: doorHangerVisitsTable.address, completedAt: doorHangerVisitsTable.completedAt,
-    }).from(doorHangerVisitsTable).where(eq(doorHangerVisitsTable.tenantId, tenantId)).limit(40);
-    return {
-      records: records.map((row) => ({
-        id: row.id, address: row.address, completedAt: row.completedAt.toISOString(),
-      })),
-    };
-  }
-  if (area === "rewards") {
-    const records = await db.select({
-      id: acquisitionRewardsTable.id, customerId: acquisitionRewardsTable.customerId, kind: acquisitionRewardsTable.kind,
-      ...(dollars ? { amount: acquisitionRewardsTable.amount } : {}),
-    }).from(acquisitionRewardsTable).where(eq(acquisitionRewardsTable.tenantId, tenantId)).limit(40);
-    return { records };
-  }
-  if (area === "reviews") {
-    const records = await db.select({
-      id: reviewRequestsTable.id, customerId: reviewRequestsTable.customerId, rating: reviewRequestsTable.rating,
-      reviewStatus: reviewRequestsTable.reviewStatus, channel: reviewRequestsTable.channel, sentAt: reviewRequestsTable.sentAt,
-    }).from(reviewRequestsTable).where(eq(reviewRequestsTable.tenantId, tenantId)).orderBy(desc(reviewRequestsTable.sentAt)).limit(40);
-    return {
-      records: records.map((row) => ({
-        id: row.id, customerId: row.customerId, rating: row.rating, reviewStatus: row.reviewStatus,
-        channel: row.channel, sentAt: row.sentAt.toISOString(),
-      })),
-    };
-  }
+  if (area === "doorHangers") return listStaffTable(doorHangerVisitsTable, tenantId, dollars, options.change);
+  if (area === "rewards") return listStaffTable(acquisitionRewardsTable, tenantId, dollars, options.change);
+  if (area === "reviews") return listStaffTable(reviewRequestsTable, tenantId, dollars, options.change);
   if (area === "websiteForms") {
-    const forms = await db.select({
-      kind: websiteIntakeFormsTable.kind, revision: websiteIntakeFormsTable.revision,
-    }).from(websiteIntakeFormsTable).where(eq(websiteIntakeFormsTable.tenantId, tenantId)).limit(40);
-    const submissions = await db.select({
-      id: websiteIntakeSubmissionsTable.id, kind: websiteIntakeSubmissionsTable.kind,
-      status: websiteIntakeSubmissionsTable.status, reference: websiteIntakeSubmissionsTable.reference,
-    }).from(websiteIntakeSubmissionsTable).where(eq(websiteIntakeSubmissionsTable.tenantId, tenantId)).limit(40);
-    return { records: forms.map((form, index) => ({ id: index + 1, ...form })), submissions };
+    const forms = await db.select().from(websiteIntakeFormsTable).where(eq(websiteIntakeFormsTable.tenantId, tenantId));
+    const submissions = await db.select().from(websiteIntakeSubmissionsTable).where(eq(websiteIntakeSubmissionsTable.tenantId, tenantId));
+    return {
+      records: forms.map((form, index) => ({ id: index + 1, ...staffVisibleRecord(form as unknown as Record<string, unknown>, dollars) })),
+      submissions: submissions.map((row) => staffVisibleRecord(row as unknown as Record<string, unknown>, dollars)),
+    };
   }
   if (area === "employees") {
-    const records = await db.select({
-      id: usersTable.id, name: usersTable.name, role: usersTable.role, isActive: usersTable.isActive, hourlyRate: usersTable.hourlyRate,
-    }).from(usersTable).where(eq(usersTable.tenantId, tenantId)).limit(40);
-    return {
-      records: records.filter((row) => row.role !== "ai_employee").map((row) => dollars
-        ? row
-        : { id: row.id, name: row.name, role: row.role, isActive: row.isActive }),
-    };
+    const users = await db.select().from(usersTable).where(eq(usersTable.tenantId, tenantId));
+    const profiles = await db.select().from(employeeProfilesTable).where(eq(employeeProfilesTable.tenantId, tenantId));
+    const profileByUser = new Map(profiles.map((row) => [row.userId, row]));
+    const records = users.filter((row) => row.role !== "ai_employee").map((row) => staffVisibleRecord({
+      ...(row as unknown as Record<string, unknown>),
+      profile: profileByUser.get(row.id) ?? null,
+    }, dollars));
+    return presentStaffRows(records, dollars, options.change);
   }
-  if (area === "interested") {
-    const records = await db.select({
-      id: prospectivePeopleTable.id, name: prospectivePeopleTable.name,
-    }).from(prospectivePeopleTable).where(eq(prospectivePeopleTable.tenantId, tenantId)).limit(40);
-    return { records };
-  }
-  const records = await db.select({
-    id: hrPostingsTable.id, title: hrPostingsTable.title, status: hrPostingsTable.status,
-  }).from(hrPostingsTable).where(eq(hrPostingsTable.tenantId, tenantId)).limit(40);
-  return { records };
+  if (area === "interested") return listStaffTable(prospectivePeopleTable, tenantId, dollars, options.change);
+  const postings = await db.select().from(hrPostingsTable).where(eq(hrPostingsTable.tenantId, tenantId));
+  const applications = await db.select().from(hrApplicationsTable).where(eq(hrApplicationsTable.tenantId, tenantId));
+  return {
+    records: postings.map((row) => staffVisibleRecord(row as unknown as Record<string, unknown>, dollars)),
+    applications: applications.map((row) => staffVisibleRecord(row as unknown as Record<string, unknown>, dollars)),
+    total: postings.length,
+  };
 }
 
 export async function viewCrm(tenantId: number, area: CrmAreaId, recordId: number, options: { reportAmounts?: boolean } = {}): Promise<CatalogResult> {
   if (area === "reviews") {
-    const [row] = await db.select({
-      id: reviewRequestsTable.id, customerId: reviewRequestsTable.customerId, rating: reviewRequestsTable.rating,
-      reviewStatus: reviewRequestsTable.reviewStatus, channel: reviewRequestsTable.channel, sentAt: reviewRequestsTable.sentAt,
-    }).from(reviewRequestsTable).where(and(
-      eq(reviewRequestsTable.id, recordId), eq(reviewRequestsTable.tenantId, tenantId),
-    )).limit(1);
+    const row = await viewStaffTable(reviewRequestsTable, tenantId, recordId, options.reportAmounts === true);
     if (!row) return { ok: false, status: 404, error: "Record not found" };
-    const reviews = await loadCustomerReviews(tenantId, row.customerId);
-    return {
-      ok: true,
-      data: {
-        id: row.id, customerId: row.customerId, rating: row.rating, reviewStatus: row.reviewStatus,
-        channel: row.channel, sentAt: row.sentAt.toISOString(),
-        ...(reviews ?? {}),
-      },
-    };
+    const reviews = typeof row.customerId === "number" ? await loadCustomerReviews(tenantId, row.customerId) : null;
+    return { ok: true, data: { ...row, ...(reviews ?? {}) } };
   }
   if (area === "properties") {
-    const [row] = await db.select({
-      id: propertiesTable.id, customerId: propertiesTable.customerId, address: propertiesTable.address,
-      nickname: propertiesTable.nickname, city: propertiesTable.city,
-    }).from(propertiesTable).where(and(
+    const [row] = await db.select().from(propertiesTable).where(and(
       eq(propertiesTable.id, recordId),
       eq(propertiesTable.tenantId, tenantId),
       eq(propertiesTable.isArchived, false),
     )).limit(1);
     if (!row) return { ok: false, status: 404, error: "Record not found" };
-    return { ok: true, data: row };
+    return { ok: true, data: staffVisibleRecord(row as unknown as Record<string, unknown>, options.reportAmounts === true) };
+  }
+  if (area === "websiteForms") {
+    const [submission] = await db.select().from(websiteIntakeSubmissionsTable).where(and(
+      eq(websiteIntakeSubmissionsTable.id, recordId),
+      eq(websiteIntakeSubmissionsTable.tenantId, tenantId),
+    )).limit(1);
+    if (submission) return { ok: true, data: staffVisibleRecord(submission as unknown as Record<string, unknown>, options.reportAmounts === true) };
+  }
+  if (area === "hiring") {
+    const posting = await viewStaffTable(hrPostingsTable, tenantId, recordId, options.reportAmounts === true);
+    if (posting) {
+      const applications = await db.select().from(hrApplicationsTable).where(and(
+        eq(hrApplicationsTable.tenantId, tenantId),
+        eq(hrApplicationsTable.postingId, recordId),
+      ));
+      return { ok: true, data: { ...posting, applications: applications.map((row) => staffVisibleRecord(row as unknown as Record<string, unknown>, options.reportAmounts === true)) } };
+    }
+  }
+  if (area === "employees") {
+    const [user] = await db.select().from(usersTable).where(and(eq(usersTable.id, recordId), eq(usersTable.tenantId, tenantId))).limit(1);
+    if (!user || user.role === "ai_employee") return { ok: false, status: 404, error: "Record not found" };
+    const [profile] = await db.select().from(employeeProfilesTable).where(and(
+      eq(employeeProfilesTable.tenantId, tenantId),
+      eq(employeeProfilesTable.userId, recordId),
+    )).limit(1);
+    return {
+      ok: true,
+      data: staffVisibleRecord({
+        ...(user as unknown as Record<string, unknown>),
+        profile: profile ?? null,
+      }, options.reportAmounts === true),
+    };
   }
   if (area === "inventory" || area === "chemicals") {
     const { viewChemicalCoverage, viewInventoryCoverage } = await import("./inventoryCoverageAi");
@@ -283,14 +271,10 @@ export async function buildCrmDraft(
     const { buildChemicalDraft, buildInventoryDraft } = await import("./inventoryCoverageAi");
     return area === "inventory" ? buildInventoryDraft(tenantId, input, recordId) : buildChemicalDraft(tenantId, input, recordId);
   }
-  const recordKey = typeof input.recordKey === "string" ? input.recordKey : "";
-  if (area === "invoiceIntake" && recordKey && (input.action === "delete" || input.action === "archive")) {
-    return { ok: true, targetId: null, payload: { area, recordKey, action: input.action, name: recordKey } };
-  }
   if (recordId && recordId > 0) {
     const viewed = await viewCrm(tenantId, area, recordId);
     if (!viewed.ok) return viewed;
-    if ((area === "invoiceIntake" || area === "plans") && (input.action === "delete" || input.action === "archive")) {
+    if (area === "plans" && (input.action === "delete" || input.action === "archive")) {
       return { ok: true, targetId: recordId, payload: { area, recordId, action: input.action, name: String(viewed.data.invoiceNumber ?? viewed.data.name ?? recordId) } };
     }
     const field = text(input.name ?? input.title ?? input.address ?? input.nickname, 200);

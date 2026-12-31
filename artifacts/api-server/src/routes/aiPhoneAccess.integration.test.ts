@@ -266,8 +266,10 @@ describe.skipIf(!RUN)("AI employee phone access", () => {
     expect(grants.ok).toBe(true);
     if (!grants.ok) return;
     const ask = await chatContext({ tenantId: tenant, grants: grants.grants });
-    const askCustomer = (ask.customers as Array<Record<string, unknown>>).find((row) => row.id === customerId);
-    const askLead = (ask.leads as Array<Record<string, unknown>>).find((row) => row.id === leadId);
+    const askCustomers = (ask.customers as { records?: Array<Record<string, unknown>> }).records ?? [];
+    const askLeads = (ask.leads as { records?: Array<Record<string, unknown>> }).records ?? [];
+    const askCustomer = askCustomers.find((row) => row.id === customerId);
+    const askLead = askLeads.find((row) => row.id === leadId);
     expect(askCustomer).toMatchObject({ phone: "555-0100", secondaryPhone: "555-0101" });
     expect(askLead).toMatchObject({ phone: "555-0166", secondaryPhone: "555-0198" });
   });

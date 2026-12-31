@@ -1,4 +1,4 @@
-import { and, count, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import {
   endBoundSql,
   parseListFilters,
@@ -21,6 +21,7 @@ import {
   payrollPeriodsTable,
   portalMessagesTable,
   routeTemplatesTable,
+  staffMessagesTable,
   taskBundlesTable,
   timeEntriesTable,
   usersTable,
@@ -36,6 +37,9 @@ import {
   replyStaffConversation,
   sendDirectStaffMessage,
 } from "./staffMessageDelivery";
+import { listStaffTable, presentStaffRows, viewStaffTable } from "./staffVisibleList";
+import { staffVisibleRecord } from "./staffVisibleRecord";
+import { ownerPageWork, isOwnerPageArea } from "./aiEmployeeOwnerPages";
 
 export const CATALOG_AREAS = [
   "visits",
@@ -56,6 +60,9 @@ export const CATALOG_AREAS = [
   "followUpQueue",
   "portalInbox",
   "staffMessages",
+  "settings",
+  "gettingStarted",
+  "aiEmployees",
   ...CRM_AREAS,
 ] as const;
 
@@ -81,137 +88,59 @@ export function isCatalogArea(area: string): area is CatalogAreaId {
   return (CATALOG_AREAS as readonly string[]).includes(area);
 }
 
-export function catalogCanEdit(_area: CatalogAreaId): boolean {
-  return true;
+export function catalogCanEdit(area: CatalogAreaId): boolean {
+  return area !== "settings" && area !== "gettingStarted" && area !== "aiEmployees";
 }
 
-export async function listCatalog(tenantId: number, area: CatalogAreaId, options: { reportAmounts?: boolean; employeeId?: number } = {}): Promise<Record<string, unknown>> {
-  if (isCrmArea(area)) return listCrm(tenantId, area, options);
-  if (area === "visits") {
-    const listed = await listVisitRecords(tenantId);
+export async function listCatalog(tenantId: number, area: CatalogAreaId, options: { reportAmounts?: boolean; employeeId?: number; change?: Record<string, unknown> } = {}): Promise<Record<string, unknown>> {
+  if (isOwnerPageArea(area)) {
+    const listed = await ownerPageWork({ tenantId, area, mode: "view", recordId: undefined, change: options.change, reportAmounts: options.reportAmounts });
     return listed.ok ? listed.data : { records: [] };
   }
-  if (area === "dailyTasks") {
-    const records = await db.select({
-      id: taskBundlesTable.id, name: taskBundlesTable.name, frequency: taskBundlesTable.frequency,
-    }).from(taskBundlesTable).where(eq(taskBundlesTable.tenantId, tenantId)).limit(40);
-    return { records };
+  if (isCrmArea(area)) return listCrm(tenantId, area, options);
+  const dollars = options.reportAmounts === true;
+  if (area === "visits") {
+    const listed = await listVisitRecords(tenantId, options.change);
+    return listed.ok ? listed.data : { records: [] };
   }
-  if (area === "forms") {
-    const records = await db.select({
-      id: jobFormTemplatesTable.id, name: jobFormTemplatesTable.name, required: jobFormTemplatesTable.required,
-    }).from(jobFormTemplatesTable).where(eq(jobFormTemplatesTable.tenantId, tenantId)).limit(40);
-    return { records };
-  }
-  if (area === "crews") {
-    const records = await db.select({
-      id: crewsTable.id, name: crewsTable.name,
-    }).from(crewsTable).where(eq(crewsTable.tenantId, tenantId)).limit(40);
-    return { records };
-  }
-  if (area === "routes") {
-    const records = await db.select({
-      id: routeTemplatesTable.id, name: routeTemplatesTable.name, frequency: routeTemplatesTable.frequency,
-    }).from(routeTemplatesTable).where(eq(routeTemplatesTable.tenantId, tenantId)).limit(40);
-    return { records };
-  }
+  if (area === "dailyTasks") return listStaffTable(taskBundlesTable, tenantId, dollars, options.change);
+  if (area === "forms") return listStaffTable(jobFormTemplatesTable, tenantId, dollars, options.change);
+  if (area === "crews") return listStaffTable(crewsTable, tenantId, dollars, options.change);
+  if (area === "routes") return listStaffTable(routeTemplatesTable, tenantId, dollars, options.change);
   if (area === "dispatch") {
-    const records = await db.select({
-      id: jobsTable.id, title: jobsTable.title, status: jobsTable.status, assigneeId: jobsTable.assigneeId, crewId: jobsTable.crewId,
-      totalAmount: jobsTable.totalAmount,
-    }).from(jobsTable).where(and(eq(jobsTable.tenantId, tenantId), eq(jobsTable.status, "scheduled"), isNull(jobsTable.archivedAt))).limit(40);
-    return { records: records.map((row) => options.reportAmounts === true ? row : { id: row.id, title: row.title, status: row.status, assigneeId: row.assigneeId, crewId: row.crewId }) };
+    const rows = await db.select().from(jobsTable).where(and(eq(jobsTable.tenantId, tenantId), eq(jobsTable.status, "scheduled"), isNull(jobsTable.archivedAt)));
+    return presentStaffRows(rows as unknown as Array<Record<string, unknown>>, dollars, options.change);
   }
-  if (area === "blueprints") {
-    const records = await db.select({
-      id: blueprintsTable.id, name: blueprintsTable.name, mode: blueprintsTable.mode,
-    }).from(blueprintsTable).where(eq(blueprintsTable.tenantId, tenantId)).limit(40);
-    return { records };
-  }
-  if (area === "timeTracking") {
-    const records = await db.select({
-      id: timeEntriesTable.id, userId: timeEntriesTable.userId, clockedInAt: timeEntriesTable.clockedInAt,
-      clockedOutAt: timeEntriesTable.clockedOutAt, totalMinutes: timeEntriesTable.totalMinutes,
-    }).from(timeEntriesTable).where(eq(timeEntriesTable.tenantId, tenantId)).limit(40);
-    return {
-      records: records.map((row) => ({
-        id: row.id,
-        userId: row.userId,
-        clockedInAt: row.clockedInAt.toISOString(),
-        clockedOutAt: row.clockedOutAt ? row.clockedOutAt.toISOString() : null,
-        totalMinutes: row.totalMinutes,
-      })),
-    };
-  }
+  if (area === "blueprints") return listStaffTable(blueprintsTable, tenantId, dollars, options.change);
+  if (area === "timeTracking") return listStaffTable(timeEntriesTable, tenantId, dollars, options.change);
   if (area === "efficiency") {
-    const [jobs] = await db.select({ n: count() }).from(jobsTable).where(and(eq(jobsTable.tenantId, tenantId), isNull(jobsTable.archivedAt)));
-    const [done] = await db.select({ n: count() }).from(jobsTable).where(and(
-      eq(jobsTable.tenantId, tenantId), eq(jobsTable.status, "completed"), isNull(jobsTable.archivedAt),
-    ));
-    const counts = { jobCount: Number(jobs?.n ?? 0), completedCount: Number(done?.n ?? 0) };
-    if (options.reportAmounts !== true) return counts;
-    const priced = await db.select({ totalAmount: jobsTable.totalAmount }).from(jobsTable).where(and(eq(jobsTable.tenantId, tenantId), isNull(jobsTable.archivedAt)));
-    return { ...counts, jobRevenue: priced.reduce((sum, row) => sum + Number(row.totalAmount ?? 0), 0) };
-  }
-  if (area === "payroll") {
-    const records = await db.select({
-      id: payrollPeriodsTable.id, rangeStart: payrollPeriodsTable.rangeStart, rangeEnd: payrollPeriodsTable.rangeEnd,
-      snapshot: payrollPeriodsTable.snapshot,
-    }).from(payrollPeriodsTable).where(eq(payrollPeriodsTable.tenantId, tenantId)).limit(40);
-    return {
-      records: records.map((row) => ({
-        id: row.id,
-        rangeStart: row.rangeStart.toISOString(),
-        rangeEnd: row.rangeEnd.toISOString(),
-        ...(options.reportAmounts === true ? { snapshot: row.snapshot } : {}),
-      })),
+    const jobs = await db.select().from(jobsTable).where(and(eq(jobsTable.tenantId, tenantId), isNull(jobsTable.archivedAt)));
+    const done = jobs.filter((row) => row.status === "completed");
+    const counts: Record<string, unknown> = {
+      jobCount: jobs.length,
+      completedCount: done.length,
+      records: jobs.map((row) => staffVisibleRecord(row as unknown as Record<string, unknown>, dollars)),
     };
+    if (dollars) counts.jobRevenue = jobs.reduce((sum, row) => sum + Number(row.totalAmount ?? 0), 0);
+    return counts;
   }
+  if (area === "payroll") return listStaffTable(payrollPeriodsTable, tenantId, dollars, options.change);
   if (area === "waitlist") {
-    const records = await db.select({
-      id: jobsTable.id, title: jobsTable.title, waitlistDeadline: jobsTable.waitlistDeadline, totalAmount: jobsTable.totalAmount,
-    }).from(jobsTable).where(and(eq(jobsTable.tenantId, tenantId), eq(jobsTable.status, "waitlist"), isNull(jobsTable.archivedAt))).limit(40);
-    return { records: records.map((row) => options.reportAmounts === true ? row : { id: row.id, title: row.title, waitlistDeadline: row.waitlistDeadline }) };
+    const rows = await db.select().from(jobsTable).where(and(eq(jobsTable.tenantId, tenantId), eq(jobsTable.status, "waitlist"), isNull(jobsTable.archivedAt)));
+    return presentStaffRows(rows as unknown as Array<Record<string, unknown>>, dollars, options.change);
   }
-  if (area === "callbacks") {
-    const records = await db.select({
-      id: callbacksTable.id, reason: callbacksTable.reason, status: callbacksTable.status, originalJobId: callbacksTable.originalJobId,
-    }).from(callbacksTable).where(eq(callbacksTable.tenantId, tenantId)).limit(40);
-    return { records };
-  }
+  if (area === "callbacks") return listStaffTable(callbacksTable, tenantId, dollars, options.change);
   if (area === "whiteboard") {
-    const records = await db.select({
-      id: whiteboardNotesTable.id, title: whiteboardNotesTable.title, scope: whiteboardNotesTable.scope,
-    }).from(whiteboardNotesTable).where(and(eq(whiteboardNotesTable.tenantId, tenantId), isNull(whiteboardNotesTable.archivedAt))).limit(40);
-    return { records };
+    const rows = await db.select().from(whiteboardNotesTable).where(and(eq(whiteboardNotesTable.tenantId, tenantId), isNull(whiteboardNotesTable.archivedAt)));
+    return presentStaffRows(rows as unknown as Array<Record<string, unknown>>, dollars, options.change);
   }
   if (area === "operatingSystem") {
-    const records = await db.select({
-      id: operatingPrioritiesTable.id, title: operatingPrioritiesTable.title, quarter: operatingPrioritiesTable.quarter, status: operatingPrioritiesTable.status,
-    }).from(operatingPrioritiesTable).where(and(eq(operatingPrioritiesTable.tenantId, tenantId), isNull(operatingPrioritiesTable.archivedAt))).limit(40);
-    return { records };
+    const rows = await db.select().from(operatingPrioritiesTable).where(and(eq(operatingPrioritiesTable.tenantId, tenantId), isNull(operatingPrioritiesTable.archivedAt)));
+    return presentStaffRows(rows as unknown as Array<Record<string, unknown>>, dollars, options.change);
   }
-  if (area === "calls") {
-    const records = await db.select({
-      id: communicationsLogTable.id, direction: communicationsLogTable.direction, channel: communicationsLogTable.channel,
-      subject: communicationsLogTable.subject, status: communicationsLogTable.status,
-    }).from(communicationsLogTable).where(eq(communicationsLogTable.tenantId, tenantId)).limit(40);
-    return { records };
-  }
-  if (area === "followUpQueue") {
-    const records = await db.select({
-      id: followupQueueItemsTable.id, reason: followupQueueItemsTable.reason, status: followupQueueItemsTable.status,
-      customerId: followupQueueItemsTable.customerId,
-    }).from(followupQueueItemsTable).where(eq(followupQueueItemsTable.tenantId, tenantId)).limit(40);
-    return { records };
-  }
-  if (area === "portalInbox") {
-    const records = await db.select({
-      id: portalMessagesTable.id, customerId: portalMessagesTable.customerId, direction: portalMessagesTable.direction,
-      readAt: portalMessagesTable.readAt,
-    }).from(portalMessagesTable).where(eq(portalMessagesTable.tenantId, tenantId)).limit(40);
-    return { records };
-  }
+  if (area === "calls") return listStaffTable(communicationsLogTable, tenantId, dollars, options.change);
+  if (area === "followUpQueue") return listStaffTable(followupQueueItemsTable, tenantId, dollars, options.change);
+  if (area === "portalInbox") return listStaffTable(portalMessagesTable, tenantId, dollars, options.change);
   const employeeId = options.employeeId ?? 0;
   const records = employeeId > 0
     ? await listStaffConversationsForUser(tenantId, employeeId)
@@ -236,48 +165,76 @@ async function listVisitRecords(tenantId: number, change?: Record<string, unknow
     if (start) where = and(where, startBoundSql(visitsTable.scheduledAt, start, zone)) as typeof where;
     if (end) where = and(where, endBoundSql(visitsTable.scheduledAt, end, zone)) as typeof where;
   }
-  const rows = await db.select({
-    id: visitsTable.id, purpose: visitsTable.purpose, visitMode: visitsTable.visitMode, customerId: visitsTable.customerId,
-    scheduledAt: visitsTable.scheduledAt, completedAt: visitsTable.completedAt,
-  }).from(visitsTable).where(where).limit(200);
+  const rows = await db.select().from(visitsTable).where(where);
   return {
     ok: true,
     data: {
       records: rows.map((row) => ({
-        id: row.id,
-        purpose: row.purpose,
-        visitMode: row.visitMode,
-        customerId: row.customerId,
+        ...staffVisibleRecord(row as unknown as Record<string, unknown>, true),
         status: visitListStatus(row.completedAt),
-        scheduledAt: row.scheduledAt?.toISOString() ?? null,
-        completedAt: row.completedAt?.toISOString() ?? null,
       })),
+      total: rows.length,
     },
   };
 }
 
 async function viewVisit(tenantId: number, recordId: number): Promise<CatalogResult> {
-  const [row] = await db.select({
-    id: visitsTable.id, purpose: visitsTable.purpose, visitMode: visitsTable.visitMode, customerId: visitsTable.customerId,
-    scheduledAt: visitsTable.scheduledAt, completedAt: visitsTable.completedAt,
-  }).from(visitsTable).where(and(eq(visitsTable.id, recordId), eq(visitsTable.tenantId, tenantId))).limit(1);
+  const [row] = await db.select().from(visitsTable).where(and(eq(visitsTable.id, recordId), eq(visitsTable.tenantId, tenantId))).limit(1);
   if (!row) return { ok: false, status: 404, error: "Record not found" };
   return {
     ok: true,
     data: {
-      id: row.id,
-      purpose: row.purpose,
-      visitMode: row.visitMode,
-      customerId: row.customerId,
+      ...staffVisibleRecord(row as unknown as Record<string, unknown>, true),
       status: visitListStatus(row.completedAt),
-      scheduledAt: row.scheduledAt?.toISOString() ?? null,
-      completedAt: row.completedAt?.toISOString() ?? null,
       completionPhotos: await listVisitCompletionPhotos(tenantId, recordId),
     },
   };
 }
 
+const CATALOG_TABLES = {
+  dailyTasks: taskBundlesTable,
+  forms: jobFormTemplatesTable,
+  crews: crewsTable,
+  routes: routeTemplatesTable,
+  blueprints: blueprintsTable,
+  timeTracking: timeEntriesTable,
+  payroll: payrollPeriodsTable,
+  callbacks: callbacksTable,
+  whiteboard: whiteboardNotesTable,
+  operatingSystem: operatingPrioritiesTable,
+  calls: communicationsLogTable,
+  followUpQueue: followupQueueItemsTable,
+  portalInbox: portalMessagesTable,
+} as const;
+
 export async function viewCatalog(tenantId: number, area: CatalogAreaId, recordId: number, options: { reportAmounts?: boolean; employeeId?: number } = {}): Promise<CatalogResult> {
+  if (isOwnerPageArea(area)) {
+    return ownerPageWork({ tenantId, area, mode: "view", recordId, reportAmounts: options.reportAmounts });
+  }
+  if (area === "visits") return viewVisit(tenantId, recordId);
+  const dollars = options.reportAmounts === true;
+  if (area === "dispatch" || area === "waitlist") {
+    const row = await viewStaffTable(jobsTable, tenantId, recordId, dollars);
+    if (!row) return { ok: false, status: 404, error: "Record not found" };
+    return { ok: true, data: row };
+  }
+  if (area === "staffMessages") {
+    const listed = await listCatalog(tenantId, area, options);
+    const records = Array.isArray(listed.records) ? listed.records as Array<Record<string, unknown>> : [];
+    const row = records.find((item) => item.id === recordId);
+    if (!row) return { ok: false, status: 404, error: "Record not found" };
+    const messages = await db.select().from(staffMessagesTable).where(and(
+      eq(staffMessagesTable.tenantId, tenantId),
+      eq(staffMessagesTable.conversationId, recordId),
+    ));
+    return { ok: true, data: { ...row, messages: messages.map((message) => staffVisibleRecord(message as unknown as Record<string, unknown>, true)) } };
+  }
+  const table = CATALOG_TABLES[area as keyof typeof CATALOG_TABLES];
+  if (table) {
+    const row = await viewStaffTable(table, tenantId, recordId, dollars);
+    if (!row) return { ok: false, status: 404, error: "Record not found" };
+    return { ok: true, data: row };
+  }
   const listed = await listCatalog(tenantId, area, options);
   const records = Array.isArray(listed.records) ? listed.records as Array<Record<string, unknown>> : [];
   const row = records.find((item) => item.id === recordId);
@@ -367,7 +324,17 @@ export async function catalogWork(input: {
       return viewCatalog(input.tenantId, input.area, input.recordId!, { reportAmounts: input.reportAmounts });
     }
     if (input.area === "visits") return listVisitRecords(input.tenantId, input.change);
-    return { ok: true, data: await listCatalog(input.tenantId, input.area, { reportAmounts: input.reportAmounts, employeeId: input.employeeId }) };
+    if (isOwnerPageArea(input.area)) {
+      return ownerPageWork({
+        tenantId: input.tenantId,
+        area: input.area,
+        mode: "view",
+        recordId: input.recordId,
+        change: input.change,
+        reportAmounts: input.reportAmounts,
+      });
+    }
+    return { ok: true, data: await listCatalog(input.tenantId, input.area, { reportAmounts: input.reportAmounts, employeeId: input.employeeId, change: input.change }) };
   }
   if (!catalogCanEdit(input.area)) return { ok: false, status: 403, error: "This area can only be viewed" };
   const built = await buildCatalogDraft(input.tenantId, input.area, input.change, input.recordId);

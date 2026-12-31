@@ -104,6 +104,8 @@ export default function BroadcastPanel({ campaigns }: { campaigns: Campaign[] })
   const [templates, setTemplates] = useState<Array<{ id: number; name: string; channel: 'sms' | 'email'; subject: string | null; body: string }>>([]);
   const [templateName, setTemplateName] = useState('');
   const [loadedTemplateId, setLoadedTemplateId] = useState('');
+  const [sourceBroadcastId, setSourceBroadcastId] = useState<number | null>(null);
+  const [loadedPhotos, setLoadedPhotos] = useState<Array<{ id: string; caption: string | null }>>([]);
   const loadTemplates = () => customFetch<typeof templates>('/api/broadcast-templates').then(setTemplates).catch(() => {});
   useEffect(() => { loadTemplates(); }, []);
 
@@ -140,6 +142,8 @@ export default function BroadcastPanel({ campaigns }: { campaigns: Campaign[] })
         setBody('');
         setScheduledFor('');
         setSendMode('now');
+        setSourceBroadcastId(null);
+        setLoadedPhotos([]);
       },
       onError: (error: unknown) => toast.error(error instanceof Error && error.message ? error.message : 'Failed to send broadcast'),
     },
@@ -208,6 +212,7 @@ export default function BroadcastPanel({ campaigns }: { campaigns: Campaign[] })
       audience,
       purpose: isCustomerAudience(audience) ? purpose : 'marketing',
       ...(sendMode === 'later' && scheduledFor ? { scheduledFor: new Date(scheduledFor).toISOString() } : {}),
+      ...(sourceBroadcastId ? { sourceBroadcastId } : {}),
     };
     sendMutation.mutate({ data: payload as any });
   };
@@ -561,6 +566,8 @@ export default function BroadcastPanel({ campaigns }: { campaigns: Campaign[] })
                           setChannel(detail.channel as 'sms' | 'email');
                           setSubject(detail.subject ?? '');
                           setBody(detail.body ?? '');
+                          setSourceBroadcastId(detail.id);
+                          setLoadedPhotos(Array.isArray((detail as { photos?: Array<{ id: string; caption: string | null }> }).photos) ? (detail as { photos: Array<{ id: string; caption: string | null }> }).photos : []);
                           setSelectedBroadcastId(null);
                         }}
                         title={detail.status === 'draft' ? 'Load this draft into the composer. Sending still uses receive-texts, receive-emails, and unsubscribe.' : 'Use as template for a new broadcast'}
@@ -708,6 +715,18 @@ export default function BroadcastPanel({ campaigns }: { campaigns: Campaign[] })
                     {(detail as any).message && <p className="text-sm rounded-md border border-amber-200 bg-amber-50 p-2" data-testid="text-broadcast-provider">{(detail as any).message}</p>}
                     {detail.subject && <p className="text-sm"><strong>Subject:</strong> {detail.subject}</p>}
                     <p className="text-sm whitespace-pre-wrap border rounded-lg p-3 bg-muted/20">{detail.body}</p>
+                    {Array.isArray((detail as { photos?: Array<{ id: string; caption: string | null }> }).photos) && ((detail as { photos: Array<{ id: string; caption: string | null }> }).photos.length > 0) && (
+                      <div className="grid grid-cols-2 gap-2" data-testid="broadcast-photos">
+                        {(detail as { photos: Array<{ id: string; caption: string | null }> }).photos.map((photo) => (
+                          <img key={photo.id} alt={photo.caption ?? 'Broadcast photo'} src={`${BASE_URL}/api/broadcasts/${detail.id}/photos/${photo.id}`} className="rounded-md border object-cover" />
+                        ))}
+                      </div>
+                    )}
+                    {detail.status !== 'draft' && (
+                      <p className="text-xs text-muted-foreground">
+                        Opened {(detail as { openedCount?: number }).openedCount ?? 0} · Clicked {(detail as { clickedCount?: number }).clickedCount ?? 0} · Replied {(detail as { repliedCount?: number }).repliedCount ?? 0} · Unsubscribed {(detail as { unsubscribedCount?: number }).unsubscribedCount ?? 0}
+                      </p>
+                    )}
 
                     {(detail.recipients ?? []).length > 0 && (
                       <div className="rounded-lg border divide-y max-h-64 overflow-y-auto">

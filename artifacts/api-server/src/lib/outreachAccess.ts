@@ -22,7 +22,10 @@ export type OutreachAudience =
 const AUDIENCE_ALIASES: Record<string, OutreachAudience> = {
   customers: "customers",
   customer: "customers",
+  all: "customers",
   all_customers: "customers",
+  interested: "prospective",
+  interested_people: "prospective",
   active_customers: "active_customers",
   active_customer: "active_customers",
   active: "active_customers",

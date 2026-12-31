@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import {
   db, customersTable, campaignCustomersTable, jobsTable,
-  broadcastsTable, broadcastRecipientsTable, campaignResponsesTable, prospectivePeopleTable,
+  broadcastsTable, campaignResponsesTable, prospectivePeopleTable,
 } from "@workspace/db";
 import { eq, and, ilike, inArray, sql, desc, isNull } from "drizzle-orm";
 import { getTenantId, getUserId } from "../lib/tenantHelper";
@@ -12,6 +12,8 @@ import { marketingEmailAllowed, validateCampaignDestination } from "../lib/campa
 import { decideOutreachSend, isCustomerAudience, parseOutreachAudience, type OutreachAudience, type OutreachPurpose } from "../lib/outreachAccess";
 import { deliverBroadcast, emptyProviderMessage, type OutreachPerson } from "../lib/outreachDelivery";
 import { parseScheduledFor } from "../lib/scheduledCustomerMessages";
+import { publicBroadcastPhotos, storeBroadcastPhotos, storedBroadcastPhotos } from "../lib/broadcastPhotos";
+import { broadcastRecipientResults, broadcastResultCounts } from "../lib/broadcastResults";
 
 const router: IRouter = Router();
 
@@ -132,6 +134,7 @@ export async function resolveRecipients(
 function formatBroadcast(b: typeof broadcastsTable.$inferSelect) {
   return {
     ...b,
+    photos: publicBroadcastPhotos(b.photos),
     scheduledFor: b.scheduledFor?.toISOString() ?? null,
     sentAt: b.sentAt?.toISOString() ?? null,
     createdAt: b.createdAt.toISOString(),
@@ -194,8 +197,9 @@ router.post("/broadcasts/send", async (req, res): Promise<void> => {
   const audience = parseOutreachAudience(req.body?.audience);
   if (await refuseSend(res, tenantId, userId, purpose)) return;
 
-  const { channel, subject, body, filter, scheduledFor, notInterestedCampaignId } = req.body as {
+  const { channel, subject, body, filter, scheduledFor, notInterestedCampaignId, photos: photoInput, sourceBroadcastId } = req.body as {
     channel: "sms" | "email"; subject?: string; body: string; filter: BroadcastFilter; scheduledFor?: string; notInterestedCampaignId?: number;
+    photos?: unknown; sourceBroadcastId?: number;
   };
   if (channel !== "sms" && channel !== "email") { res.status(400).json({ error: "channel must be 'sms' or 'email'" }); return; }
   if (!body?.trim()) { res.status(400).json({ error: "body is required" }); return; }
@@ -217,13 +221,25 @@ router.post("/broadcasts/send", async (req, res): Promise<void> => {
     ? (await resolveProspectiveRecipients(tenantId, channel)).map(person => ({ kind: "prospective", id: person.id, name: person.name, phone: person.phone, email: person.email }))
     : asPeople(await resolveRecipients(tenantId, channel, filter ?? {}, { purpose, audience }));
 
+  let photos = storedBroadcastPhotos([]);
+  if (sourceBroadcastId) {
+    const [source] = await db.select({ photos: broadcastsTable.photos }).from(broadcastsTable)
+      .where(and(eq(broadcastsTable.id, Number(sourceBroadcastId)), eq(broadcastsTable.tenantId, tenantId)));
+    photos = storedBroadcastPhotos(source?.photos);
+  }
+  if (photoInput != null) {
+    const stored = await storeBroadcastPhotos(tenantId, photoInput);
+    if (!stored.ok) { res.status(stored.status).json({ error: stored.error }); return; }
+    photos = stored.photos;
+  }
+
   if (scheduledDate) {
     const [broadcast] = await db.insert(broadcastsTable).values({
       tenantId, channel, subject: subject ?? null, body,
       audience, purpose,
       notInterestedCampaignId: channel === "email" && purpose === "marketing" ? notInterestedCampaignId ?? null : null,
       recipientFilter: filter ?? {}, recipientCount: people.length,
-      status: "scheduled", scheduledFor: scheduledDate, createdBy: userId,
+      status: "scheduled", scheduledFor: scheduledDate, createdBy: userId, photos,
     }).returning();
     res.status(201).json(formatBroadcast(broadcast));
     return;
@@ -233,7 +249,7 @@ router.post("/broadcasts/send", async (req, res): Promise<void> => {
     tenantId, channel, subject: subject ?? null, body,
     audience, purpose,
     notInterestedCampaignId: channel === "email" && purpose === "marketing" ? notInterestedCampaignId ?? null : null,
-    recipientFilter: filter ?? {}, recipientCount: people.length,
+    recipientFilter: filter ?? {}, recipientCount: people.length, photos,
     status: "sending", createdBy: userId,
   }).returning();
 
@@ -341,42 +357,41 @@ router.get("/broadcasts/:id", async (req, res): Promise<void> => {
   const [row] = await db.select().from(broadcastsTable).where(and(eq(broadcastsTable.id, id), eq(broadcastsTable.tenantId, tenantId)));
   if (!row) { res.status(404).json({ error: "Not found" }); return; }
 
-  const recipients = await db
-    .select({ recipient: broadcastRecipientsTable, customerName: customersTable.name, prospectiveName: prospectivePeopleTable.name })
-    .from(broadcastRecipientsTable)
-    .leftJoin(customersTable, eq(broadcastRecipientsTable.customerId, customersTable.id))
-    .leftJoin(prospectivePeopleTable, eq(broadcastRecipientsTable.prospectivePersonId, prospectivePeopleTable.id))
-    .where(eq(broadcastRecipientsTable.broadcastId, id))
-    .orderBy(desc(broadcastRecipientsTable.createdAt));
-
+  const counts = await broadcastResultCounts(tenantId, id);
   res.json({
     ...formatBroadcast(row),
+    ...counts,
     message: row.providerState === "no_provider" ? emptyProviderMessage(row.channel === "sms" ? "sms" : "email") : null,
-    recipients: await Promise.all(recipients.map(async r => {
-      let openCount = 0, lastOpenedAt: string | null = null, clickCount = 0, lastClickedAt: string | null = null;
-      if (r.recipient.customerId) {
-        const engagement = await db.execute(sql`SELECT open_count, last_opened_at, click_count, last_clicked_at
-          FROM communications_log
-          WHERE tenant_id=${tenantId} AND customer_id=${r.recipient.customerId} AND direction='outbound'
-            AND created_at BETWEEN ${r.recipient.createdAt.toISOString()}::timestamptz - interval '5 minutes'
-              AND ${r.recipient.createdAt.toISOString()}::timestamptz + interval '5 minutes'
-          ORDER BY id DESC LIMIT 1`);
-        const row = engagement.rows[0];
-        if (row) {
-          openCount = Number(row.open_count ?? 0);
-          lastOpenedAt = row.last_opened_at ? new Date(String(row.last_opened_at)).toISOString() : null;
-          clickCount = Number(row.click_count ?? 0);
-          lastClickedAt = row.last_clicked_at ? new Date(String(row.last_clicked_at)).toISOString() : null;
-        }
-      }
-      return {
-        ...r.recipient,
-        customerName: r.customerName ?? r.prospectiveName ?? "Unknown",
-        createdAt: r.recipient.createdAt.toISOString(),
-        openCount, lastOpenedAt, clickCount, lastClickedAt,
-      };
-    })),
+    recipients: await broadcastRecipientResults(tenantId, id),
   });
+});
+
+router.get("/broadcasts/:id/photos/:photoId", async (req, res): Promise<void> => {
+  const tenantId = getTenantId(req);
+  const userId = getUserId(req);
+  if (await refuseSend(res, tenantId, userId, "marketing")) return;
+  const id = parseInt(req.params.id, 10);
+  const photoId = String(req.params.photoId ?? "");
+  const [row] = await db.select({ photos: broadcastsTable.photos }).from(broadcastsTable)
+    .where(and(eq(broadcastsTable.id, id), eq(broadcastsTable.tenantId, tenantId)));
+  const photo = storedBroadcastPhotos(row?.photos).find((item) => item.id === photoId);
+  if (!photo) { res.status(404).json({ error: "Photo not found" }); return; }
+  const { ObjectStorageService } = await import("../lib/objectStorage");
+  const storage = new ObjectStorageService();
+  try {
+    const objectFile = await storage.getObjectEntityFile(photo.fileKey);
+    const response = await storage.downloadObject(objectFile, 0);
+    res.status(response.status);
+    response.headers.forEach((value, key) => res.setHeader(key, value));
+    if (response.body) {
+      const { Readable } = await import("node:stream");
+      Readable.fromWeb(response.body as ReadableStream<Uint8Array>).pipe(res);
+      return;
+    }
+    res.end();
+  } catch {
+    res.status(503).json({ error: "Unable to read that photo" });
+  }
 });
 
 export default router;

@@ -31,6 +31,8 @@ import {
 import { buildDraftPayload, createKindFor, draftWriteKindFor, saveDraft, type DraftKind } from "./aiEmployeeDrafts";
 import { applyReviewUpdates, loadCustomerReviews, reviewEditChange } from "./customerReviews";
 import { listJobCompletionPhotos } from "./completionPhotos";
+import { publicBroadcastPhotos } from "./broadcastPhotos";
+import { broadcastRecipientResults, broadcastResultCounts, broadcastResultCountsFor } from "./broadcastResults";
 import { readStaffRecipientId, replyStaffConversation, sendDirectStaffMessage } from "./staffMessageDelivery";
 import { invoiceIntakeWork } from "./invoiceIntakeAi";
 import { propertyMeasurementWork } from "./propertyMeasurementsAi";
@@ -262,9 +264,12 @@ function presentBroadcast(row: {
 
 async function listBroadcasts(tenantId: number) {
   const rows = await db.select().from(broadcastsTable).where(eq(broadcastsTable.tenantId, tenantId));
+  const counts = await broadcastResultCountsFor(tenantId, rows.map((row) => row.id));
   return rows.map((row) => ({
     ...staffVisibleRecord(row as unknown as Record<string, unknown>, true),
     ...presentBroadcast(row),
+    photos: publicBroadcastPhotos(row.photos),
+    ...(counts.get(row.id) ?? { openedCount: 0, clickedCount: 0, repliedCount: 0, unsubscribedCount: 0 }),
   }));
 }
 
@@ -366,20 +371,15 @@ async function broadcastWork(tenantId: number, recordId: number, mode: "view" | 
   if (mode === "edit") return { ok: false, status: 400, error: "Choose create to add a broadcast" };
   const [broadcast] = await db.select().from(broadcastsTable).where(and(eq(broadcastsTable.id, recordId), eq(broadcastsTable.tenantId, tenantId))).limit(1);
   if (!broadcast) return { ok: false, status: 404, error: "Record not found" };
-  const engagement = await db.execute(sql`SELECT
-      COUNT(*) FILTER (WHERE c.open_count > 0)::int AS opened,
-      COUNT(*) FILTER (WHERE c.click_count > 0)::int AS clicked
-    FROM broadcast_recipients r
-    JOIN communications_log c ON c.tenant_id=r.tenant_id AND c.customer_id=r.customer_id AND c.direction='outbound'
-      AND c.created_at BETWEEN r.created_at - interval '5 minutes' AND r.created_at + interval '5 minutes'
-    WHERE r.tenant_id=${tenantId} AND r.broadcast_id=${recordId}`);
+  const counts = await broadcastResultCounts(tenantId, recordId);
   return {
     ok: true,
     data: {
       ...staffVisibleRecord(broadcast as unknown as Record<string, unknown>, true),
       ...presentBroadcast(broadcast),
-      openedCount: Number(engagement.rows[0]?.opened ?? 0),
-      clickedCount: Number(engagement.rows[0]?.clicked ?? 0),
+      photos: publicBroadcastPhotos(broadcast.photos),
+      ...counts,
+      recipients: await broadcastRecipientResults(tenantId, recordId),
     },
   };
 }
@@ -628,9 +628,10 @@ async function draftWork(
     data: { draft: true, kind, ...built.payload },
     commit: async () => {
       const saved = await saveDraft({
-        tenantId, employeeId, kind, payload: built.payload, targetId: built.targetId, forcePending,
+        tenantId, employeeId, kind, payload: built.payload, targetId: built.targetId,
+        forcePending: forcePending || kind === "broadcast" || kind === "message_template",
       });
-      return { draft: saved.status === "pending", kind, draftId: saved.id, status: saved.status, liveId: saved.liveId, ...saved.payload };
+      return { ...saved.payload, draft: saved.status === "pending", kind, draftId: saved.id, status: saved.status, liveId: saved.liveId };
     },
   };
 }

@@ -540,6 +540,7 @@ function PropertyListExamples({ address }: { address: string }) {
     { label: 'Find a property by address', body: '{"area":"properties","mode":"view","change":{"q":"Broadway","page":1,"limit":50}}' },
     { label: 'List one customer\'s properties', body: '{"area":"properties","mode":"view","change":{"customerId":12,"page":1,"limit":50}}' },
     { label: 'Open one property', body: '{"area":"properties","mode":"view","recordId":12}' },
+    { label: 'Move the property location pin', body: '{"area":"properties","mode":"edit","recordId":12,"change":{"lat":39.7394,"lng":-104.9901}}' },
   ];
   const copy = async (value: string, label: string) => {
     try {
@@ -555,6 +556,8 @@ function PropertyListExamples({ address }: { address: string }) {
         Properties needs Read, Draft write, or Write. POST {address}/work with Authorization Bearer API code and header x-access-code.
         The list is paged. page and limit default to 1 and 50, and limit can be up to 200. The response includes records, page, limit, total, and nextPage.
         q searches address, nickname, and city. customerId keeps one customer's properties. Open a property by recordId even when it is not on the first page.
+        Each property includes lat, lng, geofence, measurement polygons, and mapPins for the location pin, geofence, and every measurement dot.
+        Move the location pin with change lat and lng. Draft write waits for approval.
       </p>
       {examples.map((example) => (
         <div key={example.label} className="space-y-1">
@@ -575,6 +578,8 @@ function PropertyMeasurementExamples({ address }: { address: string }) {
     { label: 'Open one property location', body: '{"area":"propertyMeasurements","mode":"view","recordId":12}' },
     { label: 'Save an area measurement', body: '{"area":"propertyMeasurements","mode":"edit","recordId":12,"change":{"measurements":[{"label":"Front Lawn","zoneTypeId":"1","mode":"area","vertices":[[39.7392,-104.9903],[39.7392,-104.9901],[39.7394,-104.9901],[39.7394,-104.9903]]}]}}' },
     { label: 'Save a linear measurement', body: '{"area":"propertyMeasurements","mode":"edit","recordId":12,"change":{"measurements":[{"label":"Fence Line","zoneTypeId":"6","mode":"linear","vertices":[[39.7392,-104.9903],[39.7394,-104.9903]]}]}}' },
+    { label: 'Move the property location pin', body: '{"area":"propertyMeasurements","mode":"edit","recordId":12,"change":{"lat":39.7394,"lng":-104.9901}}' },
+    { label: 'Move one measurement pin', body: '{"area":"propertyMeasurements","mode":"edit","recordId":12,"change":{"measurementId":"front","vertexIndex":0,"lat":39.7393,"lng":-104.9902}}' },
   ];
   const copy = async (value: string, label: string) => {
     try {
@@ -589,8 +594,9 @@ function PropertyMeasurementExamples({ address }: { address: string }) {
       <p className="text-xs text-muted-foreground">
         Property measurements needs Read, Draft write, or Write. POST {address}/work with Authorization Bearer API code and header x-access-code.
         The property list is paged the same way as Properties: page, limit, q, and customerId. nextPage is the next page, or null on the last page.
-        View with a property id returns the address, pin, saved measurements, zone types, and an imagery path.
+        View with a property id returns the address, every map pin, saved measurements, zone types, and an imagery path.
         Open satellite imagery at {address}/properties/propertyId/imagery. Area and length are computed from the submitted points.
+        Move the location pin with change lat and lng. Move one measurement dot with measurementId, vertexIndex, lat, and lng.
         Draft write waits for approval. Replace recordId with the property id from the list.
       </p>
       {examples.map((example) => (

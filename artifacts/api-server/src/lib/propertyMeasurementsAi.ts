@@ -5,6 +5,13 @@ import { geocodeAddress } from "../routes/properties";
 import { listPropertiesForAi } from "./bookkeeperLists";
 import { realMeasurementZones } from "./propertyKeep";
 import {
+  applyLocationPin,
+  movedMeasurementVertices,
+  presentMapPins,
+  readPinMove,
+  staffPropertyWithPins,
+} from "./propertyMapPins";
+import {
   canSaveSection,
   measureSection,
   type MeasurementCapture,
@@ -174,18 +181,18 @@ export async function viewPropertyMeasurements(tenantId: number, propertyId: num
   const location = await propertyLocation(property);
   const measurements = presentMeasurements(property.measurementPolygons);
   const totals = sectionTotals(measurements);
+  const visible = staffPropertyWithPins(property as unknown as Record<string, unknown>, true);
   return {
     ok: true,
     data: {
-      id: property.id,
-      customerId: property.customerId,
-      address: property.address,
-      nickname: property.nickname,
-      city: property.city,
-      state: property.state,
-      zip: property.zip,
+      ...visible,
       lat: location?.lat ?? property.lat,
       lng: location?.lng ?? property.lng,
+      mapPins: presentMapPins({
+        ...property,
+        lat: location?.lat ?? property.lat,
+        lng: location?.lng ?? property.lng,
+      }),
       imagery: imageryInfo(property.id, location),
       zoneTypes: await zoneTypesFor(tenantId),
       measurements,
@@ -312,6 +319,75 @@ export async function applyPropertyMeasurements(
   return viewed.data;
 }
 
+async function measurementChangeForSave(
+  tenantId: number,
+  propertyId: number,
+  change: Record<string, unknown> | undefined,
+): Promise<Record<string, unknown> | undefined> {
+  const move = readPinMove(change);
+  if (move?.kind !== "measurement") return change;
+  const property = await loadProperty(tenantId, propertyId);
+  if (!property || property.isArchived) return change;
+  const moved = movedMeasurementVertices(property.measurementPolygons, move);
+  if (!moved.ok) return change;
+  return { ...(change ?? {}), measurements: moved.measurements, replace: true };
+}
+
+async function buildLocationPinSave(
+  tenantId: number,
+  propertyId: number,
+  lat: number,
+  lng: number,
+): Promise<{ ok: true; payload: Record<string, unknown> } | { ok: false; status: number; error: string }> {
+  const property = await loadProperty(tenantId, propertyId);
+  if (!property || property.isArchived) return { ok: false, status: 404, error: "Record not found" };
+  const measurements = presentMeasurements(property.measurementPolygons);
+  return {
+    ok: true,
+    payload: {
+      propertyId: property.id,
+      address: property.address,
+      name: property.nickname?.trim() || property.address,
+      pinMove: "location",
+      lat,
+      lng,
+      geofenceLat: lat,
+      geofenceLng: lng,
+      geofenceRadius: property.geofenceRadius,
+      measurements,
+      replace: true,
+    },
+  };
+}
+
+export async function applyPropertyMeasurementDraft(
+  tenantId: number,
+  propertyId: number,
+  payload: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  if (payload.pinMove === "location") {
+    const lat = Number(payload.lat);
+    const lng = Number(payload.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) throw Object.assign(new Error("Property pin draft is incomplete"), { status: 400 });
+    await applyLocationPin(tenantId, propertyId, lat, lng);
+  }
+  const rebuilt = await buildPropertyMeasurementSave(tenantId, propertyId, payload);
+  if (rebuilt.ok) {
+    await applyPropertyMeasurements(tenantId, propertyId, rebuilt.zones, rebuilt.totals);
+  } else if (payload.pinMove !== "location") {
+    const zones = measurementsFromDraftPayload(payload);
+    if (!zones) throw new Error("Property measurement draft is incomplete");
+    const totals = zones.filter((zone) => zone.enabled).reduce((sum, zone) => ({
+      area: sum.area + zone.areaSqft,
+      perimeter: sum.perimeter + zone.lengthFt,
+    }), { area: 0, perimeter: 0 });
+    await applyPropertyMeasurements(tenantId, propertyId, zones, totals);
+  }
+  const viewed = await viewPropertyMeasurements(tenantId, propertyId);
+  if (!viewed.ok) throw Object.assign(new Error(viewed.error), { status: viewed.status });
+  return viewed.data;
+}
+
 export async function propertyMeasurementWork(input: {
   tenantId: number;
   employeeId: number;
@@ -330,7 +406,53 @@ export async function propertyMeasurementWork(input: {
   if (!Number.isInteger(input.recordId) || (input.recordId ?? 0) <= 0) {
     return { ok: false, status: 400, error: "recordId is required" };
   }
-  const built = await buildPropertyMeasurementSave(input.tenantId, input.recordId!, input.change);
+  const pinMove = readPinMove(input.change);
+  if (pinMove?.kind === "measurement") {
+    const property = await loadProperty(input.tenantId, input.recordId!);
+    if (!property || property.isArchived) return { ok: false, status: 404, error: "Record not found" };
+    const moved = movedMeasurementVertices(property.measurementPolygons, pinMove);
+    if (!moved.ok) return moved;
+  }
+  if (pinMove?.kind === "location" && submittedMeasurements(input.change) === undefined) {
+    const builtPin = await buildLocationPinSave(input.tenantId, input.recordId!, pinMove.lat, pinMove.lng);
+    if (!builtPin.ok) return builtPin;
+    if (input.draftOnly) {
+      if (input.holdDraft) {
+        return {
+          ok: true,
+          data: { draft: true, kind: "property_measurement", targetId: input.recordId!, payload: builtPin.payload, ...builtPin.payload },
+        };
+      }
+      const { saveDraft } = await import("./aiEmployeeDrafts");
+      return {
+        ok: true,
+        data: { draft: true, kind: "property_measurement", ...builtPin.payload },
+        commit: async () => {
+          const saved = await saveDraft({
+            tenantId: input.tenantId,
+            employeeId: input.employeeId,
+            kind: "property_measurement",
+            payload: builtPin.payload,
+            targetId: input.recordId!,
+            forcePending: true,
+          });
+          return { draft: saved.status === "pending", kind: "property_measurement", draftId: saved.id, status: saved.status, liveId: saved.liveId, ...saved.payload };
+        },
+      };
+    }
+    return {
+      ok: true,
+      data: builtPin.payload,
+      commit: async () => {
+        await applyLocationPin(input.tenantId, input.recordId!, pinMove.lat, pinMove.lng);
+        const viewed = await viewPropertyMeasurements(input.tenantId, input.recordId!);
+        if (!viewed.ok) throw Object.assign(new Error(viewed.error), { status: viewed.status });
+        return viewed.data;
+      },
+    };
+  }
+  const saveChange = await measurementChangeForSave(input.tenantId, input.recordId!, input.change);
+  const built = await buildPropertyMeasurementSave(input.tenantId, input.recordId!, saveChange);
   if (!built.ok) return built;
   if (input.draftOnly) {
     if (input.holdDraft) {

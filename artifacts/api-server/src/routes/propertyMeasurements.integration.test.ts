@@ -439,4 +439,108 @@ describe.skipIf(!RUN)("AI employee property measurements", () => {
     expect(stillSaved.tenantId).toBe(tenant);
     expect(((stillSaved.measurementPolygons ?? []) as Array<{ label: string }>)[0].label).toBe("Edited Lawn");
   });
+
+  it("lets an AI employee see every map pin and move one without opening maps to employees who lack access", async () => {
+    const closed = await request(app).post("/ai-employees").send({ name: "Closed Pins" });
+    const propertyReader = await request(app).post("/ai-employees").send({ name: "Read Pins" });
+    const propertyDrafter = await request(app).post("/ai-employees").send({ name: "Draft Pins" });
+    const propertyWriter = await request(app).post("/ai-employees").send({ name: "Write Pins" });
+    const measureWriter = await request(app).post("/ai-employees").send({ name: "Write Measure Pins" });
+    const measureReader = await request(app).post("/ai-employees").send({ name: "Read Measure Pins" });
+    expect((await request(app).patch(`/ai-employees/${propertyReader.body.id}`).send({ areas: { properties: "view" } })).status).toBe(200);
+    expect((await request(app).patch(`/ai-employees/${propertyDrafter.body.id}`).send({ areas: { properties: "draft" } })).status).toBe(200);
+    expect((await request(app).patch(`/ai-employees/${propertyWriter.body.id}`).send({ areas: { properties: "edit" } })).status).toBe(200);
+    expect((await request(app).patch(`/ai-employees/${measureWriter.body.id}`).send({ areas: { propertyMeasurements: "edit" } })).status).toBe(200);
+    expect((await request(app).patch(`/ai-employees/${measureReader.body.id}`).send({ areas: { propertyMeasurements: "view" } })).status).toBe(200);
+
+    const pinProperty = (await db.insert(propertiesTable).values({
+      tenantId: tenant, customerId, address: "22 Pin St", city: "Denver", state: "CO", zip: "80202",
+      lat: 39.7392, lng: -104.9903, geofenceLat: 39.7392, geofenceLng: -104.9903, geofenceRadius: 90,
+      measurementPolygons: [{
+        id: "front", label: "Front Lawn", zoneTypeId: "1", mode: "area",
+        vertices: square, areaSqft: 100, lengthFt: 40, enabled: true, color: "#3B82F6",
+      }],
+    }).returning())[0];
+
+    const closedApi = asEmployee(closed.body.apiCode, closed.body.accessCode);
+    const readerApi = asEmployee(propertyReader.body.apiCode, propertyReader.body.accessCode);
+    const drafterApi = asEmployee(propertyDrafter.body.apiCode, propertyDrafter.body.accessCode);
+    const writerApi = asEmployee(propertyWriter.body.apiCode, propertyWriter.body.accessCode);
+    const measureWriterApi = asEmployee(measureWriter.body.apiCode, measureWriter.body.accessCode);
+    const measureReaderApi = asEmployee(measureReader.body.apiCode, measureReader.body.accessCode);
+
+    expect((await closedApi.post("/ai-employee-api/v1/work").send({
+      area: "properties", mode: "view", recordId: pinProperty.id,
+    })).status).toBe(403);
+    expect((await closedApi.post("/ai-employee-api/v1/work").send({
+      area: "propertyMeasurements", mode: "edit", recordId: pinProperty.id, change: { lat: 39.74, lng: -104.99 },
+    })).status).toBe(403);
+
+    const viewed = await readerApi.post("/ai-employee-api/v1/work").send({
+      area: "properties", mode: "view", recordId: pinProperty.id,
+    });
+    expect(viewed.status).toBe(200);
+    expect(viewed.body.record.lat).toBe(39.7392);
+    expect(viewed.body.record.lng).toBe(-104.9903);
+    expect(viewed.body.record.geofenceLat).toBe(39.7392);
+    expect(viewed.body.record.mapPins.location).toEqual({ lat: 39.7392, lng: -104.9903 });
+    expect(viewed.body.record.mapPins.geofence.radius).toBe(90);
+    expect(viewed.body.record.mapPins.measurements).toHaveLength(4);
+    expect(viewed.body.record.measurementPolygons).toHaveLength(1);
+
+    expect((await readerApi.post("/ai-employee-api/v1/work").send({
+      area: "properties", mode: "edit", recordId: pinProperty.id, change: { lat: 39.74, lng: -104.99 },
+    })).status).toBe(403);
+
+    const drafted = await drafterApi.post("/ai-employee-api/v1/work").send({
+      area: "properties", mode: "edit", recordId: pinProperty.id, change: { lat: 39.7401, lng: -104.9911 },
+    });
+    expect(drafted.status).toBe(200);
+    expect(drafted.body.record.draft).toBe(true);
+    const beforeApprove = await request(app).get(`/properties/${pinProperty.id}`);
+    expect(beforeApprove.body.lat).toBe(39.7392);
+    expect((await request(app).post(`/ai-employee-drafts/${drafted.body.record.draftId}/approve`)).status).toBe(200);
+    const afterApprove = await request(app).get(`/properties/${pinProperty.id}`);
+    expect(afterApprove.body.lat).toBeCloseTo(39.7401, 5);
+    expect(afterApprove.body.lng).toBeCloseTo(-104.9911, 5);
+    expect(afterApprove.body.geofenceLat).toBeCloseTo(39.7401, 5);
+
+    const wrote = await writerApi.post("/ai-employee-api/v1/work").send({
+      area: "properties", mode: "edit", recordId: pinProperty.id, change: { lat: 39.7412, lng: -104.9922 },
+    });
+    expect(wrote.status).toBe(200);
+    const afterWrite = await request(app).get(`/properties/${pinProperty.id}`);
+    expect(afterWrite.body.lat).toBeCloseTo(39.7412, 5);
+    expect(afterWrite.body.lng).toBeCloseTo(-104.9922, 5);
+
+    const measureView = await measureReaderApi.post("/ai-employee-api/v1/work").send({
+      area: "propertyMeasurements", mode: "view", recordId: pinProperty.id,
+    });
+    expect(measureView.status).toBe(200);
+    expect(measureView.body.record.mapPins.measurements).toHaveLength(4);
+    expect(measureView.body.record.measurements[0].vertices).toHaveLength(4);
+    expect((await measureReaderApi.post("/ai-employee-api/v1/work").send({
+      area: "propertyMeasurements", mode: "edit", recordId: pinProperty.id,
+      change: { measurementId: "front", vertexIndex: 0, lat: 39.7395, lng: -104.9904 },
+    })).status).toBe(403);
+
+    const movedDot = await measureWriterApi.post("/ai-employee-api/v1/work").send({
+      area: "propertyMeasurements", mode: "edit", recordId: pinProperty.id,
+      change: { measurementId: "front", vertexIndex: 0, lat: 39.7395, lng: -104.9904 },
+    });
+    expect(movedDot.status).toBe(200);
+    const afterDot = await request(app).get(`/properties/${pinProperty.id}`);
+    expect(afterDot.body.measurementPolygons[0].vertices[0][0]).toBeCloseTo(39.7395, 5);
+    expect(afterDot.body.measurementPolygons[0].vertices[0][1]).toBeCloseTo(-104.9904, 5);
+
+    const movedPin = await measureWriterApi.post("/ai-employee-api/v1/work").send({
+      area: "propertyMeasurements", mode: "edit", recordId: pinProperty.id,
+      change: { lat: 39.742, lng: -104.993 },
+    });
+    expect(movedPin.status).toBe(200);
+    const afterMeasurePin = await request(app).get(`/properties/${pinProperty.id}`);
+    expect(afterMeasurePin.body.lat).toBeCloseTo(39.742, 5);
+    expect(afterMeasurePin.body.lng).toBeCloseTo(-104.993, 5);
+    expect(afterMeasurePin.body.measurementPolygons[0].vertices[0][0]).toBeCloseTo(39.7395, 5);
+  });
 });

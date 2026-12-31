@@ -127,11 +127,11 @@ export const AI_AREAS: ReadonlyArray<{
     "Google and Facebook review left, the last review request date and channel, and the rest of the review record. Draft write waits for approval.",
     "Customers",
   ),
-  catalogArea("properties", "Properties", "Full property record staff see, including address, nickname, notes, size, tags, and measurements.", "Customers"),
+  catalogArea("properties", "Properties", "Full property record staff see, including address, nickname, notes, size, tags, measurements, and every map pin. Write can move the property location pin the same way the owner drag is saved. Draft write waits for approval.", "Customers"),
   catalogArea(
     "propertyMeasurements",
     "Property measurements",
-    "Satellite area and linear measurements. Read returns the property location, imagery, and saved measurements. Write saves measurements computed from the submitted points. Draft write waits for approval.",
+    "Satellite area and linear measurements. Read returns the property location, every measurement pin, imagery, and saved measurements. Write can move the location pin or a measurement pin and save it the same way an owner drag is saved. Draft write waits for approval.",
     "Customers",
   ),
   {

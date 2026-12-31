@@ -10,7 +10,7 @@ import {
 } from "@workspace/db";
 import type { Request } from "express";
 import { AI_EMPLOYEE_ROLE } from "./roles";
-import { areasSnapshot, readGrantMap, reportAmountsOn } from "./aiEmployeeAccess";
+import { areasSnapshot, publicAiAreas, readGrantMap, reportAmountsOn } from "./aiEmployeeAccess";
 import { bulkWorkHelp } from "./aiDraftReview";
 import { makeExternalToken } from "./externalAccess";
 import { hasSoftwareFeature } from "./softwareFeatures";

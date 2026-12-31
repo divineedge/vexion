@@ -634,6 +634,9 @@ export async function applyInventoryPayload(tenantId: number, payload: Record<st
     applicationRateArea: coverage.applicationRateArea,
     applicationRateAreaUnit: coverage.applicationRateAreaUnit,
     isLowStock: stockNeedsReorder(qty, reorderPoint ?? 5, true),
+    ...(wantsInventoryPhoto(payload) || payload.photoUrl !== undefined
+      ? { photoUrl: typeof payload.photoUrl === "string" && payload.photoUrl.trim() ? payload.photoUrl.trim() : null }
+      : {}),
     ...extraStoredInventoryFields(payload),
   };
   if (targetId) {
@@ -656,6 +659,7 @@ const INVENTORY_APPLY_HANDLED = new Set([
   "typeId", "sizeId", "vendorId", "unitPrice", "markedUpPrice", "markupPct", "quantity", "reorderPoint",
   "unit", "usageUnit", "purchaseSize", "purchaseUnit", "coverageAmount", "coverageUnit",
   "applicationRate", "applicationRateUnit", "applicationRateArea", "applicationRateAreaUnit", "isLowStock",
+  "photoUrl",
 ]);
 
 /** Persist a later inventory column, including a photo, when the stored table already has it. */

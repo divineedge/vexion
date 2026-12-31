@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { AlertTriangle, CheckCircle2, Briefcase, Upload, X } from 'lucide-react';
 import { FieldInputs } from '@/components/hr/HrFields';
 import { validateDoc, missingRequired, hrErr, fmtBytes, ACCEPTED_DOCS, type FormField, type AnswerValue } from '@/components/hr/hrApi';
+import { phoneInputValue } from '@/lib/phoneInput';
 
 interface CareersConfig {
   businessName: string; enabled: boolean; applicationIntro: string; privacyNotice: string; fields: FormField[];
@@ -110,7 +111,7 @@ export default function CareersPage() {
         <Input placeholder="Full name *" value={fullName} onChange={e => setFullName(e.target.value)} autoComplete="name" data-testid="input-fullname" />
         <div className="grid sm:grid-cols-2 gap-3">
           <Input type="email" placeholder="Email *" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" data-testid="input-email" />
-          <Input type="tel" placeholder="Phone *" value={phone} onChange={e => setPhone(e.target.value)} autoComplete="tel" data-testid="input-phone" />
+          <Input type="tel" placeholder="Phone *" value={phone} onChange={e => setPhone(phoneInputValue(e.target.value))} autoComplete="tel" data-testid="input-phone" />
         </div>
       </section>
 

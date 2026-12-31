@@ -18,6 +18,7 @@ import { portalAutopayLocals } from "./autopay";
 import { cancelAutopay, recordConsent, wordingForTenant } from "../lib/autopayStore";
 import { clientIp } from "../lib/autopayConsent";
 import { activeHostedProcessor, processorAdapter } from "../lib/paymentProcessors/registry";
+import { storedPhone } from "@workspace/phone-format";
 import { mockCheckout } from "../lib/paymentProcessors/mock";
 import { mockProcessorsEnabled } from "../lib/paymentProcessors/http";
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
@@ -550,7 +551,7 @@ router.patch("/portal/me", requirePortalAuth, async (req: any, res): Promise<voi
 
   const updates: Record<string, string> = {};
   if (name !== undefined) updates.name = name.trim();
-  if (phone !== undefined) updates.phone = phone.trim();
+  if (phone !== undefined) updates.phone = storedPhone(phone);
 
   if (Object.keys(updates).length === 0) {
     res.status(400).json({ error: "No fields to update" });

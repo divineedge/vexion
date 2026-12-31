@@ -13,6 +13,7 @@ import {getWebsiteForm,canonicalJson,validateWebsiteAnswers,validateMeasurements
 import {and,eq,isNull,sql} from 'drizzle-orm';
 import {websiteCustomerChoices} from './websiteCustomerChoices';
 import {lookupActiveQuoteLink,quoteLinkCustomerStamp} from './quoteLinks';
+import {storedPhone} from '@workspace/phone-format';
 const kindSchema=z.enum(['quote','hiring']);
 export const publicInput=z.object({tenantId:z.number().int().positive(),kind:kindSchema,requestId:z.string().uuid(),revision:z.number().int().nonnegative(),answers:z.record(z.string(),z.unknown()),measurements:z.record(z.string(),z.unknown()).default({}),consent:z.literal(true),referralCode:z.string().max(200).optional(),doorHangerCode:z.string().max(200).optional(),quoteLinkCode:z.string().max(40).optional(),receiveTexts:z.boolean().optional(),receiveEmails:z.boolean().optional(),preferredInvoiceDelivery:z.string().max(40).optional(),preferredEstimateDelivery:z.string().max(40).optional(),preferredContactMethod:z.string().max(40).optional()}).strict();
 export const definitionVersion=(flow:FlowDefinition)=>parseInt(createHash('sha256').update(canonicalJson(flow)).digest('hex').slice(0,8),16);
@@ -51,6 +52,11 @@ export async function receiveWebsiteSubmission(raw:unknown,resume?:Express.Multe
   const config=await publicWebsiteConfig(input.kind,input.tenantId,undefined,tx);
   if(input.revision!==config.revision)throw new HrError('This form has changed. Refresh the page before submitting.',409);
   const visible=validateWebsiteAnswers(config.definition,input.answers);
+  for(const question of visible.steps.flatMap(step=>step.questions)){
+   if((question.type==='phone'||question.id==='phone')&&typeof visible.answers[question.id]==='string'){
+    visible.answers[question.id]=storedPhone(String(visible.answers[question.id]));
+   }
+  }
   const selected=Array.isArray(visible.answers.serviceIds)?visible.answers.serviceIds:visible.answers.serviceIds?[visible.answers.serviceIds]:[];
   if(input.kind==='quote'&&selected.some(id=>!config.services.some(s=>String(s.id)===String(id))))throw new HrError('Choose one of the offered services');
   if(files.length&&!config.definition.uploads?.enabled)throw new HrError('File attachments are not enabled for this form');
@@ -122,7 +128,8 @@ export async function reviewWebsiteSubmission(tenantId:number,userId:number,id:n
   const status=input.action==='approve'?'approved':input.action==='decline'?'declined':'reviewed';
   if(input.action==='approve'){
    const a=payload.answers;
-   const c={name:String(a.name??''),email:String(a.email??''),phone:String(a.phone??''),address:String(a.address??''),city:String(a.city??''),state:String(a.state??''),zip:String(a.zip??''),...input.customer};
+   const c={name:String(a.name??''),email:String(a.email??''),phone:storedPhone(String(a.phone??'')),address:String(a.address??''),city:String(a.city??''),state:String(a.state??''),zip:String(a.zip??''),...input.customer};
+   c.phone=storedPhone(c.phone);
    if(!c.name.trim())c.name=String(a.name??'');
    c.email=c.email?.trim();
    if(input.propertyId&&!input.customerId)throw new HrError('Select the customer who owns this property');
@@ -170,7 +177,7 @@ export async function reviewWebsiteSubmission(tenantId:number,userId:number,id:n
    if(preferenceError(methodOptions,{preferredContactMethod:preferences.preferredContactMethod}))preferences.preferredContactMethod=null;
    const quoteLink=await lookupActiveQuoteLink(tenantId,payload.quoteLinkCode,tx);
    const quoteStamp=quoteLinkCustomerStamp(quoteLink);
-   const [customer]=await tx.insert(customersTable).values({tenantId,name:c.name.trim(),email:c.email?.trim().toLowerCase()??'',phone:c.phone?.trim()??'',physicalAddress:c.address??'',physicalCity:c.city??'',physicalState:c.state??'',physicalZip:c.zip??'',
+   const [customer]=await tx.insert(customersTable).values({tenantId,name:c.name.trim(),email:c.email?.trim().toLowerCase()??'',phone:storedPhone(c.phone??''),physicalAddress:c.address??'',physicalCity:c.city??'',physicalState:c.state??'',physicalZip:c.zip??'',
     recordKind:'lead',engagement:'warm',receiveTexts,receiveEmails,smsOptOut:!receiveTexts,emailOptOut:!receiveEmails,...preferences,referralSource:referrer?'customer_referral':visitId?'door_hanger':quoteLink?quoteLink.channel:'website_quote',referringCustomerId:referrer,acquiredByEmployeeId:employee,doorHangerVisitId:visitId,customFieldValues,...quoteStamp}).returning();
    customerId=customer.id;
    await tx.execute(sql`UPDATE customers SET acquisition_reward_snapshot=${JSON.stringify({...policy,assignedAt:new Date().toISOString()})}::jsonb WHERE id=${customerId}`);

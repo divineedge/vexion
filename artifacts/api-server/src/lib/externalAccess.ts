@@ -1,4 +1,5 @@
 import { hasSoftwareFeature } from "./softwareFeatures";
+import { phoneColumnMatches } from "./phoneMatch";
 import {
   areaAccessAllowsWrites, areaAccessFromScopes, areaAllows, emptyAreaAccess, externalAreaCatalog, grantForConnection,
   lockedOfficeAreas, parseAreaAccess, scopesFromAreaAccess, type ExternalAreaAccess,
@@ -471,7 +472,7 @@ export async function ingestExternalCommunication(context: ExternalConnectionCon
       return message ? { kind: "replay" as const, message } : { kind: "conflict" as const };
     }
     const lookupAddress = event.direction === "inbound" ? event.from : event.to;
-    const [customer] = await tx.select({ id: customersTable.id }).from(customersTable).where(and(eq(customersTable.tenantId, context.tenantId), or(eq(customersTable.phone, lookupAddress), eq(customersTable.secondaryPhone, lookupAddress)))).limit(1);
+    const [customer] = await tx.select({ id: customersTable.id }).from(customersTable).where(and(eq(customersTable.tenantId, context.tenantId), or(phoneColumnMatches(customersTable.phone, lookupAddress), phoneColumnMatches(customersTable.secondaryPhone, lookupAddress)))).limit(1);
     const [message] = await tx.insert(communicationsLogTable).values({
       tenantId: context.tenantId, customerId: customer?.id ?? null, direction: event.direction, channel: event.type,
       fromAddress: event.from, toAddress: event.to, body: event.body ?? "", status: event.status,

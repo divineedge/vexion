@@ -3,6 +3,7 @@ import { and, eq, inArray, or } from "drizzle-orm";
 import { db, activityLogTable, customersTable, estimatesTable, invoicesTable, jobsTable, propertiesTable, tenantsTable } from "@workspace/db";
 import { ConfirmGuestDocumentPortalBody, GetGuestDocumentPortalResponse } from "@workspace/api-zod";
 import { recordDocumentView } from "../lib/customerViewTracking";
+import { storedPhone } from "@workspace/phone-format";
 
 const router: IRouter = Router();
 const address = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(", ");
@@ -102,7 +103,7 @@ router.post("/public/document-portal/:kind/:token", async (req, res): Promise<vo
   await db.insert(activityLogTable).values({
     tenantId: scope.document.tenantId, entityId: scope.customer.id, type: "customer_information_confirmation",
     message: `Guest link information review for ${req.params.kind} ${scope.document.id}: ${JSON.stringify({
-      email: input.email.trim(), phone: input.phone.trim(), address: input.address.trim(),
+      email: input.email.trim(), phone: storedPhone(input.phone.trim()) || input.phone.trim(), address: input.address.trim(),
       propertyIds: allowed, corrections: input.corrections?.trim() ?? "", source: "document_link_not_identity_verified",
     })}`,
   });

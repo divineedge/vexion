@@ -19,6 +19,7 @@ import {
   customFetch,
 } from '@workspace/api-client-react';
 import type { FollowupTriggerConfig } from '@workspace/api-client-react';
+import { phoneInputValue } from '@/lib/phoneInput';
 import type { PaymentReminderRule } from '@workspace/api-client-react';
 import { Repeat as RepeatIcon, ClipboardList, Search } from 'lucide-react';
 import { format } from 'date-fns';
@@ -1423,18 +1424,18 @@ export default function SettingsPage() {
                   <label className="text-sm font-medium">Main Number <span className="text-xs text-muted-foreground">(reminders & transactional)</span></label>
                   <Input
                     title="Primary phone number used for transactional SMS and service reminders"
-                    placeholder="+15551234567"
+                    placeholder="555-123-4567"
                     value={mainPhoneNumber}
-                    onChange={e => setMainPhoneNumber(e.target.value)}
+                    onChange={e => setMainPhoneNumber(phoneInputValue(e.target.value))}
                   />
                 </div>
                 <div className="space-y-1.5">
                   <label className="text-sm font-medium">Marketing Number <span className="text-xs text-muted-foreground">(campaigns)</span></label>
                   <Input
                     title="Marketing phone number used for broadcast campaigns"
-                    placeholder="+15559876543"
+                    placeholder="555-987-6543"
                     value={marketingPhoneNumber}
-                    onChange={e => setMarketingPhoneNumber(e.target.value)}
+                    onChange={e => setMarketingPhoneNumber(phoneInputValue(e.target.value))}
                   />
                 </div>
               </div>
@@ -2232,9 +2233,9 @@ export default function SettingsPage() {
                   <Input
                     id="bp-phone"
                     title="Business phone number printed on invoices and emails"
-                    placeholder="+1 (555) 000-0000"
+                    placeholder="555-000-0000"
                     value={businessPhone}
-                    onChange={e => setBusinessPhone(e.target.value)}
+                    onChange={e => setBusinessPhone(phoneInputValue(e.target.value))}
                   />
                 </div>
                 <div className="space-y-1.5">

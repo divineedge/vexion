@@ -3,6 +3,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { db, prospectivePeopleTable } from "@workspace/db";
 import { getTenantId, getUserId } from "../lib/tenantHelper";
 import { isAdminRole } from "../lib/roles";
+import { storedPhone, storedPhoneOrNull } from "@workspace/phone-format";
 
 const router: IRouter = Router();
 
@@ -26,7 +27,7 @@ router.post("/prospective-people", async (req, res): Promise<void> => {
   if (!(await isAdminRole(tenantId, getUserId(req)))) { res.status(403).json({ error: "Restricted to office managers and above" }); return; }
   const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
   if (!name) { res.status(400).json({ error: "Name is required" }); return; }
-  const phone = typeof req.body?.phone === "string" ? req.body.phone.trim() : "";
+  const phone = storedPhone(typeof req.body?.phone === "string" ? req.body.phone : "");
   const email = typeof req.body?.email === "string" ? req.body.email.trim() : "";
   if (!phone && !email) { res.status(400).json({ error: "Add a phone number or an email address" }); return; }
   const receiveTexts = req.body?.receiveTexts !== false;
@@ -51,7 +52,7 @@ router.patch("/prospective-people/:id", async (req, res): Promise<void> => {
   if (!existing) { res.status(404).json({ error: "Interested person not found" }); return; }
   const updates: Partial<typeof prospectivePeopleTable.$inferInsert> = { updatedAt: new Date() };
   if (typeof req.body?.name === "string" && req.body.name.trim()) updates.name = req.body.name.trim();
-  if (typeof req.body?.phone === "string") updates.phone = req.body.phone.trim() || null;
+  if (typeof req.body?.phone === "string") updates.phone = storedPhoneOrNull(req.body.phone);
   if (typeof req.body?.email === "string") updates.email = req.body.email.trim() || null;
   if (typeof req.body?.notes === "string") updates.notes = req.body.notes;
   if (typeof req.body?.receiveTexts === "boolean") updates.receiveTexts = req.body.receiveTexts;

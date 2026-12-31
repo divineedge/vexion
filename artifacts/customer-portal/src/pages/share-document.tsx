@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
+import { formatPhoneInput } from "@workspace/phone-format";
 import { MeasurementZonesView } from "@/components/MeasurementZonesView";
 import { SatelliteMeasurementMap, usableZones } from "@/components/SatelliteMeasurementMap";
 import { AlertCircle, CheckCircle2, ExternalLink, FileText, MapPin, Phone, RotateCw, ShieldCheck } from "lucide-react";
@@ -222,7 +223,7 @@ function ReviewCard({ kind, token, doc }: { kind: Kind; token: string; doc: Gues
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="g-phone">Phone</Label>
-        <Input id="g-phone" type="tel" autoComplete="tel" maxLength={80} required value={phone} onChange={e => setPhone(e.target.value)} data-testid="input-phone" />
+        <Input id="g-phone" type="tel" autoComplete="tel" maxLength={80} required value={phone} onChange={e => setPhone(formatPhoneInput(e.target.value))} data-testid="input-phone" />
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="g-address">Mailing address</Label>

@@ -5,6 +5,7 @@ import { HrError,HrDb,boundedText,hrAudit } from "./hrAccess";
 import { validateFields,validateAnswers } from "./jobForms";
 import { hrStorage,hrFile } from "./hrFiles";
 import {validateWebsiteAnswers,type FlowDefinition} from './websiteFlow';
+import {storedPhone} from '@workspace/phone-format';
 export async function hiringSettings(tenantId:number,handle:HrDb=db){
  await handle.insert(hrSettingsTable).values({tenantId}).onConflictDoNothing();
  const [settings]=await handle.select().from(hrSettingsTable).where(eq(hrSettingsTable.tenantId,tenantId));return settings;
@@ -34,8 +35,12 @@ export async function intakeApplication(tenantId:number,actorId:number|null,inpu
    const visible=websiteFlow?validateWebsiteAnswers(websiteFlow,input.answers??{}):null;
    const fields=visible?visible.steps.flatMap(s=>s.questions):hiringFields(Array.isArray(posting?.fields)&&posting.fields.length?posting.fields:settings.applicationFields);
    const answers=visible?visible.answers:fields.length?validateAnswers(fields as Parameters<typeof validateAnswers>[0],input.answers??{},true):{};
-   const fullName=boundedText(input.fullName,"Full name",200,!websiteFlow),email=boundedText(input.email,"Email",254,!websiteFlow).toLowerCase(),phone=boundedText(input.phone,"Phone",80,!websiteFlow);
-   if((email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))||(phone&&(phone.replace(/\D/g,"").length<7||phone.replace(/\D/g,"").length>25)))throw new HrError("Enter a valid email and phone number");
+   const fullName=boundedText(input.fullName,"Full name",200,!websiteFlow),email=boundedText(input.email,"Email",254,!websiteFlow).toLowerCase(),rawPhone=boundedText(input.phone,"Phone",80,!websiteFlow);
+   if((email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))||(rawPhone&&(rawPhone.replace(/\D/g,"").length<7||rawPhone.replace(/\D/g,"").length>25)))throw new HrError("Enter a valid email and phone number");
+   const phone=storedPhone(rawPhone);
+   if(answers&&typeof answers==='object'&&!Array.isArray(answers)&&typeof (answers as Record<string,unknown>).phone==='string'){
+    (answers as Record<string,unknown>).phone=storedPhone(String((answers as Record<string,unknown>).phone));
+   }
   const [application]=await tx.insert(hrApplicationsTable).values({tenantId,postingId,requestId,payloadHash,fullName,email,phone,source,answers,fieldSnapshot:fields,
     notes:source==="staff"?boundedText(input.notes,"Notes",20000):null,consentAt:source==="website"?new Date():null,consentSnapshot:source==="website"?(websiteFlow?.privacyNotice??settings.privacyNotice):null}).returning();
   if(resume){

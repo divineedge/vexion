@@ -26,6 +26,7 @@ import { installWhiteboardOperatingSchema } from "./lib/whiteboardOperatingSchem
 import { installPropertyMeasurementSchema } from "./lib/propertyMeasurementSchema";
 import { ensureCrmPlatformOwner } from "./lib/crmPlatformOwner";
 import { runDivineEdgeSecondaryPhoneMove } from "./lib/divineEdgeSecondaryPhoneMove";
+import { runDashedPhoneBackfill } from "./lib/dashedPhoneBackfill";
 
 // drizzle push handles tables but not rate-capture/immutability triggers.
 // Install the idempotent migration before this build begins serving requests.
@@ -77,6 +78,7 @@ async function testDb() {
 await testDb();
 await ensureCrmPlatformOwner();
 await runDivineEdgeSecondaryPhoneMove();
+await runDashedPhoneBackfill();
 
 app.listen(port, (err) => {
   if (err) {

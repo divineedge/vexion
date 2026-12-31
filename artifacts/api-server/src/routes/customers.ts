@@ -38,6 +38,8 @@ import { applyReviewUpdates, presentCustomerReviews } from "../lib/customerRevie
 import { getStripeClient } from "../lib/stripe";
 import { authorizeSavedCard } from "../lib/cardAuthorization";
 import { sendSms, type SmsProviderConfig } from "../lib/smsProvider";
+import { storedPhone, storedPhoneOrNull } from "@workspace/phone-format";
+import { phoneColumnContainsDigits } from "../lib/phoneMatch";
 import { type EmailProviderConfig } from "../lib/emailProvider";
 import { CustomerDeleteBlocked, CustomerDeleteSchemaError, permanentlyDeleteCustomer } from "../lib/customerPermanentDelete";
 import { logger } from "../lib/logger";
@@ -223,8 +225,8 @@ async function insertIncomingCustomer(tenantId: number, values: Record<string, u
       tenantId,
       name,
       email: textOrNull(values.email) ?? "",
-      phone: textOrNull(values.phone) ?? "",
-      secondaryPhone: textOrNull(values.secondaryPhone),
+      phone: storedPhone(textOrNull(values.phone) ?? ""),
+      secondaryPhone: storedPhoneOrNull(values.secondaryPhone),
       company: textOrNull(values.company),
       customerType: textOrNull(values.customerType),
       referralSource: textOrNull(values.referralSource),
@@ -495,8 +497,8 @@ const customersImportExportConfig: ImportExportEntityConfig = {
       values: {
         name,
         email: email?.toLowerCase() ?? "",
-        phone: phone ?? "",
-        secondaryPhone: optionalString(raw.secondaryPhone) ?? null,
+        phone: storedPhone(phone ?? ""),
+        secondaryPhone: storedPhoneOrNull(raw.secondaryPhone),
         company: company ?? null,
         customerType: optionalString(raw.customerType) ?? null,
         referralSource,
@@ -864,12 +866,16 @@ async function readCustomerListRows(req: Request, tenantId: number, applyHiddenF
     : undefined;
   const baseWhere=and(archiveWhere,isNull(customersTable.mergedIntoCustomerId),hiddenWhere,kindWhere);
   const needle = `%${q}%`;
+  const queryDigits = String(q).replace(/\D/g, "");
   let where = q
     ? and(baseWhere, or(
         ilike(customersTable.name, needle),
         ilike(customersTable.company, needle),
         ilike(customersTable.email, needle),
         ilike(customersTable.phone, needle),
+        ilike(customersTable.secondaryPhone, needle),
+        phoneColumnContainsDigits(customersTable.phone, q),
+        phoneColumnContainsDigits(customersTable.secondaryPhone, q),
         sql`exists (
           select 1 from customer_contacts
           where customer_contacts.customer_id = ${customersTable.id}
@@ -878,6 +884,7 @@ async function readCustomerListRows(req: Request, tenantId: number, applyHiddenF
               customer_contacts.name ilike ${needle}
               or customer_contacts.phone ilike ${needle}
               or customer_contacts.email ilike ${needle}
+              ${queryDigits.length >= 3 ? sql`or regexp_replace(coalesce(customer_contacts.phone, ''), '[^0-9]', '', 'g') LIKE ${"%" + queryDigits + "%"}` : sql``}
             )
         )`,
       ))
@@ -1040,7 +1047,7 @@ router.post("/customers", async (req, res): Promise<void> => {
   const forceSeparate = explicitDuplicateOverride(req.body);
   const creatingLead = req.body?.recordKind === "lead";
   const emailValue = typeof email === "string" ? email.trim() : "";
-  const phoneValue = typeof phone === "string" ? phone.trim() : "";
+  const phoneValue = storedPhone(typeof phone === "string" ? phone : "");
   if (typeof name !== "string" || !name.trim()) {
     res.status(400).json({ error: "name is required" });
     return;
@@ -1160,7 +1167,7 @@ router.post("/customers", async (req, res): Promise<void> => {
       recordKind: creatingLead ? "lead" : "customer",
       engagement,
       accountKind,
-      secondaryPhone: secondaryPhone ?? null, company: company ?? null, customerType: customerType ?? null,
+      secondaryPhone: storedPhoneOrNull(secondaryPhone), company: company ?? null, customerType: customerType ?? null,
       referralSource: referralSource ?? null, billingAddress: billingAddress ?? null, billingCity: billingCity ?? null,
       referringCustomerId: referrer?.id ?? null,
       billingState: billingState ?? null, billingZip: billingZip ?? null,
@@ -1388,8 +1395,8 @@ router.patch("/customers/:id", async (req, res): Promise<void> => {
   if (accountKindInput.kind) updates.accountKind = accountKindInput.kind;
   if (name) updates.name = name;
   if (email) updates.email = email;
-  if (phone) updates.phone = phone;
-  if (secondaryPhone !== undefined) updates.secondaryPhone = secondaryPhone;
+  if (phone) updates.phone = storedPhone(phone);
+  if (secondaryPhone !== undefined) updates.secondaryPhone = storedPhoneOrNull(secondaryPhone);
   if (company !== undefined) updates.company = company;
   if (customerType !== undefined) updates.customerType = customerType;
   if (referralSource !== undefined) updates.referralSource = referralSource;

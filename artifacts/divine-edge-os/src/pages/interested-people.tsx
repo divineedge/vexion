@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
+import { phoneInputValue } from '@/lib/phoneInput';
 
 interface Person {
   id: number;
@@ -49,7 +50,7 @@ export default function InterestedPeoplePage() {
       <Card>
         <CardContent className="grid gap-3 pt-6 md:grid-cols-2">
           <Input placeholder="Name" value={name} onChange={e => setName(e.target.value)} data-testid="input-interested-name" />
-          <Input placeholder="Phone" value={phone} onChange={e => setPhone(e.target.value)} data-testid="input-interested-phone" />
+          <Input placeholder="Phone" value={phone} onChange={e => setPhone(phoneInputValue(e.target.value))} data-testid="input-interested-phone" />
           <Input placeholder="Email" value={email} onChange={e => setEmail(e.target.value)} data-testid="input-interested-email" />
           <div className="flex items-center gap-4 text-sm">
             <label className="flex items-center gap-2"><Switch checked={receiveTexts} onCheckedChange={setReceiveTexts} data-testid="switch-interested-texts" /> Receive texts</label>
@@ -71,7 +72,7 @@ function PersonRow({ person, onSave }: { person: Person; onSave: (person: Person
   return (
     <div className="grid gap-2 rounded-lg border p-3 md:grid-cols-[1fr_1fr_1fr_auto]" data-testid={`interested-person-${person.id}`}>
       <Input value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} aria-label="Name" />
-      <Input value={draft.phone ?? ''} onChange={e => setDraft({ ...draft, phone: e.target.value })} aria-label="Phone" />
+      <Input value={draft.phone ?? ''} onChange={e => setDraft({ ...draft, phone: phoneInputValue(e.target.value) })} aria-label="Phone" />
       <Input value={draft.email ?? ''} onChange={e => setDraft({ ...draft, email: e.target.value })} aria-label="Email" />
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <label className="flex items-center gap-2"><Switch checked={draft.receiveTexts} onCheckedChange={checked => setDraft({ ...draft, receiveTexts: checked })} /> Texts</label>

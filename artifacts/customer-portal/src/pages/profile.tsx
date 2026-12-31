@@ -13,6 +13,7 @@ import { customFetch } from "@workspace/api-client-react";
 import { loadStripe, type Stripe as StripeInstance } from "@stripe/stripe-js";
 import { Elements, CardElement, useStripe, useElements } from "@stripe/react-stripe-js";
 import { PushReminders } from "@/components/notifications/PushReminders";
+import { formatPhoneInput } from "@workspace/phone-format";
 import { CardAuthorizationTerms } from "@/components/payments/CardAuthorization";
 import { AutopayConsent } from "@/components/payments/AutopayConsent";
 import { openHostedCheckout } from "@/lib/hostedCheckout";
@@ -292,7 +293,7 @@ export default function Profile() {
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="phone">Phone Number</Label>
-                <Input id="phone" type="tel" value={phone} onChange={e => { setPhone(e.target.value); setPhoneError(''); }} placeholder="+1 (555) 000-0000" className={phoneError ? 'border-destructive' : ''} />
+                <Input id="phone" type="tel" value={phone} onChange={e => { setPhone(formatPhoneInput(e.target.value)); setPhoneError(''); }} placeholder="555-000-0000" className={phoneError ? 'border-destructive' : ''} />
                 {phoneError && <p className="text-xs text-destructive">{phoneError}</p>}
               </div>
               <div className="flex gap-2 pt-1">

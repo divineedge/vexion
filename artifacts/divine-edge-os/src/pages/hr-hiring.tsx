@@ -10,6 +10,7 @@ import { toast } from 'sonner';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { phoneInputValue } from '@/lib/phoneInput';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
@@ -352,7 +353,7 @@ function NewApplicationDialog({ open, onOpenChange, postings }: { open: boolean;
           </Select>
           <Input placeholder="Full name *" value={fullName} onChange={e => setFullName(e.target.value)} data-testid="input-new-fullname" />
           <Input type="email" placeholder="Email *" value={email} onChange={e => setEmail(e.target.value)} data-testid="input-new-email" />
-          <Input type="tel" placeholder="Phone *" value={phone} onChange={e => setPhone(e.target.value)} data-testid="input-new-phone" />
+          <Input type="tel" placeholder="Phone *" value={phone} onChange={e => setPhone(phoneInputValue(e.target.value))} data-testid="input-new-phone" />
           {settings.isLoading && !posting ? <Skeleton rows={2} /> : settings.isError && !posting
             ? <p className="text-xs text-destructive">Couldn’t load general application questions.</p>
             : <FieldInputs fields={fields} answers={answers} onChange={setAnswers} idPrefix="new" />}

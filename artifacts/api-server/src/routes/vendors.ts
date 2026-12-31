@@ -7,11 +7,17 @@ import {listVendorCategories} from '../lib/vendorCategories';
 import { getTenantId, getUserId } from "../lib/tenantHelper";
 import { isAdminRole } from "../lib/roles";
 import { logger } from "../lib/logger";
+import { storedPhone } from "@workspace/phone-format";
 import vendorExpenseDefaultsRouter from './vendorExpenseDefaults';
 
 const router: IRouter = Router();
 router.use(vendorExpenseDefaultsRouter);
 const vendorFields=z.object({name:z.string().trim().min(1).max(200),category:z.string().max(200).optional(),contact:z.string().max(2000).optional(),contactName:z.string().trim().max(200).optional(),officePhone:z.string().trim().max(80).optional(),contactPhone:z.string().trim().max(80).optional(),notes:z.string().max(20000).optional()});
+function storedVendorPhone(value: string | undefined): string | null {
+  if (value === undefined) return null;
+  if (!value) return value;
+  return storedPhone(value) || value;
+}
 
 router.use('/expense-categories',async(req,res,next)=>{
  if(!await isAdminRole(getTenantId(req),getUserId(req))){res.status(403).json({error:'Restricted to owner/admin roles'});return;}next();
@@ -84,7 +90,7 @@ router.post("/vendors", async (req, res): Promise<void> => {
   const { name, category, contact, notes,contactName,officePhone,contactPhone } = parsed.data;
   if(category&&!(await listVendorCategories(tenantId)).some(c=>c.key===category)){res.status(400).json({error:'Choose an existing category or add it using Manage categories'});return;}
   const [v] = await db.insert(vendorsTable).values({
-    tenantId, name, category: category ?? null, contact: contact ?? null, notes: notes ?? null,contactName:contactName??null,officePhone:officePhone??null,contactPhone:contactPhone??null,
+    tenantId, name, category: category ?? null, contact: contact ?? null, notes: notes ?? null,contactName:contactName??null,officePhone:storedVendorPhone(officePhone),contactPhone:storedVendorPhone(contactPhone),
   }).returning();
   res.status(201).json(fmt(v));
 });
@@ -105,8 +111,8 @@ router.patch("/vendors/:id", async (req, res): Promise<void> => {
   if (contact !== undefined) update.contact = contact;
   if (notes !== undefined) update.notes = notes;
   if(contactName!==undefined)update.contactName=contactName;
-  if(officePhone!==undefined)update.officePhone=officePhone;
-  if(contactPhone!==undefined)update.contactPhone=contactPhone;
+  if(officePhone!==undefined)update.officePhone=storedVendorPhone(officePhone);
+  if(contactPhone!==undefined)update.contactPhone=storedVendorPhone(contactPhone);
   if(!Object.keys(update).length){res.status(400).json({error:'No vendor changes supplied'});return;}
 
   const [updated] = await db.update(vendorsTable).set(update).where(and(eq(vendorsTable.id, id), eq(vendorsTable.tenantId, tenantId))).returning();

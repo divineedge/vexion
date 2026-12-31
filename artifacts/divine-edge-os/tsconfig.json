@@ -19,6 +19,9 @@
       "path": "../../lib/api-client-react"
     },
     {
+      "path": "../../lib/phone-format"
+    },
+    {
       "path": "../../lib/object-storage-web"
     }
   ]

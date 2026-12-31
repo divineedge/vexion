@@ -10,6 +10,7 @@ import {
 } from '@workspace/api-client-react';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { sourceChoiceLabel, useAds } from '@/lib/ads';
+import { phoneInputValue } from '@/lib/phoneInput';
 import { loadStripe, type Stripe as StripeInstance } from '@stripe/stripe-js';
 import { Elements, CardElement, useStripe, useElements } from '@stripe/react-stripe-js';
 import { Card, CardContent } from '@/components/ui/card';
@@ -1190,7 +1191,7 @@ export default function CustomersPage() {
                   <Input type="email" title="Customer's email address for invoices and notifications" value={form.email as string} onChange={e => setField('email', e.target.value)} placeholder="jane@example.com" />
                 </Field>
                 <Field label="Phone" required={activeFields.find(f => f.key === 'phone')?.required ?? true}>
-                  <Input title="Customer's primary phone number" value={form.phone as string} onChange={e => setField('phone', e.target.value)} placeholder="(555) 000-0000" />
+                  <Input title="Customer's primary phone number" value={form.phone as string} onChange={e => setField('phone', phoneInputValue(e.target.value))} placeholder="555-000-0000" />
                 </Field>
               </div>
               <div className="space-y-2 rounded-lg border p-3" data-testid="new-customer-marketing-choices">
@@ -1216,7 +1217,7 @@ export default function CustomersPage() {
               />
               {activeFields.filter(f => f.isBuiltIn && f.visible && f.key === 'secondaryPhone').map(f => (
                 <Field key={f.key} label={f.label} required={f.required}>
-                  <Input title="Customer's secondary or alternate phone number" value={form.secondaryPhone as string} onChange={e => setField('secondaryPhone', e.target.value)} placeholder="(555) 000-0001" />
+                  <Input title="Customer's secondary or alternate phone number" value={form.secondaryPhone as string} onChange={e => setField('secondaryPhone', phoneInputValue(e.target.value))} placeholder="555-000-0001" />
                 </Field>
               ))}
               {activeFields.filter(f => f.isBuiltIn && f.visible && f.key === 'company').map(f => (

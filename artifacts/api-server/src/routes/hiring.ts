@@ -8,6 +8,7 @@ import { hiringSettings,hiringFields,intakeApplication } from "../lib/hiring";
 import { FormError } from "../lib/jobForms";
 import bcrypt from "bcryptjs";
 import { randomBytes } from "node:crypto";
+import { storedPhone } from "@workspace/phone-format";
 const router=Router();
 router.use("/hr",requireVerifiedStaff,async(req,res,next)=>{res.set("Cache-Control","private, no-store");await requireHr(getTenantId(req),getUserId(req));next();});
 router.get("/hr/settings",async(req,res)=>res.json(await hiringSettings(getTenantId(req))));
@@ -97,7 +98,7 @@ router.post("/hr/applications/:id/hire",async(req,res)=>{
    const [company]=await tx.select({timezone:tenantsTable.timezone}).from(tenantsTable).where(eq(tenantsTable.id,tenantId));
    const dateParts=new Intl.DateTimeFormat("en-CA",{timeZone:company?.timezone||"UTC",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
    const hireDate=["year","month","day"].map(type=>dateParts.find(part=>part.type===type)!.value).join("-");
-   await tx.insert(employeeProfilesTable).values({tenantId,userId,legalName:application.fullName,personalEmail:application.email,phone:application.phone,
+   await tx.insert(employeeProfilesTable).values({tenantId,userId,legalName:application.fullName,personalEmail:application.email,phone:storedPhone(application.phone),
     jobTitle:posting?.title??null,employmentStatus:"onboarding",hireDate}).onConflictDoNothing();
   }
   await tx.update(hrApplicationsTable).set({stage:"hired",userId,pendingAccountSetup:!req.body.existingUserId,updatedAt:new Date()}).where(eq(hrApplicationsTable.id,application.id));

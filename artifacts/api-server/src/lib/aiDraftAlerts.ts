@@ -21,6 +21,7 @@ export type GroupedDraftAlert = {
   createdAt: string;
   handleHint: string;
   draftCount: number;
+  draftKind: string;
 };
 
 function payloadOf(value: unknown): Record<string, unknown> {
@@ -48,9 +49,12 @@ export function groupPendingDraftAlerts(rows: PendingDraftRow[]): GroupedDraftAl
     href,
     createdAt: newest.createdAt.toISOString(),
     handleHint: count === 1
-      ? "Review the draft, approve it, or come back later. The alert stays until the draft is approved or rejected."
+      ? (newest.kind === "property_measurement"
+        ? "Review the measurements on the map, edit them if needed, then approve. Approve applies the current draft. Rejecting leaves the property unchanged."
+        : "Review the draft, approve it, or come back later. The alert stays until the draft is approved or rejected.")
       : "Review the drafts, approve the newest one, or come back later. The alert stays until every pending draft is approved or rejected.",
     draftCount: count,
+    draftKind: newest.kind,
   };
 }
 

@@ -232,7 +232,7 @@ export default function TasksPage() {
             <AiDraftAlerts
               drafts={pendingDrafts}
               loading={draftsQuery.isLoading}
-              onOpenHub={() => navigate('/ai-employees?tab=drafts')}
+              onOpenHub={(draftId) => navigate(`/ai-employees?tab=drafts&draftId=${draftId}`)}
               onChanged={() => {
                 void qc.invalidateQueries({ queryKey: ['ai-employee-drafts'] });
                 void qc.invalidateQueries({ queryKey: ['ai-employee-drafts-badge'] });
@@ -442,7 +442,7 @@ function TaskRow({ task, isAdmin, showArchived, selected, onToggle }: {
 function AiDraftAlerts({ drafts, loading, onOpenHub, onChanged }: {
   drafts: AiDraft[];
   loading: boolean;
-  onOpenHub: () => void;
+  onOpenHub: (draftId: number) => void;
   onChanged: () => void;
 }) {
   const convert = async (id: number) => {
@@ -473,7 +473,7 @@ function AiDraftAlerts({ drafts, loading, onOpenHub, onChanged }: {
               <p className="text-sm text-muted-foreground">{draft.kind === 'area_change' && draft.payload.area === 'inventory' ? 'Inventory item' : draft.kind === 'area_change' && draft.payload.area === 'chemicals' ? 'Chemical product' : (DRAFT_KIND[draft.kind] ?? draft.kind)} · Waiting for approval</p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="outline" onClick={onOpenHub} data-testid={`tasks-ai-draft-review-${draft.id}`}>Review</Button>
+              <Button type="button" variant="outline" onClick={() => onOpenHub(draft.id)} data-testid={`tasks-ai-draft-review-${draft.id}`}>{draft.kind === 'property_measurement' ? 'Review measurements' : 'Review'}</Button>
               <Button type="button" onClick={() => { void convert(draft.id); }} data-testid={`tasks-ai-draft-convert-${draft.id}`}>Approve and Convert</Button>
             </div>
           </div>

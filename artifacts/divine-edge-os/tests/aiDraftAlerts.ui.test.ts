@@ -26,4 +26,15 @@ describe("AI draft staff alerts", () => {
     expect(hub).toContain("draftId");
     expect(hub).toContain("hub-draft-");
   });
+
+  it("lets staff see and edit property measurement drafts on the map", () => {
+    const review = readFileSync(new URL("../src/components/ai/MeasurementDraftReview.tsx", import.meta.url), "utf8");
+    expect(hub).toContain("MeasurementDraftReview");
+    expect(hub).toContain("property_measurement");
+    expect(hub).toContain("hub-draft-reject-");
+    expect(review).toContain("PropertySatelliteMap");
+    expect(review).toContain("hub-draft-measurements-");
+    expect(review).toContain("measurements: next, replace: true");
+    expect(popup).toContain("Review measurements");
+  });
 });

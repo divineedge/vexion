@@ -11,6 +11,7 @@ import {
 import type { Request } from "express";
 import { AI_EMPLOYEE_ROLE } from "./roles";
 import { areasSnapshot, readGrantMap, reportAmountsOn } from "./aiEmployeeAccess";
+import { bulkWorkHelp } from "./aiDraftReview";
 import { makeExternalToken } from "./externalAccess";
 import { hasSoftwareFeature } from "./softwareFeatures";
 
@@ -297,6 +298,10 @@ export function publicEmployeeApiIdentity(context: AiEmployeeApiContext) {
     role: AI_EMPLOYEE_ROLE,
     areas: areasSnapshot(context.grants),
     reportAmounts: reportAmountsOn(context.grants),
+    work: {
+      path: "/work",
+      bulk: bulkWorkHelp(),
+    },
   };
 }
 

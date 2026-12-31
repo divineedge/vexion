@@ -524,6 +524,9 @@ export function customerChangeFromPayload(payload: Record<string, unknown>): Cus
     contacts,
     staffNote,
     previousCompany: _previous,
+    before: _before,
+    applied: _applied,
+    liveId: _liveId,
     acquiredByEmployeeId,
     doorHangerVisitId,
     ...updates

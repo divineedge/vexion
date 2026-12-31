@@ -5,6 +5,8 @@ import { authorizeAiEmployeeApi, publicEmployeeApiIdentity } from "../lib/aiEmpl
 import { connectedAiRefusal } from "../lib/connectedAiIsolation";
 import { prepareAiWork } from "../lib/aiEmployeeWork";
 import { getEmployeeDraft, listEmployeeDrafts, withdrawEmployeeDraft } from "../lib/aiEmployeeDrafts";
+import { prepareBulkAiWork, readBulkWork } from "../lib/aiEmployeeBulkWork";
+import { bulkWorkHelp } from "../lib/aiDraftReview";
 import { contextIsSafe } from "../lib/aiEmployeeWall";
 import { logger } from "../lib/logger";
 import { jobFormPhotoFile, jobMediaFile, visitMediaFile } from "../lib/completionPhotos";
@@ -155,6 +157,40 @@ router.post("/ai-employee-api/v1/work", async (req, res): Promise<void> => {
   if (!aiEmployeeMay(auth.context.grants, area, mode)) {
     logger.info({ tenantId: auth.context.tenantId, employeeId: auth.context.employeeId, area, mode, status: "denied" }, "ai employee api work");
     res.status(403).json({ error: "This AI employee cannot use that area" });
+    return;
+  }
+  const bulk = mode === "edit" ? readBulkWork(req.body as Record<string, unknown>) : null;
+  if (bulk) {
+    if (!bulk.ok) { res.status(400).json({ error: bulk.error }); return; }
+    let preparedBulk: Awaited<ReturnType<typeof prepareBulkAiWork>>;
+    try {
+      preparedBulk = await prepareBulkAiWork({
+        tenantId: auth.context.tenantId,
+        employeeId: auth.context.employeeId,
+        area: area as AiAreaId,
+        items: bulk.items,
+        draftOnly: aiEmployeeDraftOnly(auth.context.grants, area),
+        grants: auth.context.grants,
+      });
+    } catch (error) {
+      logger.error({ err: error, tenantId: auth.context.tenantId, employeeId: auth.context.employeeId, area, mode }, "ai employee api work failed");
+      res.status(500).json({ error: "Unable to complete that work" });
+      return;
+    }
+    if (!preparedBulk.ok) { res.status(preparedBulk.status).json({ error: preparedBulk.error }); return; }
+    if (!contextIsSafe(preparedBulk.data)) { res.status(500).json({ error: "Work context was blocked" }); return; }
+    let record: Record<string, unknown>;
+    try {
+      record = preparedBulk.commit ? await preparedBulk.commit() : preparedBulk.data;
+    } catch (error) {
+      const status = (error as { status?: number }).status ?? 500;
+      if (status >= 500) throw error;
+      res.status(status).json({ error: (error as Error).message });
+      return;
+    }
+    if (!contextIsSafe(record)) { res.status(500).json({ error: "Work context was blocked" }); return; }
+    logger.info({ tenantId: auth.context.tenantId, employeeId: auth.context.employeeId, area, mode, status: "allowed" }, "ai employee api work");
+    res.json({ employeeId: auth.context.employeeId, area, mode, record });
     return;
   }
   const rawRecordId = req.body?.recordId;

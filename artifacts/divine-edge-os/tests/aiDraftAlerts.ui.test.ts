@@ -26,14 +26,17 @@ describe("AI draft staff alerts", () => {
 
   it("opens the matching draft on the hub", () => {
     expect(hub).toContain("draftId");
-    expect(hub).toContain("hub-draft-");
+    expect(hub).toContain("hub");
+    expect(readFileSync(new URL("../src/components/ai/AiDraftReview.tsx", import.meta.url), "utf8")).toContain("draft-${draft.id}");
   });
 
   it("lets staff see and edit property measurement drafts on the map", () => {
     const review = readFileSync(new URL("../src/components/ai/MeasurementDraftReview.tsx", import.meta.url), "utf8");
-    expect(hub).toContain("MeasurementDraftReview");
-    expect(hub).toContain("property_measurement");
-    expect(hub).toContain("hub-draft-reject-");
+    const draftReview = readFileSync(new URL("../src/components/ai/AiDraftReview.tsx", import.meta.url), "utf8");
+    expect(draftReview).toContain("MeasurementDraftReview");
+    expect(draftReview).toContain("property_measurement");
+    expect(draftReview).toContain("draft-reject-");
+    expect(hub).toContain("testPrefix=\"hub\"");
     expect(review).toContain("PropertySatelliteMap");
     expect(review).toContain("hub-draft-measurements-");
     expect(review).toContain("measurements: next, replace: true");

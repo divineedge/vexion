@@ -48,7 +48,6 @@ export type StaffAlert = {
 export type StaffAlertsPayload = {
   alerts: StaffAlert[];
   whiteboardUnread: number;
-  aiDraftAlertPopup: boolean;
 };
 
 async function canManageAllStaffThreads(tenantId: number, userId: number): Promise<boolean> {
@@ -417,11 +416,9 @@ export async function listStaffAlerts(tenantId: number, userId: number): Promise
       inArray(taskNotificationsTable.type, [...WHITEBOARD_TYPES]),
     ));
 
-  const { readAiDraftAlertPopup } = await import("./aiDraftAlerts");
   return {
     alerts,
     whiteboardUnread: whiteboard?.count ?? 0,
-    aiDraftAlertPopup: office ? await readAiDraftAlertPopup(tenantId, userId) : true,
   };
 }
 

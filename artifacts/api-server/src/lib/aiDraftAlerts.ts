@@ -1,7 +1,6 @@
-import { and, desc, eq, sql } from "drizzle-orm";
-import { aiEmployeeDraftsTable, db, usersTable } from "@workspace/db";
+import { and, desc, eq } from "drizzle-orm";
+import { aiEmployeeDraftsTable, db } from "@workspace/db";
 import { draftAlertTitle } from "./operationsDashboard";
-import { isAdminRole } from "./roles";
 import { logger } from "./logger";
 
 export type PendingDraftRow = {
@@ -78,47 +77,6 @@ export async function listPendingDraftRows(tenantId: number): Promise<PendingDra
 
 export async function groupedPendingDraftAlert(tenantId: number): Promise<GroupedDraftAlert | null> {
   return groupPendingDraftAlerts(await listPendingDraftRows(tenantId));
-}
-
-export async function readAiDraftAlertPopup(tenantId: number, userId: number): Promise<boolean> {
-  try {
-    const result = await db.execute(sql`
-      SELECT ai_draft_alert_popup AS popup
-      FROM users
-      WHERE id = ${userId} AND tenant_id = ${tenantId}
-    `);
-    const value = (result.rows[0] as { popup?: unknown } | undefined)?.popup;
-    return value !== false;
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (/does not exist/i.test(message)) return true;
-    throw error;
-  }
-}
-
-export async function setAiDraftAlertPopup(
-  tenantId: number,
-  userId: number,
-  enabled: boolean,
-): Promise<{ ok: true; aiDraftAlertPopup: boolean } | { error: string; status: number }> {
-  if (!(await isAdminRole(tenantId, userId))) {
-    return { error: "Only an owner or manager can change AI draft alerts", status: 403 };
-  }
-  try {
-    const [updated] = await db.update(usersTable).set({ aiDraftAlertPopup: enabled }).where(and(
-      eq(usersTable.id, userId),
-      eq(usersTable.tenantId, tenantId),
-    )).returning({ popup: usersTable.aiDraftAlertPopup });
-    if (!updated) return { error: "Staff account not found", status: 404 };
-    return { ok: true, aiDraftAlertPopup: updated.popup !== false };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (/does not exist/i.test(message)) {
-      await db.execute(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS ai_draft_alert_popup boolean NOT NULL DEFAULT true`);
-      return setAiDraftAlertPopup(tenantId, userId, enabled);
-    }
-    throw error;
-  }
 }
 
 /** Phone push for a newly pending draft. One event per draft. */

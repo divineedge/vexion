@@ -69,7 +69,6 @@ import DeclineReasonsSettings from '@/components/settings/DeclineReasonsSettings
 import { AddressAutocomplete, type AddressSuggestion } from '@/components/shared/AddressAutocomplete';
 import ExternalAccessSettings from '@/components/settings/ExternalAccessSettings';
 import AiEmployeeSettings from '@/components/settings/AiEmployeeSettings';
-import { AiDraftAlertSetting } from '@/components/settings/AiDraftAlertSetting';
 import GrowthProgramsSettings from '@/components/settings/GrowthProgramsSettings';
 import { KpiSettings } from '@/components/kpis/KpiSettings';
 import { ServiceReminderSettings, type ServiceReminderMode } from '@/components/settings/ServiceReminderSettings';
@@ -1868,7 +1867,6 @@ export default function SettingsPage() {
         {canManageOffice && (
           <TabsContent value="api-access" className="space-y-8 focus-visible:outline-none">
             {isOwner && <AiEmployeeSettings />}
-            <AiDraftAlertSetting />
             <ExternalAccessSettings />
           </TabsContent>
         )}

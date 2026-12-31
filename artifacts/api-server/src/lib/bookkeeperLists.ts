@@ -304,6 +304,12 @@ export async function listPropertiesForAi(
       sql`${propertiesTable.address} ILIKE ${pattern}`,
       sql`${propertiesTable.nickname} ILIKE ${pattern}`,
       sql`${propertiesTable.city} ILIKE ${pattern}`,
+      sql`exists (
+        select 1 from customers
+        where customers.id = ${propertiesTable.customerId}
+          and customers.tenant_id = ${tenantId}
+          and (customers.name ILIKE ${pattern} or coalesce(customers.company, '') ILIKE ${pattern})
+      )`,
     )!);
   }
   const where = and(...filters);

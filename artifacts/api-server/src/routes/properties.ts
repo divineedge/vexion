@@ -1,10 +1,11 @@
 import { withSoftwareCapacity,assertSoftwareCapacity } from "../lib/experienceCore";
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
 import { db, propertiesTable, customersTable, propertyOwnershipHistoryTable, propertyServiceLogsTable, activityLogTable, jobsTable, estimatesTable, tenantsTable, usersTable, quotesTable, customerPlansTable, jobRequestsTable, websiteIntakeSubmissionsTable, servicesTable, visitsTable, invoicesTable, blueprintsTable } from "@workspace/db";
-import { eq, and, ilike, sql, desc, isNull, isNotNull, or } from "drizzle-orm";
+import { eq, and, sql, desc, isNull, isNotNull, or } from "drizzle-orm";
 import { completedServiceLogDrafts } from "../lib/propertyTransfer";
 import { propertyReuseDecision } from "../lib/propertyArchive";
 import { addressMatchesProperty, matchingImportedPropertyId, uniqueListedServiceProperties } from "../lib/listedProperties";
+import { propertyDirectorySearch } from "../lib/directoryCrossSearch";
 import { findPropertyAddressMatch, propertyExistsBody } from "../lib/propertyMatch";
 import { getTenantId, getUserId } from "../lib/tenantHelper";
 import { isAdminRole } from "../lib/roles";
@@ -85,7 +86,7 @@ const propertiesImportExportConfig: ImportExportEntityConfig = {
   buildExportRows: async (tenantId, query) => {
     let where = eq(propertiesTable.tenantId, tenantId) as ReturnType<typeof eq>;
     if (query.customerId) where = and(where, eq(propertiesTable.customerId, parseInt(query.customerId, 10))) as typeof where;
-    if (query.q) where = and(where, or(ilike(propertiesTable.address, `%${query.q}%`), ilike(propertiesTable.nickname, `%${query.q}%`))) as typeof where;
+    if (query.q) where = and(where, propertyDirectorySearch(query.q)) as typeof where;
 
     const rows = await db
       .select({ property: propertiesTable, customerName: customersTable.name, customerEmail: customersTable.email })
@@ -618,7 +619,7 @@ router.get("/properties", async (req, res): Promise<void> => {
     baseWhere = and(baseWhere, eq(propertiesTable.customerId, cid)) as typeof baseWhere;
   }
   if (q) {
-    baseWhere = and(baseWhere, or(ilike(propertiesTable.address, `%${q}%`), ilike(propertiesTable.nickname, `%${q}%`))) as typeof baseWhere;
+    baseWhere = and(baseWhere, propertyDirectorySearch(q)) as typeof baseWhere;
   }
 
   const rows = await db

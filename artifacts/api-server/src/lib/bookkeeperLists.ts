@@ -1,5 +1,6 @@
-import { and, count, desc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import {
+  crewsTable,
   customerCreditsTable,
   customerPlansTable,
   customersTable,
@@ -11,7 +12,9 @@ import {
   servicesTable,
   stripeLedgerEntriesTable,
   tenantsTable,
+  usersTable,
 } from "@workspace/db";
+import { listJobCompletionPhotosForJobs } from "./completionPhotos";
 import { invoiceBalance } from "./customerCredit";
 import { presentAutopay, readCustomerAutopay } from "./autopayStore";
 import { invoiceTermsView, matchesDueFilter, readDueFilter } from "./vendorInvoiceTerms";
@@ -159,8 +162,44 @@ export async function listJobsForBookkeeper(
   const [totalRow] = await db.select({ n: count() }).from(jobsTable).where(where);
   const query = db.select().from(jobsTable).where(where).orderBy(desc(jobsTable.scheduledAt));
   const rows = page ? await query.limit(page.limit).offset(page.offset) : await query;
-  const records = rows.map((row) => presentJob(row, dollars));
+  const records = await presentJobList(tenantId, rows, dollars);
   return { ok: true, data: page ? pageResult(records, Number(totalRow?.n ?? 0), page) : { records, total: Number(totalRow?.n ?? 0) } };
+}
+
+async function presentJobList(
+  tenantId: number,
+  rows: Array<typeof jobsTable.$inferSelect>,
+  dollars: boolean,
+): Promise<Array<Record<string, unknown>>> {
+  const customerIds = [...new Set(rows.map((row) => row.customerId).filter((id): id is number => Number.isInteger(id)))];
+  const assigneeIds = [...new Set(rows.map((row) => row.assigneeId).filter((id): id is number => Number.isInteger(id)))];
+  const crewIds = [...new Set(rows.map((row) => row.crewId).filter((id): id is number => Number.isInteger(id)))];
+  const customers = customerIds.length
+    ? await db.select({ id: customersTable.id, name: customersTable.name }).from(customersTable)
+      .where(and(eq(customersTable.tenantId, tenantId), inArray(customersTable.id, customerIds)))
+    : [];
+  const employees = assigneeIds.length
+    ? await db.select({ id: usersTable.id, name: usersTable.name }).from(usersTable)
+      .where(and(eq(usersTable.tenantId, tenantId), inArray(usersTable.id, assigneeIds)))
+    : [];
+  const crews = crewIds.length
+    ? await db.select({ id: crewsTable.id, name: crewsTable.name }).from(crewsTable)
+      .where(and(eq(crewsTable.tenantId, tenantId), inArray(crewsTable.id, crewIds)))
+    : [];
+  const photos = await listJobCompletionPhotosForJobs(tenantId, rows.map((row) => row.id));
+  const customerName = new Map(customers.map((row) => [row.id, row.name]));
+  const employeeName = new Map(employees.map((row) => [row.id, row.name]));
+  const crewName = new Map(crews.map((row) => [row.id, row.name]));
+  return rows.map((row) => ({
+    ...presentJob(row, dollars),
+    customer: row.customerId ? customerName.get(row.customerId) ?? null : null,
+    customerName: row.customerId ? customerName.get(row.customerId) ?? null : null,
+    employee: row.assigneeId ? employeeName.get(row.assigneeId) ?? null : null,
+    employeeName: row.assigneeId ? employeeName.get(row.assigneeId) ?? null : null,
+    crew: row.crewId ? crewName.get(row.crewId) ?? null : null,
+    crewName: row.crewId ? crewName.get(row.crewId) ?? null : null,
+    completionPhotos: photos.get(row.id) ?? [],
+  }));
 }
 
 export async function listInvoicesForBookkeeper(
@@ -286,22 +325,35 @@ export async function listCustomersForBookkeeper(
   grants?: Record<string, boolean>,
 ): Promise<Record<string, unknown>> {
   const { presentAiCustomer } = await import("./aiCustomerRecord");
-  const page = wantsPage(change) ? readPage(change) : null;
-  const where = and(
+  const page = readPage({ page: change?.page ?? 1, limit: change?.limit ?? 50 });
+  const filter = customerListFilter(change);
+  const kind = filter === "leads" ? "lead" : "customer";
+  const filters = [
     eq(customersTable.tenantId, tenantId),
-    eq(customersTable.recordKind, "customer"),
+    eq(customersTable.recordKind, kind),
     isNull(customersTable.archivedAt),
     isNull(customersTable.mergedIntoCustomerId),
-  );
+  ];
+  if (filter === "active") filters.push(sql`COALESCE(${customersTable.engagement}, 'active') NOT IN ('cold', 'warm')`);
+  if (filter === "past") filters.push(sql`${customersTable.engagement} IN ('cold', 'warm')`);
+  const where = and(...filters);
   const [totalRow] = await db.select({ n: count() }).from(customersTable).where(where);
   const query = db.select({ id: customersTable.id }).from(customersTable).where(where).orderBy(customersTable.id);
-  const rows = page ? await query.limit(page.limit).offset(page.offset) : await query;
+  const rows = await query.limit(page.limit).offset(page.offset);
   const records = [];
   for (const row of rows) {
-    const presented = await presentAiCustomer(tenantId, row.id, { grants, dollars, related: false, recordKind: "customer" });
+    const presented = await presentAiCustomer(tenantId, row.id, { grants, dollars, related: false, recordKind: kind });
     if (presented) records.push(presented);
   }
-  return page ? pageResult(records, Number(totalRow?.n ?? 0), page) : { records, total: Number(totalRow?.n ?? 0) };
+  return { ...pageResult(records, Number(totalRow?.n ?? 0), page), filter };
+}
+
+function customerListFilter(change: Record<string, unknown> | undefined): "all" | "active" | "past" | "leads" {
+  const raw = textValue(change?.filter ?? change?.kind ?? change?.list ?? change?.audience ?? change?.status)?.toLowerCase().replace(/[\s-]+/g, "_");
+  if (raw === "active" || raw === "active_customers") return "active";
+  if (raw === "past" || raw === "past_customers") return "past";
+  if (raw === "leads" || raw === "lead") return "leads";
+  return "all";
 }
 
 export async function listServicesForBookkeeper(

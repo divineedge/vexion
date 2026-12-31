@@ -94,6 +94,7 @@ function BotAddress() {
         <Button type="button" variant="outline" onClick={() => { void copy(); }}>Copy</Button>
       </div>
       <p className="text-xs text-muted-foreground">Give this address to the bot with the API code and access code. Use {address}/me and {address}/work.</p>
+      <ApiFieldNotes address={address} />
       <DraftExamples address={address} />
       <StaffMessageExamples address={address} />
       <CustomerReviewExamples address={address} />
@@ -186,6 +187,33 @@ function DraftExamples({ address }: { address: string }) {
             <Button type="button" variant="outline" size="sm" onClick={() => { void copy(example.body, example.label); }}>Copy</Button>
           </div>
           <pre className="overflow-x-auto rounded bg-muted p-2 font-mono text-[11px] leading-4">{example.body}</pre>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ApiFieldNotes({ address }: { address: string }) {
+  const areas = [
+    { area: 'Customers', view: 'name, email, phone, secondary phone, company, addresses, notes, tags, smsOptOut, emailOptOut, receiveTexts, receiveEmails, reviews', create: 'name, email, phone, secondaryPhone, company, notes, addresses, tags', edit: 'the same customer fields, including opt-out and review fields' },
+    { area: 'Customer reviews', view: 'googleReviewLeft, facebookReviewLeft, dates, lastReviewRequestSentAt, lastReviewRequestChannel', create: 'none — record the review on the customer', edit: 'googleReviewLeft, googleReviewLeftAt, facebookReviewLeft, facebookReviewLeftAt, lastReviewRequestSentAt, lastReviewRequestChannel' },
+    { area: 'Reviews', view: 'customer, rating, status, note, feedback, sent and responded dates, Google and Facebook left', create: 'name — stays a draft; approval does not send the request', edit: 'name on the draft path; Google and Facebook left are recorded on Customer reviews' },
+    { area: 'Templates', view: 'name, channel, subject, body, category', create: 'name, channel, subject, body, optional category', edit: 'none — staff edit a saved template in the office app' },
+    { area: 'Broadcast', view: 'channel, subject, body, audience, photos, status, opens, clicks, replies, unsubscribes', create: 'channel, subject, body, audience, photos — stays unsent until approved', edit: 'none on a live send' },
+    { area: 'Jobs', view: 'title, status, customer, employee, crew, dates, completion photos', create: 'title, scheduledAt, customerId, description', edit: 'title' },
+  ];
+  return (
+    <div className="space-y-2 rounded-md border p-2" data-testid="ai-employee-api-notes">
+      <p className="text-xs text-muted-foreground">
+        Field notes for bots. GET {address}/notes lists every area. POST {address}/work with the fields below.
+        Customer lists return 50 at a time. Broadcast drafts stay unsent until an employee approves and sends them.
+      </p>
+      {areas.map((item) => (
+        <div key={item.area} className="space-y-0.5 text-xs">
+          <p className="font-medium">{item.area}</p>
+          <p className="text-muted-foreground">Owner sees: {item.view}</p>
+          <p className="text-muted-foreground">Create: {item.create}</p>
+          <p className="text-muted-foreground">Edit: {item.edit}</p>
         </div>
       ))}
     </div>
@@ -415,7 +443,7 @@ function JobsVisitsExamples({ address }: { address: string }) {
     },
     {
       label: 'List customers with billing fields',
-      body: '{"area":"customers","mode":"view","change":{"page":1,"limit":50}}',
+      body: '{"area":"customers","mode":"view","change":{"page":1,"limit":50,"filter":"active"}}',
     },
     {
       label: 'List Stripe payments and payouts',

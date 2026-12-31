@@ -31,6 +31,8 @@ export const broadcastsTable = pgTable("broadcasts", {
   /** { sent, failed, optedOut, recorded } */
   stats: jsonb("stats").default('{"sent":0,"failed":0,"optedOut":0,"recorded":0}'),
   createdBy: integer("created_by"),
+  /** Photos attached to this broadcast: [{ id, fileKey, mimeType, sizeBytes, caption }] */
+  photos: jsonb("photos").notNull().default([]),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   index("idx_broadcasts_tenant").on(t.tenantId),

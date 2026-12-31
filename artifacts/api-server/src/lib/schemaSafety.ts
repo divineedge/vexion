@@ -203,6 +203,7 @@ const ADDITIVE_SETTINGS_SQL = [
   `ALTER TABLE broadcasts ADD COLUMN IF NOT EXISTS audience text NOT NULL DEFAULT 'customers'`,
   `ALTER TABLE broadcasts ADD COLUMN IF NOT EXISTS purpose text NOT NULL DEFAULT 'marketing'`,
   `ALTER TABLE broadcasts ADD COLUMN IF NOT EXISTS provider_state text`,
+  `ALTER TABLE broadcasts ADD COLUMN IF NOT EXISTS photos jsonb NOT NULL DEFAULT '[]'::jsonb`,
   `ALTER TABLE broadcast_recipients ADD COLUMN IF NOT EXISTS prospective_person_id integer`,
   `ALTER TABLE broadcast_recipients ADD COLUMN IF NOT EXISTS note text`,
   `ALTER TABLE broadcast_recipients ALTER COLUMN customer_id DROP NOT NULL`,

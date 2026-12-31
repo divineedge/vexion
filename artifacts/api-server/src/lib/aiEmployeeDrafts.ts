@@ -29,6 +29,7 @@ import {
 } from "./aiCustomerRecord";
 import { applyPropertyMeasurements, buildPropertyMeasurementSave, measurementsFromDraftPayload } from "./propertyMeasurementsAi";
 import { parseOutreachAudience, readOutreachAudience } from "./outreachAccess";
+import { storeBroadcastPhotos } from "./broadcastPhotos";
 import { logger } from "./logger";
 import { carryUnknownDraftFields, type DraftReview } from "./aiDraftReview";
 import { enrichDraftForReview, snapshotLiveRecord } from "./aiDraftLiveReview";
@@ -448,8 +449,10 @@ export async function buildDraftPayload(
     const subject = channel === "email" ? text(input.subject, 200) : null;
     if (channel === "email" && !subject) return { ok: false, status: 400, error: "subject is required for email campaigns" };
     if (input.audience != null && input.audience !== "" && !readOutreachAudience(input.audience)) {
-      return { ok: false, status: 400, error: "audience must be active customers, past customers, leads, customers, customers and leads, or interested people" };
+      return { ok: false, status: 400, error: "audience must be all, active, past, leads, customers and leads, or interested" };
     }
+    const photos = await storeBroadcastPhotos(tenantId, input.photos ?? input.photo);
+    if (!photos.ok) return photos;
     return {
       ok: true,
       targetId: null,
@@ -461,6 +464,7 @@ export async function buildDraftPayload(
         audience: parseOutreachAudience(input.audience),
         purpose: "marketing",
         status: "draft",
+        photos: photos.photos,
       },
     };
   }
@@ -784,6 +788,7 @@ async function promote(
       recipientCount: 0,
       status: "draft",
       createdBy: employeeId,
+      photos: Array.isArray(payload.photos) ? payload.photos : [],
     }).returning({ id: broadcastsTable.id });
     return created.id;
   }

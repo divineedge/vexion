@@ -20,6 +20,7 @@ import { includeInMarketing, messagingProviderReady, type OutreachChannel, type 
 import { logger } from "./logger";
 import { publicAppUrl } from "./publicSite";
 import { prepareTrackedEmail } from "./customerViewTracking";
+import { readBroadcastPhotoBytes, storedBroadcastPhotos } from "./broadcastPhotos";
 
 export type OutreachPerson = {
   kind: "customer" | "prospective";
@@ -308,6 +309,8 @@ export async function deliverBroadcast(input: {
           text = `${email.text}\n\nUnsubscribe from this channel: ${publicAppUrl}${note}`;
           html = email.html;
         }
+        const photoHtml = await broadcastPhotoHtml(current?.photos);
+        if (photoHtml) html = `${html ?? `<p>${escapeHtml(text)}</p>`}${photoHtml}`;
         const emailConfig: EmailProviderConfig = {
           provider: (tenant?.emailProvider as EmailProviderConfig["provider"]) ?? null,
           config: (tenant?.emailProviderConfig as Record<string, string>) ?? {},
@@ -432,4 +435,20 @@ export async function applyOutreachPreference(token: string): Promise<string> {
     }
     throw new Error("This link is not valid.");
   });
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+async function broadcastPhotoHtml(value: unknown): Promise<string> {
+  const photos = storedBroadcastPhotos(value);
+  if (photos.length === 0) return "";
+  const tags: string[] = [];
+  for (const photo of photos) {
+    const bytes = await readBroadcastPhotoBytes(photo.fileKey);
+    if (!bytes) continue;
+    tags.push(`<p><img alt="${escapeHtml(photo.caption ?? "Broadcast photo")}" src="data:${photo.mimeType};base64,${bytes.toString("base64")}" style="max-width:100%;height:auto" /></p>`);
+  }
+  return tags.join("");
 }

@@ -9,6 +9,77 @@ export type CompletionPhoto = {
   createdAt: string;
 };
 
+export async function listJobCompletionPhotosForJobs(
+  tenantId: number,
+  jobIds: number[],
+): Promise<Map<number, CompletionPhoto[]>> {
+  const out = new Map<number, CompletionPhoto[]>();
+  for (const jobId of jobIds) out.set(jobId, []);
+  if (jobIds.length === 0) return out;
+
+  const media = await db.select({
+    id: mediaAttachmentsTable.id,
+    entityId: mediaAttachmentsTable.entityId,
+    mimeType: mediaAttachmentsTable.mimeType,
+    caption: mediaAttachmentsTable.caption,
+    createdAt: mediaAttachmentsTable.createdAt,
+  }).from(mediaAttachmentsTable).where(and(
+    eq(mediaAttachmentsTable.tenantId, tenantId),
+    eq(mediaAttachmentsTable.entityType, "job"),
+    inArray(mediaAttachmentsTable.entityId, jobIds),
+  ));
+  for (const row of media) {
+    if (!row.mimeType.startsWith("image/")) continue;
+    const list = out.get(row.entityId) ?? [];
+    list.push({
+      id: row.id,
+      source: "media",
+      mimeType: row.mimeType,
+      caption: row.caption,
+      createdAt: row.createdAt.toISOString(),
+    });
+    out.set(row.entityId, list);
+  }
+
+  const forms = await db.select({ id: jobFormsTable.id, jobId: jobFormsTable.jobId }).from(jobFormsTable).where(and(
+    eq(jobFormsTable.tenantId, tenantId),
+    inArray(jobFormsTable.jobId, jobIds),
+  ));
+  const formJob = new Map(forms.map((row) => [row.id, row.jobId]));
+  const formIds = forms.map((row) => row.id);
+  const evidence = formIds.length === 0 ? [] : await db.select({
+    id: formEvidenceTable.id,
+    scopeId: formEvidenceTable.scopeId,
+    mimeType: formEvidenceTable.mimeType,
+    label: formEvidenceTable.label,
+    createdAt: formEvidenceTable.createdAt,
+    kind: formEvidenceTable.kind,
+  }).from(formEvidenceTable).where(and(
+    eq(formEvidenceTable.tenantId, tenantId),
+    eq(formEvidenceTable.scope, "job"),
+    inArray(formEvidenceTable.scopeId, formIds),
+  ));
+  for (const row of evidence) {
+    if (row.kind !== "photo" || !row.mimeType.startsWith("image/")) continue;
+    const jobId = formJob.get(row.scopeId);
+    if (!jobId) continue;
+    const list = out.get(jobId) ?? [];
+    list.push({
+      id: row.id,
+      source: "form",
+      mimeType: row.mimeType,
+      caption: row.label,
+      createdAt: row.createdAt.toISOString(),
+    });
+    out.set(jobId, list);
+  }
+  for (const [jobId, photos] of out) {
+    photos.sort((left, right) => left.createdAt.localeCompare(right.createdAt));
+    out.set(jobId, photos);
+  }
+  return out;
+}
+
 export async function listJobCompletionPhotos(tenantId: number, jobId: number): Promise<CompletionPhoto[]> {
   const media = await db.select({
     id: mediaAttachmentsTable.id,

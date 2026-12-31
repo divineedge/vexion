@@ -10,6 +10,10 @@ import { bulkWorkHelp } from "../lib/aiDraftReview";
 import { contextIsSafe } from "../lib/aiEmployeeWall";
 import { logger } from "../lib/logger";
 import { jobFormPhotoFile, jobMediaFile, visitMediaFile } from "../lib/completionPhotos";
+import { storedBroadcastPhotos } from "../lib/broadcastPhotos";
+import { aiEmployeeApiNotes } from "../lib/aiEmployeeNotes";
+import { db, broadcastsTable } from "@workspace/db";
+import { and, eq } from "drizzle-orm";
 import { vendorInvoiceFile } from "../lib/vendorInvoiceHistory";
 import { propertySatelliteImagery } from "../lib/propertyMeasurementsAi";
 import { ObjectStorageService } from "../lib/objectStorage";
@@ -23,7 +27,15 @@ router.get("/ai-employee-api/v1/me", async (req, res): Promise<void> => {
   if (!auth.ok) { res.status(auth.status).json({ error: auth.error }); return; }
   const isolated = connectedAiRefusal({ tenantId: auth.context.tenantId, body: req.body, query: req.query });
   if (!isolated.ok) { res.status(isolated.status).json({ error: isolated.error }); return; }
-  res.json(publicEmployeeApiIdentity(auth.context));
+  res.json({ ...publicEmployeeApiIdentity(auth.context), notes: aiEmployeeApiNotes() });
+});
+
+router.get("/ai-employee-api/v1/notes", async (req, res): Promise<void> => {
+  const auth = await authorizeAiEmployeeApi(req);
+  if (!auth.ok) { res.status(auth.status).json({ error: auth.error }); return; }
+  const isolated = connectedAiRefusal({ tenantId: auth.context.tenantId, body: req.body, query: req.query });
+  if (!isolated.ok) { res.status(isolated.status).json({ error: isolated.error }); return; }
+  res.json({ employeeId: auth.context.employeeId, notes: aiEmployeeApiNotes() });
 });
 
 function sendDraftError(res: Response, error: unknown): void {
@@ -202,10 +214,12 @@ router.post("/ai-employee-api/v1/work", async (req, res): Promise<void> => {
   if (area === "invoiceIntake" && typeof req.body?.recordId === "string" && req.body.recordId.trim()) {
     change = { ...(change ?? {}), invoiceId: change?.invoiceId ?? req.body.recordId.trim() };
   }
-  if (mode === "view" && (area === "jobs" || area === "visits" || area === "invoiceIntake" || area === "properties" || area === "propertyMeasurements")) {
+  if (mode === "view" && (area === "jobs" || area === "visits" || area === "invoiceIntake" || area === "properties" || area === "propertyMeasurements" || area === "customers")) {
     const merged = { ...(change ?? {}) };
     const keys = area === "invoiceIntake"
       ? (["page", "limit"] as const)
+      : area === "customers"
+        ? (["page", "limit", "filter", "kind", "list", "audience", "status"] as const)
       : area === "properties" || area === "propertyMeasurements"
         ? (["page", "limit", "customerId", "q", "search", "address"] as const)
         : ([
@@ -305,6 +319,28 @@ router.get("/ai-employee-api/v1/properties/:propertyId/imagery", async (req, res
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Cache-Control", "private, no-store");
   res.send(image.bytes);
+});
+
+router.get("/ai-employee-api/v1/broadcasts/:broadcastId/photos/:photoId", async (req, res): Promise<void> => {
+  const auth = await authorizeAiEmployeeApi(req);
+  if (!auth.ok) { res.status(auth.status).json({ error: auth.error }); return; }
+  const isolated = connectedAiRefusal({ tenantId: auth.context.tenantId, body: req.body, query: req.query });
+  if (!isolated.ok) { res.status(isolated.status).json({ error: isolated.error }); return; }
+  if (!aiEmployeeMay(auth.context.grants, "broadcast", "view")) {
+    res.status(403).json({ error: "This AI employee cannot use that area" });
+    return;
+  }
+  const broadcastId = Number(req.params.broadcastId);
+  const photoId = String(req.params.photoId ?? "");
+  if (!Number.isInteger(broadcastId) || broadcastId <= 0 || !photoId) {
+    res.status(400).json({ error: "Choose a broadcast photo" });
+    return;
+  }
+  const [row] = await db.select({ photos: broadcastsTable.photos }).from(broadcastsTable)
+    .where(and(eq(broadcastsTable.id, broadcastId), eq(broadcastsTable.tenantId, auth.context.tenantId)));
+  const photo = storedBroadcastPhotos(row?.photos).find((item) => item.id === photoId);
+  if (!photo) { res.status(404).json({ error: "Photo not found" }); return; }
+  await streamEmployeePhoto(res, photo.fileKey);
 });
 
 router.get("/ai-employee-api/v1/jobs/:jobId/photos/:photoId", async (req, res): Promise<void> => {

@@ -49,6 +49,15 @@ describe("groupInventoryItems", () => {
     expect(groups.find(group => group.key === "unassigned")?.items.map(item => item.id)).toEqual([4]);
   });
 
+  it("organizes parts under their material and keeps parts with no material", () => {
+    const groups = groupInventoryItems([
+      { id: 1, name: "Male Adapter", material: "PVC" },
+      { id: 2, name: "Coupling", material: "Brass" },
+      { id: 3, name: "Loose washer", material: null },
+    ], "material");
+    expect(groups.map(group => group.label)).toEqual(["Brass", "PVC", "No material"]);
+  });
+
   it("organizes parts under their size and keeps parts with no size", () => {
     const groups = groupInventoryItems(items, "size");
     expect(groups.map(group => group.label)).toEqual(['1" · Pipe', '2" · Pipe', "elbow · Fitting", NO_SIZE_LABEL]);

@@ -23,6 +23,8 @@ type FormState = {
   typeName: string;
   sizeId: string;
   sizeName: string;
+  material: string;
+  scheduleRating: string;
   vendorId: string;
   unitCost: string;
   markupPct: string;
@@ -68,6 +70,8 @@ function emptyForm(line: LinePrefill): FormState {
     typeName: '',
     sizeId: '',
     sizeName: '',
+    material: '',
+    scheduleRating: '',
     vendorId: '',
     unitCost: String(line.unitPrice ?? 0),
     markupPct: '',
@@ -169,6 +173,8 @@ export function InvoiceInventoryCreateDialog({
             type: form.typeId ? undefined : form.typeName,
             sizeId: form.sizeId ? Number(form.sizeId) : undefined,
             size: form.sizeId ? undefined : form.sizeName,
+            material: form.material.trim() || undefined,
+            scheduleRating: form.scheduleRating.trim() || undefined,
             vendorId: form.vendorId ? Number(form.vendorId) : undefined,
             unit: form.unit,
             unitCost: Number(form.unitCost) || 0,
@@ -252,6 +258,12 @@ export function InvoiceInventoryCreateDialog({
                   {sizes.map(size => <option key={size.id} value={size.id}>{size.name}</option>)}
                 </select>
                 <Input className="mt-1" placeholder="Or type a new size" value={form.sizeName} onChange={event => set({ sizeName: event.target.value, sizeId: '' })} />
+              </label>
+              <label className="text-sm">Material
+                <Input className="mt-1" data-testid="invoice-create-material" placeholder="PVC, Poly, Brass..." value={form.material} onChange={event => set({ material: event.target.value })} />
+              </label>
+              <label className="text-sm">Schedule/Rating
+                <Input className="mt-1" data-testid="invoice-create-schedule" placeholder="Sch 40, Class 200..." value={form.scheduleRating} onChange={event => set({ scheduleRating: event.target.value })} />
               </label>
               <label className="text-sm col-span-2">Category
                 <select className="mt-1 w-full rounded border p-2" data-testid="invoice-create-category" value={form.category} onChange={event => set({ category: event.target.value })}>

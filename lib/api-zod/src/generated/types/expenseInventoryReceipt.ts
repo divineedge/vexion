@@ -18,8 +18,8 @@ export interface ExpenseInventoryReceipt {
   /** @minimum 1 */
   locationId?: number;
   /**
-     * @minimum 1
      * @maximum 1000000
+     * @exclusiveMinimum 0
      */
   quantity: number;
   /** @minimum 0 */

@@ -17,6 +17,14 @@ typeId?: number;
  * Only parts stored with this size.
  */
 sizeId?: number;
+/**
+ * Only parts stored with this material.
+ */
+material?: string;
+/**
+ * Only parts stored with this schedule or rating.
+ */
+scheduleRating?: string;
 lowStock?: boolean;
 /**
  * When true, only return items flagged as usable in the Blueprint canvas palette.

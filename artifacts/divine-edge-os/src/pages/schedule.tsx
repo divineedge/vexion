@@ -2942,8 +2942,8 @@ export default function SchedulePage() {
                         <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
                         <input
                           className="w-full pl-8 pr-8 py-1.5 text-sm border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-primary/20"
-                          title="Search inventory by name or SKU"
-                          placeholder="Search inventory..."
+                          title="Search inventory by name, SKU, size, material, or schedule"
+                          placeholder="Search name, size, material, schedule..."
                           value={partsSearch}
                           onChange={e => setPartsSearch(e.target.value)}
                           autoFocus
@@ -2956,6 +2956,11 @@ export default function SchedulePage() {
                             <div key={item.id} className="flex items-center gap-2 px-2 py-1.5 hover:bg-muted/50">
                               <div className="flex-1 min-w-0">
                                 <div className="font-medium truncate" title={item.name}>{item.name}</div>
+                                {(item.sizeName || item.material || item.scheduleRating) && (
+                                  <div className="text-xs text-muted-foreground" data-testid={`job-part-search-identity-${item.id}`}>
+                                    {[item.sizeName, item.material, item.scheduleRating].filter(Boolean).join(' · ')}
+                                  </div>
+                                )}
                                 <div className="text-xs text-muted-foreground" title={`$${item.unitPrice.toFixed(2)} per ${item.unit} · ${item.quantity} in stock`}>{item.sku ? `SKU ${item.sku} · ` : ''}${item.unitPrice.toFixed(2)}/{item.unit} · {item.quantity} in stock</div>
                                 {item.linkedParts && item.linkedParts.components.length > 0 && (
                                   <div className="text-[10px] text-primary" title="Using this part also uses the linked parts at the saved ratio">
@@ -3013,10 +3018,15 @@ export default function SchedulePage() {
                   {/* Parts list */}
                   {Array.isArray(selectedJob.jobParts) && selectedJob.jobParts.length > 0 ? (
                     <div className="rounded-lg border divide-y text-sm">
-                      {(selectedJob.jobParts as { inventoryItemId: number; name: string; quantity: number; unitPrice: number; total: number; unit?: string; kitComponents?: { inventoryItemId: number; name: string; quantity: number; unit?: string }[] }[]).map((part, i) => (
+                      {(selectedJob.jobParts as { inventoryItemId: number; name: string; quantity: number; unitPrice: number; total: number; unit?: string; sizeName?: string | null; material?: string | null; scheduleRating?: string | null; kitComponents?: { inventoryItemId: number; name: string; quantity: number; unit?: string }[] }[]).map((part, i) => (
                         <div key={i} className="flex items-center justify-between px-3 py-2" data-testid={`job-part-${part.inventoryItemId}`}>
                           <div className="flex-1 min-w-0">
                             <span className="font-medium truncate block" title={part.name}>{part.name}</span>
+                            {(part.sizeName || part.material || part.scheduleRating) && (
+                              <span className="text-xs text-muted-foreground block" data-testid={`job-part-identity-${part.inventoryItemId}`}>
+                                {[part.sizeName, part.material, part.scheduleRating].filter(Boolean).join(' · ')}
+                              </span>
+                            )}
                             {part.kitComponents && part.kitComponents.length > 0 ? (
                               <span className="text-xs text-muted-foreground" data-testid={`job-part-kit-${part.inventoryItemId}`}>
                                 {part.quantity} {part.unit || 'each'} · combined ${part.total.toFixed(2)} · also uses {part.kitComponents.map(component => `${formatInventoryQuantity(component.quantity)} ${component.unit || ''} ${component.name}`).join(', ')}
@@ -3209,8 +3219,8 @@ export default function SchedulePage() {
                         <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
                         <input
                           className="w-full pl-8 pr-8 py-1.5 text-sm border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-primary/20"
-                          title="Search inventory by name or SKU"
-                          placeholder="Search supplies..."
+                          title="Search inventory by name, SKU, size, material, or schedule"
+                          placeholder="Search name, size, material, schedule..."
                           value={suppliesSearch}
                           onChange={e => setSuppliesSearch(e.target.value)}
                           autoFocus
@@ -3223,6 +3233,9 @@ export default function SchedulePage() {
                             <div key={item.id} className="flex items-center gap-2 px-2 py-1.5 hover:bg-muted/50">
                               <div className="flex-1 min-w-0">
                                 <div className="font-medium truncate" title={item.name}>{item.name}</div>
+                                {(item.sizeName || item.material || item.scheduleRating) && (
+                                  <div className="text-xs text-muted-foreground">{[item.sizeName, item.material, item.scheduleRating].filter(Boolean).join(' · ')}</div>
+                                )}
                                 <div className="text-xs text-muted-foreground">{item.quantity} {item.unit} in stock</div>
                               </div>
                               <div className="flex items-center gap-1">
@@ -3245,12 +3258,12 @@ export default function SchedulePage() {
                                     if (!selectedJobId || !selectedJob) return;
                                     const qty = parseFloat(supplyQtys[item.id] ?? '1');
                                     if (isNaN(qty) || qty <= 0) { toast.error('Enter a valid quantity'); return; }
-                                    const existing: { inventoryItemId: number; name: string; quantity: number; unit: string }[] =
+                                    const existing: { inventoryItemId: number; name: string; quantity: number; unit: string; sizeName?: string | null; material?: string | null; scheduleRating?: string | null }[] =
                                       Array.isArray((selectedJob as any).suppliesNeeded) ? (selectedJob as any).suppliesNeeded : [];
                                     const alreadyAdded = existing.find(s => s.inventoryItemId === item.id);
                                     const updated = alreadyAdded
                                       ? existing.map(s => s.inventoryItemId === item.id ? { ...s, quantity: s.quantity + qty } : s)
-                                      : [...existing, { inventoryItemId: item.id, name: item.name, quantity: qty, unit: item.unit }];
+                                      : [...existing, { inventoryItemId: item.id, name: item.name, quantity: qty, unit: item.unit, sizeName: item.sizeName ?? null, material: item.material ?? null, scheduleRating: item.scheduleRating ?? null }];
                                     updateJob.mutate(
                                       { id: selectedJobId, data: { suppliesNeeded: updated } as any },
                                       {
@@ -3280,10 +3293,13 @@ export default function SchedulePage() {
                   {/* Supplies list */}
                   {Array.isArray((selectedJob as any).suppliesNeeded) && (selectedJob as any).suppliesNeeded.length > 0 ? (
                     <div className="rounded-lg border divide-y text-sm">
-                      {((selectedJob as any).suppliesNeeded as { inventoryItemId: number; name: string; quantity: number; unit: string }[]).map((supply, i) => (
+                      {((selectedJob as any).suppliesNeeded as { inventoryItemId: number; name: string; quantity: number; unit: string; sizeName?: string | null; material?: string | null; scheduleRating?: string | null }[]).map((supply, i) => (
                         <div key={i} className="flex items-center justify-between px-3 py-2">
                           <div className="flex-1 min-w-0">
                             <span className="font-medium truncate block" title={supply.name}>{supply.name}</span>
+                            {(supply.sizeName || supply.material || supply.scheduleRating) && (
+                              <span className="text-xs text-muted-foreground block">{[supply.sizeName, supply.material, supply.scheduleRating].filter(Boolean).join(' · ')}</span>
+                            )}
                             <span className="text-xs text-muted-foreground">{supply.quantity} {supply.unit}</span>
                           </div>
                           {canManageJobs && (

@@ -19,6 +19,8 @@ export const inventoryImportFields: ImportFieldMeta[] = [
   { key: "sku", header: "SKU", required: true, hint: "Used to match an existing item" },
   { key: "typeName", header: "Type", hint: "Created when this name is new" },
   { key: "sizeName", header: "Size", hint: "Shared across every type and category. Created when this name is new" },
+  { key: "material", header: "Material", hint: "PVC, Poly, Brass, Galvanized, Drip, or Other" },
+  { key: "scheduleRating", header: "Schedule/Rating", hint: "Sch 40, Sch 80, Class 200, or Class 315" },
   { key: "category", header: "Category" },
   { key: "quantity", header: "Quantity" },
   { key: "unitPrice", header: "Cost", hint: "Buy price" },
@@ -62,7 +64,7 @@ export function parseInventoryImportRow(raw: ParsedRow): RowParseResult {
     sku,
   };
 
-  for (const key of ["description", "category", "typeName", "sizeName", "supplierName", "unit"] as const) {
+  for (const key of ["description", "category", "typeName", "sizeName", "material", "scheduleRating", "supplierName", "unit"] as const) {
     const value = optionalString(raw[key] ?? "");
     if (value !== undefined) values[key] = value;
   }
@@ -171,6 +173,8 @@ export async function inventoryRecordFromImport(
   const columns: ItemWrite = { name: String(values.name), sku: String(values.sku) };
   if (textValue(values, "description") !== undefined) columns.description = textValue(values, "description") ?? null;
   if (textValue(values, "category") !== undefined) columns.category = textValue(values, "category") ?? null;
+  if (textValue(values, "material") !== undefined) columns.material = textValue(values, "material") ?? null;
+  if (textValue(values, "scheduleRating") !== undefined) columns.scheduleRating = textValue(values, "scheduleRating") ?? null;
   if (typeof values.availableForBlueprint === "boolean") columns.availableForBlueprint = values.availableForBlueprint;
   if (numberValue(values, "reorderPoint") !== undefined) columns.reorderPoint = numberValue(values, "reorderPoint");
 

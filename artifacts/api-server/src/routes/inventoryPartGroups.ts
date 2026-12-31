@@ -349,6 +349,20 @@ router.get("/inventory/categories", async (req, res): Promise<void> => {
   res.json({ names: categoryNames(rows.map(row => row.category)) });
 });
 
+router.get("/inventory/materials", async (req, res): Promise<void> => {
+  const tenantId = getTenantId(req);
+  const rows = await db.select({ material: inventoryItemsTable.material }).from(inventoryItemsTable)
+    .where(eq(inventoryItemsTable.tenantId, tenantId));
+  res.json({ names: categoryNames(rows.map(row => row.material)) });
+});
+
+router.get("/inventory/schedule-ratings", async (req, res): Promise<void> => {
+  const tenantId = getTenantId(req);
+  const rows = await db.select({ scheduleRating: inventoryItemsTable.scheduleRating }).from(inventoryItemsTable)
+    .where(eq(inventoryItemsTable.tenantId, tenantId));
+  res.json({ names: categoryNames(rows.map(row => row.scheduleRating)) });
+});
+
 async function rewriteStoredCategories(tenantId: number, from: string, to: string | null): Promise<number> {
   const rows = await db.select({ id: inventoryItemsTable.id, category: inventoryItemsTable.category })
     .from(inventoryItemsTable)

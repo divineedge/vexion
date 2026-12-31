@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AiEmployeeAreas } from './aiEmployeeAreas';
+import type { AiEmployeeCredentials } from './aiEmployeeCredentials';
 import type { AiEmployeeRole } from './aiEmployeeRole';
 
 export interface AiEmployee {
@@ -15,4 +16,6 @@ export interface AiEmployee {
   isActive: boolean;
   role: AiEmployeeRole;
   areas: AiEmployeeAreas;
+  /** @nullable */
+  credentials?: AiEmployeeCredentials;
 }

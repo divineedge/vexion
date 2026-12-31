@@ -14,6 +14,8 @@ describe("inventory coverage office screens", () => {
     expect(examples).toContain('{"area":"inventory","mode":"view","change":{"page":1,"limit":50}}');
     expect(examples).toContain("taxInclusiveUnitCost");
     expect(examples).toContain("purchaseSize");
+    expect(examples).toContain('"material":"PVC"');
+    expect(examples).toContain('"scheduleRating":"Sch 40"');
     expect(examples).toContain("applicationRate");
     expect(examples).toContain("epaRegNumber");
     expect(examples).toContain("activeIngredients");

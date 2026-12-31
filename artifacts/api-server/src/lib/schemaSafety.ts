@@ -72,6 +72,8 @@ const ADDITIVE_SETTINGS_SQL = [
   `CREATE UNIQUE INDEX IF NOT EXISTS inventory_part_sizes_type_name ON inventory_part_sizes (type_id, lower(name))`,
   `ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS type_id integer REFERENCES inventory_part_types(id) ON DELETE SET NULL`,
   `ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS size_id integer REFERENCES inventory_part_sizes(id) ON DELETE SET NULL`,
+  `ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS material text`,
+  `ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS schedule_rating text`,
   `ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS length_received real`,
   `ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS price_per_foot real`,
   `ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS markup_pct real`,

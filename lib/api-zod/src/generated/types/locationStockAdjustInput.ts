@@ -8,7 +8,7 @@
 
 export interface LocationStockAdjustInput {
   inventoryItemId: number;
-  /** Positive to add stock, negative to remove */
+  /** Positive to add stock, negative to remove. Partial pounds such as 0.25 are allowed. */
   delta: number;
   reason?: string;
 }

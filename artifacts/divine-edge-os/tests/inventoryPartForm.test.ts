@@ -271,6 +271,10 @@ describe("add inventory form", () => {
     expect(inventoryPage).toContain("isFromPickerPortal");
     expect(inventoryPage).toContain('testId="select-part-type"');
     expect(inventoryPage).toContain('testId="select-part-size"');
+    expect(inventoryPage).toContain('data-testid="input-part-material"');
+    expect(inventoryPage).toContain('data-testid="input-part-schedule"');
+    expect(inventoryPage).toContain('data-testid="select-filter-material"');
+    expect(inventoryPage).toContain('data-testid="select-filter-schedule"');
     expect(inventoryPage).toContain('testId="select-part-category"');
     expect(inventoryPage).toContain('testId="select-part-supplier"');
     expect(inventoryPage).toContain("useListVendors");

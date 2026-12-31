@@ -2446,6 +2446,15 @@ export const AiEmployeeRole = {
 
 export type AiEmployeeAreas = {[key: string]: 'none' | 'view' | 'draft' | 'edit'};
 
+/**
+ * @nullable
+ */
+export type AiEmployeeCredentials = {
+  apiCodePrefix?: string;
+  accessCodePrefix?: string;
+  active?: boolean;
+} | null;
+
 export interface AiEmployee {
   id: number;
   name: string;
@@ -2453,6 +2462,8 @@ export interface AiEmployee {
   isActive: boolean;
   role: AiEmployeeRole;
   areas: AiEmployeeAreas;
+  /** @nullable */
+  credentials?: AiEmployeeCredentials;
 }
 
 export type AiEmployeeWorkspaceAreasItem = {
@@ -2911,7 +2922,10 @@ export interface CustomerUpdate {
   facebookReviewLeftAt?: string | null;
   /** @nullable */
   lastReviewRequestSentAt?: string | null;
-  /** @nullable */
+  /**
+     * email, sms, or both
+     * @nullable
+     */
   lastReviewRequestChannel?: string | null;
   /**
      * Admin-only archive timestamp; set null to restore
@@ -3066,6 +3080,8 @@ export interface PropertyUpdate {
   size?: number;
   /** Unit of property size (sqft or acres) */
   sizeUnit?: string;
+  /** Tag names from the tenant Settings tag list */
+  tags?: string[];
   /**
      * Admin-only archive timestamp; set null to restore
      * @nullable
@@ -3384,6 +3400,21 @@ export interface JobPart {
   unitPrice: number;
   /** Customer price for this line. A linked part uses one combined total, the sum of each component's sell price for the quantity used. */
   total: number;
+  /**
+     * Size of the inventory part when it was added to the job.
+     * @nullable
+     */
+  sizeName?: string | null;
+  /**
+     * Material of the inventory part when it was added to the job.
+     * @nullable
+     */
+  material?: string | null;
+  /**
+     * Schedule or rating of the inventory part when it was added to the job.
+     * @nullable
+     */
+  scheduleRating?: string | null;
   /** Other inventory items deducted with this line. Each is counted once, in its own unit. */
   kitComponents?: JobPartKitComponentsItem[];
 }
@@ -4083,7 +4114,7 @@ export interface CrewUpdate {
 }
 
 export interface StockAdjustmentInput {
-  /** Positive to add stock, negative to remove stock */
+  /** Positive to add stock, negative to remove stock. Partial pounds such as 0.25 are allowed. */
   delta: number;
   reason?: string;
 }
@@ -4177,6 +4208,16 @@ export interface InventoryItem {
      */
   sizeName?: string | null;
   /**
+     * Fitting material, such as PVC, Poly, Brass, Galvanized, Drip, or Other. Null when the part has no material.
+     * @nullable
+     */
+  material?: string | null;
+  /**
+     * Schedule or pressure rating, such as Sch 40, Sch 80, Class 200, or Class 315. Null when the part has none.
+     * @nullable
+     */
+  scheduleRating?: string | null;
+  /**
      * Feet of pipe recorded when stock arrived. Null when length is not tracked.
      * @nullable
      */
@@ -4209,7 +4250,7 @@ export interface InventoryItem {
   /** Quantity on hand. Chemical sizes can be fractional after gallon and ounce conversion. */
   quantity: number;
   /**
-     * Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock.
+     * Reorder when on hand is at or below this number. 0 is a real reorder point and means only when the part is out of stock. Partial pounds such as 0.25 are allowed.
      * @minimum 0
      */
   reorderPoint?: number;
@@ -4283,6 +4324,16 @@ export interface InventoryItemInput {
      * @nullable
      */
   sizeId?: number | null;
+  /**
+     * Fitting material. Null or blank leaves the part with no material.
+     * @nullable
+     */
+  material?: string | null;
+  /**
+     * Schedule or pressure rating. Null or blank leaves the part with none.
+     * @nullable
+     */
+  scheduleRating?: string | null;
   /** What we pay for the item (buy price). */
   costPrice: number;
   /** Override markup %. Defaults to tenant default if omitted. */
@@ -4290,7 +4341,7 @@ export interface InventoryItemInput {
   /** Quantity on hand. Chemical sizes can include a fraction of a gallon or ounce. */
   quantity: number;
   /**
-     * Reorder when on hand is at or below this number. 0 is saved and is not the same as leaving the field blank.
+     * Reorder when on hand is at or below this number. 0 is saved and is not the same as leaving the field blank. Partial pounds such as 0.25 are allowed.
      * @minimum 0
      */
   reorderPoint?: number;
@@ -4349,12 +4400,22 @@ export interface InventoryItemUpdate {
      * @nullable
      */
   sizeId?: number | null;
+  /**
+     * Fitting material. Null or blank clears it.
+     * @nullable
+     */
+  material?: string | null;
+  /**
+     * Schedule or pressure rating. Null or blank clears it.
+     * @nullable
+     */
+  scheduleRating?: string | null;
   costPrice?: number;
   markupPct?: number;
   /** Quantity on hand. Chemical sizes can include a fraction of a gallon or ounce. */
   quantity?: number;
   /**
-     * Reorder when on hand is at or below this number. 0 is saved and is not the same as leaving the field blank.
+     * Reorder when on hand is at or below this number. 0 is saved and is not the same as leaving the field blank. Partial pounds such as 0.25 are allowed.
      * @minimum 0
      */
   reorderPoint?: number;
@@ -5227,7 +5288,7 @@ export interface LocationStockEntry {
 
 export interface LocationStockAdjustInput {
   inventoryItemId: number;
-  /** Positive to add stock, negative to remove */
+  /** Positive to add stock, negative to remove. Partial pounds such as 0.25 are allowed. */
   delta: number;
   reason?: string;
 }
@@ -5521,7 +5582,7 @@ export const TenantSettingsCardFeeType = {
 } as const;
 
 /**
- * Whether the inventory list is organized by Type or by Size.
+ * Whether the inventory list is organized by Type, Size, or Material.
  */
 export type TenantSettingsInventoryGroupBy = typeof TenantSettingsInventoryGroupBy[keyof typeof TenantSettingsInventoryGroupBy];
 
@@ -5529,6 +5590,7 @@ export type TenantSettingsInventoryGroupBy = typeof TenantSettingsInventoryGroup
 export const TenantSettingsInventoryGroupBy = {
   type: 'type',
   size: 'size',
+  material: 'material',
 } as const;
 
 /**
@@ -5773,7 +5835,7 @@ export interface TenantSettings {
   defaultMarkupPct?: number;
   /** When true, technicians can see the cost/buy price of inventory items. */
   showCostPriceToTech?: boolean;
-  /** Whether the inventory list is organized by Type or by Size. */
+  /** Whether the inventory list is organized by Type, Size, or Material. */
   inventoryGroupBy?: TenantSettingsInventoryGroupBy;
   /** When true, company owners can be assigned jobs individually and added to crews. */
   ownersSchedulable?: boolean;
@@ -6193,7 +6255,7 @@ export const TenantSettingsUpdateCardFeeType = {
 } as const;
 
 /**
- * Organize the inventory list by Type or by Size.
+ * Organize the inventory list by Type, Size, or Material.
  */
 export type TenantSettingsUpdateInventoryGroupBy = typeof TenantSettingsUpdateInventoryGroupBy[keyof typeof TenantSettingsUpdateInventoryGroupBy];
 
@@ -6201,6 +6263,7 @@ export type TenantSettingsUpdateInventoryGroupBy = typeof TenantSettingsUpdateIn
 export const TenantSettingsUpdateInventoryGroupBy = {
   type: 'type',
   size: 'size',
+  material: 'material',
 } as const;
 
 export type TenantSettingsUpdateDurationUnit = typeof TenantSettingsUpdateDurationUnit[keyof typeof TenantSettingsUpdateDurationUnit];
@@ -6322,7 +6385,7 @@ export interface TenantSettingsUpdate {
   taxRate?: number;
   defaultMarkupPct?: number;
   showCostPriceToTech?: boolean;
-  /** Organize the inventory list by Type or by Size. */
+  /** Organize the inventory list by Type, Size, or Material. */
   inventoryGroupBy?: TenantSettingsUpdateInventoryGroupBy;
   ownersSchedulable?: boolean;
   durationUnit?: TenantSettingsUpdateDurationUnit;
@@ -8931,8 +8994,8 @@ export interface ExpenseInventoryReceipt {
   /** @minimum 1 */
   locationId?: number;
   /**
-     * @minimum 1
      * @maximum 1000000
+     * @exclusiveMinimum 0
      */
   quantity: number;
   /** @minimum 0 */
@@ -9426,6 +9489,10 @@ export interface ExternalConnection {
   createdAt: string;
   tokenPrefix: string;
   webhookSecretConfigured: boolean;
+  /** @nullable */
+  employeeId?: number | null;
+  /** @nullable */
+  employeeName?: string | null;
 }
 
 export interface ExternalConnectionInput {
@@ -11269,6 +11336,14 @@ typeId?: number;
  * Only parts stored with this size.
  */
 sizeId?: number;
+/**
+ * Only parts stored with this material.
+ */
+material?: string;
+/**
+ * Only parts stored with this schedule or rating.
+ */
+scheduleRating?: string;
 lowStock?: boolean;
 /**
  * When true, only return items flagged as usable in the Blueprint canvas palette.
@@ -11285,6 +11360,14 @@ export type ListInventorySizesParams = {
  * When set, only sizes that belong to this type.
  */
 typeId?: number;
+};
+
+export type ListInventoryMaterials200 = {
+  names: string[];
+};
+
+export type ListInventoryScheduleRatings200 = {
+  names: string[];
 };
 
 export type DeleteInventoryLocation409 = {
@@ -11893,7 +11976,7 @@ export type ConfirmStaffPasswordResetBody = {
 
 export type CreateAiEmployeeBody = {
   name: string;
-  email: string;
+  email?: string;
 };
 
 export type UpdateAiEmployeeBodyAreas = {[key: string]: 'none' | 'view' | 'draft' | 'edit'};

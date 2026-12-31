@@ -29,4 +29,8 @@ export interface ExternalConnection {
   createdAt: Date;
   tokenPrefix: string;
   webhookSecretConfigured: boolean;
+  /** @nullable */
+  employeeId?: number | null;
+  /** @nullable */
+  employeeName?: string | null;
 }

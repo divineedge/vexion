@@ -32,6 +32,7 @@ let aiEmployeeAccessSchemaEnsure: Promise<void> | null = null;
 // Classifying a linked item as a kit does not change its stock. A database that
 // does not have inventory yet skips this until the tables exist.
 await ensureInventoryKitColumn();
+await ensureInventoryMaterialColumns();
 await ensureAiEmployeeTables();
 await ensurePropertyNicknameColumn();
 await ensureBookkeeperColumns();
@@ -54,6 +55,19 @@ async function ensureInventoryKitColumn(): Promise<void> {
             AND link.tenant_id = item.tenant_id
         )
     `);
+  } catch (error) {
+    if (!ignorable(error)) throw error;
+  }
+}
+
+async function ensureInventoryMaterialColumns(): Promise<void> {
+  const ignorable = (error: unknown) => {
+    const message = error instanceof Error ? error.message : String(error);
+    return /does not exist/i.test(message);
+  };
+  try {
+    await pool.query(`ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS material text`);
+    await pool.query(`ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS schedule_rating text`);
   } catch (error) {
     if (!ignorable(error)) throw error;
   }

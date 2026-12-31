@@ -23,6 +23,16 @@ export interface InventoryItemInput {
      * @nullable
      */
   sizeId?: number | null;
+  /**
+     * Fitting material. Null or blank leaves the part with no material.
+     * @nullable
+     */
+  material?: string | null;
+  /**
+     * Schedule or pressure rating. Null or blank leaves the part with none.
+     * @nullable
+     */
+  scheduleRating?: string | null;
   /** What we pay for the item (buy price). */
   costPrice: number;
   /** Override markup %. Defaults to tenant default if omitted. */
@@ -30,7 +40,7 @@ export interface InventoryItemInput {
   /** Quantity on hand. Chemical sizes can include a fraction of a gallon or ounce. */
   quantity: number;
   /**
-     * Reorder when on hand is at or below this number. 0 is saved and is not the same as leaving the field blank.
+     * Reorder when on hand is at or below this number. 0 is saved and is not the same as leaving the field blank. Partial pounds such as 0.25 are allowed.
      * @minimum 0
      */
   reorderPoint?: number;

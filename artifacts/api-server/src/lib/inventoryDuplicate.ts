@@ -8,6 +8,8 @@ export type DuplicableItem = {
   category: string | null;
   typeId: number | null;
   sizeId: number | null;
+  material?: string | null;
+  scheduleRating?: string | null;
   unitPrice: number;
   markedUpPrice: number;
   markupPct?: number | null;
@@ -34,6 +36,8 @@ export type DuplicateInsert = {
   category: string | null;
   typeId: number | null;
   sizeId: number | null;
+  material: string | null;
+  scheduleRating: string | null;
   unitPrice: number;
   markedUpPrice: number;
   markupPct: number | null;
@@ -119,6 +123,8 @@ export function planDuplicates(
       category: source.category,
       typeId: source.typeId,
       sizeId: source.sizeId,
+      material: source.material ?? null,
+      scheduleRating: source.scheduleRating ?? null,
       unitPrice: source.unitPrice,
       markedUpPrice: source.markedUpPrice,
       markupPct: source.markupPct ?? null,

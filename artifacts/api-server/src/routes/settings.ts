@@ -75,7 +75,7 @@ function formatTenant(tenant: typeof tenantsTable.$inferSelect, req?: { get(name
     taxRate: tenant.taxRate,
     defaultMarkupPct: tenant.defaultMarkupPct,
     showCostPriceToTech: tenant.showCostPriceToTech,
-    inventoryGroupBy: tenant.inventoryGroupBy === "size" ? "size" : "type",
+    inventoryGroupBy: tenant.inventoryGroupBy === "size" || tenant.inventoryGroupBy === "material" ? tenant.inventoryGroupBy : "type",
     ownersSchedulable: tenant.ownersSchedulable ?? false,
     durationUnit: (tenant.durationUnit ?? "minutes") as "minutes" | "hours",
     invoiceDeliveryMode: tenant.invoiceDeliveryMode,
@@ -435,8 +435,8 @@ router.patch("/settings", async (req, res): Promise<void> => {
   if (defaultMarkupPct !== undefined) updates.defaultMarkupPct = parseFloat(defaultMarkupPct);
   if (showCostPriceToTech !== undefined) updates.showCostPriceToTech = showCostPriceToTech;
   if (inventoryGroupBy !== undefined) {
-    if (inventoryGroupBy !== "type" && inventoryGroupBy !== "size") {
-      res.status(400).json({ error: "inventoryGroupBy must be type or size" });
+    if (inventoryGroupBy !== "type" && inventoryGroupBy !== "size" && inventoryGroupBy !== "material") {
+      res.status(400).json({ error: "inventoryGroupBy must be type, size, or material" });
       return;
     }
     updates.inventoryGroupBy = inventoryGroupBy;

@@ -1,9 +1,11 @@
-import { and, count, desc, eq, inArray } from "drizzle-orm";
+import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import {
   chemicalApplicationsTable,
   chemicalProductsTable,
   db,
   inventoryItemsTable,
+  inventoryPartSizesTable,
+  inventoryPartTypesTable,
   jobsTable,
   mediaAttachmentsTable,
   propertiesTable,
@@ -94,6 +96,48 @@ async function ensureVendor(tenantId: number, vendorId: number | null, vendorNam
   return created.id;
 }
 
+function presentInventory(
+  row: typeof inventoryItemsTable.$inferSelect,
+  dollars: boolean,
+  vendorName?: string | null,
+  grouping?: { sizeName: string | null; typeName: string | null },
+) {
+  const coverage = presentCoverage(row);
+  return {
+    id: row.id,
+    name: row.name,
+    sku: row.sku,
+    category: row.category,
+    typeId: row.typeId ?? null,
+    typeName: grouping?.typeName ?? null,
+    sizeId: row.sizeId ?? null,
+    sizeName: grouping?.sizeName ?? null,
+    material: row.material ?? null,
+    scheduleRating: row.scheduleRating ?? null,
+    vendorId: row.vendorId ?? null,
+    vendorName: vendorName ?? null,
+    quantity: row.quantity,
+    unit: coverage.usageUnit ?? row.unit,
+    usageUnit: coverage.usageUnit,
+    purchaseSize: coverage.purchaseSize,
+    purchaseUnit: coverage.purchaseUnit,
+    coverageAmount: coverage.coverageAmount,
+    coverageUnit: coverage.coverageUnit,
+    applicationRate: coverage.applicationRate,
+    applicationRateUnit: coverage.applicationRateUnit,
+    applicationRateArea: coverage.applicationRateArea,
+    applicationRateAreaUnit: coverage.applicationRateAreaUnit,
+    reorderPoint: row.reorderPoint,
+    ...(dollars ? {
+      taxInclusiveUnitCost: row.unitPrice,
+      costPrice: row.unitPrice,
+      unitPrice: row.markedUpPrice,
+      markedUpPrice: row.markedUpPrice,
+      markupPct: row.markupPct,
+    } : {}),
+  };
+}
+
 const CHEMICAL_DOCUMENT_TYPES = ["chemical_sds", "chemical_msds", "chemical_label"] as const;
 
 export type ChemicalDocumentRef = {
@@ -174,12 +218,96 @@ export async function listInventoryCoverage(
   const [totalRow] = await db.select({ n: count() }).from(inventoryItemsTable).where(where);
   const total = Number(totalRow?.n ?? 0);
   const page = wantsPage(change) ? readPage(change) : null;
-  const loaded = await loadStaffInventoryRecords(tenantId, { includeCost: dollars });
-  const presented = loaded.map((row) => staffVisibleRecord(row, dollars));
-  const records = page ? presented.slice(page.offset, page.offset + page.limit) : presented;
-  const catalog = await loadStaffInventoryCatalog(tenantId);
-  const listed = page ? pageResult(records, total, page) : { records, total };
-  return { ...listed, ...catalog };
+  const query = db.select().from(inventoryItemsTable).where(where).orderBy(inventoryItemsTable.id);
+  const records = page ? await query.limit(page.limit).offset(page.offset) : await query;
+  const vendors = await vendorNames(tenantId, records.map((row) => row.vendorId));
+  const grouping = await inventoryGroupingNames(tenantId, records);
+  const presented = records.map((row) => presentInventory(
+    row,
+    dollars,
+    row.vendorId ? vendors.get(row.vendorId) : null,
+    grouping.get(row.id),
+  ));
+  return page ? pageResult(presented, total, page) : { records: presented, total };
+}
+
+async function inventoryGroupingNames(
+  tenantId: number,
+  rows: Array<{ id: number; typeId: number | null; sizeId: number | null }>,
+): Promise<Map<number, { sizeName: string | null; typeName: string | null }>> {
+  const typeIds = [...new Set(rows.map((row) => row.typeId).filter((value): value is number => typeof value === "number"))];
+  const sizeIds = [...new Set(rows.map((row) => row.sizeId).filter((value): value is number => typeof value === "number"))];
+  const types = typeIds.length
+    ? await db.select({ id: inventoryPartTypesTable.id, name: inventoryPartTypesTable.name }).from(inventoryPartTypesTable)
+      .where(and(eq(inventoryPartTypesTable.tenantId, tenantId), inArray(inventoryPartTypesTable.id, typeIds)))
+    : [];
+  const sizes = sizeIds.length
+    ? await db.select({ id: inventoryPartSizesTable.id, name: inventoryPartSizesTable.name }).from(inventoryPartSizesTable)
+      .where(and(eq(inventoryPartSizesTable.tenantId, tenantId), inArray(inventoryPartSizesTable.id, sizeIds)))
+    : [];
+  const typeMap = new Map(types.map((row) => [row.id, row.name]));
+  const sizeMap = new Map(sizes.map((row) => [row.id, row.name]));
+  return new Map(rows.map((row) => [row.id, {
+    typeName: row.typeId ? typeMap.get(row.typeId) ?? null : null,
+    sizeName: row.sizeId ? sizeMap.get(row.sizeId) ?? null : null,
+  }]));
+}
+
+async function resolveAiSize(
+  tenantId: number,
+  input: Record<string, unknown>,
+  existing: { typeId: number | null; sizeId: number | null },
+): Promise<{ ok: true; typeId: number | null; sizeId: number | null } | { ok: false; status: number; error: string }> {
+  const wantsType = input.typeId !== undefined || input.type !== undefined || input.typeName !== undefined;
+  const wantsSize = input.sizeId !== undefined || input.size !== undefined || input.sizeName !== undefined;
+  if (!wantsType && !wantsSize) return { ok: true, typeId: existing.typeId, sizeId: existing.sizeId };
+  let typeId = existing.typeId;
+  if (input.typeId === null || input.type === null || input.typeName === null) typeId = null;
+  else if (typeof input.typeId === "number" || (typeof input.typeId === "string" && input.typeId.trim())) {
+    const parsed = Number(input.typeId);
+    if (!Number.isInteger(parsed) || parsed <= 0) return { ok: false, status: 400, error: "Choose a type from this company." };
+    const [owned] = await db.select({ id: inventoryPartTypesTable.id }).from(inventoryPartTypesTable)
+      .where(and(eq(inventoryPartTypesTable.id, parsed), eq(inventoryPartTypesTable.tenantId, tenantId))).limit(1);
+    if (!owned) return { ok: false, status: 400, error: "Choose a type from this company." };
+    typeId = owned.id;
+  } else {
+    const typeName = text(input.type ?? input.typeName, 80);
+    if (typeName) {
+      const [found] = await db.select({ id: inventoryPartTypesTable.id }).from(inventoryPartTypesTable)
+        .where(and(eq(inventoryPartTypesTable.tenantId, tenantId), sql`lower(${inventoryPartTypesTable.name}) = ${typeName.toLowerCase()}`)).limit(1);
+      if (found) typeId = found.id;
+      else {
+        const [created] = await db.insert(inventoryPartTypesTable).values({ tenantId, name: typeName }).returning({ id: inventoryPartTypesTable.id });
+        typeId = created.id;
+      }
+    }
+  }
+  let sizeId = wantsSize ? null : existing.sizeId;
+  if (input.sizeId === null || input.size === null || input.sizeName === null) sizeId = null;
+  else if (typeof input.sizeId === "number" || (typeof input.sizeId === "string" && String(input.sizeId).trim())) {
+    const parsed = Number(input.sizeId);
+    if (!Number.isInteger(parsed) || parsed <= 0) return { ok: false, status: 400, error: "Choose a size from this company." };
+    sizeId = parsed;
+  } else {
+    const sizeName = text(input.size ?? input.sizeName, 80);
+    if (sizeName) {
+      if (!typeId) return { ok: false, status: 400, error: "Choose a type before choosing a size." };
+      const [found] = await db.select({ id: inventoryPartSizesTable.id }).from(inventoryPartSizesTable)
+        .where(and(eq(inventoryPartSizesTable.tenantId, tenantId), sql`lower(${inventoryPartSizesTable.name}) = ${sizeName.toLowerCase()}`)).limit(1);
+      if (found) sizeId = found.id;
+      else {
+        const [created] = await db.insert(inventoryPartSizesTable).values({ tenantId, typeId, name: sizeName }).returning({ id: inventoryPartSizesTable.id });
+        sizeId = created.id;
+      }
+    }
+  }
+  if (sizeId) {
+    if (!typeId) return { ok: false, status: 400, error: "Choose a type before choosing a size." };
+    const [owned] = await db.select({ id: inventoryPartSizesTable.id }).from(inventoryPartSizesTable)
+      .where(and(eq(inventoryPartSizesTable.id, sizeId), eq(inventoryPartSizesTable.tenantId, tenantId))).limit(1);
+    if (!owned) return { ok: false, status: 400, error: "Choose a size from this company." };
+  }
+  return { ok: true, typeId, sizeId };
 }
 
 export async function listChemicalCoverage(
@@ -208,13 +336,9 @@ export async function viewInventoryCoverage(tenantId: number, recordId: number, 
   const loaded = await loadStaffInventoryRecords(tenantId, { includeCost: dollars, itemId: recordId });
   const row = loaded[0];
   if (!row) return { ok: false, status: 404, error: "Record not found" };
-  return {
-    ok: true,
-    data: {
-      ...staffVisibleRecord(row, dollars),
-      locationStock: await loadStaffInventoryLocations(tenantId, recordId),
-    },
-  };
+  const vendors = await vendorNames(tenantId, [row.vendorId]);
+  const grouping = await inventoryGroupingNames(tenantId, [row]);
+  return { ok: true, data: presentInventory(row, dollars, row.vendorId ? vendors.get(row.vendorId) : null, grouping.get(row.id)) };
 }
 
 export async function viewChemicalCoverage(tenantId: number, recordId: number, dollars: boolean): Promise<CatalogResult> {
@@ -381,6 +505,12 @@ export async function buildInventoryDraft(
         name,
         sku: text(input.sku, 80) ?? viewed.data.sku,
         category: text(input.category, 80) ?? viewed.data.category ?? null,
+        material: input.material !== undefined ? text(input.material, 80) : (typeof viewed.data.material === "string" ? viewed.data.material : null),
+        scheduleRating: input.scheduleRating !== undefined ? text(input.scheduleRating, 80) : (typeof viewed.data.scheduleRating === "string" ? viewed.data.scheduleRating : null),
+        typeId: input.typeId ?? input.type ?? input.typeName ?? viewed.data.typeId ?? null,
+        type: input.type ?? input.typeName,
+        sizeId: input.sizeId ?? viewed.data.sizeId ?? null,
+        size: input.size ?? input.sizeName,
         vendorId: vendor.id,
         vendorName: vendor.name,
         taxInclusiveUnitCost: cost ?? viewed.data.taxInclusiveUnitCost ?? viewed.data.costPrice ?? null,
@@ -406,6 +536,12 @@ export async function buildInventoryDraft(
       name,
       sku,
       category: text(input.category, 80),
+      material: text(input.material, 80),
+      scheduleRating: text(input.scheduleRating, 80),
+      typeId: input.typeId,
+      type: input.type ?? input.typeName,
+      sizeId: input.sizeId,
+      size: input.size ?? input.sizeName,
       vendorId: vendor.id,
       vendorName: vendor.name,
       taxInclusiveUnitCost: money(input.taxInclusiveUnitCost ?? input.unitCost ?? input.costPrice),
@@ -502,10 +638,23 @@ export async function applyInventoryPayload(tenantId: number, payload: Record<st
   const sell = explicit != null ? roundMoney(priceWithMarkup(cost, explicit)) : cost;
   const vendorId = await ensureVendor(tenantId, id(payload.vendorId), text(payload.vendorName ?? payload.vendor, 120));
   const reorderPoint = payload.reorderPoint === undefined ? undefined : reorderFromInput(payload.reorderPoint, 5);
+  let existingGrouping = { typeId: null as number | null, sizeId: null as number | null };
+  if (targetId) {
+    const [existing] = await db.select({ typeId: inventoryItemsTable.typeId, sizeId: inventoryItemsTable.sizeId }).from(inventoryItemsTable)
+      .where(and(eq(inventoryItemsTable.id, targetId), eq(inventoryItemsTable.tenantId, tenantId))).limit(1);
+    if (existing) existingGrouping = existing;
+  }
+  const grouping = await resolveAiSize(tenantId, payload, existingGrouping);
+  if (!grouping.ok) throw new Error(grouping.error);
   const values = {
     name,
     sku,
     category: text(payload.category, 80),
+    ...(payload.material !== undefined || !targetId ? { material: text(payload.material, 80) } : {}),
+    ...(payload.scheduleRating !== undefined || !targetId ? { scheduleRating: text(payload.scheduleRating, 80) } : {}),
+    ...(payload.typeId !== undefined || payload.type !== undefined || payload.typeName !== undefined || payload.sizeId !== undefined || payload.size !== undefined || payload.sizeName !== undefined || !targetId
+      ? { typeId: grouping.typeId, sizeId: grouping.sizeId }
+      : {}),
     vendorId,
     unitPrice: cost,
     markedUpPrice: sell,

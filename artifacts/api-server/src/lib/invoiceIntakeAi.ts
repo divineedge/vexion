@@ -108,6 +108,8 @@ export async function buildInvoiceIntakeDraft(
           type: input.type ?? input.typeName,
           sizeId: input.sizeId,
           size: input.size ?? input.sizeName,
+          material: input.material,
+          scheduleRating: input.scheduleRating,
           vendorId: input.vendorId,
           vendor: input.vendor ?? input.vendorName,
           purchaseSize: input.purchaseSize,

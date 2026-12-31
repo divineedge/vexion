@@ -59,7 +59,7 @@ export interface TenantSettings {
   defaultMarkupPct?: number;
   /** When true, technicians can see the cost/buy price of inventory items. */
   showCostPriceToTech?: boolean;
-  /** Whether the inventory list is organized by Type or by Size. */
+  /** Whether the inventory list is organized by Type, Size, or Material. */
   inventoryGroupBy?: TenantSettingsInventoryGroupBy;
   /** When true, company owners can be assigned jobs individually and added to crews. */
   ownersSchedulable?: boolean;

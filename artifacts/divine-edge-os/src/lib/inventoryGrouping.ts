@@ -1,5 +1,5 @@
 /** How the inventory list is sectioned. Persisted on the tenant. */
-export type InventoryGroupBy = "type" | "size";
+export type InventoryGroupBy = "type" | "size" | "material";
 
 export type InventorySizeOption = {
   id: number;
@@ -14,6 +14,8 @@ export type GroupableInventoryItem = {
   typeName?: string | null;
   sizeId?: number | null;
   sizeName?: string | null;
+  material?: string | null;
+  scheduleRating?: string | null;
 };
 
 export type InventoryGroup<T> = {
@@ -24,6 +26,7 @@ export type InventoryGroup<T> = {
 
 export const NO_TYPE_LABEL = "No type";
 export const NO_SIZE_LABEL = "No size";
+export const NO_MATERIAL_LABEL = "No material";
 
 /** Sizes offered once a type is chosen. No type means no sizes. */
 export function sizesForType<T extends { typeId: number }>(sizes: readonly T[], typeId: number | null): T[] {
@@ -48,8 +51,8 @@ function sizeGroupLabel(item: GroupableInventoryItem): string {
 }
 
 /**
- * Section the inventory list by type or by size.
- * Parts with no type or size stay in a trailing group so they remain visible.
+ * Section the inventory list by type, size, or material.
+ * Parts with no type, size, or material stay in a trailing group so they remain visible.
  */
 export function groupInventoryItems<T extends GroupableInventoryItem>(
   items: readonly T[],
@@ -57,17 +60,26 @@ export function groupInventoryItems<T extends GroupableInventoryItem>(
 ): InventoryGroup<T>[] {
   const groups = new Map<string, InventoryGroup<T>>();
   for (const item of items) {
-    const unassigned = groupBy === "type" ? item.typeId == null : item.sizeId == null;
+    const material = item.material?.trim() ?? "";
+    const unassigned = groupBy === "type"
+      ? item.typeId == null
+      : groupBy === "size"
+        ? item.sizeId == null
+        : !material;
     const key = unassigned
       ? "unassigned"
       : groupBy === "type"
         ? `type:${item.typeId}`
-        : `size:${item.sizeId}`;
+        : groupBy === "size"
+          ? `size:${item.sizeId}`
+          : `material:${material.toLowerCase()}`;
     const label = unassigned
-      ? (groupBy === "type" ? NO_TYPE_LABEL : NO_SIZE_LABEL)
+      ? (groupBy === "type" ? NO_TYPE_LABEL : groupBy === "size" ? NO_SIZE_LABEL : NO_MATERIAL_LABEL)
       : groupBy === "type"
         ? (item.typeName?.trim() || `Type ${item.typeId}`)
-        : sizeGroupLabel(item);
+        : groupBy === "size"
+          ? sizeGroupLabel(item)
+          : material;
     const existing = groups.get(key);
     if (existing) existing.items.push(item);
     else groups.set(key, { key, label, items: [item] });

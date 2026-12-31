@@ -137,6 +137,10 @@ export const inventoryItemsTable = pgTable("inventory_items", {
   typeId: integer("type_id").references(() => inventoryPartTypesTable.id, { onDelete: "set null" }),
   /** Shared size. Null when the part has no size. The size does not have to be the one first added under typeId. */
   sizeId: integer("size_id").references(() => inventoryPartSizesTable.id, { onDelete: "set null" }),
+  /** Fitting material, such as PVC, Poly, or Brass. Null when the part has no material. */
+  material: text("material"),
+  /** Schedule or pressure rating, such as Sch 40 or Class 200. Null when the part has none. */
+  scheduleRating: text("schedule_rating"),
   unitPrice: real("unit_price").notNull().default(0),
   markedUpPrice: real("marked_up_price").notNull().default(0),
   /**

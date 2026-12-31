@@ -289,6 +289,8 @@ import type {
   ListFollowupQueueItemsParams,
   ListGeofenceEntriesParams,
   ListInventoryItemsParams,
+  ListInventoryMaterials200,
+  ListInventoryScheduleRatings200,
   ListInventorySizesParams,
   ListInvoicesParams,
   ListJobMessagesParams,
@@ -11413,7 +11415,7 @@ export const getListInventoryItemsUrl = (params?: ListInventoryItemsParams,) => 
 }
 
 /**
- * @summary List all inventory items. Search matches name, SKU, type, and size.
+ * @summary List all inventory items. Search matches name, SKU, type, size, material, and schedule/rating.
  */
 export const listInventoryItems = async (params?: ListInventoryItemsParams, options?: Parameters<typeof customFetch>[1]): Promise<InventoryItem[]> => {
 
@@ -11484,7 +11486,7 @@ export function useListInventoryItems<TData = Awaited<ReturnType<typeof listInve
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * @summary List all inventory items. Search matches name, SKU, type, and size.
+ * @summary List all inventory items. Search matches name, SKU, type, size, material, and schedule/rating.
  */
 
 export function useListInventoryItems<TData = Awaited<ReturnType<typeof listInventoryItems>>, TError = ErrorType<unknown>>(
@@ -12392,6 +12394,208 @@ export const useDeleteInventorySize = <TError = ErrorType<unknown>,
       > => {
       return useMutation(getDeleteInventorySizeMutationOptions(options), queryClient);
     }
+
+export const getListInventoryMaterialsUrl = () => {
+
+
+
+
+  return `/api/inventory/materials`
+}
+
+/**
+ * @summary List material names already stored on inventory parts
+ */
+export const listInventoryMaterials = async ( options?: Parameters<typeof customFetch>[1]): Promise<ListInventoryMaterials200> => {
+
+  return customFetch<ListInventoryMaterials200>(getListInventoryMaterialsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListInventoryMaterialsQueryKey = () => {
+    return [
+    `/api/inventory/materials`
+    ] as const;
+    }
+
+
+export const getListInventoryMaterialsQueryOptions = <TData = Awaited<ReturnType<typeof listInventoryMaterials>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listInventoryMaterials>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListInventoryMaterialsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listInventoryMaterials>>> = ({ signal }) => listInventoryMaterials({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listInventoryMaterials>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListInventoryMaterialsQueryResult = NonNullable<Awaited<ReturnType<typeof listInventoryMaterials>>>
+export type ListInventoryMaterialsQueryError = ErrorType<unknown>
+
+
+export function useListInventoryMaterials<TData = Awaited<ReturnType<typeof listInventoryMaterials>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listInventoryMaterials>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listInventoryMaterials>>,
+          TError,
+          Awaited<ReturnType<typeof listInventoryMaterials>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListInventoryMaterials<TData = Awaited<ReturnType<typeof listInventoryMaterials>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listInventoryMaterials>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listInventoryMaterials>>,
+          TError,
+          Awaited<ReturnType<typeof listInventoryMaterials>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListInventoryMaterials<TData = Awaited<ReturnType<typeof listInventoryMaterials>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listInventoryMaterials>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary List material names already stored on inventory parts
+ */
+
+export function useListInventoryMaterials<TData = Awaited<ReturnType<typeof listInventoryMaterials>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listInventoryMaterials>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListInventoryMaterialsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListInventoryScheduleRatingsUrl = () => {
+
+
+
+
+  return `/api/inventory/schedule-ratings`
+}
+
+/**
+ * @summary List schedule or rating names already stored on inventory parts
+ */
+export const listInventoryScheduleRatings = async ( options?: Parameters<typeof customFetch>[1]): Promise<ListInventoryScheduleRatings200> => {
+
+  return customFetch<ListInventoryScheduleRatings200>(getListInventoryScheduleRatingsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListInventoryScheduleRatingsQueryKey = () => {
+    return [
+    `/api/inventory/schedule-ratings`
+    ] as const;
+    }
+
+
+export const getListInventoryScheduleRatingsQueryOptions = <TData = Awaited<ReturnType<typeof listInventoryScheduleRatings>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listInventoryScheduleRatings>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListInventoryScheduleRatingsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listInventoryScheduleRatings>>> = ({ signal }) => listInventoryScheduleRatings({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listInventoryScheduleRatings>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListInventoryScheduleRatingsQueryResult = NonNullable<Awaited<ReturnType<typeof listInventoryScheduleRatings>>>
+export type ListInventoryScheduleRatingsQueryError = ErrorType<unknown>
+
+
+export function useListInventoryScheduleRatings<TData = Awaited<ReturnType<typeof listInventoryScheduleRatings>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listInventoryScheduleRatings>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listInventoryScheduleRatings>>,
+          TError,
+          Awaited<ReturnType<typeof listInventoryScheduleRatings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListInventoryScheduleRatings<TData = Awaited<ReturnType<typeof listInventoryScheduleRatings>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listInventoryScheduleRatings>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listInventoryScheduleRatings>>,
+          TError,
+          Awaited<ReturnType<typeof listInventoryScheduleRatings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListInventoryScheduleRatings<TData = Awaited<ReturnType<typeof listInventoryScheduleRatings>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listInventoryScheduleRatings>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary List schedule or rating names already stored on inventory parts
+ */
+
+export function useListInventoryScheduleRatings<TData = Awaited<ReturnType<typeof listInventoryScheduleRatings>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listInventoryScheduleRatings>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListInventoryScheduleRatingsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetInventoryItemUrl = (id: number,) => {
 
@@ -48743,7 +48947,7 @@ export const getCreateAiEmployeeUrl = () => {
 }
 
 /**
- * @summary Add an AI employee with no area access and no password
+ * @summary Add an AI employee with no area access and no password. The API code and access code are returned once.
  */
 export const createAiEmployee = async (createAiEmployeeBody: CreateAiEmployeeBody, options?: Parameters<typeof customFetch>[1]): Promise<AiEmployee> => {
 
@@ -48809,7 +49013,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateAiEmployeeMutationVariables = {data: BodyType<CreateAiEmployeeBody>}
 
     /**
- * @summary Add an AI employee with no area access and no password
+ * @summary Add an AI employee with no area access and no password. The API code and access code are returned once.
  */
 export const useCreateAiEmployee = <TError = ErrorType<unknown>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAiEmployee>>, TError,CreateAiEmployeeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}

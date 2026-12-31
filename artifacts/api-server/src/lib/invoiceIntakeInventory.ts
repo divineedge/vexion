@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { db } from "@workspace/db";
+import { inventorySearchTokens } from "./inventoryCatalog";
 
 export type InventoryCatalogRef = { name: string; sku: string };
 
@@ -13,6 +14,8 @@ export type InvoiceIntakeInventoryHit = {
   description: string | null;
   typeName: string | null;
   sizeName: string | null;
+  material: string | null;
+  scheduleRating: string | null;
   supplierName: string | null;
   vendorName: string | null;
   unitPrice?: number;
@@ -75,6 +78,8 @@ function presentHit(row: Record<string, unknown>, dollars: boolean): InvoiceInta
     description: row.description == null || row.description === "" ? null : String(row.description),
     typeName: row.typeName == null || row.typeName === "" ? null : String(row.typeName),
     sizeName: row.sizeName == null || row.sizeName === "" ? null : String(row.sizeName),
+    material: row.material == null || row.material === "" ? null : String(row.material),
+    scheduleRating: row.scheduleRating == null || row.scheduleRating === "" ? null : String(row.scheduleRating),
     supplierName: row.supplierName == null || row.supplierName === "" ? null : String(row.supplierName),
     vendorName: row.vendorName == null || row.vendorName === "" ? null : String(row.vendorName),
   };
@@ -85,7 +90,7 @@ function presentHit(row: Record<string, unknown>, dollars: boolean): InvoiceInta
 const hitSelect = sql`
   SELECT i.id, i.name, i.sku, i.quantity, i.unit, i.category, i.description,
     i.unit_price AS "unitPrice",
-    t.name AS "typeName", s.name AS "sizeName",
+    t.name AS "typeName", s.name AS "sizeName", i.material AS "material", i.schedule_rating AS "scheduleRating",
     sup.name AS "supplierName", v.name AS "vendorName"
   FROM inventory_items i
   LEFT JOIN inventory_part_types t ON t.id = i.type_id
@@ -102,19 +107,25 @@ function readPage(options: { page?: unknown; limit?: unknown }): { page: number;
 }
 
 function matchSql(query: string) {
-  if (!query) return sql`TRUE`;
-  const needle = likeNeedle(query);
-  return sql`(
-    i.name ILIKE ${needle} ESCAPE '\\'
-    OR i.sku ILIKE ${needle} ESCAPE '\\'
-    OR COALESCE(i.description, '') ILIKE ${needle} ESCAPE '\\'
-    OR COALESCE(i.category, '') ILIKE ${needle} ESCAPE '\\'
-    OR COALESCE(i.unit, '') ILIKE ${needle} ESCAPE '\\'
-    OR COALESCE(t.name, '') ILIKE ${needle} ESCAPE '\\'
-    OR COALESCE(s.name, '') ILIKE ${needle} ESCAPE '\\'
-    OR COALESCE(sup.name, '') ILIKE ${needle} ESCAPE '\\'
-    OR COALESCE(v.name, '') ILIKE ${needle} ESCAPE '\\'
-  )`;
+  const tokens = inventorySearchTokens(query);
+  if (tokens.length === 0) return sql`TRUE`;
+  const clauses = tokens.map((token) => {
+    const needle = likeNeedle(token);
+    return sql`(
+      i.name ILIKE ${needle} ESCAPE '\\'
+      OR i.sku ILIKE ${needle} ESCAPE '\\'
+      OR COALESCE(i.description, '') ILIKE ${needle} ESCAPE '\\'
+      OR COALESCE(i.category, '') ILIKE ${needle} ESCAPE '\\'
+      OR COALESCE(i.unit, '') ILIKE ${needle} ESCAPE '\\'
+      OR COALESCE(t.name, '') ILIKE ${needle} ESCAPE '\\'
+      OR COALESCE(s.name, '') ILIKE ${needle} ESCAPE '\\'
+      OR COALESCE(i.material, '') ILIKE ${needle} ESCAPE '\\'
+      OR COALESCE(i.schedule_rating, '') ILIKE ${needle} ESCAPE '\\'
+      OR COALESCE(sup.name, '') ILIKE ${needle} ESCAPE '\\'
+      OR COALESCE(v.name, '') ILIKE ${needle} ESCAPE '\\'
+    )`;
+  });
+  return sql.join(clauses, sql` AND `);
 }
 
 function rankSql(query: string) {

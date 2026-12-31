@@ -49,13 +49,16 @@ export interface CustomerUpdate {
   noCardAlertSilenced?: boolean;
   googleReviewLeft?: boolean;
   /** @nullable */
-  googleReviewLeftAt?: string | null;
+  googleReviewLeftAt?: Date | null;
   facebookReviewLeft?: boolean;
   /** @nullable */
-  facebookReviewLeftAt?: string | null;
+  facebookReviewLeftAt?: Date | null;
   /** @nullable */
-  lastReviewRequestSentAt?: string | null;
-  /** @nullable */
+  lastReviewRequestSentAt?: Date | null;
+  /**
+     * email, sms, or both
+     * @nullable
+     */
   lastReviewRequestChannel?: string | null;
   /**
      * Admin-only archive timestamp; set null to restore

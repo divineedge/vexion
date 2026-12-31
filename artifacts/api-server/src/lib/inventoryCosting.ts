@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
-import {blueprintsTable,db,inventoryItemsTable,inventoryCostLotsTable,inventoryLocationStockTable,inventoryLocationsTable,inventoryTransfersTable,jobsTable,tenantsTable} from '@workspace/db';
-import {and,eq,sql,desc,asc} from 'drizzle-orm';
+import {blueprintsTable,db,inventoryItemsTable,inventoryPartSizesTable,inventoryCostLotsTable,inventoryLocationStockTable,inventoryLocationsTable,inventoryTransfersTable,jobsTable,tenantsTable} from '@workspace/db';
+import {and,eq,sql,desc,asc,inArray} from 'drizzle-orm';
 import type {HrDb} from './hrAccess';
 import {installInventoryKitSchema} from './inventoryKitSchema';
 import {formatKitAmount,inventoryUseKeys,kitJobLine,onHandNeeded,planLinkedUse,roundKitQuantity,selectRecordedUse} from './inventoryKits';
@@ -14,6 +14,31 @@ type LocationUse={locationId:number|null;quantity:number};
 export type StockUsage={legacyQuantity:number;legacyUnitCost:number;allocations:Allocation[];locations:LocationUse[];total:number};
 export function publicParts(parts:unknown){return(Array.isArray(parts)?parts:[]).filter(part=>part&&typeof part==='object').map(({_stockUsage,_kitUsage,...part})=>part);}
 
+/** Fill size, material, and schedule on job parts and supplies that were saved before those fields were stored. */
+export async function withInventoryIdentity(tenantId:number,rows:unknown){
+ const list=(Array.isArray(rows)?rows:[]).filter(row=>row&&typeof row==='object') as Array<Record<string,unknown>>;
+ const ids=[...new Set(list.map(row=>Number(row.inventoryItemId)).filter(id=>Number.isInteger(id)&&id>0))];
+ if(!ids.length)return list;
+ const items=await db.select({
+  id:inventoryItemsTable.id,
+  material:inventoryItemsTable.material,
+  scheduleRating:inventoryItemsTable.scheduleRating,
+  sizeName:inventoryPartSizesTable.name,
+ }).from(inventoryItemsTable)
+  .leftJoin(inventoryPartSizesTable,eq(inventoryItemsTable.sizeId,inventoryPartSizesTable.id))
+  .where(and(eq(inventoryItemsTable.tenantId,tenantId),inArray(inventoryItemsTable.id,ids)));
+ const byId=new Map(items.map(item=>[item.id,item]));
+ return list.map(row=>{
+  const item=byId.get(Number(row.inventoryItemId));
+  return {
+   ...row,
+   sizeName:(typeof row.sizeName==='string'&&row.sizeName?row.sizeName:null)??item?.sizeName??null,
+   material:(typeof row.material==='string'&&row.material?row.material:null)??item?.material??null,
+   scheduleRating:(typeof row.scheduleRating==='string'&&row.scheduleRating?row.scheduleRating:null)??item?.scheduleRating??null,
+  };
+ });
+}
+
 export async function installInventoryCostSchema(){
  await db.execute(sql`CREATE TABLE IF NOT EXISTS inventory_cost_lots(
  id serial PRIMARY KEY,tenant_id integer NOT NULL REFERENCES tenants(id),inventory_item_id integer NOT NULL REFERENCES inventory_items(id),
@@ -21,6 +46,8 @@ export async function installInventoryCostSchema(){
  unit_cost double precision NOT NULL,source text NOT NULL,created_at timestamptz NOT NULL DEFAULT now())`);
  await db.execute(sql`CREATE INDEX IF NOT EXISTS inventory_cost_lots_available ON inventory_cost_lots(tenant_id,inventory_item_id,unit_cost DESC,id) WHERE remaining_quantity>0`);
  await db.execute(sql`ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS markup_pct real`);
+ await db.execute(sql`ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS material text`);
+ await db.execute(sql`ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS schedule_rating text`);
  await db.execute(sql`ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS stock_alerts boolean NOT NULL DEFAULT true`);
  await db.execute(sql`ALTER TABLE inventory_part_sizes ADD COLUMN IF NOT EXISTS volume_amount double precision`);
  await db.execute(sql`ALTER TABLE inventory_part_sizes ADD COLUMN IF NOT EXISTS volume_unit text`);
@@ -293,6 +320,11 @@ async function commitLinkedUse(tx:HrDb,input:CommitUse){
   const linePrice=linked?kitJobLine(quantity,combinedPrice):null;
   const charged=linePrice?linePrice.unitPrice:(old?.unitPrice??priced);
   const total=linePrice?linePrice.total:charged*quantity;
+  let sizeName:string|null=null;
+  if(item.sizeId){
+   const [size]=await tx.select({name:inventoryPartSizesTable.name}).from(inventoryPartSizesTable).where(and(eq(inventoryPartSizesTable.tenantId,tenantId),eq(inventoryPartSizesTable.id,item.sizeId))).limit(1);
+   sizeName=size?.name??null;
+  }
   const part={
    inventoryItemId:item.id,
    name:old?.name??item.name,
@@ -300,6 +332,9 @@ async function commitLinkedUse(tx:HrDb,input:CommitUse){
    unitPrice:charged,
    unit:item.pricePerFoot!=null?'ft':(typeof old?.unit==='string'&&old.unit?old.unit:item.unit),
    total,
+   sizeName:sizeName??old?.sizeName??null,
+   material:item.material??old?.material??null,
+   scheduleRating:item.scheduleRating??old?.scheduleRating??null,
    _stockUsage:parentUsage,
    ...(storedKit.length?{
     _kitUsage:storedKit,

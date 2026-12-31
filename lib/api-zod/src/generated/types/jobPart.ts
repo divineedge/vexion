@@ -16,6 +16,21 @@ export interface JobPart {
   unitPrice: number;
   /** Customer price for this line. A linked part uses one combined total, the sum of each component's sell price for the quantity used. */
   total: number;
+  /**
+     * Size of the inventory part when it was added to the job.
+     * @nullable
+     */
+  sizeName?: string | null;
+  /**
+     * Material of the inventory part when it was added to the job.
+     * @nullable
+     */
+  material?: string | null;
+  /**
+     * Schedule or rating of the inventory part when it was added to the job.
+     * @nullable
+     */
+  scheduleRating?: string | null;
   /** Other inventory items deducted with this line. Each is counted once, in its own unit. */
   kitComponents?: JobPartKitComponentsItem[];
 }

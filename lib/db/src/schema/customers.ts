@@ -80,6 +80,8 @@ export const customersTable = pgTable("customers", {
   paymentAuthorizationMethodId: text("payment_authorization_method_id"),
   /** When true, the "no card on file" alert is suppressed for this customer */
   noCardAlertSilenced: boolean("no_card_alert_silenced").notNull().default(false),
+  /** Admin waived the saved-card scheduling rule so this customer can be placed on the calendar. */
+  cardRequirementBypassed: boolean("card_requirement_bypassed").notNull().default(false),
   /** Last day of the month the saved card expires — stored so the scheduler can query without hitting Stripe */
   cardExpiresAt: date("card_expires_at"),
   /** When the card-expiry reminder was last sent; null = never sent */

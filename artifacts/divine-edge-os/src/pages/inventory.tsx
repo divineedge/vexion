@@ -47,8 +47,9 @@ import {
   Search, Plus, AlertTriangle, Package, DollarSign, Edit, Trash2,
   TrendingUp, ArrowRight, Eye, EyeOff, PlusCircle, MinusCircle,
   Warehouse, Truck, ArrowLeftRight, MapPin, Building2,
-  PackageSearch, Copy,
+  PackageSearch, Copy, Settings,
 } from 'lucide-react';
+import { InventoryGroupingCard } from '@/components/inventory/InventoryGroupingCard';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { useDebounce } from '@/hooks/use-debounce';
@@ -317,6 +318,7 @@ export default function InventoryPage() {
 
   const [draftCategories, setDraftCategories] = useState<string[]>([]);
   const [duplicateChoice, setDuplicateChoice] = useState<{ ids: number[]; shareStock: boolean } | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const { data: settings } = useGetTenantSettings({ query: { queryKey: getGetTenantSettingsQueryKey() } });
   const defaultMarkupPct = settings?.defaultMarkupPct ?? 20;
@@ -1098,6 +1100,18 @@ export default function InventoryPage() {
           {canManage && (
             <Button variant="outline" title="Add a kit with its own name and price, tied to parts" className="gap-2" data-testid="button-add-kit" onClick={() => setKitDraft('new')}>
               <Package className="w-4 h-4" /> Add Kit
+            </Button>
+          )}
+          {canManageOffice && (
+            <Button
+              variant="outline"
+              title="Inventory settings"
+              aria-label="Inventory settings"
+              className="gap-2"
+              data-testid="button-inventory-settings"
+              onClick={() => setSettingsOpen(true)}
+            >
+              <Settings className="w-4 h-4" /> Inventory settings
             </Button>
           )}
           {canManage && (
@@ -2644,6 +2658,16 @@ export default function InventoryPage() {
           </div>
         </DialogContent>
       </Dialog>
+
+      <Sheet open={settingsOpen} onOpenChange={setSettingsOpen}>
+        <SheetContent className="w-full sm:max-w-xl overflow-y-auto">
+          <SheetHeader className="pb-2">
+            <SheetTitle>Inventory settings</SheetTitle>
+            <SheetDescription>Organize inventory items by type, size, or material, and manage those labels.</SheetDescription>
+          </SheetHeader>
+          {canManageOffice && <InventoryGroupingCard />}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

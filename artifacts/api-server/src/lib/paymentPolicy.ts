@@ -114,7 +114,6 @@ export async function schedulingPaymentCheck(tx: Tx, input: typeof jobsTable.$in
   if (!customer) throw new SchedulingPaymentError("A customer is required before scheduling under this payment policy");
   await tx.select({ id: customersTable.id }).from(customersTable).where(eq(customersTable.id, customer.id)).for("update");
   const cardOnFile = !!customer.stripeDefaultPaymentMethodId;
-  const acknowledgedNoCard = !cardOnFile && customer.noCardAlertSilenced === true;
   const savedCardInvalid = !cardOnFile
     || customer.stripeDefaultPaymentMethodType === "us_bank_account"
     || !!(customer.cardExpiresAt && customer.cardExpiresAt < new Date().toISOString().slice(0, 10));
@@ -232,7 +231,7 @@ export async function ensureScheduledJobPayment(tx: Tx, job: typeof jobsTable.$i
   if (invoiceBalance(invoice) > 0) throw new SchedulingPaymentError("Prepayment changed during scheduling; no job was scheduled");
   return { ...job, invoiceId: invoice.id };
 }
-type GuardedJobInsertOptions = CapacityApproval & { acknowledgeNoCard?: boolean };
+type GuardedJobInsertOptions = CapacityApproval & { acknowledgeNoCard?: boolean; bypassCardRequirement?: boolean };
 
 /** Schedule Anyway is the no-card acknowledgment. A saved bank account or card is left unchanged. */
 export async function recordScheduleNoCardAcknowledgment(tx: Tx, tenantId: number, customerId: number) {
@@ -241,6 +240,18 @@ export async function recordScheduleNoCardAcknowledgment(tx: Tx, tenantId: numbe
     eq(customersTable.tenantId, tenantId),
     sql`coalesce(${customersTable.stripeDefaultPaymentMethodId}, '') = ''`,
   ));
+}
+
+/** Admin scheduling waiver. Pending and waitlist inserts do not record this. */
+export async function recordAdminCardRequirementBypass(tx: Tx, tenantId: number, customerId: number) {
+  await tx.update(customersTable).set({ cardRequirementBypassed: true }).where(and(
+    eq(customersTable.id, customerId),
+    eq(customersTable.tenantId, tenantId),
+  ));
+}
+
+export function isSchedulingStatus(status?: string | null) {
+  return !status || status === "scheduled" || status === "in_progress";
 }
 
 /** Every production job insertion goes through the same transactional scheduling/payment boundary. */
@@ -268,6 +279,10 @@ export function paymentGuardedJobInsert(handle: Tx | typeof db, options: Guarded
       // The schedule dialog posts this with the job. It is recorded before the card check, in the same transaction.
       if (options.acknowledgeNoCard === true && checked.customerId) {
         await recordScheduleNoCardAcknowledgment(tx, checked.tenantId, checked.customerId);
+      }
+      // Admin bypass applies only when this insert is actually scheduling the job.
+      if (options.bypassCardRequirement === true && checked.customerId && isSchedulingStatus(checked.status)) {
+        await recordAdminCardRequirementBypass(tx, checked.tenantId, checked.customerId);
       }
       const payment = await schedulingPaymentCheck(tx, checked);
       const [job] = await tx.insert(jobsTable).values({

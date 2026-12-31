@@ -773,7 +773,9 @@ function formatCustomer(
     paymentStanding: extras?.paymentStanding ?? null,
     lastReminderFailure: extras?.lastReminderFailure ?? null,
     hasPaymentMethod: !!c.stripeDefaultPaymentMethodId,
+    paymentMethodType: c.stripeDefaultPaymentMethodId ? (c.stripeDefaultPaymentMethodType ?? "card") : null,
     noCardAlertSilenced: c.noCardAlertSilenced ?? false,
+    cardRequirementBypassed: c.cardRequirementBypassed === true,
     cardExpiresAt: c.cardExpiresAt ?? null,
     googleReviewLeft: c.googleReviewLeft === true,
     googleReviewLeftAt: c.googleReviewLeftAt?.toISOString() ?? null,
@@ -1668,7 +1670,7 @@ router.post("/customers/:id/unhide", async (req, res): Promise<void> => {
 
 // ── SEND CARD-SETUP LINK VIA SMS ─────────────────────────────────────────────
 
-/** Text the customer a link to their portal profile so they can add a card. */
+/** Send the customer a portal link so they can save a card on their profile. */
 router.post("/customers/:id/send-card-link", async (req, res): Promise<void> => {
   const tenantId = getTenantId(req);
   const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
@@ -1680,26 +1682,48 @@ router.post("/customers/:id/send-card-link", async (req, res): Promise<void> => 
     db.select().from(tenantsTable).where(eq(tenantsTable.id, tenantId)),
   ]);
   if (!customer) { res.status(404).json({ error: "Not found" }); return; }
-  if (!customer.phone) { res.status(400).json({ error: "Customer has no phone number on file" }); return; }
+  if (!customer.phone && !customer.email) {
+    res.status(400).json({ error: "Customer has no phone number or email on file" });
+    return;
+  }
 
   const portalUrl = await tenantPortalHref(tenantId, "/portal/profile", req);
 
   const firstName = customer.name?.split(" ")[0] ?? "there";
   const businessName = tenant?.name ?? "your service provider";
   const message = `Hi ${firstName}! ${businessName} is requesting a payment method on file. You can securely add your card at: ${portalUrl}`;
+  const sent: string[] = [];
+  const errors: string[] = [];
 
-  const smsConfig: SmsProviderConfig = {
-    platform: (tenant?.phonePlatform as SmsProviderConfig["platform"]) ?? null,
-    config: (tenant?.phonePlatformConfig as Record<string, string>) ?? {},
-    fromNumber: tenant?.mainPhoneNumber ?? null,
-  };
+  if (customer.phone && !customer.smsOptOut) {
+    const smsConfig: SmsProviderConfig = {
+      platform: (tenant?.phonePlatform as SmsProviderConfig["platform"]) ?? null,
+      config: (tenant?.phonePlatformConfig as Record<string, string>) ?? {},
+      fromNumber: tenant?.mainPhoneNumber ?? null,
+    };
+    const result = await sendSms(smsConfig, customer.phone, message,{tenantId});
+    if (result.success) sent.push("sms");
+    else errors.push(result.error ?? "Failed to send SMS");
+  }
 
-  const result = await sendSms(smsConfig, customer.phone, message,{tenantId});
-  if (!result.success) {
-    res.status(500).json({ error: result.error ?? "Failed to send SMS" });
+  if (customer.email && !customer.emailOptOut) {
+    const emailConfig: EmailProviderConfig = {
+      provider: (tenant?.emailProvider as EmailProviderConfig["provider"]) ?? null,
+      config: (tenant?.emailProviderConfig as Record<string, string>) ?? {},
+      fromAddress: tenant?.businessEmail ?? (tenant?.emailProviderConfig as Record<string, string>)?.["fromAddress"] ?? null,
+    };
+    const html = `<p>Hi ${firstName},</p><p>${businessName} is requesting a payment method on file. You can securely add your card from your customer profile.</p><p><a href="${portalUrl}" style="display:inline-block;padding:10px 20px;background:#1d4ed8;color:#fff;border-radius:6px;text-decoration:none">Save my card →</a></p>`;
+    const { sendTrackedCustomerEmail } = await import("../lib/customerViewTracking");
+    const result = await sendTrackedCustomerEmail(emailConfig, customer.email, "Please save a card on file", message, html, { tenantId, customerId: id, messageType: "card_setup" });
+    if (result.success) sent.push("email");
+    else errors.push(result.error ?? "Failed to send email");
+  }
+
+  if (!sent.length) {
+    res.status(500).json({ error: errors[0] ?? "Failed to send the payment link", url: portalUrl });
     return;
   }
-  res.json({ success: true });
+  res.json({ success: true, url: portalUrl, sent });
 });
 
 // Return the Stripe publishable key so the frontend can mount Elements

@@ -6,7 +6,7 @@ import { formsGuardedJobUpdate } from "./jobForms";
 
 type Tx=Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Job=typeof jobsTable.$inferInsert & {id?:number};
-export interface CapacityApproval {actorId?:number;reason?:string;autoPlace?:boolean;preview?:boolean;virtualJobs?:Job[]}
+export interface CapacityApproval {actorId?:number;reason?:string;autoPlace?:boolean;preview?:boolean;virtualJobs?:Job[];bypassCardRequirement?:boolean}
 export class CrewCapacityError extends Error {
   status=409;
   constructor(message:string){super(message);this.name="CrewCapacityError";}
@@ -128,7 +128,10 @@ export async function capacityCheckedJobUpdate(where:SQL,updates:Partial<typeof 
       const wasConfirmed=["scheduled","in_progress"].includes(row.status);
       const willConfirm=["scheduled","in_progress"].includes(checked.status??row.status);
       if(!wasConfirmed&&willConfirm){
-        const {schedulingPaymentCheck}=await import("./paymentPolicy");
+        const {schedulingPaymentCheck,recordAdminCardRequirementBypass}=await import("./paymentPolicy");
+        if(approval.bypassCardRequirement===true&&checked.customerId){
+          await recordAdminCardRequirementBypass(tx,checked.tenantId,checked.customerId);
+        }
         await schedulingPaymentCheck(tx,{...checked,status:checked.status??"scheduled"});
       }
       const [saved]=await formsGuardedJobUpdate(tx).set({...updates,

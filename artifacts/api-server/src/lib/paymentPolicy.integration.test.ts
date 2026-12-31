@@ -14,6 +14,7 @@ describe("payment requirements", () => {
   let client:Awaited<ReturnType<typeof connect>>,savepoint=0;
   beforeAll(async()=>{
     await pool.query(`ALTER TABLE customers ADD COLUMN IF NOT EXISTS require_prepayment boolean NOT NULL DEFAULT false`);
+    await pool.query(`ALTER TABLE customers ADD COLUMN IF NOT EXISTS card_requirement_bypassed boolean NOT NULL DEFAULT false`);
     client=await pool.connect();await client.query("BEGIN");
     const raw=drizzle(client);
     fixture.connection=new Proxy(raw,{get(target,key){
@@ -89,39 +90,47 @@ describe("payment requirements", () => {
     await db.update(customersTable).set({ stripeDefaultPaymentMethodId:"pm_expired", stripeDefaultPaymentMethodType:"card", cardExpiresAt:"2000-01-01" }).where(eq(customersTable.id, customer.id));
     await expect(paymentGuardedJobInsert(db).values(input)).rejects.toThrow("saved credit card");
     await db.update(customersTable).set({ stripeDefaultPaymentMethodId:null, stripeDefaultPaymentMethodType:"card", cardExpiresAt:null, noCardAlertSilenced:true }).where(eq(customersTable.id, customer.id));
-    const [job] = await paymentGuardedJobInsert(db).values({ ...input, title:"Acknowledged no card" }).returning();
-    expect(job.status).toBe("scheduled");
-    expect(job.customerId).toBe(customer.id);
+    await expect(paymentGuardedJobInsert(db).values({ ...input, title:"Acknowledged no card" })).rejects.toThrow("saved credit card");
     await db.execute(sql`UPDATE customers SET payment_policy='{"requirePrepay":true,"requireCard":true}'::jsonb WHERE id=${customer.id}`);
-    const [prepaid] = await paymentGuardedJobInsert(db).values({ ...input, title:"Acknowledged and unpaid" }).returning();
-    expect(prepaid.status).toBe("scheduled");
-    expect(prepaid.invoiceId).toBeNull();
-    expect(await db.select().from(jobsTable).where(eq(jobsTable.tenantId, tenant.id))).toHaveLength(2);
+    await expect(paymentGuardedJobInsert(db).values({ ...input, title:"Acknowledged and unpaid" })).rejects.toThrow("saved credit card");
+    expect(await db.select().from(jobsTable).where(eq(jobsTable.tenantId, tenant.id))).toHaveLength(0);
   });
-  it("saves the schedule dialog acknowledgment on the job insert and still blocks a bank account or expired card", async () => {
-    const [tenant] = await db.insert(tenantsTable).values({ name:"QA schedule dialog ack", taxRate:0 }).returning();
-    const [customer] = await db.insert(customersTable).values({ tenantId:tenant.id, name:"Dialog ack", email:"", phone:"" }).returning();
+  it("lets an admin card bypass schedule without a saved card and still does not treat acknowledgment as that waiver", async () => {
+    const [tenant] = await db.insert(tenantsTable).values({ name:"QA admin card bypass", taxRate:0 }).returning();
+    const [customer] = await db.insert(customersTable).values({ tenantId:tenant.id, name:"Bypass QA", email:"", phone:"" }).returning();
     await db.execute(sql`UPDATE customers SET payment_policy='{"requireCard":true}'::jsonb WHERE id=${customer.id}`);
     const input = { tenantId:tenant.id, customerId:customer.id, title:"Schedule Anyway", scheduledAt:new Date(), totalAmount:40, status:"scheduled" as const };
     await expect(paymentGuardedJobInsert(db).values(input)).rejects.toThrow("saved credit card");
-    const [job] = await paymentGuardedJobInsert(db, { acknowledgeNoCard: true }).values(input).returning();
+    await expect(paymentGuardedJobInsert(db, { acknowledgeNoCard: true }).values(input)).rejects.toThrow("saved credit card");
+    const [acked] = await db.select({ silenced: customersTable.noCardAlertSilenced, bypassed: customersTable.cardRequirementBypassed }).from(customersTable).where(eq(customersTable.id, customer.id));
+    expect(acked.silenced).toBe(false);
+    expect(acked.bypassed).toBe(false);
+    const [job] = await paymentGuardedJobInsert(db, { bypassCardRequirement: true }).values({ ...input, title: "Admin bypass" }).returning();
     expect(job.status).toBe("scheduled");
-    const [saved] = await db.select({ silenced: customersTable.noCardAlertSilenced, method: customersTable.stripeDefaultPaymentMethodId }).from(customersTable).where(eq(customersTable.id, customer.id));
-    expect(saved.silenced).toBe(true);
+    const [saved] = await db.select({ bypassed: customersTable.cardRequirementBypassed, method: customersTable.stripeDefaultPaymentMethodId }).from(customersTable).where(eq(customersTable.id, customer.id));
+    expect(saved.bypassed).toBe(true);
     expect(saved.method).toBeNull();
-    await db.update(customersTable).set({ noCardAlertSilenced: false, stripeDefaultPaymentMethodId: "pm_bank_dialog", stripeDefaultPaymentMethodType: "us_bank_account" }).where(eq(customersTable.id, customer.id));
+    await db.update(customersTable).set({ cardRequirementBypassed: false, stripeDefaultPaymentMethodId: "pm_bank_dialog", stripeDefaultPaymentMethodType: "us_bank_account" }).where(eq(customersTable.id, customer.id));
     await expect(paymentGuardedJobInsert(db, { acknowledgeNoCard: true }).values({ ...input, title: "Bank still blocked" })).rejects.toThrow("saved credit card");
-    const [bank] = await db.select({ silenced: customersTable.noCardAlertSilenced }).from(customersTable).where(eq(customersTable.id, customer.id));
-    expect(bank.silenced).toBe(false);
-    await db.update(customersTable).set({ stripeDefaultPaymentMethodId: "pm_expired_dialog", stripeDefaultPaymentMethodType: "card", cardExpiresAt: "2000-01-01", noCardAlertSilenced: false }).where(eq(customersTable.id, customer.id));
-    await expect(paymentGuardedJobInsert(db, { acknowledgeNoCard: true }).values({ ...input, title: "Expired still blocked" })).rejects.toThrow("saved credit card");
-    await db.execute(sql`UPDATE customers SET payment_policy='{"requirePrepay":true,"requireCard":true}'::jsonb, stripe_default_payment_method_id=NULL, stripe_default_payment_method_type='card', card_expires_at=NULL, no_card_alert_silenced=false WHERE id=${customer.id}`);
-    const [scheduled] = await paymentGuardedJobInsert(db, { acknowledgeNoCard: true }).values({ ...input, title: "Prepay does not block" }).returning();
+    const [bankJob] = await paymentGuardedJobInsert(db, { bypassCardRequirement: true }).values({ ...input, title: "Bank bypassed" }).returning();
+    expect(bankJob.status).toBe("scheduled");
+    await db.update(customersTable).set({ cardRequirementBypassed: false, stripeDefaultPaymentMethodId: "pm_expired_dialog", stripeDefaultPaymentMethodType: "card", cardExpiresAt: "2000-01-01" }).where(eq(customersTable.id, customer.id));
+    await expect(paymentGuardedJobInsert(db, { bypassCardRequirement: false }).values({ ...input, title: "Expired still blocked" })).rejects.toThrow("saved credit card");
+    const [expiredJob] = await paymentGuardedJobInsert(db, { bypassCardRequirement: true }).values({ ...input, title: "Expired bypassed" }).returning();
+    expect(expiredJob.status).toBe("scheduled");
+    await db.execute(sql`UPDATE customers SET payment_policy='{"requirePrepay":true,"requireCard":true}'::jsonb, stripe_default_payment_method_id=NULL, stripe_default_payment_method_type='card', card_expires_at=NULL, card_requirement_bypassed=false WHERE id=${customer.id}`);
+    const [scheduled] = await paymentGuardedJobInsert(db, { bypassCardRequirement: true }).values({ ...input, title: "Prepay does not block" }).returning();
     expect(scheduled.status).toBe("scheduled");
     expect(scheduled.totalAmount).toBe(40);
-    const [savedAck] = await db.select({ silenced: customersTable.noCardAlertSilenced }).from(customersTable).where(eq(customersTable.id, customer.id));
-    expect(savedAck.silenced).toBe(true);
-    expect(await db.select().from(jobsTable).where(eq(jobsTable.tenantId, tenant.id))).toHaveLength(2);
+    await db.update(customersTable).set({ cardRequirementBypassed: false }).where(eq(customersTable.id, customer.id));
+    try {
+      await paymentGuardedJobInsert(db, { bypassCardRequirement: true }).values({ ...input, title: "Pending stays pending", status: "pending" }).returning();
+    } catch (error) {
+      expect(String(error)).toMatch(/saved credit card/);
+    }
+    const [afterPending] = await db.select({ bypassed: customersTable.cardRequirementBypassed }).from(customersTable).where(eq(customersTable.id, customer.id));
+    expect(afterPending.bypassed).toBe(false);
+    expect((await db.select().from(jobsTable).where(eq(jobsTable.tenantId, tenant.id))).length).toBeGreaterThanOrEqual(4);
   });
   it("holds or blocks only jobs at or above the company threshold", async () => {
     const [tenant] = await db.insert(tenantsTable).values({ name:"QA schedule threshold", taxRate:0 }).returning();

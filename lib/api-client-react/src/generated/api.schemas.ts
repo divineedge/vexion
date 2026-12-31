@@ -3883,6 +3883,8 @@ export interface JobInput {
   capacityOverrideReason?: string;
   /** Schedule dialog acknowledgment that no card is on file. Records customers.no_card_alert_silenced when the customer has no saved payment method. Does not waive a bank account, an expired card, or deposit rules. */
   acknowledgeNoCard?: boolean;
+  /** Admin-only scheduling waiver of the saved credit card requirement. Records customers.card_requirement_bypassed. Ignored for pending and waitlist inserts. Does not waive deposit or prepayment rules. */
+  bypassCardRequirement?: boolean;
   title: string;
   description?: string;
   status?: JobInputStatus;
@@ -3987,6 +3989,8 @@ export const JobUpdateEditScope = {
 
 export interface JobUpdate {
   capacityOverrideReason?: string;
+  /** Admin-only scheduling waiver of the saved credit card requirement when putting a job on the calendar. */
+  bypassCardRequirement?: boolean;
   chargeRescheduleFee?: boolean;
   /** @minimum 0 */
   rescheduleFeeAmount?: number;

@@ -20069,6 +20069,16 @@ export const GetJobEconomicsReportResponse = zod.object({
   "matrixLabel": zod.string(),
   "measurement": zod.number().nullable(),
   "measurementUnit": zod.union([zod.literal('sqft'),zod.literal('linear_ft'),zod.literal(null)]).nullable(),
+  "measurementComponents": zod.array(zod.object({
+    "label": zod.string(),
+    "zoneTypeId": zod.string().nullable(),
+    "areaSqft": zod.number(),
+    "lengthFt": zod.number(),
+    "quantity": zod.number(),
+    "unit": zod.string(),
+    "amount": zod.number(),
+    "includePerimeter": zod.boolean()
+  })).optional(),
   "measurementSource": zod.enum(['snapshot', 'current_property', 'missing', 'not_applicable']),
   "revenue": zod.number(),
   "budgetRevenue": zod.number().nullable(),

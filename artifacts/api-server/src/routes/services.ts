@@ -6,7 +6,7 @@ import { isAdminRole } from "../lib/roles";
 import { normalizeFieldRequirements } from "../lib/serviceFieldRequirements";
 import { isMissingColumnError } from "../lib/settingsFallback";
 import { syncServiceMatrix } from "../lib/matrixPricingStore";
-import { readPricingTiers, type PriceRounding, type PricingTier } from "../lib/pricingMatrix";
+import { storedLinkedZoneTypeIds, storedPricingMatrix as normalizePricingMatrix, type PriceRounding } from "../lib/pricingMatrix";
 
 const PRICE_ROUNDING = new Set<PriceRounding>(["none", "nearest_1", "nearest_5", "nearest_10"]);
 
@@ -16,19 +16,8 @@ function moneyField(value: unknown, fallback = 0): number {
   return Number.isFinite(amount) ? amount : fallback;
 }
 
-function storedPricingMatrix(pricingMode: string, pricingMatrix: unknown, priceRounding: unknown): PricingTier[] | null {
-  if (pricingMode !== "matrix") return null;
-  const tiers = readPricingTiers(pricingMatrix);
-  if (tiers.length === 0) return null;
-  const rounding = PRICE_ROUNDING.has(priceRounding as PriceRounding)
-    ? priceRounding as PriceRounding
-    : tiers.find(tier => tier.priceRounding && PRICE_ROUNDING.has(tier.priceRounding))?.priceRounding ?? "none";
-  return tiers.map((tier, index) => ({
-    ...tier,
-    maxSqft: index === tiers.length - 1 ? null : (typeof tier.maxSqft === "number" && Number.isFinite(tier.maxSqft) ? tier.maxSqft : null),
-    priceRounding: rounding,
-    calculationMode: tier.calculationMode === "per_unit_above_base" ? "per_unit_above_base" : tier.calculationMode === "flat" ? "flat" : tier.calculationMode,
-  }));
+function storedPricingMatrix(pricingMode: string, pricingMatrix: unknown, priceRounding: unknown, linkedZoneTypeId?: string | null) {
+  return normalizePricingMatrix(pricingMode, pricingMatrix, PRICE_ROUNDING.has(priceRounding as PriceRounding) ? priceRounding : priceRounding, linkedZoneTypeId);
 }
 
 async function requireOfficeRole(req: import("express").Request, res: import("express").Response, tenantId: number): Promise<boolean> {
@@ -93,7 +82,7 @@ router.post("/services", async (req, res): Promise<void> => {
   if (!await requireOfficeRole(req, res, tenantId)) return;
 
   const { name, description, category, basePrice, estimatedDuration, p4pPercentage, isActive,
-           pricingMode, pricingMatrix, priceRounding, linkedZoneTypeId, offSeasonStart, offSeasonEnd, fieldRequirements } = req.body;
+           pricingMode, pricingMatrix, priceRounding, linkedZoneTypeId, linkedZoneTypeIds, offSeasonStart, offSeasonEnd, fieldRequirements } = req.body;
   if (!name) { res.status(400).json({ error: "name is required" }); return; }
 
   // Treat empty-string or non-numeric p4pPercentage as null (inherit global rate)
@@ -151,8 +140,9 @@ router.post("/services", async (req, res): Promise<void> => {
       p4pPercentage: parsedP4p,
       isActive: isActive !== false,
       pricingMode: resolvedMode,
-      pricingMatrix: storedPricingMatrix(resolvedMode, pricingMatrix, priceRounding),
-      linkedZoneTypeId: linkedZoneTypeId || null,
+      pricingMatrix: storedPricingMatrix(resolvedMode, pricingMatrix, priceRounding, linkedZoneTypeId || null),
+      linkedZoneTypeId: (storedLinkedZoneTypeIds(linkedZoneTypeId, linkedZoneTypeIds, pricingMatrix)[0] ?? linkedZoneTypeId) || null,
+      linkedZoneTypeIds: storedLinkedZoneTypeIds(linkedZoneTypeId, linkedZoneTypeIds, pricingMatrix),
       offSeasonStart: parsedStart,
       offSeasonEnd: parsedEnd,
       fieldRequirements: normalizeFieldRequirements(fieldRequirements),
@@ -185,7 +175,7 @@ router.patch("/services/:id", async (req, res): Promise<void> => {
 
   const id = parseInt(req.params.id, 10);
   const { name, description, category, basePrice, estimatedDuration, p4pPercentage, isActive,
-           pricingMode, pricingMatrix, priceRounding, linkedZoneTypeId, offSeasonStart, offSeasonEnd, fieldRequirements } = req.body;
+           pricingMode, pricingMatrix, priceRounding, linkedZoneTypeId, linkedZoneTypeIds, offSeasonStart, offSeasonEnd, fieldRequirements } = req.body;
 
   const updates: Partial<typeof servicesTable.$inferInsert> = {};
   if (name !== undefined) updates.name = name;
@@ -206,9 +196,9 @@ router.patch("/services/:id", async (req, res): Promise<void> => {
       ? pricingMode
       : "flat";
     updates.pricingMode = resolvedMode;
-    updates.pricingMatrix = storedPricingMatrix(resolvedMode, pricingMatrix, priceRounding);
+    updates.pricingMatrix = storedPricingMatrix(resolvedMode, pricingMatrix, priceRounding, linkedZoneTypeId || null);
   } else if (pricingMatrix !== undefined) {
-    updates.pricingMatrix = storedPricingMatrix("matrix", pricingMatrix, priceRounding);
+    updates.pricingMatrix = storedPricingMatrix("matrix", pricingMatrix, priceRounding, linkedZoneTypeId || null);
   }
   if (req.body.hourlyRate !== undefined) {
     const rate = req.body.hourlyRate === "" || req.body.hourlyRate == null ? null : parseFloat(req.body.hourlyRate);
@@ -223,7 +213,11 @@ router.patch("/services/:id", async (req, res): Promise<void> => {
     res.status(400).json({ error: "Enter an hourly rate greater than zero" });
     return;
   }
-  if (linkedZoneTypeId !== undefined) updates.linkedZoneTypeId = linkedZoneTypeId || null;
+  if (linkedZoneTypeId !== undefined || linkedZoneTypeIds !== undefined || pricingMatrix !== undefined) {
+    const ids = storedLinkedZoneTypeIds(linkedZoneTypeId, linkedZoneTypeIds, pricingMatrix ?? updates.pricingMatrix);
+    updates.linkedZoneTypeIds = ids;
+    updates.linkedZoneTypeId = ids[0] ?? (linkedZoneTypeId || null);
+  }
   if (fieldRequirements !== undefined) updates.fieldRequirements = normalizeFieldRequirements(fieldRequirements);
 
   // Off-season: validate and update together

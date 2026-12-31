@@ -17,7 +17,7 @@ import {
 } from "../lib/planSchedulingEngine";
 import { enqueueInvoiceEmail } from "../lib/billingScheduler";
 import { logger } from "../lib/logger";
-import { resolveServicePrice, type PricingTier } from "../lib/pricingMatrix";
+import { catalogPriceForProperty, propertyServiceMeasurements, resolveServicePrice, usesMatrixSections, type MeasuredService, type PricingTier } from "../lib/pricingMatrix";
 import { generateRangeVisits, validateVisitRange, VisitRangeError, type VisitRange } from "../lib/planVisitRange";
 import { normalizePlanSchedule, sequenceServices, PlanScheduleError, type PlanScheduleRule } from "../lib/planFrequency";
 import { isInOffSeason } from "../lib/offSeasonUtils";
@@ -456,6 +456,7 @@ router.post("/plan-templates/resolve-price", async (req, res): Promise<void> => 
       pricingMatrix: servicesTable.pricingMatrix,
       linearRate: servicesTable.linearRate,
       linkedZoneTypeId: servicesTable.linkedZoneTypeId,
+      linkedZoneTypeIds: servicesTable.linkedZoneTypeIds,
     }).from(servicesTable)
       .where(and(inArray(servicesTable.id, serviceIds), eq(servicesTable.tenantId, tenantId)));
 
@@ -467,15 +468,25 @@ router.post("/plan-templates/resolve-price", async (req, res): Promise<void> => 
     const zoneMeasurementMap = buildZoneMeasurementMap(polygons, zoneTypes);
     const totalAreaSqft = property.serviceableAreaSqft ?? 0;
     const totalLengthFt = [...zoneMeasurementMap.values()].reduce((sum, measurement) => sum + measurement.lengthFt, 0);
+    const measuredProperty = {
+      measurementPolygons: polygons,
+      serviceableAreaSqft: property.serviceableAreaSqft,
+      perimeterLinearFeet: property.perimeterLinearFeet,
+      zoneTypes,
+    };
 
     const breakdown: Array<{ serviceId: number; serviceName: string; areaSqft: number; lengthFt: number; price: number }> = [];
     let total = 0;
 
     for (const svc of svcRows) {
-      const measurements = svc.linkedZoneTypeId
-        ? (zoneMeasurementMap.get(svc.linkedZoneTypeId) ?? { areaSqft: totalAreaSqft, lengthFt: 0, mode: "area" as const })
-        : { areaSqft: totalAreaSqft, lengthFt: totalLengthFt, mode: svc.pricingMode === "per_linear_ft" ? "linear" as const : "area" as const };
-      const price = resolveServiceMatrixPrice(svc.pricingMode, svc.basePrice, svc.pricingMatrix, measurements, svc.linearRate ?? 0);
+      const measurements = usesMatrixSections(svc.pricingMatrix)
+        ? { ...propertyServiceMeasurements(measuredProperty, svc as MeasuredService), mode: "area" as const }
+        : svc.linkedZoneTypeId
+          ? (zoneMeasurementMap.get(svc.linkedZoneTypeId) ?? { areaSqft: totalAreaSqft, lengthFt: 0, mode: "area" as const })
+          : { areaSqft: totalAreaSqft, lengthFt: totalLengthFt, mode: svc.pricingMode === "per_linear_ft" ? "linear" as const : "area" as const };
+      const price = usesMatrixSections(svc.pricingMatrix)
+        ? catalogPriceForProperty(svc as MeasuredService, measuredProperty)
+        : resolveServiceMatrixPrice(svc.pricingMode, svc.basePrice, svc.pricingMatrix, measurements, svc.linearRate ?? 0);
       total += price;
       breakdown.push({
         serviceId: svc.id,
@@ -1079,6 +1090,7 @@ export async function resolvePlanCurrentPrice(
       pricingMatrix: servicesTable.pricingMatrix,
       linearRate: servicesTable.linearRate,
       linkedZoneTypeId: servicesTable.linkedZoneTypeId,
+      linkedZoneTypeIds: servicesTable.linkedZoneTypeIds,
     }).from(servicesTable)
       .where(and(inArray(servicesTable.id, serviceIds), eq(servicesTable.tenantId, tenantId)));
 
@@ -1090,9 +1102,19 @@ export async function resolvePlanCurrentPrice(
     const zoneMeasurementMap = buildZoneMeasurementMap(polygons, zoneTypes);
     const totalAreaSqft = property.serviceableAreaSqft ?? 0;
     const totalLengthFt = [...zoneMeasurementMap.values()].reduce((sum, measurement) => sum + measurement.lengthFt, 0);
+    const measuredProperty = {
+      measurementPolygons: polygons,
+      serviceableAreaSqft: property.serviceableAreaSqft,
+      perimeterLinearFeet: property.perimeterLinearFeet,
+      zoneTypes,
+    };
 
     let total = 0;
     for (const svc of svcRows) {
+      if (usesMatrixSections(svc.pricingMatrix)) {
+        total += catalogPriceForProperty(svc as MeasuredService, measuredProperty);
+        continue;
+      }
       const measurements = svc.linkedZoneTypeId
         ? (zoneMeasurementMap.get(svc.linkedZoneTypeId) ?? { areaSqft: totalAreaSqft, lengthFt: 0, mode: "area" as const })
         : { areaSqft: totalAreaSqft, lengthFt: totalLengthFt, mode: svc.pricingMode === "per_linear_ft" ? "linear" as const : "area" as const };

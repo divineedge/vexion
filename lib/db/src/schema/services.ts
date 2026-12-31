@@ -40,6 +40,11 @@ export const servicesTable = pgTable("services", {
    * When set, the resolver uses the area or linear length of this zone type from the property's measurements.
    */
   linkedZoneTypeId: text("linked_zone_type_id"),
+  /**
+   * Additional zone type ids this service prices. The first id is also stored in
+   * linkedZoneTypeId so existing single-zone services keep working.
+   */
+  linkedZoneTypeIds: jsonb("linked_zone_type_ids").$type<string[]>(),
   /** Off-season window start as "MM-DD" (e.g. "11-15"). Null = no off-season. */
   offSeasonStart: text("off_season_start"),
   /** Off-season window end as "MM-DD" (e.g. "03-14"). Null = no off-season. */

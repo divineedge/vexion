@@ -27,10 +27,18 @@ export function chooseJobPrice(input: {
   eachTimePrice: number | null | undefined;
   weeklyRate: number | null | undefined;
   monthlyRate: number | null | undefined;
+  pricingMode?: string | null;
 }): number | null {
   if (input.callerTotal != null) return input.callerTotal;
-  if (input.frequency === "weekly") return roundJobMoney(Number(input.weeklyRate ?? 0));
-  if (input.frequency === "monthly") return roundJobMoney(Number(input.monthlyRate ?? 0));
+  if (input.frequency === "weekly" || input.frequency === "monthly") {
+    const rate = Number((input.frequency === "weekly" ? input.weeklyRate : input.monthlyRate) ?? 0);
+    if (rate > 0) return roundJobMoney(rate);
+    // Matrix services store the visit price on the matrix, not a separate weekly rate.
+    if (input.pricingMode === "matrix" && input.eachTimePrice != null && Number.isFinite(input.eachTimePrice)) {
+      return roundJobMoney(input.eachTimePrice);
+    }
+    return roundJobMoney(rate);
+  }
   if (input.eachTimePrice == null || !Number.isFinite(input.eachTimePrice)) return null;
   return roundJobMoney(input.eachTimePrice);
 }

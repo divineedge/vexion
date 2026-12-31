@@ -60,6 +60,11 @@ export function JobEconomicsDetail({ job, onClose }: { job: JobEconomicsJob | nu
               {j.estimateId != null && <Link href={`/estimates?estimateId=${j.estimateId}`} className="inline-flex items-center gap-1 text-primary hover:underline" data-testid="link-detail-estimate"><ExternalLink className="w-3 h-3" />Linked estimate #{j.estimateId}</Link>}
               <span className="text-muted-foreground">Baseline: {j.baselineSource}</span>
               <span className="text-muted-foreground">Measurement: {j.measurement != null ? `${fmtNum(j.measurement, 0)} ${j.measurementUnit === 'linear_ft' ? 'lin ft' : 'sq ft'}` : 'none'} ({j.measurementSource === 'current_property' ? 'Current property / matrix; historical size not saved' : j.measurementSource})</span>
+              {Array.isArray((j as { measurementComponents?: Array<{ label: string; areaSqft: number; lengthFt: number; amount: number; unit: string }> }).measurementComponents) && ((j as { measurementComponents?: Array<{ label: string; areaSqft: number; lengthFt: number; amount: number }> }).measurementComponents ?? []).length > 0 && (
+                <span className="text-muted-foreground">
+                  Pieces: {((j as { measurementComponents: Array<{ label: string; areaSqft: number; lengthFt: number; amount: number }> }).measurementComponents).map(piece => `${piece.label}: ${piece.areaSqft > 0 ? `${fmtNum(piece.areaSqft, 0)} sq ft` : ''}${piece.areaSqft > 0 && piece.lengthFt > 0 ? ' + ' : ''}${piece.lengthFt > 0 ? `${fmtNum(piece.lengthFt, 0)} lin ft` : ''} (${fmtMoney(piece.amount)})`).join(' · ')}
+                </span>
+              )}
             </div>
             {j.issues.length > 0 && <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 space-y-0.5" data-testid="text-detail-issues">{j.issues.map(i => <p key={i} className="flex gap-1"><AlertTriangle className="w-3 h-3 mt-0.5 shrink-0" />{i}</p>)}</div>}
 

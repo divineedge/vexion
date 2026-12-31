@@ -16,11 +16,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from 'sonner';
 import { Search, Plus, Briefcase, DollarSign, Clock, Edit, Trash2, TrendingUp, Grid3X3, X, Snowflake, Ruler } from 'lucide-react';
 import { useDebounce } from '@/hooks/use-debounce';
-import type { PriceRounding, PricingTier, TierCalculationMode } from '@/lib/pricingMatrix';
+import { readPriceRounding, readPricingSections, readPricingTiers, type MatrixSection, type PriceRounding, type PricingBasis, type PricingTier, type TierCalculationMode } from '@/lib/pricingMatrix';
+import { Checkbox } from '@/components/ui/checkbox';
 import { PaymentPolicyCard } from '@/components/billing/PaymentPolicyCard';
 
 const mkKey = () => Math.random().toString(36).slice(2, 10);
 type TierWithKey = PricingTier & { _key: string };
+type SectionWithKey = Omit<MatrixSection, 'tiers'> & { _key: string; tiers: TierWithKey[]; unitRateStr: string; perimeterRateStr: string };
 
 interface ZoneType {
   id: string;
@@ -42,8 +44,9 @@ interface Service {
   p4pPercentage: number | null;
   isActive: boolean;
   pricingMode: string;
-  pricingMatrix: PricingTier[] | null;
+  pricingMatrix: PricingTier[] | { priceRounding?: PriceRounding; sections?: MatrixSection[] } | null;
   linkedZoneTypeId: string | null;
+  linkedZoneTypeIds?: string[] | null;
   linearRate?: number | null;
   hourlyRate?: number | null;
   minimumBillableMinutes?: number | null;
@@ -71,7 +74,9 @@ type ServiceForm = {
   matrixBasis: 'area' | 'linear' | 'both';
   matrixRounding: PriceRounding;
   pricingMatrix: TierWithKey[];
+  matrixSections: SectionWithKey[];
   linkedZoneTypeId: string;
+  linkedZoneTypeIds: string[];
   offSeasonEnabled: boolean;
   offSeasonStartMonth: string;
   offSeasonStartDay: string;
@@ -99,7 +104,9 @@ const EMPTY_FORM: ServiceForm = {
   matrixBasis: 'area',
   matrixRounding: 'none',
   pricingMatrix: [],
+  matrixSections: [],
   linkedZoneTypeId: '',
+  linkedZoneTypeIds: [],
   offSeasonEnabled: false,
   offSeasonStartMonth: '11',
   offSeasonStartDay: '15',
@@ -111,6 +118,25 @@ const EMPTY_FORM: ServiceForm = {
 };
 
 const EMPTY_TIER: TierWithKey = { minSqft: 0, maxSqft: null, price: 0, calculationMode: 'flat', _key: mkKey() };
+
+function sectionFromStored(section: MatrixSection, zoneTypeId = ''): SectionWithKey {
+  return {
+    _key: mkKey(),
+    zoneTypeId: section.zoneTypeId || zoneTypeId || '',
+    label: section.label ?? '',
+    basis: section.basis ?? 'area',
+    includePerimeter: section.includePerimeter === true,
+    unitRate: section.unitRate,
+    perimeterRate: section.perimeterRate,
+    unitRateStr: section.unitRate != null ? String(section.unitRate) : '',
+    perimeterRateStr: section.perimeterRate != null ? String(section.perimeterRate) : '',
+    tiers: (section.tiers ?? []).map(t => ({ ...t, unitRate: t.unitRate ?? t.perSqftRate, _key: mkKey() })),
+  };
+}
+
+function emptySection(zoneTypeId = ''): SectionWithKey {
+  return sectionFromStored({ zoneTypeId, basis: 'area', includePerimeter: false, tiers: [] }, zoneTypeId);
+}
 
 function TierRow({
   tier,
@@ -535,10 +561,14 @@ export default function ServicesPage() {
       linearRate: s.linearRate != null ? String(s.linearRate) : '',
       hourlyRate: s.hourlyRate != null ? String(s.hourlyRate) : s.pricingMode === 'hourly' ? String(s.basePrice) : '',
       minimumBillableHours: s.minimumBillableMinutes != null ? String(Math.round((s.minimumBillableMinutes / 60) * 100) / 100) : '',
-      matrixBasis: (Array.isArray(s.pricingMatrix) && (s.pricingMatrix as PricingTier[])[0]?.basis) || 'area',
-      matrixRounding: (Array.isArray(s.pricingMatrix) && (s.pricingMatrix as PricingTier[])[0]?.priceRounding) || 'none',
-      pricingMatrix: Array.isArray(s.pricingMatrix) ? (s.pricingMatrix as PricingTier[]).map(t => ({ ...t, unitRate: t.unitRate ?? t.perSqftRate, _key: mkKey() })) : [],
+      matrixBasis: (readPricingTiers(s.pricingMatrix)[0]?.basis) || 'area',
+      matrixRounding: readPriceRounding(s.pricingMatrix),
+      pricingMatrix: readPricingTiers(s.pricingMatrix).map(t => ({ ...t, unitRate: t.unitRate ?? t.perSqftRate, _key: mkKey() })),
+      matrixSections: readPricingSections(s.pricingMatrix, s.linkedZoneTypeId).map(section => sectionFromStored(section, s.linkedZoneTypeId ?? '')),
       linkedZoneTypeId: s.linkedZoneTypeId ?? '',
+      linkedZoneTypeIds: Array.isArray(s.linkedZoneTypeIds) && s.linkedZoneTypeIds.length > 0
+        ? s.linkedZoneTypeIds
+        : (s.linkedZoneTypeId ? [s.linkedZoneTypeId] : []),
       offSeasonEnabled: hasOffSeason,
       offSeasonStartMonth: startMonth,
       offSeasonStartDay: startDay,
@@ -558,11 +588,12 @@ export default function ServicesPage() {
       toast.error('Enter an hourly rate greater than zero');
       return;
     }
-    if (form.pricingMode === 'matrix' && form.pricingMatrix.length === 0) {
-      toast.error('Add at least one pricing tier, or switch to Flat rate');
+    const sections = form.matrixSections.length > 0 ? form.matrixSections : [{ ...emptySection(form.linkedZoneTypeId), tiers: form.pricingMatrix, basis: form.matrixBasis }];
+    if (form.pricingMode === 'matrix' && sections.every(section => section.tiers.length === 0 && !(Number(section.unitRateStr) > 0) && !(Number(section.perimeterRateStr) > 0))) {
+      toast.error('Add at least one pricing tier or a per-unit rate, or switch to Flat rate');
       return;
     }
-    if (form.pricingMode === 'matrix' && form.pricingMatrix.slice(0, -1).some(tier => tier.maxSqft == null || !(tier.maxSqft > tier.minSqft))) {
+    if (form.pricingMode === 'matrix' && sections.some(section => section.tiers.slice(0, -1).some(tier => tier.maxSqft == null || !(tier.maxSqft > tier.minSqft)))) {
       toast.error('Enter a maximum above the minimum for every tier except the last');
       return;
     }
@@ -590,16 +621,37 @@ export default function ServicesPage() {
       linearRate: form.linearRate,
       priceRounding: form.matrixRounding,
       pricingMatrix: form.pricingMode === 'matrix'
-        ? form.pricingMatrix.map(({ _key, ...t }, index, all) => ({
-            ...t,
-            basis: form.matrixBasis,
-            priceRounding: form.matrixRounding,
-            calculationMode: t.calculationMode === 'per_unit_above_base' ? 'per_unit_above_base' : t.calculationMode === 'flat' ? 'flat' : undefined,
-            unitRate: t.calculationMode === 'per_unit_above_base' ? (t.unitRate ?? t.perSqftRate ?? 0) : t.unitRate,
-            maxSqft: index === all.length - 1 ? null : t.maxSqft,
-          }))
+        ? (() => {
+            const savedSections = sections.map(section => ({
+              zoneTypeId: section.zoneTypeId || null,
+              label: section.label || undefined,
+              basis: section.basis ?? 'area',
+              includePerimeter: section.includePerimeter === true,
+              unitRate: section.unitRateStr === '' ? undefined : Number(section.unitRateStr),
+              perimeterRate: section.perimeterRateStr === '' ? undefined : Number(section.perimeterRateStr),
+              tiers: section.tiers.map(({ _key, ...t }, index, all) => ({
+                ...t,
+                basis: section.basis ?? form.matrixBasis,
+                priceRounding: form.matrixRounding,
+                calculationMode: t.calculationMode === 'per_unit_above_base' ? 'per_unit_above_base' : t.calculationMode === 'flat' ? 'flat' : undefined,
+                unitRate: t.calculationMode === 'per_unit_above_base' ? (t.unitRate ?? t.perSqftRate ?? 0) : t.unitRate,
+                maxSqft: index === all.length - 1 ? null : t.maxSqft,
+              })),
+            }));
+            const zoneIds = [...new Set(savedSections.map(section => section.zoneTypeId).filter((id): id is string => !!id))];
+            const simple = savedSections.length === 1
+              && !savedSections[0].includePerimeter
+              && (savedSections[0].basis ?? 'area') === 'area'
+              && savedSections[0].unitRate == null
+              && savedSections[0].perimeterRate == null
+              && !savedSections[0].label;
+            return simple
+              ? savedSections[0].tiers
+              : { priceRounding: form.matrixRounding, sections: savedSections, zoneIds };
+          })()
         : null,
-      linkedZoneTypeId: form.linkedZoneTypeId || null,
+      linkedZoneTypeId: (sections.map(section => section.zoneTypeId).find(Boolean) || form.linkedZoneTypeId) || null,
+      linkedZoneTypeIds: [...new Set(sections.map(section => section.zoneTypeId).filter((id): id is string => !!id))],
       offSeasonStart,
       offSeasonEnd,
       fieldRequirements: {
@@ -616,25 +668,55 @@ export default function ServicesPage() {
     }
   };
 
+  const addSection = () => {
+    setForm(f => ({ ...f, matrixSections: [...(f.matrixSections.length ? f.matrixSections : [emptySection(f.linkedZoneTypeId)]), emptySection()] }));
+  };
+
+  const updateSection = (sectionIndex: number, patch: Partial<SectionWithKey>) => {
+    setForm(f => ({
+      ...f,
+      matrixSections: f.matrixSections.map((section, index) => index === sectionIndex ? { ...section, ...patch } : section),
+    }));
+  };
+
+  const removeSection = (sectionIndex: number) => {
+    setForm(f => ({ ...f, matrixSections: f.matrixSections.filter((_, index) => index !== sectionIndex) }));
+  };
+
   // Matrix tier helpers
-  const addTier = () => {
+  const addTier = (sectionIndex = 0) => {
     setForm(f => {
-      const tiers = f.pricingMatrix.map((tier, index) => {
-        if (index !== f.pricingMatrix.length - 1 || tier.maxSqft != null) return tier;
-        return { ...tier, maxSqft: tier.minSqft + 4999 };
+      const sections = f.matrixSections.length > 0 ? f.matrixSections : [emptySection(f.linkedZoneTypeId)];
+      const next = sections.map((section, index) => {
+        if (index !== sectionIndex) return section;
+        const tiers = section.tiers.map((tier, tierIndex) => {
+          if (tierIndex !== section.tiers.length - 1 || tier.maxSqft != null) return tier;
+          return { ...tier, maxSqft: tier.minSqft + 4999 };
+        });
+        const previous = tiers[tiers.length - 1];
+        const newMin = previous ? (previous.maxSqft != null ? previous.maxSqft + 1 : previous.minSqft + 1) : 0;
+        const newTier: TierWithKey = { minSqft: newMin, maxSqft: null, price: 0, calculationMode: 'flat', _key: mkKey() };
+        return { ...section, tiers: [...tiers, newTier] };
       });
-      const previous = tiers[tiers.length - 1];
-      const newMin = previous ? (previous.maxSqft != null ? previous.maxSqft + 1 : previous.minSqft + 1) : 0;
-      const newTier: TierWithKey = { minSqft: newMin, maxSqft: null, price: 0, calculationMode: 'flat', _key: mkKey() };
-      return { ...f, pricingMatrix: [...tiers, newTier] };
+      return { ...f, matrixSections: next, pricingMatrix: next[0]?.tiers ?? [] };
     });
   };
 
-  const updateTier = (i: number, t: TierWithKey) =>
-    setForm(f => ({ ...f, pricingMatrix: f.pricingMatrix.map((r, idx) => idx === i ? t : r) as TierWithKey[] }));
+  const updateTier = (sectionIndex: number, i: number, t: TierWithKey) =>
+    setForm(f => ({
+      ...f,
+      matrixSections: f.matrixSections.map((section, index) => index === sectionIndex
+        ? { ...section, tiers: section.tiers.map((r, idx) => idx === i ? t : r) }
+        : section),
+    }));
 
-  const removeTier = (i: number) =>
-    setForm(f => ({ ...f, pricingMatrix: f.pricingMatrix.filter((_, idx) => idx !== i) as TierWithKey[] }));
+  const removeTier = (sectionIndex: number, i: number) =>
+    setForm(f => ({
+      ...f,
+      matrixSections: f.matrixSections.map((section, index) => index === sectionIndex
+        ? { ...section, tiers: section.tiers.filter((_, idx) => idx !== i) }
+        : section),
+    }));
 
   const activeCount = services?.filter(s => s.isActive).length ?? 0;
   const categories = [...new Set(services?.map(s => s.category).filter(Boolean) ?? [])];
@@ -813,8 +895,8 @@ export default function ServicesPage() {
                     </TableCell>
                     <TableCell className="text-right font-medium">
                       {s.pricingMode === 'matrix' ? (
-                        <span className="text-xs text-violet-600 font-medium" title={`Area-based matrix pricing — ${Array.isArray(s.pricingMatrix) ? s.pricingMatrix.length : 0} sqft tier(s)`}>
-                          {Array.isArray(s.pricingMatrix) ? `${s.pricingMatrix.length} tier${s.pricingMatrix.length !== 1 ? 's' : ''}` : 'matrix'}
+                        <span className="text-xs text-violet-600 font-medium" title={`Matrix pricing — ${readPricingSections(s.pricingMatrix, s.linkedZoneTypeId).length} section(s)`}>
+                          {`${readPricingSections(s.pricingMatrix, s.linkedZoneTypeId).length} section${readPricingSections(s.pricingMatrix, s.linkedZoneTypeId).length !== 1 ? 's' : ''}`}
                         </span>
                       ) : s.pricingMode === 'per_linear_ft' ? (
                         <span title={`Rate: $${s.basePrice.toFixed(2)} per linear foot`}>${s.basePrice.toFixed(2)}/ft</span>
@@ -986,7 +1068,7 @@ export default function ServicesPage() {
                       key={m}
                       type="button"
                       className={`px-3 py-1.5 transition ${form.pricingMode === m ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'}`}
-                      onClick={() => setForm(f => ({ ...f, pricingMode: m }))}
+                      onClick={() => setForm(f => ({ ...f, pricingMode: m, matrixSections: m === 'matrix' && f.matrixSections.length === 0 ? [emptySection(f.linkedZoneTypeId)] : f.matrixSections }))}
                     >
                       {m === 'flat'
                         ? 'Flat rate'
@@ -1174,74 +1256,155 @@ export default function ServicesPage() {
                       </SelectContent>
                     </Select>
                   </div>
-                  <div className="space-y-1.5">
-                    <label className="text-sm font-medium">Matrix measures</label>
-                    <Select value={form.matrixBasis} onValueChange={value => setForm(f => ({ ...f, matrixBasis: value as ServiceForm['matrixBasis'] }))}>
-                      <SelectTrigger title="Choose whether matrix tiers use area, linear footage, or both"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="area">Area (sq ft)</SelectItem>
-                        <SelectItem value="linear">Linear footage</SelectItem>
-                        <SelectItem value="both">Area and linear footage</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  {/* Matrix tiers */}
-                  <div className="rounded-lg border bg-muted/30 p-3 space-y-2">
-                    {form.pricingMatrix.length === 0 && (
-                      <p className="text-xs text-muted-foreground text-center py-2">No tiers yet. Add Tier 1, then as many more as you need. The last tier covers anything above its minimum.</p>
-                    )}
-                    {form.pricingMatrix.map((tier, i) => (
-                      <TierRow
-                        key={tier._key}
-                        tier={tier}
-                        index={i}
-                        isLast={i === form.pricingMatrix.length - 1}
-                        basis={form.matrixBasis}
-                        onChange={t => updateTier(i, t)}
-                        onRemove={() => removeTier(i)}
-                      />
-                    ))}
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="w-full gap-1.5 text-xs mt-1"
-                      onClick={addTier}
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      {form.pricingMatrix.length === 0 ? 'Add Tier 1' : `Add Tier ${form.pricingMatrix.length + 1}`}
-                    </Button>
-                  </div>
                   <p className="text-xs text-muted-foreground">
-                    Every tier except the last needs a maximum. The last tier is open-ended and prices anything above its minimum. A flat tier charges one amount. Price per unit above base charges that amount through the minimum, then the unit rate for each additional square foot or linear foot.
+                    Add one matrix section for each zone measurement this service prices. The visit price is the sum of the sections, then rounded with the setting above.
                   </p>
-
-                  {/* Zone type linkage */}
-                  <div className="space-y-1.5">
-                    <label className="text-sm font-medium">Zone type (optional)</label>
-                    <Select
-                      value={form.linkedZoneTypeId || '__none__'}
-                      onValueChange={v => setForm(f => ({ ...f, linkedZoneTypeId: v === '__none__' ? '' : v }))}
-                    >
-                      <SelectTrigger title="Tie this service to a specific zone type so the area is auto-selected from satellite measurements">
-                        <SelectValue placeholder="Auto-select from satellite zones…" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__none__">None — staff selects zone manually</SelectItem>
-                        {zoneTypes.map(zt => (
-                          <SelectItem key={zt.id} value={zt.id}>
-                            <div className="flex items-center gap-2">
-                              <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: zt.color }} />
-                              {zt.name}
+                  {(form.matrixSections.length > 0 ? form.matrixSections : [emptySection(form.linkedZoneTypeId)]).map((section, sectionIndex) => {
+                    const zone = zoneTypes.find(zt => zt.id === section.zoneTypeId);
+                    const linearOnly = zone?.mode === 'linear';
+                    const basis: PricingBasis = linearOnly ? 'linear' : (section.basis ?? 'area');
+                    return (
+                      <div key={section._key} className="rounded-lg border bg-muted/30 p-3 space-y-3" data-testid={`matrix-section-${sectionIndex}`}>
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-sm font-medium">Section {sectionIndex + 1}</p>
+                          {form.matrixSections.length > 1 && (
+                            <Button type="button" variant="ghost" size="sm" onClick={() => removeSection(sectionIndex)}>Remove section</Button>
+                          )}
+                        </div>
+                        <div className="space-y-1.5">
+                          <label className="text-sm font-medium">Section name</label>
+                          <Input
+                            value={section.label ?? ''}
+                            placeholder="e.g. Lawn area, Lawn edge trim, Fence trim"
+                            onChange={e => updateSection(sectionIndex, { label: e.target.value })}
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <label className="text-sm font-medium">Zone type</label>
+                          <Select
+                            value={section.zoneTypeId || '__none__'}
+                            onValueChange={v => {
+                              const nextId = v === '__none__' ? '' : v;
+                              const nextZone = zoneTypes.find(zt => zt.id === nextId);
+                              updateSection(sectionIndex, {
+                                zoneTypeId: nextId,
+                                basis: nextZone?.mode === 'linear' ? 'linear' : section.basis,
+                                includePerimeter: nextZone?.mode === 'linear' ? true : section.includePerimeter,
+                              });
+                            }}
+                          >
+                            <SelectTrigger title="Measurement zone this section prices">
+                              <SelectValue placeholder="Select a measurement zone…" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="__none__">Any selected measurement zones</SelectItem>
+                              {zoneTypes.map(zt => (
+                                <SelectItem key={zt.id} value={zt.id}>
+                                  <div className="flex items-center gap-2">
+                                    <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: zt.color }} />
+                                    {zt.name}{zt.mode === 'linear' ? ' (linear only)' : ''}
+                                  </div>
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="space-y-1.5">
+                          <label className="text-sm font-medium">Matrix measures</label>
+                          <Select
+                            value={basis}
+                            disabled={linearOnly}
+                            onValueChange={value => updateSection(sectionIndex, { basis: value as PricingBasis, includePerimeter: value === 'linear' || value === 'both' ? true : section.includePerimeter })}
+                          >
+                            <SelectTrigger title="Choose whether this section uses area, linear footage, or both"><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="area">Area (sq ft)</SelectItem>
+                              <SelectItem value="linear">Linear footage</SelectItem>
+                              <SelectItem value="both">Area and linear footage</SelectItem>
+                            </SelectContent>
+                          </Select>
+                          {linearOnly && <p className="text-xs text-muted-foreground">This zone is linear-only, so the section prices saved length in feet.</p>}
+                        </div>
+                        {!linearOnly && basis !== 'linear' && (
+                          <label className="flex items-center gap-2 text-sm">
+                            <Checkbox
+                              checked={section.includePerimeter === true}
+                              onCheckedChange={checked => updateSection(sectionIndex, { includePerimeter: checked === true })}
+                            />
+                            Include lawn perimeter (saved linear ft from this zone)
+                          </label>
+                        )}
+                        <div className="grid grid-cols-2 gap-3">
+                          {basis !== 'linear' && (
+                            <div className="space-y-1.5">
+                              <label className="text-sm font-medium">$ per sq ft</label>
+                              <Input
+                                type="number"
+                                step="0.01"
+                                value={section.unitRateStr}
+                                placeholder="Optional if tiers are set"
+                                onChange={e => updateSection(sectionIndex, { unitRateStr: e.target.value })}
+                              />
                             </div>
-                          </SelectItem>
+                          )}
+                          {basis === 'linear' && (
+                            <div className="space-y-1.5">
+                              <label className="text-sm font-medium">$ per linear ft</label>
+                              <Input
+                                type="number"
+                                step="0.01"
+                                value={section.unitRateStr}
+                                placeholder="Optional if tiers are set"
+                                onChange={e => updateSection(sectionIndex, { unitRateStr: e.target.value })}
+                              />
+                            </div>
+                          )}
+                          {section.includePerimeter && basis !== 'linear' && (
+                            <div className="space-y-1.5">
+                              <label className="text-sm font-medium">Perimeter $ per linear ft</label>
+                              <Input
+                                type="number"
+                                step="0.01"
+                                value={section.perimeterRateStr}
+                                placeholder="0.00"
+                                onChange={e => updateSection(sectionIndex, { perimeterRateStr: e.target.value })}
+                              />
+                            </div>
+                          )}
+                        </div>
+                        {section.tiers.length === 0 && (
+                          <p className="text-xs text-muted-foreground text-center py-2">No tiers yet. Add tiers, or use a per-unit rate above.</p>
+                        )}
+                        {section.tiers.map((tier, i) => (
+                          <TierRow
+                            key={tier._key}
+                            tier={tier}
+                            index={i}
+                            isLast={i === section.tiers.length - 1}
+                            basis={basis}
+                            onChange={t => updateTier(sectionIndex, i, t)}
+                            onRemove={() => removeTier(sectionIndex, i)}
+                          />
                         ))}
-                      </SelectContent>
-                    </Select>
-                    <p className="text-xs text-muted-foreground">
-                      When linked, the area of this zone type is used automatically to look up the price when quoting or dispatching for a property.
-                    </p>
-                  </div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="w-full gap-1.5 text-xs mt-1"
+                          onClick={() => addTier(sectionIndex)}
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          {section.tiers.length === 0 ? 'Add Tier 1' : `Add Tier ${section.tiers.length + 1}`}
+                        </Button>
+                      </div>
+                    );
+                  })}
+                  <Button type="button" variant="outline" size="sm" className="w-full" onClick={addSection} data-testid="button-add-matrix-section">
+                    <Plus className="w-3.5 h-3.5" /> Add matrix section
+                  </Button>
+                  <p className="text-xs text-muted-foreground">
+                    Every tier except the last needs a maximum. The last tier is open-ended. Lawn perimeter uses the length already saved with the area measurement. Fence Trimming stays linear-only.
+                  </p>
 
                   {/* Still allow duration when matrix */}
                   <div className="space-y-1.5">

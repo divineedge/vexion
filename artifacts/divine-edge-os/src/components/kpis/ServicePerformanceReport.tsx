@@ -85,6 +85,9 @@ export function ServicePerformanceReport({ jobs, header, fileStem }: { jobs: Job
                             <span>Cost {fmtMoney(j.totalCost, 'Incomplete')}</span>
                             <span className="text-muted-foreground truncate max-w-[260px]">{j.workers.map(w => w.name).join(', ') || 'No workers recorded'}</span>
                             {j.measurement != null && <span>{fmtNum(j.measurement, 0)} {j.measurementUnit === 'linear_ft' ? 'lin ft' : 'sq ft'}</span>}
+                            {Array.isArray((j as { measurementComponents?: Array<{ label: string; areaSqft: number; lengthFt: number }> }).measurementComponents) && ((j as { measurementComponents?: unknown[] }).measurementComponents ?? []).length > 0 && (
+                              <span className="text-muted-foreground">{((j as { measurementComponents: Array<{ label: string; areaSqft: number; lengthFt: number }> }).measurementComponents).map(piece => `${piece.label} ${piece.areaSqft > 0 ? `${fmtNum(piece.areaSqft, 0)} sq ft` : `${fmtNum(piece.lengthFt, 0)} ft`}`).join(' · ')}</span>
+                            )}
                             {j.issues.length > 0 && <span className="text-amber-700">{j.issues.join('; ')}</span>}
                           </div>
                         ))}

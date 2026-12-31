@@ -1,6 +1,6 @@
 import { db, matrixPricingRulesTable, matrixTiersTable } from "@workspace/db";
 import { and, eq } from "drizzle-orm";
-import { readPricingTiers, type PriceRounding, type PricingTier } from "./pricingMatrix";
+import { readPriceRounding, readPricingTiers, type PriceRounding, type PricingTier } from "./pricingMatrix";
 
 const ROUNDING = new Set<PriceRounding>(["none", "nearest_1", "nearest_5", "nearest_10"]);
 
@@ -13,7 +13,9 @@ export async function syncServiceMatrix(tenantId: number, serviceId: number, pri
   if (pricingMode !== "matrix") return;
   const tiers = readPricingTiers(pricingMatrix);
   if (tiers.length === 0) return;
-  const rounding = tiers.find(tier => tier.priceRounding && ROUNDING.has(tier.priceRounding))?.priceRounding ?? "none";
+  const rounding = readPriceRounding(pricingMatrix) !== "none"
+    ? readPriceRounding(pricingMatrix)
+    : tiers.find(tier => tier.priceRounding && ROUNDING.has(tier.priceRounding))?.priceRounding ?? "none";
   const basis = tiers.find(tier => tier.basis === "linear" || tier.basis === "both" || tier.basis === "area")?.basis ?? "area";
   const [rule] = await db.insert(matrixPricingRulesTable).values({
     tenantId,

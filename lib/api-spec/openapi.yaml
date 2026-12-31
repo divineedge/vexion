@@ -10835,6 +10835,19 @@ components:
         matrixLabel: { type: string }
         measurement: { type: ["number", "null"] }
         measurementUnit: { type: ["string", "null"], enum: [sqft, linear_ft, null] }
+        measurementComponents:
+          type: array
+          items:
+            type: object
+            properties:
+              label: { type: string }
+              zoneTypeId: { type: ["string", "null"] }
+              areaSqft: { type: number }
+              lengthFt: { type: number }
+              quantity: { type: number }
+              unit: { type: string }
+              amount: { type: number }
+              includePerimeter: { type: boolean }
         measurementSource: { type: string, enum: [snapshot, current_property, missing, not_applicable] }
         revenue: { type: number }
         budgetRevenue: { type: ["number", "null"] }
@@ -13737,6 +13750,9 @@ components:
               perSqftRate: { type: number }
               estimatedMinutes: { type: integer, description: "Estimated time for this tier in minutes" }
         linkedZoneTypeId: { type: ["string", "null"] }
+        linkedZoneTypeIds:
+          type: ["array", "null"]
+          items: { type: string }
         isActive: { type: boolean }
         fieldRequirements:
           $ref: "#/components/schemas/ServiceFieldRequirements"

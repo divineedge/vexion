@@ -1,4 +1,4 @@
-import { propertyServiceMeasurements, servicePriceForProperty, type MeasuredProperty, type MeasuredService } from "./pricingMatrix";
+import { catalogPriceForProperty, propertyServiceMeasurements, servicePriceForProperty, usesMatrixSections, type MeasuredProperty, type MeasuredService } from "./pricingMatrix";
 
 export type InvoiceFrequency = "each_time" | "weekly" | "monthly";
 
@@ -36,6 +36,9 @@ export function eachTimeServicePrice(service: ServiceRateSource, property?: Meas
   if (needsMeasurement && measured.areaSqft <= 0 && measured.lengthFt <= 0) {
     return roundJobMoney(Number(service.basePrice ?? 0));
   }
+  if (mode === "matrix" && usesMatrixSections(service.pricingMatrix)) {
+    return roundJobMoney(catalogPriceForProperty(service, property ?? null));
+  }
   return roundJobMoney(servicePriceForProperty(service, property ?? null));
 }
 
@@ -45,8 +48,13 @@ export function serviceRateForFrequency(
   frequency: InvoiceFrequency,
   property?: MeasuredProperty | null,
 ): number {
-  if (frequency === "weekly") return roundJobMoney(Number(service.weeklyRate ?? 0));
-  if (frequency === "monthly") return roundJobMoney(Number(service.monthlyRate ?? 0));
+  if (frequency === "weekly" || frequency === "monthly") {
+    const rate = Number((frequency === "weekly" ? service.weeklyRate : service.monthlyRate) ?? 0);
+    if (rate > 0) return roundJobMoney(rate);
+    // Matrix services have no separate weekly field. The visit price is the rounded section total.
+    if ((service.pricingMode ?? "flat") === "matrix") return eachTimeServicePrice(service, property);
+    return roundJobMoney(rate);
+  }
   return eachTimeServicePrice(service, property);
 }
 

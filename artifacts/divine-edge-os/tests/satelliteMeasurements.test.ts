@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { propertyServiceMeasurements } from "../src/lib/pricingMatrix";
-import { appendPlacedVertex, canSaveSection, clickClosesShape, closedPerimeterFt, measureSection, pathLengthFt, polygonAreaSqft, replaceVertex, withoutLastVertex } from "../src/lib/satelliteMeasurements";
+import { appendPlacedVertex, canSaveSection, clickClosesShape, closedPerimeterFt, measureSection, pathLengthFt, polygonAreaSqft, replaceVertex, savedMeasurementZones, withoutLastVertex } from "../src/lib/satelliteMeasurements";
 
 const propertyMapSource = readFileSync(new URL("../src/components/map/PropertySatelliteMap.tsx", import.meta.url), "utf8");
 const propertyDetailSource = readFileSync(new URL("../src/pages/property-detail.tsx", import.meta.url), "utf8");
@@ -105,6 +105,19 @@ describe("satellite section measurements", () => {
       { pricingMode: "per_linear_ft", basePrice: 1 },
     );
     expect(linear).toEqual({ areaSqft: 0, lengthFt: 80 });
+  });
+
+  it("opens saved lawn and linear fence zones even when vertices were not stored", () => {
+    const zones = savedMeasurementZones([
+      { id: "lawn-1", label: "Lawn Mower and Trimming", mode: "area", areaSqft: 2500, lengthFt: 180 },
+      { id: "fence-1", label: "Fence Trimming", mode: "linear", lengthFt: 80, vertices: [[39.75, -105.04], [39.75, -105.05]] },
+      { id: "bad", label: "Broken", vertices: "nope" },
+    ]);
+    expect(zones).toHaveLength(3);
+    expect(zones[0].vertices).toEqual([]);
+    expect(zones[1].vertices).toEqual([[39.75, -105.04], [39.75, -105.05]]);
+    expect(zones[2].vertices).toEqual([]);
+    expect(savedMeasurementZones(undefined)).toEqual([]);
   });
 
   it("labels the map controls Undo, Save, and Measure new area", () => {

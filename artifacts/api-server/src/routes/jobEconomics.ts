@@ -106,7 +106,7 @@ router.get("/reports/job-economics",async(req,res) => {
         j.job_parts,j.supplies_needed,j.report_baseline,(j.completed_at AT TIME ZONE ${tenant.timezone})::date::text AS completed_date,
         c.name AS customer_name,p.address AS property_address,
         jsonb_build_object('serviceableAreaSqft',p.serviceable_area_sqft,'measurementPolygons',p.measurement_polygons) AS property_data,
-        jsonb_build_object('name',s.name,'pricingMode',s.pricing_mode,'pricingMatrix',s.pricing_matrix,'linkedZoneTypeId',s.linked_zone_type_id) AS service_data,
+        jsonb_build_object('name',s.name,'pricingMode',s.pricing_mode,'pricingMatrix',s.pricing_matrix,'linkedZoneTypeId',s.linked_zone_type_id,'linkedZoneTypeIds',s.linked_zone_type_ids) AS service_data,
         l.minutes,l.open,l.cost AS labor_cost,l.known_cost AS known_labor_cost,l.workers,COALESCE(f.cost,0) AS fuel_cost,
         COALESCE(o.cost,0) AS other_cost,COALESCE(o.entries,'[]'::jsonb) AS other_costs,
         e.id AS estimate_id,e.subtotal AS estimate_subtotal,e.total AS estimate_total,e.tax AS estimate_tax,
@@ -162,7 +162,7 @@ router.get("/reports/job-economics",async(req,res) => {
     if (materialCost===null) issues.push("Inventory purchase-cost snapshot or planned supply usage is missing.");
     if (multiService) issues.push("Multiple services share job-level time/cost; kept in an unallocated group, not duplicated across services.");
     if (measured.measurement===null) issues.push("No usable service measurement; excluded from per-unit comparisons.");
-    else if (!service.linkedZoneTypeId) issues.push("Measurement uses total enabled property area/length; no service-specific zone is linked.");
+    else if (!service.linkedZoneTypeId && !(Array.isArray(service.linkedZoneTypeIds) && service.linkedZoneTypeIds.length > 0)) issues.push("Measurement uses total enabled property area/length; no service-specific zone is linked.");
     const totals=reportCostTotals(laborCost===null?null:money(laborCost),pricedMaterialCost,fuelCost,otherCost,revenue,
       Number(r.known_labor_cost??0),materials.reduce((sum,p)=>sum+(p.cost??0),0)+passThroughCost);
     return {

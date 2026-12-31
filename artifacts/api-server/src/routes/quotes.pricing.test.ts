@@ -39,6 +39,17 @@ describe("resolveQuoteMeasurements", () => {
     expect(result).toEqual({ areaSqft: 0, lengthFt: 75, mode: "linear" });
   });
 
+  it("adds every linked zone type when a service prices more than one measurement", () => {
+    const result = resolveQuoteMeasurements(
+      polygons,
+      zoneTypes,
+      ["Front Lawn", "Fence Line", "Edging"],
+      ["lawn", "fence"],
+    );
+    expect(result.areaSqft).toBe(400);
+    expect(result.lengthFt).toBe(120);
+  });
+
   it("excludes disabled measurements from the authoritative quantity", () => {
     const result = resolveQuoteMeasurements(
       [

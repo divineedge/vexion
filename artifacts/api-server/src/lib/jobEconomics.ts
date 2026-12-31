@@ -1,4 +1,6 @@
 /** Financial report helpers: no catalog prices are substituted for historical purchase costs. */
+import { servicePriceBreakdown, usesMatrixSections, type MeasuredProperty, type MeasuredService } from "./pricingMatrix";
+
 type Dict = Record<string, unknown>;
 export const record = (v: unknown): Dict => v && typeof v === "object" && !Array.isArray(v) ? v as Dict : {};
 export const array = (v: unknown): unknown[] => Array.isArray(v) ? v : [];
@@ -59,7 +61,33 @@ export function jobMeasurement(serviceValue: unknown, propertyValue: unknown, zo
     const tier = tiers.find(t => measurement >= Number(t.minSqft) && (t.maxSqft === null || measurement <= Number(t.maxSqft)));
     if (tier) matrixLabel = `${Number(tier.minSqft).toLocaleString("en-US")}–${tier.maxSqft === null ? "above" : Number(tier.maxSqft).toLocaleString("en-US")} ${linear ? "linear ft" : "sq ft"}`;
   }
-  return { measurement, measurementUnit: measurement === null ? null : unit, matrixLabel, pricingMode };
+  const components = measurementComponents(service, property, zonesValue);
+  return { measurement, measurementUnit: measurement === null ? null : unit, matrixLabel, pricingMode, measurementComponents: components };
+}
+
+function measurementComponents(serviceValue: unknown, propertyValue: unknown, zonesValue: unknown) {
+  const service = record(serviceValue);
+  if (String(service.pricingMode ?? "") !== "matrix" || !usesMatrixSections(service.pricingMatrix)) return [];
+  const property = record(propertyValue);
+  const breakdown = servicePriceBreakdown(service as MeasuredService, {
+    measurementPolygons: property.measurementPolygons,
+    serviceableAreaSqft: finite(property.serviceableAreaSqft),
+    perimeterLinearFeet: finite(property.perimeterLinearFeet),
+    zoneTypes: array(zonesValue).map(zone => {
+      const row = record(zone);
+      return { id: String(row.id ?? ""), name: String(row.name ?? ""), mode: row.mode === "linear" || row.mode === "both" ? row.mode : "area" as const };
+    }).filter(zone => zone.id),
+  } as MeasuredProperty);
+  return breakdown.components.map(component => ({
+    label: component.label,
+    zoneTypeId: component.zoneTypeId,
+    areaSqft: component.areaSqft,
+    lengthFt: component.lengthFt,
+    quantity: component.quantity,
+    unit: component.unit,
+    amount: component.amount,
+    includePerimeter: component.includePerimeter,
+  }));
 }
 
 export function reportCostTotals(labor: number | null, materials: number | null, fuel: number, other: number, revenue: number, knownLabor=0, knownMaterials=0) {

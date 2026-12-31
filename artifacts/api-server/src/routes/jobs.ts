@@ -62,7 +62,7 @@ import { automaticInvoiceSending, holdUnpricedJobs } from "../lib/billingAutomat
 import { chemicalCompletionError, normalizeFieldRequirements } from "../lib/serviceFieldRequirements";
 import { resolveJobAssignmentRecipientIds, sendStaffPush } from "../lib/pushNotifications";
 import { canAccessJobMessages } from "../lib/jobMessageAccess";
-import { measurementChargeLines, resolveServicePrice, type PricingTier } from "../lib/pricingMatrix";
+import { customerChargeLine, linkedZoneTypeIdsFromService, measurementChargeLines, propertyServiceMeasurements, readPricingTiers, resolveServicePrice, servicePriceBreakdown, usesMatrixSections, type MeasuredService, type PricingTier } from "../lib/pricingMatrix";
 import { chooseJobPrice, lineItemsForJobPrice, normalizeInvoiceFrequency, parseCallerJobPrice } from "../lib/jobServicePrice";
 import {
   importUpload,
@@ -165,33 +165,67 @@ async function resolveServiceJobSnapshot(
   const [tenant] = await db.select({ measurementZoneTypes: tenantsTable.measurementZoneTypes })
     .from(tenantsTable).where(eq(tenantsTable.id, tenantId));
   const zoneTypes = ((tenant?.measurementZoneTypes as unknown[]) ?? []) as MeasurementZoneType[];
+  const measuredProperty = {
+    measurementPolygons: property.measurementPolygons,
+    serviceableAreaSqft: property.serviceableAreaSqft,
+    perimeterLinearFeet: property.perimeterLinearFeet,
+    zoneTypes,
+  };
+  const measuredService = service as MeasuredService;
+  if (service.pricingMode === "matrix" && usesMatrixSections(service.pricingMatrix)) {
+    const breakdown = servicePriceBreakdown(measuredService, measuredProperty);
+    if (!breakdown.measured) return { service, estimatedDuration: service.estimatedDuration ?? null };
+    const line = customerChargeLine(service.name, breakdown);
+    return {
+      service,
+      estimatedDuration: service.estimatedDuration ?? null,
+      totalAmount: breakdown.total,
+      lineItems: [{
+        serviceId: service.id,
+        description: line.description,
+        quantity: line.qty,
+        qty: line.qty,
+        unitPrice: line.unitPrice,
+        total: line.total,
+        pricingComponents: line.pricingComponents,
+      }],
+    };
+  }
+
   const polygons = ((property.measurementPolygons as unknown[]) ?? []) as JobMeasurementPolygon[];
   const zoneByName = new Map(zoneTypes.map(zone => [zone.name, zone]));
   const zoneById = new Map(zoneTypes.map(zone => [zone.id, zone]));
+  const linkedIds = linkedZoneTypeIdsFromService(measuredService);
   let areaSqft = 0;
   let lengthFt = 0;
   let foundMeasurement = false;
   for (const polygon of polygons) {
     if (polygon.enabled === false) continue;
     const zone = polygon.zoneTypeId ? zoneById.get(polygon.zoneTypeId) : (polygon.label ? zoneByName.get(polygon.label) : undefined);
-    if (service.linkedZoneTypeId && zone?.id !== service.linkedZoneTypeId && polygon.zoneTypeId !== service.linkedZoneTypeId) continue;
+    if (linkedIds.length > 0 && !linkedIds.includes(zone?.id ?? "") && !linkedIds.includes(polygon.zoneTypeId ?? "")) continue;
     const area = Number(polygon.area_sqft ?? polygon.areaSqft ?? 0);
     const perimeter = Number(polygon.perimeter_linear_feet ?? polygon.lengthFt ?? 0);
     if (Number.isFinite(area) && area > 0) { areaSqft += area; foundMeasurement = true; }
     if (Number.isFinite(perimeter) && perimeter > 0) { lengthFt += perimeter; foundMeasurement = true; }
   }
   // An unlinked service can use the property's established aggregate area.
-  if (!service.linkedZoneTypeId && !foundMeasurement && property.serviceableAreaSqft != null) {
+  if (linkedIds.length === 0 && !foundMeasurement && property.serviceableAreaSqft != null) {
     areaSqft = property.serviceableAreaSqft;
     foundMeasurement = true;
   }
-  if (!service.linkedZoneTypeId && lengthFt === 0 && property.perimeterLinearFeet != null && property.perimeterLinearFeet > 0) {
+  if (linkedIds.length === 0 && lengthFt === 0 && property.perimeterLinearFeet != null && property.perimeterLinearFeet > 0) {
     lengthFt = property.perimeterLinearFeet;
     foundMeasurement = true;
   }
+  if (!foundMeasurement) {
+    const measured = propertyServiceMeasurements(measuredProperty, measuredService);
+    areaSqft = measured.areaSqft;
+    lengthFt = measured.lengthFt;
+    foundMeasurement = areaSqft > 0 || lengthFt > 0;
+  }
   if (!foundMeasurement) return { service, estimatedDuration: service.estimatedDuration ?? null };
 
-  const tiers = Array.isArray(service.pricingMatrix) ? service.pricingMatrix as PricingTier[] : [];
+  const tiers = readPricingTiers(service.pricingMatrix);
   const basis = tiers.find(tier => tier.basis)?.basis ?? "area";
   const quantity = basis === "linear" ? lengthFt : areaSqft;
   const tier = [...tiers].sort((a, b) => a.minSqft - b.minSqft)
@@ -839,6 +873,7 @@ router.post("/jobs", requireVerifiedStaff, async (req, res): Promise<void> => {
     eachTimePrice: serviceSnapshot?.totalAmount,
     weeklyRate: serviceSnapshot?.service.weeklyRate,
     monthlyRate: serviceSnapshot?.service.monthlyRate,
+    pricingMode: serviceSnapshot?.service.pricingMode,
   });
   const pricedLines = chosenPrice == null
     ? (callerSuppliedLineItems ? lineItems : serviceSnapshot?.lineItems)
@@ -1208,6 +1243,7 @@ router.patch("/jobs/:id", async (req, res): Promise<void> => {
       eachTimePrice: serviceSnapshot?.totalAmount,
       weeklyRate: serviceSnapshot?.service.weeklyRate,
       monthlyRate: serviceSnapshot?.service.monthlyRate,
+      pricingMode: serviceSnapshot?.service.pricingMode,
     });
     baseUpdate.totalAmount = chosen ?? 0;
     baseUpdate.lineItems = chosen == null

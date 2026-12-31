@@ -3,7 +3,7 @@ import { Router, type IRouter } from "express";
 import { db, quotesTable, propertiesTable, customersTable, servicesTable, jobsTable, blueprintsTable, tenantsTable } from "@workspace/db";
 import { eq, and, isNull } from "drizzle-orm";
 import { getTenantId } from "../lib/tenantHelper";
-import { resolveServicePrice, type PricingTier } from "../lib/pricingMatrix";
+import { catalogPriceForProperty, linkedZoneTypeIdsFromService, type MeasuredService } from "../lib/pricingMatrix";
 import crypto from "crypto";
 
 const router: IRouter = Router();
@@ -45,7 +45,7 @@ export function resolveQuoteMeasurements(
   polygons: QuoteMeasurementPolygon[],
   zoneTypes: QuoteMeasurementZoneType[],
   selectedZoneLabels: unknown,
-  linkedZoneTypeId?: string | null,
+  linkedZoneTypeId?: string | string[] | null,
 ): { areaSqft: number; lengthFt: number; mode: "area" | "linear" } {
   const selectedLabels = new Set(
     Array.isArray(selectedZoneLabels)
@@ -54,7 +54,10 @@ export function resolveQuoteMeasurements(
   );
   const zoneTypeById = new Map(zoneTypes.map(zoneType => [zoneType.id, zoneType]));
   const zoneTypeByName = new Map(zoneTypes.map(zoneType => [zoneType.name, zoneType]));
-  const linkedZoneType = linkedZoneTypeId ? zoneTypeById.get(linkedZoneTypeId) : undefined;
+  const linkedIds = Array.isArray(linkedZoneTypeId)
+    ? linkedZoneTypeId.filter(Boolean)
+    : linkedZoneTypeId ? [linkedZoneTypeId] : [];
+  const linkedZoneType = linkedIds.length === 1 ? zoneTypeById.get(linkedIds[0]) : undefined;
 
   let areaSqft = 0;
   let lengthFt = 0;
@@ -63,7 +66,7 @@ export function resolveQuoteMeasurements(
 
     const configuredZoneType = (polygon.zoneTypeId ? zoneTypeById.get(polygon.zoneTypeId) : undefined)
       ?? zoneTypeByName.get(polygon.label);
-    if (linkedZoneTypeId && configuredZoneType?.id !== linkedZoneTypeId && polygon.zoneTypeId !== linkedZoneTypeId) {
+    if (linkedIds.length > 0 && !linkedIds.includes(configuredZoneType?.id ?? "") && !linkedIds.includes(polygon.zoneTypeId ?? "")) {
       continue;
     }
 
@@ -134,26 +137,32 @@ router.post("/properties/:id/quotes", async (req, res): Promise<void> => {
         .from(tenantsTable)
         .where(eq(tenantsTable.id, tenantId));
       const zoneTypes = ((tenant?.measurementZoneTypes as unknown[]) ?? []) as QuoteMeasurementZoneType[];
+      const linkedIds = linkedZoneTypeIdsFromService(service as MeasuredService);
+      const polygons = ((property.property.measurementPolygons as unknown[]) ?? []) as QuoteMeasurementPolygon[];
       const measurements = resolveQuoteMeasurements(
-        ((property.property.measurementPolygons as unknown[]) ?? []) as QuoteMeasurementPolygon[],
+        polygons,
         zoneTypes,
         selectedZoneLabels,
-        service.linkedZoneTypeId,
+        linkedIds.length > 0 ? linkedIds : service.linkedZoneTypeId,
       );
       resolvedAreaSqft = measurements.areaSqft;
       resolvedPerimeterFt = measurements.lengthFt;
+      const selectedLabels = new Set(
+        Array.isArray(selectedZoneLabels)
+          ? selectedZoneLabels.filter((label): label is string => typeof label === "string")
+          : [],
+      );
+      const selectedPolygons = polygons.filter(polygon => polygon.enabled !== false && polygon.label && selectedLabels.has(polygon.label));
 
       // Server always resolves the authoritative price from service configuration.
       // Client-supplied calculatedPrice is intentionally ignored for service-backed quotes
       // to prevent price manipulation.
-      calculatedPrice = resolveServicePrice(
-        resolvedPriceType,
-        service.basePrice,
-        service.pricingMatrix as PricingTier[] | null,
-        measurements.areaSqft,
-        measurements.lengthFt,
-        service.linearRate,
-      );
+      calculatedPrice = catalogPriceForProperty(service as MeasuredService, {
+        measurementPolygons: selectedPolygons,
+        serviceableAreaSqft: measurements.areaSqft,
+        perimeterLinearFeet: measurements.lengthFt,
+        zoneTypes,
+      });
     }
   } else {
     // No serviceId — custom quote; client supplies price and name

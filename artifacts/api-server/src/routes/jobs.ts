@@ -850,10 +850,15 @@ router.post("/jobs", requireVerifiedStaff, async (req, res): Promise<void> => {
     );
 
   // Schedule Anyway sends this. It records customers.no_card_alert_silenced before the card check.
-  // A missing acknowledgment, a bank account, or an expired card still blocks.
+  // A required card still blocks unless the customer already has a valid card or an admin bypassed it.
   // A deposit or prepayment blocks or holds a job only when the company turned that option on and the job price is at or over the threshold.
   const acknowledgeNoCard = req.body.acknowledgeNoCard === true;
-  const [job] = await paymentGuardedJobInsert(db,{actorId:getUserId(req),reason:req.body.capacityOverrideReason,acknowledgeNoCard}).values({
+  const bypassCardRequirement = req.body.bypassCardRequirement === true;
+  if (bypassCardRequirement && !await isAdminRole(tenantId, userId)) {
+    res.status(403).json({ error: "Admin role required to bypass the saved card requirement" });
+    return;
+  }
+  const [job] = await paymentGuardedJobInsert(db,{actorId:getUserId(req),reason:req.body.capacityOverrideReason,acknowledgeNoCard,bypassCardRequirement}).values({
     tenantId,
     title,
     description: description ?? null,
@@ -1004,6 +1009,11 @@ router.get("/jobs/:id", requireVerifiedStaff, async (req, res): Promise<void> =>
 
 router.patch("/jobs/:id", async (req, res): Promise<void> => {
   const tenantId = getTenantId(req);
+  const bypassCardRequirement = req.body.bypassCardRequirement === true;
+  if (bypassCardRequirement && !await isAdminRole(tenantId, getUserId(req))) {
+    res.status(403).json({ error: "Admin role required to bypass the saved card requirement" });
+    return;
+  }
   const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const id = parseInt(rawId, 10);
 
@@ -1219,7 +1229,7 @@ router.patch("/jobs/:id", async (req, res): Promise<void> => {
     }
 
     // Update root
-    await capacityCheckedJobUpdate(and(eq(jobsTable.id,rootId),eq(jobsTable.tenantId,tenantId))!,baseUpdate,{actorId:getUserId(req),reason:req.body.capacityOverrideReason});
+    await capacityCheckedJobUpdate(and(eq(jobsTable.id,rootId),eq(jobsTable.tenantId,tenantId))!,baseUpdate,{actorId:getUserId(req),reason:req.body.capacityOverrideReason,bypassCardRequirement});
 
     if (editScope === "forward") {
       // Update all future instances (status = scheduled, same series)
@@ -1230,14 +1240,14 @@ router.patch("/jobs/:id", async (req, res): Promise<void> => {
             eq(jobsTable.tenantId, tenantId),
             eq(jobsTable.status, "scheduled"),
             sql`${jobsTable.recurrenceIndex} >= ${currentIndex}`,
-          )!,baseUpdate,{actorId:getUserId(req),reason:req.body.capacityOverrideReason});
+          )!,baseUpdate,{actorId:getUserId(req),reason:req.body.capacityOverrideReason,bypassCardRequirement});
     } else {
       // All: update every instance
       await capacityCheckedJobUpdate(
           and(
             eq(jobsTable.recurrenceParentId, rootId),
             eq(jobsTable.tenantId, tenantId),
-          )!,baseUpdate,{actorId:getUserId(req),reason:req.body.capacityOverrideReason});
+          )!,baseUpdate,{actorId:getUserId(req),reason:req.body.capacityOverrideReason,bypassCardRequirement});
     }
 
     const [updated] = await db.select().from(jobsTable).where(and(eq(jobsTable.id, id), eq(jobsTable.tenantId, tenantId)));
@@ -1269,7 +1279,7 @@ router.patch("/jobs/:id", async (req, res): Promise<void> => {
   }
 
   const [updated] = await capacityCheckedJobUpdate(and(eq(jobsTable.id,id),eq(jobsTable.tenantId,tenantId),eq(jobsTable.scheduledAt,currentJob.scheduledAt))!,
-    baseUpdate,{actorId:getUserId(req),reason:req.body.capacityOverrideReason});
+    baseUpdate,{actorId:getUserId(req),reason:req.body.capacityOverrideReason,bypassCardRequirement});
 
   if (!updated) { res.status(404).json({ error: "Not found" }); return; }
   let completedJob = updated;

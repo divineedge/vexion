@@ -87,6 +87,7 @@ export function formatInventoryItem(
     supplierName: resolvedVendor ?? supplierName ?? null,
     stockItemId: i.stockItemId ?? null,
     taxInclusiveUnitCost: includeCostPrice ? costPrice : null,
+    photoUrl: i.photoUrl ?? null,
     ...presentCoverage(i),
     createdAt: i.createdAt.toISOString(),
   };

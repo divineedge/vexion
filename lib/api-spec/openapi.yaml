@@ -14391,6 +14391,9 @@ components:
         stockItemId:
           type: ["integer", "null"]
           description: "Item that owns the on-hand quantity. Null when this row keeps its own stock. Copies share that pile."
+        photoUrl:
+          type: ["string", "null"]
+          description: "Object-storage path for the item photo. Null when the item has no photo."
         createdAt:
           type: string
 
@@ -14479,6 +14482,9 @@ components:
         vendorId:
           type: ["integer", "null"]
           description: "Existing vendor to store as this part's supplier. Null clears it."
+        photoUrl:
+          type: ["string", "null"]
+          description: "Uploaded object path, https image URL, or data URL for a PNG, JPEG, or WebP photo up to 5 MB. Null leaves a new part without a photo."
 
     InventoryItemUpdate:
       type: object
@@ -14544,6 +14550,9 @@ components:
         vendorId:
           type: ["integer", "null"]
           description: "Existing vendor to store as this part's supplier. Null clears it."
+        photoUrl:
+          type: ["string", "null"]
+          description: "Uploaded object path, https image URL, or data URL for a PNG, JPEG, or WebP photo up to 5 MB. Null removes the photo."
 
     LinkedPartComponent:
       type: object

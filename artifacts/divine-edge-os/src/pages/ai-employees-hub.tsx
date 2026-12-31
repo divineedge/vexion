@@ -17,6 +17,7 @@ import { type AccessLevel } from '@/components/settings/AiPermissionGrid';
 import { AiEmployeeCodesDialog, type AiEmployeeCredentialPublic, type RevealedCodes } from '@/components/settings/AiEmployeeCredentials';
 import { AiEmployeeRosterCard } from '@/components/settings/AiEmployeeRosterCard';
 import { MeasurementDraftReview } from '@/components/ai/MeasurementDraftReview';
+import { InventoryPhotoThumb } from '@/components/inventory/InventoryPhotoThumb';
 type Area = { id: string; label: string; description: string; canEdit: boolean; group?: string; dollarNote?: string | null };
 type Employee = {
   id: number; name: string; displayName?: string; email: string; isActive: boolean;
@@ -367,6 +368,9 @@ function DraftsTab({ drafts, employees, onChanged }: { drafts: Draft[]; employee
                 {Object.entries(draft.payload).filter(([key, value]) => !['recordKind', 'lineItems', 'templateKind', 'status', 'audience', 'purpose', 'measurements'].includes(key) && value !== null && value !== undefined).map(([key]) => (
                   <div key={key} className="space-y-1">
                     <Label>{key}</Label>
+                    {key === 'photoUrl' && typeof draft.payload.photoUrl === 'string' && draft.payload.photoUrl.startsWith('/objects/') && (
+                      <InventoryPhotoThumb photoUrl={String(draft.payload.photoUrl)} alt="Draft inventory photo" className="h-16 w-16 rounded border object-cover bg-muted" testId={`hub-draft-photo-${draft.id}`} />
+                    )}
                     <Input
                       value={fieldValue(draft, key)}
                       onChange={(event) => setEdits((current) => ({ ...current, [draft.id]: { ...(current[draft.id] ?? {}), [key]: event.target.value } }))}

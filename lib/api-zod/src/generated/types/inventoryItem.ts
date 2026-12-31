@@ -114,5 +114,10 @@ export interface InventoryItem {
      * @nullable
      */
   stockItemId?: number | null;
+  /**
+     * Object-storage path for the item photo. Null when the item has no photo.
+     * @nullable
+     */
+  photoUrl?: string | null;
   createdAt: string;
 }

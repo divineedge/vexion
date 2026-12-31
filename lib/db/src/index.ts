@@ -68,6 +68,7 @@ async function ensureInventoryMaterialColumns(): Promise<void> {
   try {
     await pool.query(`ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS material text`);
     await pool.query(`ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS schedule_rating text`);
+    await pool.query(`ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS photo_url text`);
   } catch (error) {
     if (!ignorable(error)) throw error;
   }

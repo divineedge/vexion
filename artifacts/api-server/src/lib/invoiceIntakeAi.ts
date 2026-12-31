@@ -206,6 +206,7 @@ export async function invoiceIntakeWork(input: {
   recordKey?: string;
   change?: Record<string, unknown>;
   draftOnly?: boolean;
+  holdDraft?: boolean;
   reportAmounts?: boolean;
 }): Promise<WorkResult> {
   const dollars = input.reportAmounts === true;
@@ -257,6 +258,9 @@ export async function invoiceIntakeWork(input: {
       ? withoutPartDollarFields(built.payload)
       : built.payload;
     if (input.draftOnly) {
+      if (input.holdDraft) {
+        return { ok: true, data: { draft: true, kind: "area_change", targetId: null, payload, ...payload } };
+      }
       const draft = await saveDraft({
         tenantId: input.tenantId,
         employeeId: input.employeeId,

@@ -30,6 +30,8 @@ import {
 import { applyPropertyMeasurements, buildPropertyMeasurementSave, measurementsFromDraftPayload } from "./propertyMeasurementsAi";
 import { parseOutreachAudience, readOutreachAudience } from "./outreachAccess";
 import { logger } from "./logger";
+import { carryUnknownDraftFields, type DraftReview } from "./aiDraftReview";
+import { enrichDraftForReview, snapshotLiveRecord } from "./aiDraftLiveReview";
 
 export const EMPLOYEE_DRAFT_STATUSES = ["pending", "approved", "rejected", "withdrawn"] as const;
 export type EmployeeDraftStatus = (typeof EMPLOYEE_DRAFT_STATUSES)[number];
@@ -57,6 +59,7 @@ export const DRAFT_KINDS = [
   "quote_link",
   "task",
   "area_change",
+  "bulk",
 ] as const;
 export type DraftKind = (typeof DRAFT_KINDS)[number];
 
@@ -69,6 +72,7 @@ export type DraftRecord = {
   targetId: number | null;
   liveId: number | null;
   createdAt: string;
+  review?: DraftReview;
 };
 
 function text(value: unknown, max = 200): string | null {
@@ -125,7 +129,7 @@ export async function listDrafts(tenantId: number, status = "pending"): Promise<
     eq(aiEmployeeDraftsTable.tenantId, tenantId),
     eq(aiEmployeeDraftsTable.status, status),
   )).orderBy(desc(aiEmployeeDraftsTable.createdAt));
-  return rows.map(present);
+  return Promise.all(rows.map((row) => enrichDraftForReview(tenantId, present(row))));
 }
 
 export function isEmployeeDraftStatus(value: string): value is EmployeeDraftStatus {
@@ -146,7 +150,7 @@ export async function listEmployeeDrafts(
     eq(aiEmployeeDraftsTable.employeeId, employeeId),
     ...(status ? [eq(aiEmployeeDraftsTable.status, status)] : []),
   )).orderBy(desc(aiEmployeeDraftsTable.createdAt));
-  return rows.map(present);
+  return Promise.all(rows.map((row) => enrichDraftForReview(tenantId, present(row))));
 }
 
 export async function getEmployeeDraft(tenantId: number, employeeId: number, draftId: number): Promise<DraftRecord> {
@@ -156,7 +160,7 @@ export async function getEmployeeDraft(tenantId: number, employeeId: number, dra
     eq(aiEmployeeDraftsTable.employeeId, employeeId),
   )).limit(1);
   if (!row) throw Object.assign(new Error("Draft not found"), { status: 404 });
-  return present(row);
+  return enrichDraftForReview(tenantId, present(row));
 }
 
 async function missingOrReviewed(tenantId: number, draftId: number, employeeId?: number): Promise<never> {
@@ -487,9 +491,51 @@ export async function buildDraftPayload(
   if (kind === "area_change") {
     const area = typeof input.area === "string" ? input.area : "";
     if (!isCatalogArea(area)) return { ok: false, status: 400, error: "Choose a Field Ops or Admin area" };
-    return buildCatalogDraft(tenantId, area, input, recordId);
+    const built = await buildCatalogDraft(tenantId, area, input, recordId);
+    if (!built.ok) return built;
+    if (area === "inventory" || area === "chemicals") {
+      return { ...built, payload: carryUnknownDraftFields(built.payload, input) };
+    }
+    return built;
   }
   return { ok: false, status: 400, error: "Unknown draft" };
+}
+
+function stripReviewMeta(payload: Record<string, unknown>): Record<string, unknown> {
+  const { before: _before, applied: _applied, liveId: _liveId, ...rest } = payload;
+  return rest;
+}
+
+type BulkChange = {
+  kind: DraftKind;
+  targetId: number | null;
+  payload: Record<string, unknown>;
+  before?: Record<string, unknown> | null;
+  recordName?: string;
+  applied?: boolean;
+  liveId?: number | null;
+};
+
+function bulkChanges(payload: Record<string, unknown>): BulkChange[] {
+  if (!Array.isArray(payload.changes)) return [];
+  return payload.changes.flatMap((raw) => {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return [];
+    const row = raw as Record<string, unknown>;
+    const kind = typeof row.kind === "string" && isDraftKind(row.kind) && row.kind !== "bulk" ? row.kind : null;
+    const itemPayload = row.payload && typeof row.payload === "object" && !Array.isArray(row.payload)
+      ? row.payload as Record<string, unknown>
+      : null;
+    if (!kind || !itemPayload) return [];
+    return [{
+      kind,
+      targetId: typeof row.targetId === "number" ? row.targetId : null,
+      payload: itemPayload,
+      before: row.before && typeof row.before === "object" && !Array.isArray(row.before) ? row.before as Record<string, unknown> : null,
+      recordName: typeof row.recordName === "string" ? row.recordName : undefined,
+      applied: row.applied === true,
+      liveId: typeof row.liveId === "number" ? row.liveId : null,
+    }];
+  });
 }
 
 async function promote(
@@ -499,6 +545,10 @@ async function promote(
   targetId: number | null,
   employeeId: number,
 ): Promise<number> {
+  payload = stripReviewMeta(payload);
+  if (kind === "bulk") {
+    throw new Error("Bulk drafts are approved change by change");
+  }
   if (kind === "customer" || kind === "lead") {
     const [created] = await db.insert(customersTable).values({
       tenantId,
@@ -783,12 +833,17 @@ export async function saveDraft(input: {
   forcePending?: boolean;
 }): Promise<DraftRecord> {
   const autoAdd = input.forcePending ? false : await companyAutoAdd(input.tenantId);
+  let payload = input.payload;
+  if (input.kind !== "bulk" && input.targetId && payload.before === undefined) {
+    const before = await snapshotLiveRecord(input.tenantId, input.kind, input.targetId, payload);
+    if (before) payload = { ...payload, before };
+  }
   const [created] = await db.insert(aiEmployeeDraftsTable).values({
     tenantId: input.tenantId,
     employeeId: input.employeeId,
     kind: input.kind,
     status: "pending",
-    payload: input.payload,
+    payload,
     targetId: input.targetId,
   }).returning();
   if (!autoAdd) {
@@ -814,9 +869,13 @@ export async function approveDraft(tenantId: number, draftId: number, reviewerId
     eq(aiEmployeeDraftsTable.status, "pending"),
   )).returning();
   if (!claimed) await missingOrReviewed(tenantId, draftId);
+  const payload = (claimed.payload ?? {}) as Record<string, unknown>;
+  if (claimed.kind === "bulk") {
+    return approveBulkDraft(tenantId, draftId, reviewerId, claimed.employeeId, payload);
+  }
   let liveId: number;
   try {
-    liveId = await promote(tenantId, claimed.kind as DraftKind, (claimed.payload ?? {}) as Record<string, unknown>, claimed.targetId, claimed.employeeId);
+    liveId = await promote(tenantId, claimed.kind as DraftKind, payload, claimed.targetId, claimed.employeeId);
   } catch (error) {
     await db.update(aiEmployeeDraftsTable).set({ status: "pending" }).where(and(
       eq(aiEmployeeDraftsTable.id, draftId),
@@ -827,6 +886,70 @@ export async function approveDraft(tenantId: number, draftId: number, reviewerId
   }
   const [updated] = await db.update(aiEmployeeDraftsTable).set({
     status: "approved", liveId, reviewedAt: new Date(), reviewedByUserId: reviewerId,
+  }).where(and(
+    eq(aiEmployeeDraftsTable.id, draftId),
+    eq(aiEmployeeDraftsTable.tenantId, tenantId),
+    eq(aiEmployeeDraftsTable.status, "approving"),
+  )).returning();
+  if (!updated) throw Object.assign(new Error("Draft is already reviewed"), { status: 409 });
+  return present(updated);
+}
+
+async function approveBulkDraft(
+  tenantId: number,
+  draftId: number,
+  reviewerId: number,
+  employeeId: number,
+  payload: Record<string, unknown>,
+): Promise<DraftRecord> {
+  const changes = bulkChanges(payload);
+  if (!changes.length) {
+    await db.update(aiEmployeeDraftsTable).set({ status: "pending" }).where(and(
+      eq(aiEmployeeDraftsTable.id, draftId),
+      eq(aiEmployeeDraftsTable.tenantId, tenantId),
+      eq(aiEmployeeDraftsTable.status, "approving"),
+    ));
+    throw Object.assign(new Error("Bulk draft is incomplete"), { status: 400 });
+  }
+  let appliedCount = changes.filter((change) => change.applied).length;
+  try {
+    for (const [index, change] of changes.entries()) {
+      if (change.applied) continue;
+      const liveId = await promote(tenantId, change.kind, change.payload, change.targetId, employeeId);
+      change.applied = true;
+      change.liveId = liveId;
+      appliedCount += 1;
+      await db.update(aiEmployeeDraftsTable).set({
+        payload: { ...payload, changes },
+      }).where(and(
+        eq(aiEmployeeDraftsTable.id, draftId),
+        eq(aiEmployeeDraftsTable.tenantId, tenantId),
+        eq(aiEmployeeDraftsTable.status, "approving"),
+      ));
+    }
+  } catch (error) {
+    await db.update(aiEmployeeDraftsTable).set({
+      status: "pending",
+      payload: { ...payload, changes },
+    }).where(and(
+      eq(aiEmployeeDraftsTable.id, draftId),
+      eq(aiEmployeeDraftsTable.tenantId, tenantId),
+      eq(aiEmployeeDraftsTable.status, "approving"),
+    ));
+    const reason = error instanceof Error ? error.message : "A change failed";
+    const failedAt = appliedCount + 1;
+    throw Object.assign(
+      new Error(`Applied ${appliedCount} of ${changes.length}. Change ${failedAt} failed: ${reason}. Already applied changes will not be applied again.`),
+      { status: (error as { status?: number }).status ?? 409 },
+    );
+  }
+  const liveId = changes.find((change) => change.liveId)?.liveId ?? null;
+  const [updated] = await db.update(aiEmployeeDraftsTable).set({
+    status: "approved",
+    liveId,
+    payload: { ...payload, changes },
+    reviewedAt: new Date(),
+    reviewedByUserId: reviewerId,
   }).where(and(
     eq(aiEmployeeDraftsTable.id, draftId),
     eq(aiEmployeeDraftsTable.tenantId, tenantId),
@@ -849,13 +972,60 @@ export async function updateDraft(
   const kind = row.kind as DraftKind;
   if (!isDraftKind(kind)) throw Object.assign(new Error("Unknown draft"), { status: 400 });
   const current = (row.payload && typeof row.payload === "object" && !Array.isArray(row.payload) ? row.payload : {}) as Record<string, unknown>;
+  if (kind === "bulk") {
+    return updateBulkDraft(tenantId, draftId, current, change);
+  }
   const merged = { ...current, ...change };
   if (kind === "property_measurement") merged.replace = true;
   const built = await buildDraftPayload(tenantId, kind, merged, row.targetId ?? undefined);
   if (!built.ok) throw Object.assign(new Error(built.error), { status: built.status });
+  if (current.before !== undefined) built.payload.before = current.before;
   const [updated] = await db.update(aiEmployeeDraftsTable).set({
     payload: built.payload,
     targetId: built.targetId,
+  }).where(and(
+    eq(aiEmployeeDraftsTable.id, draftId),
+    eq(aiEmployeeDraftsTable.tenantId, tenantId),
+    eq(aiEmployeeDraftsTable.status, "pending"),
+  )).returning();
+  if (!updated) throw Object.assign(new Error("Draft is already reviewed"), { status: 409 });
+  return present(updated);
+}
+
+async function updateBulkDraft(
+  tenantId: number,
+  draftId: number,
+  current: Record<string, unknown>,
+  change: Record<string, unknown>,
+): Promise<DraftRecord> {
+  const existing = bulkChanges(current);
+  const incoming = Array.isArray(change.changes) ? change.changes : Array.isArray(change.items) ? change.items : null;
+  if (!incoming) throw Object.assign(new Error("Send the edited changes"), { status: 400 });
+  if (incoming.length !== existing.length) {
+    throw Object.assign(new Error("Keep the same number of changes in this draft"), { status: 400 });
+  }
+  const next: BulkChange[] = [];
+  for (const [index, currentChange] of existing.entries()) {
+    if (currentChange.applied) {
+      next.push(currentChange);
+      continue;
+    }
+    const raw = incoming[index];
+    const edit = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
+    const editPayload = edit.payload && typeof edit.payload === "object" && !Array.isArray(edit.payload)
+      ? edit.payload as Record<string, unknown>
+      : edit;
+    const merged = { ...currentChange.payload, ...editPayload };
+    const built = await buildDraftPayload(tenantId, currentChange.kind, merged, currentChange.targetId ?? undefined);
+    if (!built.ok) throw Object.assign(new Error(`Change ${index + 1}: ${built.error}`), { status: built.status });
+    next.push({
+      ...currentChange,
+      payload: carryUnknownDraftFields(built.payload, merged),
+      targetId: built.targetId,
+    });
+  }
+  const [updated] = await db.update(aiEmployeeDraftsTable).set({
+    payload: { ...current, changes: next },
   }).where(and(
     eq(aiEmployeeDraftsTable.id, draftId),
     eq(aiEmployeeDraftsTable.tenantId, tenantId),

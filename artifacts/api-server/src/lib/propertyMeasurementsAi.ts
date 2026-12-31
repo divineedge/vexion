@@ -319,6 +319,7 @@ export async function propertyMeasurementWork(input: {
   recordId?: number;
   change?: Record<string, unknown>;
   draftOnly?: boolean;
+  holdDraft?: boolean;
 }): Promise<WorkResult> {
   if (input.mode === "view") {
     if (!Number.isInteger(input.recordId) || (input.recordId ?? 0) <= 0) {
@@ -332,6 +333,12 @@ export async function propertyMeasurementWork(input: {
   const built = await buildPropertyMeasurementSave(input.tenantId, input.recordId!, input.change);
   if (!built.ok) return built;
   if (input.draftOnly) {
+    if (input.holdDraft) {
+      return {
+        ok: true,
+        data: { draft: true, kind: "property_measurement", targetId: input.recordId!, payload: built.payload, ...built.payload },
+      };
+    }
     const { saveDraft } = await import("./aiEmployeeDrafts");
     return {
       ok: true,

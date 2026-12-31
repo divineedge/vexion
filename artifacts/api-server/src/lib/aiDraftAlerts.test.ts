@@ -27,6 +27,15 @@ describe("AI draft staff alerts", () => {
     expect(measured?.handleHint).toContain("measurements on the map");
     expect(measured?.draftKind).toBe("property_measurement");
 
+    const bulk = groupPendingDraftAlerts([{
+      id: 30,
+      kind: "bulk",
+      payload: { summary: "Add 2 inventory items", changes: [{}, {}] },
+      createdAt: new Date("2026-12-30T18:00:00Z"),
+    }]);
+    expect(bulk?.title).toBe("Add 2 inventory items");
+    expect(bulk?.draftCount).toBe(1);
+
     const many = groupPendingDraftAlerts([
       { id: 12, kind: "invoice", payload: {}, createdAt: new Date("2026-12-30T19:00:00Z") },
       { id: 11, kind: "lead", payload: { name: "Sam" }, createdAt: new Date("2026-12-30T18:30:00Z") },

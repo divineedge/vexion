@@ -116,6 +116,8 @@ function InventoryCoverageExamples({ address }: { address: string }) {
     { label: 'Page the inventory list', body: '{"area":"inventory","mode":"view","change":{"page":1,"limit":50}}' },
     { label: 'Create a fertilizer item', body: '{"area":"inventory","mode":"edit","change":{"name":"Spring fertilizer","sku":"FERT-50","category":"Fertilizer","vendor":"SiteOne","taxInclusiveUnitCost":42.5,"purchaseSize":50,"purchaseUnit":"lb","usageUnit":"lb","coverageAmount":5000,"coverageUnit":"sqft"}}' },
     { label: 'Create a fitting item', body: '{"area":"inventory","mode":"edit","change":{"name":"Male Adapter","sku":"MA-34","category":"Irrigation","size":"3/4\\"","material":"PVC","scheduleRating":"Sch 40"}}' },
+    { label: 'Add several inventory items in one draft', body: '{"area":"inventory","mode":"edit","changes":[{"name":"Male Adapter","sku":"MA-34","category":"Irrigation","size":"3/4\\""},{"name":"Female Adapter","sku":"FA-34","category":"Irrigation","size":"3/4\\""}]}' },
+    { label: 'Apply one inventory change to many items', body: '{"area":"inventory","mode":"edit","recordIds":[12,15,18],"change":{"quantity":4}}' },
     { label: 'Create a chemical product', body: '{"area":"chemicals","mode":"edit","change":{"name":"Broadleaf weed control","category":"Chemical","vendor":"SiteOne","taxInclusiveUnitCost":68,"purchaseSize":2.5,"purchaseUnit":"gal","usageUnit":"fl oz","applicationRate":4,"applicationRateUnit":"fl oz","applicationRateArea":1000,"applicationRateAreaUnit":"sqft","epaRegNumber":"524-343","activeIngredients":"Glyphosate 41%","labelSdsUrl":"https://example.com/broadleaf-label-sds"}}' },
     { label: 'View one chemical product', body: '{"area":"chemicals","mode":"view","recordId":12}' },
     { label: 'Estimate product for a property lawn', body: '{"area":"inventory","mode":"view","change":{"action":"estimate","propertyId":12}}' },
@@ -136,7 +138,8 @@ function InventoryCoverageExamples({ address }: { address: string }) {
         View returns those label fields plus documents already stored for the product (id, documentType, fileName). PDF upload stays in the office Safety Sheets.
         1 gal = 128 fl oz. 16 wt oz = 1 lb. Stored oz stays a fluid ounce. Weight is not converted to volume. Draft write waits for approval.
         A plain inventory or chemicals list returns every item for this business. Send page or limit only when you want one page; the reply then includes total and nextPage.
-        Estimate uses the property lawn size from quoting measurements. Tax-inclusive unit cost stays off unless Include dollar amounts is on.
+        Estimate uses the property lawn size from quoting measurements.         Tax-inclusive unit cost stays off unless Include dollar amounts is on.
+        One request can add or change many items. Send changes as a list, or recordIds with one shared change. That waits as one draft. A later inventory field, including a photo, is kept on the draft and shown in review.
       </p>
       {examples.map((example) => (
         <div key={example.label} className="space-y-1">
@@ -280,6 +283,8 @@ function CustomerRecordExamples({ address }: { address: string }) {
     { label: 'List customers with full contact fields', body: '{"area":"customers","mode":"view","change":{"page":1,"limit":50}}' },
     { label: 'Open one customer record', body: '{"area":"customers","mode":"view","recordId":2}' },
     { label: 'Edit customer contact details', body: '{"area":"customers","mode":"edit","recordId":2,"change":{"phone":"555-0142","secondaryPhone":"555-0199","notes":"Gate on the left","tags":["VIP"]}}' },
+    { label: 'Change several customers in one draft', body: '{"area":"customers","mode":"edit","changes":[{"recordId":2,"change":{"phone":"555-0142"}},{"recordId":8,"change":{"notes":"Gate on the left"}}]}' },
+    { label: 'Add several customers in one draft', body: '{"area":"customers","mode":"edit","changes":[{"action":"create","name":"Pat Rivera","email":"pat@example.com","phone":"555-0100"},{"action":"create","name":"Lee Nguyen","email":"lee@example.com","phone":"555-0120"}]}' },
     { label: 'Add a staff note', body: '{"area":"customers","mode":"edit","recordId":2,"change":{"staffNote":"Call before arrival"}}' },
   ];
   const copy = async (value: string, label: string) => {

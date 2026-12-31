@@ -65,6 +65,7 @@ export async function prepareAiWork(input: {
   recordKey?: string;
   change?: Record<string, unknown>;
   draftOnly?: boolean;
+  holdDraft?: boolean;
   grants?: Record<string, boolean>;
 }): Promise<WorkResult> {
   const recordId = input.recordId;
@@ -86,6 +87,7 @@ export async function prepareAiWork(input: {
       recordId,
       change: input.change,
       draftOnly: input.draftOnly,
+      holdDraft: input.holdDraft,
     });
   }
   if (input.area === "invoiceIntake") {
@@ -97,6 +99,7 @@ export async function prepareAiWork(input: {
       recordKey: input.recordKey,
       change: input.change,
       draftOnly: input.draftOnly,
+      holdDraft: input.holdDraft,
       reportAmounts: dollars,
     });
   }
@@ -108,7 +111,7 @@ export async function prepareAiWork(input: {
       return { ok: false, status: 403, error: "This AI employee cannot use Broadcast" };
     }
     const draftChange = input.recordKey && change ? { ...change, recordKey: input.recordKey } : input.recordKey ? { recordKey: input.recordKey } : change;
-    const drafted = await draftWork(input.tenantId, input.employeeId, draftKind, recordId, draftChange, true);
+    const drafted = await draftWork(input.tenantId, input.employeeId, draftKind, recordId, draftChange, true, input.holdDraft);
     if (drafted.ok && (input.area === "inventory" || input.area === "chemicals") && !dollars) {
       const { withoutDollarFields } = await import("./inventoryCoverageAi");
       const commit = drafted.commit;
@@ -124,7 +127,7 @@ export async function prepareAiWork(input: {
   if (createKind === "broadcast" && input.area === "campaigns" && !aiEmployeeMay(input.grants, "broadcast", "edit")) {
     return { ok: false, status: 403, error: "This AI employee cannot use Broadcast" };
   }
-  if (createKind && input.area !== "inventory" && input.area !== "chemicals") return draftWork(input.tenantId, input.employeeId, createKind, recordId, change);
+  if (createKind && input.area !== "inventory" && input.area !== "chemicals") return draftWork(input.tenantId, input.employeeId, createKind, recordId, change, false, input.holdDraft);
   if (input.mode === "edit" && input.area === "pricing") {
     return pricingWrite(input.tenantId, recordId, input.change, dollars);
   }
@@ -404,6 +407,7 @@ async function customerReviewWork(input: {
   recordId?: number;
   change?: Record<string, unknown>;
   draftOnly?: boolean;
+  holdDraft?: boolean;
 }): Promise<WorkResult> {
   if (!Number.isInteger(input.recordId) || (input.recordId ?? 0) <= 0) {
     return { ok: false, status: 400, error: "recordId is required" };
@@ -422,7 +426,7 @@ async function customerReviewWork(input: {
   const applied = applyReviewUpdates(picked.change, row);
   if (!applied.ok) return { ok: false, status: 400, error: applied.error };
   if (input.draftOnly) {
-    return draftWork(input.tenantId, input.employeeId, "customer_review_update", recordId, picked.change, true);
+    return draftWork(input.tenantId, input.employeeId, "customer_review_update", recordId, picked.change, true, input.holdDraft);
   }
   return {
     ok: true,
@@ -567,6 +571,7 @@ async function staffMessageWork(input: {
   recordId?: number;
   change?: Record<string, unknown>;
   draftOnly?: boolean;
+  holdDraft?: boolean;
 }): Promise<WorkResult> {
   if (input.mode === "view") {
     if (Number.isInteger(input.recordId) && (input.recordId ?? 0) > 0) {
@@ -576,7 +581,7 @@ async function staffMessageWork(input: {
   }
   const change: Record<string, unknown> = { ...(input.change ?? {}), area: "staffMessages" };
   if (input.draftOnly) {
-    return draftWork(input.tenantId, input.employeeId, "area_change", input.recordId, change, true);
+    return draftWork(input.tenantId, input.employeeId, "area_change", input.recordId, change, true, input.holdDraft);
   }
   const body = typeof change.body === "string" ? change.body.trim() : (typeof change.name === "string" ? change.name.trim() : "");
   const conversationId = Number.isInteger(input.recordId) && (input.recordId ?? 0) > 0 ? input.recordId : undefined;
@@ -608,9 +613,16 @@ async function draftWork(
   recordId: number | undefined,
   change?: Record<string, unknown>,
   forcePending = false,
+  holdDraft = false,
 ): Promise<WorkResult> {
   const built = await buildDraftPayload(tenantId, kind, change, recordId);
   if (!built.ok) return built;
+  if (holdDraft) {
+    return {
+      ok: true,
+      data: { draft: true, kind, targetId: built.targetId, payload: built.payload, ...built.payload },
+    };
+  }
   return {
     ok: true,
     data: { draft: true, kind, ...built.payload },

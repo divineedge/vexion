@@ -16,15 +16,14 @@ import { AiPermissionHelp } from '@/components/settings/AiPermissionHelp';
 import { type AccessLevel } from '@/components/settings/AiPermissionGrid';
 import { AiEmployeeCodesDialog, type AiEmployeeCredentialPublic, type RevealedCodes } from '@/components/settings/AiEmployeeCredentials';
 import { AiEmployeeRosterCard } from '@/components/settings/AiEmployeeRosterCard';
-import { MeasurementDraftReview } from '@/components/ai/MeasurementDraftReview';
-import { InventoryPhotoThumb } from '@/components/inventory/InventoryPhotoThumb';
+import { AiDraftReviewCard, type ReviewableDraft } from '@/components/ai/AiDraftReview';
 type Area = { id: string; label: string; description: string; canEdit: boolean; group?: string; dollarNote?: string | null };
 type Employee = {
   id: number; name: string; displayName?: string; email: string; isActive: boolean;
   role: string; jobRole: string | null; areas: Record<string, AccessLevel>; reportAmounts?: boolean; status: string;
   credentials?: AiEmployeeCredentialPublic | null;
 };
-type Draft = { id: number; kind: string; status: string; employeeId: number; payload: Record<string, unknown>; liveId: number | null };
+type Draft = ReviewableDraft;
 type Question = { id: number; employeeId: number | null; kind: string; question: string; answer: string | null; status: string; sopId: number | null };
 type Sop = { id: number; employeeId: number | null; title: string; body: string; category: string; source: string };
 type Hub = { areas: Area[]; employees: Employee[]; questions: Question[]; drafts: Draft[]; allDrafts?: Draft[]; sops: Sop[] };
@@ -292,7 +291,6 @@ function QuestionsTab({ employees, questions, onChanged }: { employees: Employee
 
 function DraftsTab({ drafts, employees, onChanged }: { drafts: Draft[]; employees: Employee[]; onChanged: () => void }) {
   const names = useMemo(() => new Map(employees.map((employee) => [employee.id, employee.displayName ?? employee.name])), [employees]);
-  const [edits, setEdits] = useState<Record<number, Record<string, string>>>({});
   const measurementFlush = useMemo(() => new Map<number, () => Promise<void>>(), []);
   const focusId = Number(new URLSearchParams(window.location.search).get('draftId'));
 
@@ -301,93 +299,27 @@ function DraftsTab({ drafts, employees, onChanged }: { drafts: Draft[]; employee
     document.querySelector(`[data-testid="hub-draft-${focusId}"]`)?.scrollIntoView({ block: 'center' });
   }, [drafts, focusId]);
 
-  const fieldValue = (draft: Draft, key: string) => {
-    if (edits[draft.id]?.[key] !== undefined) return edits[draft.id][key];
-    const value = draft.payload[key];
-    if (value == null) return '';
-    return typeof value === 'object' ? JSON.stringify(value) : String(value);
-  };
-
-  const save = async (draft: Draft) => {
-    const change = { ...draft.payload, ...(edits[draft.id] ?? {}) };
-    try {
-      await customFetch(`/api/ai-employee-drafts/${draft.id}`, { method: 'PATCH', body: JSON.stringify(change) });
-      toast.success('Draft saved');
-      onChanged();
-    } catch (error) {
-      toast.error(errorText(error));
-    }
-  };
-
-  const convert = async (id: number) => {
-    try {
-      await measurementFlush.get(id)?.();
-      await customFetch(`/api/ai-employee-drafts/${id}/convert`, { method: 'POST' });
-      toast.success('Draft approved and converted');
-      onChanged();
-    } catch (error) {
-      toast.error(errorText(error));
-    }
-  };
-
-  const reject = async (id: number) => {
-    try {
-      await customFetch(`/api/ai-employee-drafts/${id}/reject`, { method: 'POST' });
-      toast.success('Draft rejected');
-      onChanged();
-    } catch (error) {
-      toast.error(errorText(error));
-    }
-  };
-
   return (
     <Card>
       <CardHeader>
         <CardTitle>Drafts waiting for approval</CardTitle>
         <CardDescription>
-          Edit a draft, then Approve and Convert. Until then a campaign, template, customer, quote, or property measurement stays off the live pages. A text or email campaign stays unsent, and marketing sends still follow receive-texts, receive-emails, and unsubscribe. Reject leaves the live record unchanged.
+          Review what will change, then Approve or Reject. A star marks a field that will change, with the current value beside the new one. Until then a campaign, template, customer, quote, inventory item, or property measurement stays off the live pages. A text or email campaign stays unsent, and marketing sends still follow receive-texts, receive-emails, and unsubscribe. Reject leaves the live record unchanged.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {drafts.length === 0 && <p className="text-sm text-muted-foreground">No drafts waiting.</p>}
         {drafts.map((draft) => (
-          <div key={draft.id} className={`rounded-lg border p-3 space-y-2 ${focusId === draft.id ? 'border-primary ring-2 ring-primary/30' : ''}`} data-testid={`hub-draft-${draft.id}`}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-medium">{draft.kind === 'area_change' && draft.payload.area === 'inventory' ? 'Inventory item' : draft.kind === 'area_change' && draft.payload.area === 'chemicals' ? 'Chemical product' : (KIND_LABEL[draft.kind] ?? draft.kind)}</p>
-              <Badge variant="secondary">Waiting for approval</Badge>
-            </div>
-            <p className="text-xs text-muted-foreground">{names.get(draft.employeeId) ?? 'AI employee'}</p>
-            {draft.kind === 'property_measurement' ? (
-              <MeasurementDraftReview
-                draftId={draft.id}
-                payload={draft.payload}
-                onFlushReady={(flush) => { measurementFlush.set(draft.id, flush); }}
-              />
-            ) : (
-              <div className="grid gap-2 sm:grid-cols-2">
-                {Object.entries(draft.payload).filter(([key, value]) => !['recordKind', 'lineItems', 'templateKind', 'status', 'audience', 'purpose', 'measurements'].includes(key) && value !== null && value !== undefined).map(([key]) => (
-                  <div key={key} className="space-y-1">
-                    <Label>{key}</Label>
-                    {key === 'photoUrl' && typeof draft.payload.photoUrl === 'string' && draft.payload.photoUrl.startsWith('/objects/') && (
-                      <InventoryPhotoThumb photoUrl={String(draft.payload.photoUrl)} alt="Draft inventory photo" className="h-16 w-16 rounded border object-cover bg-muted" testId={`hub-draft-photo-${draft.id}`} />
-                    )}
-                    <Input
-                      value={fieldValue(draft, key)}
-                      onChange={(event) => setEdits((current) => ({ ...current, [draft.id]: { ...(current[draft.id] ?? {}), [key]: event.target.value } }))}
-                      data-testid={`hub-draft-field-${draft.id}-${key}`}
-                    />
-                  </div>
-                ))}
-              </div>
-            )}
-            <div className="flex flex-wrap gap-2">
-              {draft.kind !== 'property_measurement' && (
-                <Button type="button" variant="outline" onClick={() => { void save(draft); }} data-testid={`hub-draft-save-${draft.id}`}>Save edit</Button>
-              )}
-              <Button type="button" onClick={() => { void convert(draft.id); }} data-testid={`hub-draft-convert-${draft.id}`}>Approve and Convert</Button>
-              <Button type="button" variant="outline" onClick={() => { void reject(draft.id); }} data-testid={`hub-draft-reject-${draft.id}`}>Reject</Button>
-            </div>
-          </div>
+          <AiDraftReviewCard
+            key={draft.id}
+            draft={draft}
+            employeeName={names.get(draft.employeeId) ?? 'AI employee'}
+            focused={focusId === draft.id}
+            testPrefix="hub"
+            onChanged={onChanged}
+            onFlushReady={(flush) => { measurementFlush.set(draft.id, flush); }}
+            beforeApprove={() => measurementFlush.get(draft.id)?.() ?? Promise.resolve()}
+          />
         ))}
       </CardContent>
     </Card>

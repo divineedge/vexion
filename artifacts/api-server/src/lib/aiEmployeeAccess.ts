@@ -115,7 +115,7 @@ export const AI_AREAS: ReadonlyArray<{
   {
     id: "customers",
     label: "Customers",
-    description: "Full customer record staff see and edit, including contact details, notes, tags, and related tabs when those grants are on. Secrets stay off. Leads are a separate area.",
+    description: "Full customer record staff see and edit, including contact details, notes, tags, and related tabs when those grants are on. Secrets stay off. Leads are a separate area. One work request can add or change many customers in one draft.",
     group: "Customers",
     view: ["customers:read"],
     edit: ["actions.editCustomers"],
@@ -174,7 +174,7 @@ export const AI_AREAS: ReadonlyArray<{
   catalogArea("efficiency", "Efficiency", "Job counts and the job records behind those counts.", "Field Ops", "Dollar amounts are included."),
   catalogArea("payroll", "P4P Payroll", "Full payroll periods staff see.", "Field Ops", "Rates and pay amounts are included."),
   catalogArea("waitlist", "Waitlist", "Full waitlist job records and deadlines.", "Field Ops", "Job prices are included."),
-  catalogArea("inventory", "Inventory", "Full inventory record staff see, including type, size, description, stock alerts, kits, coverage, locations, catalogs, and the item photo. Attach or replace a photo with change.photoUrl as an https image URL, a data URL, or an object path already stored for this company. Send photoUrl null to remove it. Draft inventory access waits for approval. New inventory fields appear automatically.", "Inventory & Equipment", "Tax-inclusive unit cost and sell prices are included."),
+  catalogArea("inventory", "Inventory", "Full inventory record staff see, including type, size, description, stock alerts, kits, coverage, locations, and catalogs. New inventory fields appear automatically. One work request can add or change many items in one draft.", "Inventory & Equipment", "Tax-inclusive unit cost and sell prices are included."),
   {
     id: "services",
     label: "Services",

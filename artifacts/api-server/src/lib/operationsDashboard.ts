@@ -402,6 +402,12 @@ export function draftAlertTitle(kind: string, payload: Record<string, unknown>):
   if (kind === "quote_link") return name ? `Add quote link ${name}` : "Add a quote link from an AI draft";
   if (kind === "pricing_update") return name ? `Review price change for ${name}` : "Review a price change from an AI draft";
   if (kind === "property_measurement") return name ? `Review property measurements for ${name}` : "Review property measurements from an AI draft";
+  if (kind === "bulk") {
+    const summary = typeof payload.summary === "string" ? payload.summary.trim() : "";
+    const count = Array.isArray(payload.changes) ? payload.changes.length : 0;
+    if (summary) return summary;
+    return count ? `Review ${count} changes from an AI draft` : "Review a bulk AI draft";
+  }
   if (kind === "area_change") {
     const area = typeof payload.area === "string" ? payload.area : "";
     const label = name || title || (typeof payload.purpose === "string" ? payload.purpose.trim() : "") || (typeof payload.reason === "string" ? payload.reason.trim() : "");

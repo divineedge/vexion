@@ -27,6 +27,7 @@ import { readChemicalLabelFields } from "./chemicalLabelFields";
 import { loadStaffInventoryCatalog, loadStaffInventoryLocations, loadStaffInventoryRecords } from "./inventoryPresent";
 import { bindInventoryPhoto, resolveInventoryPhoto, wantsInventoryPhoto } from "./inventoryPhoto";
 import { staffVisibleRecord, wantsPage } from "./staffVisibleRecord";
+import { getTableColumns } from "drizzle-orm";
 
 type CatalogResult =
   | { ok: true; data: Record<string, unknown>; commit?: () => Promise<Record<string, unknown>> }
@@ -633,9 +634,7 @@ export async function applyInventoryPayload(tenantId: number, payload: Record<st
     applicationRateArea: coverage.applicationRateArea,
     applicationRateAreaUnit: coverage.applicationRateAreaUnit,
     isLowStock: stockNeedsReorder(qty, reorderPoint ?? 5, true),
-    ...(wantsInventoryPhoto(payload) || payload.photoUrl !== undefined
-      ? { photoUrl: typeof payload.photoUrl === "string" && payload.photoUrl.trim() ? payload.photoUrl.trim() : null }
-      : {}),
+    ...extraStoredInventoryFields(payload),
   };
   if (targetId) {
     const [row] = await db.update(inventoryItemsTable).set(values).where(and(eq(inventoryItemsTable.id, targetId), eq(inventoryItemsTable.tenantId, tenantId))).returning({ id: inventoryItemsTable.id });
@@ -650,6 +649,26 @@ export async function applyInventoryPayload(tenantId: number, payload: Record<st
     await bindInventoryPhoto({ tenantId, itemId: created.id, photoUrl: values.photoUrl });
   }
   return created.id;
+}
+
+const INVENTORY_APPLY_HANDLED = new Set([
+  "id", "tenantId", "createdAt", "updatedAt", "name", "sku", "category", "material", "scheduleRating",
+  "typeId", "sizeId", "vendorId", "unitPrice", "markedUpPrice", "markupPct", "quantity", "reorderPoint",
+  "unit", "usageUnit", "purchaseSize", "purchaseUnit", "coverageAmount", "coverageUnit",
+  "applicationRate", "applicationRateUnit", "applicationRateArea", "applicationRateAreaUnit", "isLowStock",
+]);
+
+/** Persist a later inventory column, including a photo, when the stored table already has it. */
+function extraStoredInventoryFields(payload: Record<string, unknown>): Record<string, unknown> {
+  const columns = getTableColumns(inventoryItemsTable);
+  const extra: Record<string, unknown> = {};
+  for (const [key, column] of Object.entries(columns)) {
+    if (INVENTORY_APPLY_HANDLED.has(key) || payload[key] === undefined) continue;
+    const value = payload[key];
+    if (value !== null && typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") continue;
+    extra[key] = value;
+  }
+  return extra;
 }
 
 export async function applyChemicalPayload(tenantId: number, payload: Record<string, unknown>, targetId: number | null): Promise<number> {

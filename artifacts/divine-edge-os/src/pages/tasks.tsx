@@ -20,6 +20,7 @@ import {
   TASK_PRIORITIES, TASK_STATUSES, priorityBadgeClass, statusBadgeClass, roleBucketLabel,
 } from '@/lib/taskConstants';
 import { Label } from '@/components/ui/label';
+import { AiDraftReviewCard, type ReviewableDraft } from '@/components/ai/AiDraftReview';
 
 function QuickCompleteButton({ task }: { task: InternalTask }) {
   const qc = useQueryClient();
@@ -62,7 +63,7 @@ function TaskContextLink({ task }: { task: InternalTask }) {
   );
 }
 
-type AiDraft = { id: number; kind: string; status: string; employeeId: number; payload: Record<string, unknown> };
+type AiDraft = ReviewableDraft;
 
 const DRAFT_KIND: Record<string, string> = {
   customer: 'Customer', customer_update: 'Customer change', lead: 'Lead', lead_update: 'Lead change', estimate: 'Quote', invoice: 'Invoice',
@@ -445,37 +446,28 @@ function AiDraftAlerts({ drafts, loading, onOpenHub, onChanged }: {
   onOpenHub: (draftId: number) => void;
   onChanged: () => void;
 }) {
-  const convert = async (id: number) => {
-    try {
-      await customFetch(`/api/ai-employee-drafts/${id}/convert`, { method: 'POST' });
-      toast.success('Draft approved and converted');
-      onChanged();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message.replace(/^HTTP \d+ [^:]+:\s*/, '') : 'That draft was not converted');
-    }
-  };
-
   return (
     <Card data-testid="tasks-ai-drafts">
       <CardHeader>
         <CardTitle>AI drafts to add</CardTitle>
         <CardDescription>
-          These records stay off the customer page, billing, and portal until you Approve and Convert them.
+          Review the summary, record names, and before and after values. These records stay off the customer page, billing, and portal until you Approve them.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         {loading && <p className="text-sm text-muted-foreground">Loading drafts…</p>}
         {!loading && drafts.length === 0 && <p className="text-sm text-muted-foreground">No AI drafts waiting.</p>}
         {drafts.map((draft) => (
-          <div key={draft.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3" data-testid={`tasks-ai-draft-${draft.id}`}>
-            <div>
-              <p className="font-medium">{draftTitle(draft)}</p>
-              <p className="text-sm text-muted-foreground">{draft.kind === 'area_change' && draft.payload.area === 'inventory' ? 'Inventory item' : draft.kind === 'area_change' && draft.payload.area === 'chemicals' ? 'Chemical product' : (DRAFT_KIND[draft.kind] ?? draft.kind)} · Waiting for approval</p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="outline" onClick={() => onOpenHub(draft.id)} data-testid={`tasks-ai-draft-review-${draft.id}`}>{draft.kind === 'property_measurement' ? 'Review measurements' : 'Review'}</Button>
-              <Button type="button" onClick={() => { void convert(draft.id); }} data-testid={`tasks-ai-draft-convert-${draft.id}`}>Approve and Convert</Button>
-            </div>
+          <div key={draft.id} className="space-y-2">
+            <AiDraftReviewCard
+              draft={draft}
+              employeeName="AI employee"
+              testPrefix="tasks"
+              onChanged={onChanged}
+            />
+            <Button type="button" variant="outline" onClick={() => onOpenHub(draft.id)} data-testid={`tasks-ai-draft-review-${draft.id}`}>
+              {draft.kind === 'property_measurement' ? 'Review measurements' : 'Open in AI Employees Hub'}
+            </Button>
           </div>
         ))}
       </CardContent>

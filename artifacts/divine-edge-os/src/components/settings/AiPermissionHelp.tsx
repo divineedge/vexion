@@ -29,6 +29,7 @@ export function AiPermissionHelp({ testId = 'ai-permission-help' }: { testId?: s
         <p><span className="font-medium">Read</span> lets the AI employee look at this area. They cannot add or change anything.</p>
         <p><span className="font-medium">Write</span> lets the AI employee create or change records. Customer, job, invoice, and estimate creates still follow Automatic add: they wait for an admin unless that setting is on. Other Write changes land right away.</p>
         <p><span className="font-medium">Draft write</span> lets the AI employee prepare a change, but it stays a draft until an employee approves it. The change does not show on customer, schedule, billing, or portal pages before that. People who review drafts get an alert on the dashboard and on Tasks so they can complete it.</p>
+        <p>One work request can hold many changes in the same area. Send <span className="font-medium">changes</span> as a list, or send <span className="font-medium">recordIds</span> with one shared change. That becomes one draft, one alert, and one review. A bulk draft can hold up to 100 changes. Single-record requests keep working as before.</p>
       </PopoverContent>
     </Popover>
   );

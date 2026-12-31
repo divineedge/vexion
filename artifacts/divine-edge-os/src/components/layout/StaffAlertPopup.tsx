@@ -8,7 +8,7 @@ import { StaffPhoneAlerts } from './StaffPhoneAlerts';
 import { Inbox } from 'lucide-react';
 
 export type StaffAlert = {
-  kind: 'portal_message' | 'staff_message' | 'estimate_accepted' | 'information_request' | 'ai_draft' | 'vendor_bill_due';
+  kind: 'portal_message' | 'staff_message' | 'estimate_accepted' | 'information_request' | 'ai_draft' | 'vendor_bill_due' | 'whiteboard';
   source: string;
   sourceId: number | string;
   title: string;
@@ -119,7 +119,7 @@ export function StaffAlertUiProvider({ children }: { children: ReactNode }) {
     [alerts, seen],
   );
   const popupCandidates = useMemo(
-    () => bannerAlerts.filter((alert) => alert.source !== 'ai_draft'),
+    () => bannerAlerts.filter((alert) => alert.source !== 'ai_draft' && alert.source !== 'whiteboard'),
     [bannerAlerts],
   );
   const popupAlert = popupOpen ? (popupCandidates[0] ?? null) : null;
@@ -135,7 +135,7 @@ export function StaffAlertUiProvider({ children }: { children: ReactNode }) {
     openPopup: () => {
       const current = bannerAlerts[0];
       if (!current) return;
-      if (current.source === 'ai_draft') {
+      if (current.source === 'ai_draft' || current.source === 'whiteboard') {
         setLocation(current.href);
         return;
       }

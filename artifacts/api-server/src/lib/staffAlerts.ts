@@ -23,7 +23,7 @@ import { ADMIN_ROLES, getCallerRole, isAdminRole } from "./roles";
 import { reviewWebsiteSubmission } from "./websiteIntake";
 
 const LEGACY_MANAGEMENT_ROLES = new Set(["owner", "admin", "manager", "admin_office"]);
-const WHITEBOARD_TYPES = ["note_sent", "note_added", "note_reminder"] as const;
+const WHITEBOARD_TYPES = ["note_sent", "note_added", "note_reminder", "note_comment"] as const;
 
 export type StaffAlertKind =
   | "portal_message"
@@ -31,7 +31,8 @@ export type StaffAlertKind =
   | "estimate_accepted"
   | "information_request"
   | "ai_draft"
-  | "vendor_bill_due";
+  | "vendor_bill_due"
+  | "whiteboard";
 
 export type StaffAlert = {
   kind: StaffAlertKind;
@@ -270,6 +271,40 @@ async function unreadStaffMessageAlerts(tenantId: number, userId: number): Promi
   return alerts;
 }
 
+async function unreadWhiteboardAlerts(tenantId: number, userId: number): Promise<StaffAlert[]> {
+  const rows = await db.select({
+    id: taskNotificationsTable.id,
+    type: taskNotificationsTable.type,
+    message: taskNotificationsTable.message,
+    linkPath: taskNotificationsTable.linkPath,
+    createdAt: taskNotificationsTable.createdAt,
+  }).from(taskNotificationsTable)
+    .where(and(
+      eq(taskNotificationsTable.tenantId, tenantId),
+      eq(taskNotificationsTable.recipientUserId, userId),
+      eq(taskNotificationsTable.isRead, false),
+      inArray(taskNotificationsTable.type, [...WHITEBOARD_TYPES]),
+    ))
+    .orderBy(desc(taskNotificationsTable.createdAt))
+    .limit(25);
+
+  return rows.map((row) => {
+    const splitAt = row.message.indexOf(": ");
+    const title = (splitAt > 0 ? row.message.slice(0, splitAt) : row.message).slice(0, 180);
+    const detail = (splitAt > 0 ? row.message.slice(splitAt + 2) : row.message).slice(0, 180);
+    return {
+      kind: "whiteboard" as const,
+      source: "whiteboard",
+      sourceId: row.id,
+      title,
+      detail,
+      href: row.linkPath || "/whiteboard",
+      createdAt: row.createdAt.toISOString(),
+      handleHint: "Open the whiteboard note to read it, or mark it handled here.",
+    };
+  });
+}
+
 export async function listStaffAlerts(tenantId: number, userId: number): Promise<StaffAlertsPayload> {
   const office = await isAdminRole(tenantId, userId);
   const alerts: StaffAlert[] = [];
@@ -405,6 +440,7 @@ export async function listStaffAlerts(tenantId: number, userId: number): Promise
   }
 
   alerts.push(...await unreadStaffMessageAlerts(tenantId, userId));
+  alerts.push(...await unreadWhiteboardAlerts(tenantId, userId));
   alerts.sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt));
 
   const [whiteboard] = await db.select({ count: sql<number>`count(*)::int` })
@@ -467,6 +503,7 @@ export async function handleStaffAlert(
   }
   if (source === "staff_message") return markStaffMessageRead(tenantId, userId, sourceId);
   if (source === "job_message") return markJobMessageRead(tenantId, userId, sourceId);
+  if (source === "whiteboard") return markWhiteboardAlertHandled(tenantId, userId, sourceId);
   if (source === "website_quote") {
     if (!(await isAdminRole(tenantId, userId))) return { error: "Office access is required", status: 403 };
     const [row] = await db.select({ id: websiteIntakeSubmissionsTable.id, status: websiteIntakeSubmissionsTable.status, kind: websiteIntakeSubmissionsTable.kind })
@@ -490,6 +527,30 @@ export async function handleStaffAlert(
     return { error: "Approve or reject this draft from the AI Employees Hub", status: 409 };
   }
   return { error: "Choose an alert to handle", status: 400 };
+}
+
+async function markWhiteboardAlertHandled(
+  tenantId: number,
+  userId: number,
+  notificationId: number,
+): Promise<{ ok: true } | { error: string; status: number }> {
+  const [row] = await db.select({
+    id: taskNotificationsTable.id,
+    recipientUserId: taskNotificationsTable.recipientUserId,
+    type: taskNotificationsTable.type,
+  }).from(taskNotificationsTable).where(and(
+    eq(taskNotificationsTable.id, notificationId),
+    eq(taskNotificationsTable.tenantId, tenantId),
+  ));
+  if (!row || row.recipientUserId !== userId || !WHITEBOARD_TYPES.includes(row.type as typeof WHITEBOARD_TYPES[number])) {
+    return { error: "Whiteboard alert not found", status: 404 };
+  }
+  await db.update(taskNotificationsTable).set({ isRead: true }).where(and(
+    eq(taskNotificationsTable.id, notificationId),
+    eq(taskNotificationsTable.tenantId, tenantId),
+    eq(taskNotificationsTable.recipientUserId, userId),
+  ));
+  return { ok: true };
 }
 
 export async function markWhiteboardNoteSeen(tenantId: number, userId: number, noteId: number): Promise<void> {

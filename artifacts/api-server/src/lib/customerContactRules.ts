@@ -1,3 +1,5 @@
+import { storedPhoneOrNull } from "@workspace/phone-format";
+
 export type AccountKind = "person" | "business";
 
 export type ContactDraft = {
@@ -51,7 +53,7 @@ export function readContacts(value: unknown): { ok: true; contacts?: ContactDraf
     if (!item || typeof item !== "object") return { ok: false, error: "Each contact needs a name" };
     const row = item as Record<string, unknown>;
     const name = textOrNull(row.name);
-    const phone = textOrNull(row.phone);
+    const phone = storedPhoneOrNull(row.phone);
     const email = textOrNull(row.email);
     const role = textOrNull(row.role);
     if (!name && !phone && !email && !role && row.isCallContact !== true) continue;

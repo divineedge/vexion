@@ -55,6 +55,7 @@ export async function websiteCustomerChoices(tenantId: number, id: number, searc
     sql`strpos(lower(${customersTable.name}), ${term}) > 0`,
     sql`strpos(lower(${customersTable.email}), ${term}) > 0`,
     sql`strpos(lower(${customersTable.phone}), ${term}) > 0`,
+    sql`regexp_replace(coalesce(${customersTable.phone}, ''), '[^0-9]', '', 'g') LIKE ${'%' + term.replace(/\D/g, '') + '%'} AND ${term.replace(/\D/g, '')} <> ''`,
     sql`strpos(lower(coalesce(${customersTable.physicalAddress}, '')), ${term}) > 0`,
     sql`EXISTS (SELECT 1 FROM properties p WHERE p.tenant_id = ${tenantId} AND p.customer_id = customers.id
       AND p.archived_at IS NULL AND strpos(lower(p.address), ${term}) > 0)`,

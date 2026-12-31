@@ -16,6 +16,7 @@ import { loadWebsiteSubmissions, reviewWebsiteSubmission, visibleFlow, APPROXIMA
 import { DrawMap, PinMap } from './IntakeMaps';
 import { displayAnswer, measureValue, type Measurement } from './FlowRenderer';
 import CustomerLinkPicker, { type CustomerLinkChoice } from './CustomerLinkPicker';
+import { phoneInputValue } from '@/lib/phoneInput';
 
 type Kind = 'quote' | 'hiring';
 const fmt = (s?: string | null) => { try { return s ? format(new Date(s), 'MMM d, yyyy h:mm a') : '—'; } catch { return '—'; } };
@@ -224,7 +225,7 @@ function ReviewSheet({ kind, sub, onClose }: { kind: Kind; sub: WebsiteSubmissio
                 {!linkChoice.customerId && <><p className="text-xs text-muted-foreground">Fill in anything missing. These corrections are used for new records only; the customer's original answers stay untouched.</p>
                 <div className="grid grid-cols-2 gap-2">
                   {(Object.keys(cust) as (keyof typeof cust)[]).map(k => (
-                    <Input key={k} placeholder={k === 'name' ? `name (blank keeps "${originalName(sub)}")` : k} className={`capitalize ${k === 'address' || k === 'name' ? 'col-span-2' : ''}`} value={cust[k]} onChange={e => setCust(c => ({ ...c, [k]: e.target.value }))} data-testid={`input-correct-${k}`} />
+                    <Input key={k} placeholder={k === 'name' ? `name (blank keeps "${originalName(sub)}")` : k} className={`capitalize ${k === 'address' || k === 'name' ? 'col-span-2' : ''}`} value={cust[k]} onChange={e => setCust(c => ({ ...c, [k]: k === 'phone' ? phoneInputValue(e.target.value) : e.target.value }))} data-testid={`input-correct-${k}`} />
                   ))}
                 </div></>}
                 <div className="grid grid-cols-2 gap-2">

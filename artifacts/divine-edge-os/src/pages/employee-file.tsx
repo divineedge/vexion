@@ -20,6 +20,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { P4pDamageReports } from '@/components/p4p-damage-reports';
+import { phoneInputValue } from '@/lib/phoneInput';
 import { EmpFormFields, displayEmpAnswer } from '@/components/hr/EmpFormFields';
 import {
   useHrMeta, useHrEmployee, useAccountSetup, useHrAudit, useSaveProfile, useAddHistory, useShareHistory, useAcknowledgeHistory,
@@ -94,7 +95,7 @@ function ProfileCard({ id, data }: { id: number; data: HrEmployeeDetail }) {
   }, [id, data.profile]);
   const set = (k: keyof HrProfile, v: string) => { setP(x => ({ ...x, [k]: v })); setDirty(true); };
   const field = (k: keyof HrProfile, label: string, type = 'text') => (
-    <div className="space-y-1.5"><label className="text-sm font-medium">{label}</label><Input type={type} value={String(p[k] ?? '')} onChange={e => set(k, e.target.value)} data-testid={`input-profile-${k}`} /></div>
+    <div className="space-y-1.5"><label className="text-sm font-medium">{label}</label><Input type={type} value={String(p[k] ?? '')} onChange={e => set(k, type === 'tel' ? phoneInputValue(e.target.value) : e.target.value)} data-testid={`input-profile-${k}`} /></div>
   );
   const submit = () => {
     const out: Record<string, string | null> = {};

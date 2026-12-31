@@ -13,6 +13,7 @@ import { FormError } from "../lib/jobForms";
 import hrDocumentsRouter from "./hrDocuments";
 import { credentialContext, credentialDocuments, credentialStatus } from "../lib/hrCredentials";
 import bcrypt from "bcryptjs";
+import { storedPhone } from "@workspace/phone-format";
 const router=Router();
 router.use("/hr",requireVerifiedStaff,(_req,res,next)=>{res.set("Cache-Control","private, no-store");next();});
 const id=(value:unknown)=>{const n=Number(value);if(!Number.isSafeInteger(n)||n<1)throw new HrError("Invalid record",400);return n;};
@@ -106,6 +107,8 @@ router.patch("/hr/employees/:id/profile",async(req,res)=>{
  const keys=["legalName","phone","personalEmail","address","jobTitle","department","emergencyContactName","emergencyContactPhone","notes"] as const;
  const values:Partial<typeof employeeProfilesTable.$inferInsert>={};
  for(const key of keys)if(key in req.body)values[key]=boundedText(req.body[key],key,key==="notes"?20000:2000);
+ if(typeof values.phone==="string")values.phone=storedPhone(values.phone);
+ if(typeof values.emergencyContactPhone==="string")values.emergencyContactPhone=storedPhone(values.emergencyContactPhone);
  for(const key of ["hireDate","endDate"] as const)if(key in req.body)values[key]=calendarDate(req.body[key]);
  if("employmentStatus"in req.body){if(!["active","on_leave","former","onboarding"].includes(req.body.employmentStatus))throw new HrError("Choose a valid employment status");values.employmentStatus=req.body.employmentStatus;}
  if(values.personalEmail&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.personalEmail))throw new HrError("Enter a valid personal email");

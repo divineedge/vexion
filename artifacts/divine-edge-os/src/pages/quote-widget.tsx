@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { CheckCircle2, MapPin, ChevronLeft, Ruler, PenLine, Undo2, Trash2, AlertTriangle, Loader2, ShieldCheck } from 'lucide-react';
 import { customFetch } from '@workspace/api-client-react';
 import { resolveServicePrice, type PricingTier } from '@/lib/pricingMatrix';
+import { phoneInputValue } from '@/lib/phoneInput';
 
 /* ── Types ─────────────────────────────────────────────────────────────── */
 interface RequiredField { key: string; label: string; type: string; required: boolean; options?: string[] }
@@ -317,15 +318,15 @@ export default function QuoteWidgetPage() {
     <div className="grid gap-2">
       <Input placeholder="Full name *" value={name} onChange={e => setName(e.target.value)} autoComplete="name" data-testid="input-name" />
       <Input type="email" placeholder="Email *" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" data-testid="input-email" />
-      <Input type="tel" placeholder="Phone *" value={phone} onChange={e => setPhone(e.target.value)} autoComplete="tel" data-testid="input-phone" />
+      <Input type="tel" placeholder="Phone *" value={phone} onChange={e => setPhone(phoneInputValue(e.target.value))} autoComplete="tel" data-testid="input-phone" />
       {extraFields.map(f => f.options?.length ? (
         <select key={f.key} className="h-10 rounded-md border bg-background px-3 text-sm" value={custom[f.key] ?? ''} onChange={e => setCustom(c => ({ ...c, [f.key]: e.target.value }))} data-testid={`select-custom-${f.key}`}>
           <option value="">{f.label}{f.required ? ' *' : ''}</option>
           {f.options.map(o => <option key={o} value={o}>{o}</option>)}
         </select>
       ) : (
-        <Input key={f.key} type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'} placeholder={`${f.label}${f.required ? ' *' : ''}`}
-          value={custom[f.key] ?? ''} onChange={e => setCustom(c => ({ ...c, [f.key]: e.target.value }))} data-testid={`input-custom-${f.key}`} />
+        <Input key={f.key} type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : f.type === 'phone' ? 'tel' : 'text'} placeholder={`${f.label}${f.required ? ' *' : ''}`}
+          value={custom[f.key] ?? ''} onChange={e => setCustom(c => ({ ...c, [f.key]: f.type === 'phone' ? phoneInputValue(e.target.value) : e.target.value }))} data-testid={`input-custom-${f.key}`} />
       ))}
     </div>
     <p className="text-[11px] text-muted-foreground flex gap-1.5"><ShieldCheck className="w-3.5 h-3.5 shrink-0" />We use your details only to respond to this quote. You won’t be added to marketing lists.</p>

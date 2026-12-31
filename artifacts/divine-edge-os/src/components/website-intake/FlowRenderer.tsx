@@ -11,6 +11,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { AlertTriangle, ChevronLeft, ChevronRight, Loader2, MapPin, Ruler, Undo2, Trash2, ShieldCheck, Eye, SkipForward } from 'lucide-react';
 import { visibleFlow, validateFlowAnswers, APPROXIMATE_SIZE_TERMS, type FlowDefinition, type FlowStep, type FlowQuestion } from '@/lib/websiteIntake';
 import { PinMap, DrawMap, geodesicAreaSqft, pathLengthFt, type LatLng } from './IntakeMaps';
+import { phoneInputValue } from '@/lib/phoneInput';
 
 export type Measurement = { mode: 'area' | 'linear'; points: LatLng[]; manual?: number; source?: 'drawn' | 'approximate'; acceptedTerms?: boolean };
 export type Measurements = Record<string, Measurement>;
@@ -283,7 +284,7 @@ function QuestionInput({ q, value, options, onChange }: { q: FlowQuestion; value
     }
     case 'checkbox': return <label className="flex items-start gap-2 text-sm"><Checkbox checked={value === true} onCheckedChange={v => onChange(v === true)} data-testid={tid} />{q.label}{q.required && <span className="text-primary">*</span>}</label>;
     default: return <div className="space-y-1.5">{label}<Input id={`q-${q.id}`} type={q.type === 'phone' ? 'tel' : q.type === 'text' ? 'text' : q.type} value={str}
-      onChange={e => onChange(q.type === 'number' ? (e.target.value === '' ? '' : Number(e.target.value)) : e.target.value)} data-testid={tid} /></div>;
+      onChange={e => onChange(q.type === 'number' ? (e.target.value === '' ? '' : Number(e.target.value)) : q.type === 'phone' ? phoneInputValue(e.target.value) : e.target.value)} data-testid={tid} /></div>;
   }
 }
 

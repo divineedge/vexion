@@ -9,6 +9,7 @@ import { db } from "@workspace/db";
 import { sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { wrapTrackedLinks } from "./customerViewTracking";
+import { toSmsAddress } from "@workspace/phone-format";
 
 export interface SmsProviderConfig {
   platform: "openphone" | "grasshopper" | "twilio" | "quo" | null;
@@ -130,7 +131,8 @@ export async function sendSms(
     return sendSms(providerConfig,to,trackedBody);
   }
   const { platform, config, fromNumber } = providerConfig;
-  const from = fromNumber ?? "";
+  const from = fromNumber ? toSmsAddress(fromNumber) : "";
+  to = toSmsAddress(to);
 
   if (!platform || !from) {
     // Dev / unconfigured — log to console

@@ -15,6 +15,7 @@ import { type EmailProviderConfig } from "../lib/emailProvider";
 import { intakeApplication } from "../lib/hiring";
 import { HrError } from "../lib/hrAccess";
 import { lookupActiveQuoteLink, quoteLinkCustomerStamp } from "../lib/quoteLinks";
+import { storedPhone } from "@workspace/phone-format";
 import {
   COMMUNICATION_CATEGORIES, normalizeAudience, normalizeFormFields, renderMergeTags, validateFormAnswers,
   TemplateInputError, type FormField,
@@ -315,7 +316,11 @@ async function publishedForm(token: string) {
 async function acceptQuote(form: typeof websiteFormTemplatesTable.$inferSelect, answers: Record<string, unknown>, quoteLinkCode?: string) {
   const name = textOf(answers.name, "Name", 200)!;
   const email = textOf(answers.email, "Email", 254)!.toLowerCase();
-  const phone = textOf(answers.phone, "Phone", 40)!;
+  const phone = storedPhone(textOf(answers.phone, "Phone", 40)!);
+  answers.phone = phone;
+  for (const field of (form.fields as FormField[]) ?? []) {
+    if (field.type === "phone" && typeof answers[field.id] === "string") answers[field.id] = storedPhone(String(answers[field.id]));
+  }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new TemplateInputError("Enter a valid email.");
   const address = textOf(answers.address, "Address", 300, false);
   return db.transaction(async tx => {
@@ -367,10 +372,14 @@ async function acceptHiring(form: typeof websiteFormTemplatesTable.$inferSelect,
     requestId: randomUUID(),
     fullName: textOf(answers.full_name ?? answers.name, "Full name", 200),
     email: textOf(answers.email, "Email", 254),
-    phone: textOf(answers.phone, "Phone", 40),
+    phone: storedPhone(textOf(answers.phone, "Phone", 40) ?? ""),
     consent: true,
     answers,
   }, "website", resume, db, undefined, true);
+  if (typeof answers.phone === "string") answers.phone = storedPhone(answers.phone);
+  for (const field of (form.fields as FormField[]) ?? []) {
+    if (field.type === "phone" && typeof answers[field.id] === "string") answers[field.id] = storedPhone(String(answers[field.id]));
+  }
   await db.insert(websiteFormSubmissionsTable).values({ tenantId: form.tenantId, formId: form.id, purpose: "hiring", answers, applicationId: application.id });
   return { applicationId: application.id };
 }

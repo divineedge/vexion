@@ -28,6 +28,7 @@ import { customerPreferenceUpdates } from "./deliveryFee";
 import { applyReviewUpdates, loadCustomerReviews } from "./customerReviews";
 import { saveAcquisitionAttribution } from "./acquisitionRewards";
 import { staffVisibleRecord } from "./staffVisibleRecord";
+import { storedPhone, storedPhoneOrNull } from "@workspace/phone-format";
 
 const TEXT_FIELDS = {
   name: 120,
@@ -344,7 +345,9 @@ export async function readCustomerChange(
     if ((key === "name" || key === "email" || key === "phone") && !value) {
       return { ok: false, status: 400, error: `${key} is required` };
     }
-    updates[key] = value;
+    updates[key] = (key === "phone" || key === "secondaryPhone") && typeof value === "string"
+      ? (key === "phone" ? storedPhone(value) : storedPhoneOrNull(value))
+      : value;
   }
   if (input.tags !== undefined) {
     if (!Array.isArray(input.tags) || input.tags.some((tag) => typeof tag !== "string")) {

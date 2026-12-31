@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { visibleTemplateFields, type TemplateField } from '@/lib/formVisibility';
+import { phoneInputValue } from '@/lib/phoneInput';
 
 interface PublicForm {
   name: string;
@@ -66,7 +67,7 @@ export default function PublicFormTemplatePage({ token }: { token: string }) {
               ) : field.type === 'checkbox' ? (
                 <input type="checkbox" checked={answers[field.id] === true} onChange={e => setAnswers(a => ({ ...a, [field.id]: e.target.checked }))} />
               ) : field.type === 'file' ? <Input type="file" onChange={e => setFile(e.target.files?.[0] ?? null)} />
-                : <Input type={field.type === 'phone' ? 'tel' : field.type} value={String(answers[field.id] ?? '')} onChange={e => setAnswers(a => ({ ...a, [field.id]: e.target.value }))} />}
+                : <Input type={field.type === 'phone' ? 'tel' : field.type} value={String(answers[field.id] ?? '')} onChange={e => setAnswers(a => ({ ...a, [field.id]: field.type === 'phone' ? phoneInputValue(e.target.value) : e.target.value }))} />}
           </label>
         ))}
         {error && <p className="text-sm text-destructive">{error}</p>}

@@ -1,6 +1,7 @@
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
+import { phoneInputValue } from '@/lib/phoneInput';
 
 export type AccountKind = 'person' | 'business';
 
@@ -91,7 +92,7 @@ export function AccountContactsEditor({
           <div className="grid grid-cols-2 gap-3">
             <Input title="Contact name" placeholder="Name" value={contact.name} onChange={event => update(index, { name: event.target.value })} />
             <Input title="Contact role" placeholder="Role" value={contact.role} onChange={event => update(index, { role: event.target.value })} />
-            <Input title="Contact phone" placeholder="Phone" value={contact.phone} onChange={event => update(index, { phone: event.target.value })} />
+            <Input title="Contact phone" placeholder="555-000-0000" value={contact.phone} onChange={event => update(index, { phone: phoneInputValue(event.target.value) })} />
             <Input title="Contact email" placeholder="Email" value={contact.email} onChange={event => update(index, { email: event.target.value })} />
           </div>
           <div className="flex items-center justify-between gap-3">

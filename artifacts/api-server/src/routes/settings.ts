@@ -18,6 +18,7 @@ import { logoContentType, logoUpload, publicLogoUrl, requestOrigin, uploadLogoTo
 import { buildGoogleAuthorizeUrl, exchangeGoogleCode } from "../lib/gmailProvider";
 import { normalizeChemicalRecordRequirements, parseChemicalRecordRequirements } from "../lib/chemicalRequirements";
 import { normalizeExcludedReminderServiceIds, normalizeServiceReminderMode } from "../lib/serviceReminderPolicy";
+import { storedPhoneOrNull } from "@workspace/phone-format";
 import { defaultEstimateDepositSettings, readEstimateDepositSettings, withAcceptanceColumns } from "../lib/companyDepositRules";
 import { logger } from "../lib/logger";
 import { normalizeMethodOptions, readMethodOptions } from "../lib/customerMethods";
@@ -510,8 +511,8 @@ router.patch("/settings", async (req, res): Promise<void> => {
     updates.customerMeasurementHover = customerMeasurementHover;
   }
   // Communications
-  if (mainPhoneNumber !== undefined) updates.mainPhoneNumber = mainPhoneNumber || null;
-  if (marketingPhoneNumber !== undefined) updates.marketingPhoneNumber = marketingPhoneNumber || null;
+  if (mainPhoneNumber !== undefined) updates.mainPhoneNumber = storedPhoneOrNull(mainPhoneNumber);
+  if (marketingPhoneNumber !== undefined) updates.marketingPhoneNumber = storedPhoneOrNull(marketingPhoneNumber);
   if (phonePlatform !== undefined) updates.phonePlatform = phonePlatform || null;
   if (phonePlatformConfig !== undefined) {
     // Merge with existing so we don't overwrite secrets with masked values
@@ -568,7 +569,7 @@ router.patch("/settings", async (req, res): Promise<void> => {
     }
     updates.logoUrl = nextLogoUrl;
   }
-  if (businessPhone !== undefined) updates.businessPhone = businessPhone || null;
+  if (businessPhone !== undefined) updates.businessPhone = storedPhoneOrNull(businessPhone);
   if (businessEmail !== undefined) updates.businessEmail = businessEmail || null;
   if (businessWebsite !== undefined) updates.businessWebsite = businessWebsite || null;
   if (businessAddress !== undefined) updates.businessAddress = businessAddress || null;

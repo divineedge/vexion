@@ -19,6 +19,7 @@ import {
   communicationTemplatesTable,
 } from "@workspace/db";
 import { applyCatalogChange, buildCatalogDraft, isCatalogArea } from "./aiEmployeeCatalog";
+import { storedPhone, storedPhoneOrNull } from "@workspace/phone-format";
 import { applyReviewUpdates, reviewEditChange } from "./customerReviews";
 import {
   applyCustomerChange,
@@ -217,7 +218,7 @@ export async function buildDraftPayload(
   if (kind === "customer" || kind === "lead") {
     const name = text(input.name, 120);
     const email = text(input.email, 200);
-    const phone = text(input.phone, 40);
+    const phone = storedPhone(text(input.phone, 40) ?? "");
     if (!name || !email || !phone) return { ok: false, status: 400, error: "name, email, and phone are required" };
     return {
       ok: true,
@@ -235,7 +236,7 @@ export async function buildDraftPayload(
         physicalState: text(input.physicalState, 40),
         physicalZip: text(input.physicalZip, 20),
         customerType: text(input.customerType, 80),
-        secondaryPhone: text(input.secondaryPhone, 40),
+        secondaryPhone: storedPhoneOrNull(text(input.secondaryPhone, 40)),
         referralSource: text(input.referralSource, 80),
         tags: Array.isArray(input.tags) ? input.tags.filter((tag) => typeof tag === "string") : undefined,
         recordKind: kind === "lead" ? "lead" : "customer",
@@ -503,7 +504,7 @@ async function promote(
       tenantId,
       name: String(payload.name),
       email: String(payload.email),
-      phone: String(payload.phone),
+      phone: storedPhone(String(payload.phone)),
       company: typeof payload.company === "string" ? payload.company : null,
       notes: typeof payload.notes === "string" ? payload.notes : null,
       billingAddress: typeof payload.billingAddress === "string" ? payload.billingAddress : null,
@@ -515,7 +516,7 @@ async function promote(
       physicalState: typeof payload.physicalState === "string" ? payload.physicalState : null,
       physicalZip: typeof payload.physicalZip === "string" ? payload.physicalZip : null,
       customerType: typeof payload.customerType === "string" ? payload.customerType : null,
-      secondaryPhone: typeof payload.secondaryPhone === "string" ? payload.secondaryPhone : null,
+      secondaryPhone: storedPhoneOrNull(payload.secondaryPhone),
       referralSource: typeof payload.referralSource === "string" ? payload.referralSource : null,
       tags: Array.isArray(payload.tags) ? payload.tags.filter((tag): tag is string => typeof tag === "string") : [],
       recordKind: kind === "lead" ? "lead" : "customer",

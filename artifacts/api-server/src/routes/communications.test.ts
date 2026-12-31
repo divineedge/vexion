@@ -20,23 +20,20 @@ import { db, followupQueueItemsTable } from "@workspace/db";
 // Module mocks (hoisted by vitest before any imports resolve)
 // ---------------------------------------------------------------------------
 
-vi.mock("@workspace/db", () => ({
-  db: {
-    select: vi.fn(),
-    insert: vi.fn(),
-    update: vi.fn().mockReturnValue({
-      set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }),
-    }),
-    execute: vi.fn().mockResolvedValue({ rowCount: 0 }),
-  },
-  communicationsLogTable: { _t: "comm_log" },
-  customersTable:          { _t: "customers" },
-  tenantsTable:            { _t: "tenants" },
-  jobsTable:               { _t: "jobs" },
-  propertiesTable:         { _t: "properties" },
-  followupQueueItemsTable: { _t: "followup_queue_items" },
-  internalTasksTable:      { _t: "internal_tasks" },
-}));
+vi.mock("@workspace/db", async () => {
+  const schema = await vi.importActual<typeof import("@workspace/db/schema")>("@workspace/db/schema");
+  return {
+    ...schema,
+    db: {
+      select: vi.fn(),
+      insert: vi.fn(),
+      update: vi.fn().mockReturnValue({
+        set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }),
+      }),
+      execute: vi.fn().mockResolvedValue({ rowCount: 0 }),
+    },
+  };
+});
 
 vi.mock("../lib/quoClient", () => ({
   listQuoCalls:       vi.fn().mockResolvedValue([]),

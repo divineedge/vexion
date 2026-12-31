@@ -10,6 +10,7 @@ import { sendEmail, type EmailProviderConfig } from "../lib/emailProvider";
 import { listQuoCalls, getQuoCallById, verifyQuoSignature } from "../lib/quoClient";
 import { deliverMarketingMessage, parseScheduledFor } from "../lib/scheduledCustomerMessages";
 import { prepareTrackedEmail } from "../lib/customerViewTracking";
+import { phoneColumnMatches } from "../lib/phoneMatch";
 
 const router: IRouter = Router();
 
@@ -274,8 +275,8 @@ router.post("/communications/webhook", async (req, res): Promise<void> => {
     const matchingTenants = toNumber
       ? await db.select().from(tenantsTable).where(
           or(
-            eq(tenantsTable.mainPhoneNumber, toNumber),
-            eq(tenantsTable.marketingPhoneNumber, toNumber),
+            phoneColumnMatches(tenantsTable.mainPhoneNumber, toNumber),
+            phoneColumnMatches(tenantsTable.marketingPhoneNumber, toNumber),
           ),
         )
       : await db.select().from(tenantsTable).where(eq(tenantsTable.phonePlatform, "quo"));
@@ -298,8 +299,8 @@ router.post("/communications/webhook", async (req, res): Promise<void> => {
     const matchingTenants = toNumber
       ? await db.select().from(tenantsTable).where(
           or(
-            eq(tenantsTable.mainPhoneNumber, toNumber),
-            eq(tenantsTable.marketingPhoneNumber, toNumber),
+            phoneColumnMatches(tenantsTable.mainPhoneNumber, toNumber),
+            phoneColumnMatches(tenantsTable.marketingPhoneNumber, toNumber),
           ),
         )
       : [];
@@ -334,8 +335,8 @@ router.post("/communications/webhook", async (req, res): Promise<void> => {
     const matchingTenants = toNumber
       ? await db.select().from(tenantsTable).where(
           or(
-            eq(tenantsTable.mainPhoneNumber, toNumber),
-            eq(tenantsTable.marketingPhoneNumber, toNumber),
+            phoneColumnMatches(tenantsTable.mainPhoneNumber, toNumber),
+            phoneColumnMatches(tenantsTable.marketingPhoneNumber, toNumber),
           ),
         )
       // No "to" found in any known location — fall back to all OpenPhone tenants
@@ -406,7 +407,7 @@ router.post("/communications/webhook", async (req, res): Promise<void> => {
     const tenants = await db
       .select()
       .from(tenantsTable)
-      .where(or(eq(tenantsTable.mainPhoneNumber, callTo), eq(tenantsTable.marketingPhoneNumber, callTo)));
+      .where(or(phoneColumnMatches(tenantsTable.mainPhoneNumber, callTo), phoneColumnMatches(tenantsTable.marketingPhoneNumber, callTo)));
 
     for (const tenant of tenants) {
       const cfg = (tenant.followupTriggerConfig as { missedCall?: { enabled?: boolean } } | null) ?? {};
@@ -419,7 +420,7 @@ router.post("/communications/webhook", async (req, res): Promise<void> => {
             .where(
               and(
                 eq(customersTable.tenantId, tenant.id),
-                or(eq(customersTable.phone, callFrom), eq(customersTable.secondaryPhone ?? "", callFrom)),
+                or(phoneColumnMatches(customersTable.phone, callFrom), phoneColumnMatches(customersTable.secondaryPhone, callFrom)),
               ),
             )
             .limit(1)
@@ -526,8 +527,8 @@ router.post("/communications/webhook", async (req, res): Promise<void> => {
     .from(tenantsTable)
     .where(
       or(
-        eq(tenantsTable.mainPhoneNumber, to),
-        eq(tenantsTable.marketingPhoneNumber, to),
+        phoneColumnMatches(tenantsTable.mainPhoneNumber, to),
+        phoneColumnMatches(tenantsTable.marketingPhoneNumber, to),
       ),
     );
 
@@ -545,8 +546,8 @@ router.post("/communications/webhook", async (req, res): Promise<void> => {
         and(
           eq(customersTable.tenantId, tenant.id),
           or(
-            eq(customersTable.phone, from),
-            eq(customersTable.secondaryPhone ?? "", from),
+            phoneColumnMatches(customersTable.phone, from),
+            phoneColumnMatches(customersTable.secondaryPhone, from),
           ),
         ),
       )
@@ -713,7 +714,7 @@ router.get("/communications/quo/calls", async (req, res): Promise<void> => {
           .where(
             and(
               eq(customersTable.tenantId, tenantId),
-              or(eq(customersTable.phone, counterparty), eq(customersTable.secondaryPhone ?? "", counterparty)),
+              or(phoneColumnMatches(customersTable.phone, counterparty), phoneColumnMatches(customersTable.secondaryPhone, counterparty)),
             ),
           )
           .limit(1)
@@ -767,7 +768,7 @@ router.post("/communications/quo/calls/:callId/create-task", async (req, res): P
         .where(
           and(
             eq(customersTable.tenantId, tenantId),
-            or(eq(customersTable.phone, counterparty), eq(customersTable.secondaryPhone ?? "", counterparty)),
+            or(phoneColumnMatches(customersTable.phone, counterparty), phoneColumnMatches(customersTable.secondaryPhone, counterparty)),
           ),
         )
         .limit(1)

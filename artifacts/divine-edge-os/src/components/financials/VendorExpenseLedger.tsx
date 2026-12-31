@@ -13,6 +13,7 @@ import {
   getGetVendorExpenseDefaultsQueryKey,
 } from '@workspace/api-client-react';
 import type { Vendor, ExpenseEntry, InventoryItem, InventoryLocation,ExpenseCategory } from '@workspace/api-client-react';
+import { phoneInputValue } from '@/lib/phoneInput';
 import ExpenseCategoryManager from './ExpenseCategoryManager';
 import type { VendorExpenseDefaultsConfig } from '@workspace/api-client-react';
 import { resolveVendorExpenseDefaults } from '@/lib/vendorExpenseDefaults';
@@ -481,8 +482,8 @@ function VendorForm({ editing, categories,onSubmit }: { editing: Vendor | null;c
       </div>
       <div className="grid sm:grid-cols-2 gap-4">
         <div className="space-y-1.5"><label className="text-sm font-medium" htmlFor="vendor-contact-name">Contact name</label><Input id="vendor-contact-name" value={contactName} maxLength={200} onChange={e=>setContactName(e.target.value)} placeholder="Your contact at this vendor" data-testid="input-vendor-contact-name"/></div>
-        <div className="space-y-1.5"><label className="text-sm font-medium" htmlFor="vendor-contact-phone">Contact phone</label><Input id="vendor-contact-phone" type="tel" maxLength={80} value={contactPhone} onChange={e=>setContactPhone(e.target.value)} placeholder="Your contact's direct or mobile number" data-testid="input-vendor-contact-phone"/></div>
-        <div className="space-y-1.5"><label className="text-sm font-medium" htmlFor="vendor-office-phone">Office phone</label><Input id="vendor-office-phone" type="tel" maxLength={80} value={officePhone} onChange={e=>setOfficePhone(e.target.value)} placeholder="Office phone number" data-testid="input-vendor-office-phone"/></div>
+        <div className="space-y-1.5"><label className="text-sm font-medium" htmlFor="vendor-contact-phone">Contact phone</label><Input id="vendor-contact-phone" type="tel" maxLength={80} value={contactPhone} onChange={e=>setContactPhone(phoneInputValue(e.target.value))} placeholder="555-000-0000" data-testid="input-vendor-contact-phone"/></div>
+        <div className="space-y-1.5"><label className="text-sm font-medium" htmlFor="vendor-office-phone">Office phone</label><Input id="vendor-office-phone" type="tel" maxLength={80} value={officePhone} onChange={e=>setOfficePhone(phoneInputValue(e.target.value))} placeholder="555-000-0000" data-testid="input-vendor-office-phone"/></div>
       </div>
       <div className="space-y-1.5">
         <label className="text-sm font-medium">Category</label>

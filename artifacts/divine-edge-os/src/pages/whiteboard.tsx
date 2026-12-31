@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSearch } from 'wouter';
 import { customFetch, useListUsers, getListUsersQueryKey } from '@workspace/api-client-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
@@ -44,7 +45,8 @@ function json(method: string, body?: unknown) {
 export default function WhiteboardPage() {
   const { user } = useAuth();
   const qc = useQueryClient();
-  const params = new URLSearchParams(window.location.search);
+  const search = useSearch();
+  const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
   const [scope, setScope] = useState<BoardScope>('company');
   const [divisionId, setDivisionId] = useState<string>('');
   const [composerOpen, setComposerOpen] = useState(params.get('action') === 'create');
@@ -73,10 +75,14 @@ export default function WhiteboardPage() {
   }, [qc, selectedQuery.isSuccess, selectedId]);
 
   useEffect(() => {
-    if (params.get('action') === 'create' || params.get('noteId')) {
+    const next = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
+    const noteId = next.get('noteId');
+    if (noteId) setSelectedId(Number(noteId));
+    if (next.get('action') === 'create') setComposerOpen(true);
+    if (next.get('action') === 'create' || noteId) {
       window.history.replaceState({}, '', window.location.pathname);
     }
-  }, []);
+  }, [search]);
 
   useEffect(() => {
     if (!divisionId && boards.data?.divisions[0]) setDivisionId(String(boards.data.divisions[0].id));

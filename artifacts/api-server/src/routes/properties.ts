@@ -912,6 +912,12 @@ router.patch("/properties/:id", async (req, res): Promise<void> => {
       ...(zip !== undefined && { zip }),
       ...(resolvedLat !== undefined && { lat: resolvedLat }),
       ...(resolvedLng !== undefined && { lng: resolvedLng }),
+      // A saved pin is the geofence center too. One write keeps a later reload
+      // from putting the pin back on the previous point.
+      ...(resolvedLat !== undefined && resolvedLng !== undefined && {
+        geofenceLat: resolvedLat,
+        geofenceLng: resolvedLng,
+      }),
       ...(notes !== undefined && { notes }),
       ...(nickname !== undefined && { nickname: typeof nickname === "string" && nickname.trim() ? nickname.trim() : null }),
       ...(type !== undefined && { type }),
@@ -1036,7 +1042,12 @@ router.patch("/properties/:id/geofence", async (req, res): Promise<void> => {
   const { lat, lng, radius } = req.body;
 
   const [updated] = await db.update(propertiesTable)
-    .set({ geofenceLat: lat, geofenceLng: lng, ...(radius && { geofenceRadius: radius }) })
+    .set({
+      geofenceLat: lat,
+      geofenceLng: lng,
+      ...(typeof lat === "number" && typeof lng === "number" ? { lat, lng } : {}),
+      ...(radius && { geofenceRadius: radius }),
+    })
     .where(and(eq(propertiesTable.id, id), eq(propertiesTable.tenantId, tenantId)))
     .returning();
 

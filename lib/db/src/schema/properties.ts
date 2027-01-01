@@ -1,4 +1,4 @@
-import { pgTable, text, serial, timestamp, integer, real, boolean, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, timestamp, integer, real, boolean, jsonb, doublePrecision } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { tenantsTable } from "./tenants";
@@ -14,10 +14,10 @@ export const propertiesTable = pgTable("properties", {
   city: text("city"),
   state: text("state"),
   zip: text("zip"),
-  lat: real("lat"),
-  lng: real("lng"),
-  geofenceLat: real("geofence_lat"),
-  geofenceLng: real("geofence_lng"),
+  lat: doublePrecision("lat"),
+  lng: doublePrecision("lng"),
+  geofenceLat: doublePrecision("geofence_lat"),
+  geofenceLng: doublePrecision("geofence_lng"),
   geofenceRadius: integer("geofence_radius").notNull().default(100),
   notes: text("notes"),
   type: text("type"),

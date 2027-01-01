@@ -56,12 +56,27 @@ export function MeasurementDraftReview({
   const [error, setError] = useState('');
   const pendingRef = useRef<Promise<void>>(Promise.resolve());
   const saveFailedRef = useRef(false);
+  const pendingPinRef = useRef<{ lat: number; lng: number } | null>(null);
 
   useEffect(() => {
     setZones(payloadZones);
   }, [payloadZones]);
 
   useEffect(() => {
+    const pending = pendingPinRef.current;
+    if (pending && (
+      payloadLat == null
+      || payloadLng == null
+      || Math.abs(payloadLat - pending.lat) > 1e-7
+      || Math.abs(payloadLng - pending.lng) > 1e-7
+    )) {
+      setPinLat(pending.lat);
+      setPinLng(pending.lng);
+      setGeofenceLat(pending.lat);
+      setGeofenceLng(pending.lng);
+      return;
+    }
+    if (pending) pendingPinRef.current = null;
     setPinLat(payloadLat);
     setPinLng(payloadLng);
     setGeofenceLat(payloadGeofenceLat);
@@ -104,6 +119,7 @@ export function MeasurementDraftReview({
   };
 
   const savePin = (lat: number, lng: number) => {
+    pendingPinRef.current = { lat, lng };
     setPinLat(lat);
     setPinLng(lng);
     setGeofenceLat(lat);

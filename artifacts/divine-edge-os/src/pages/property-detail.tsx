@@ -464,7 +464,11 @@ export default function PropertyDetailPage() {
     updateProperty.mutate(
       { id, data: { lat, lng } },
       {
-        onSuccess: () => qc.invalidateQueries({ queryKey: getGetPropertyQueryKey(id) }),
+        onSuccess: () => {
+          toast.success('Location saved');
+          qc.invalidateQueries({ queryKey: getGetPropertyQueryKey(id) });
+        },
+        onError: () => toast.error('Failed to save location'),
       },
     );
   };

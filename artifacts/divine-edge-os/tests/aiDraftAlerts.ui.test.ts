@@ -42,6 +42,7 @@ describe("AI draft staff alerts", () => {
     expect(review).toContain("measurements: next, replace: true");
     expect(review).toContain("pinMove: 'location'");
     expect(review).toContain("onPinChange");
+    expect(review).toContain("pendingPinRef");
     expect(review).not.toContain("lockLocation");
     expect(popup).toContain("Review measurements");
     expect(tasks).toContain("Review measurements");

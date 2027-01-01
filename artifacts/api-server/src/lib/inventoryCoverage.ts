@@ -260,10 +260,16 @@ export function estimateCoverage(input: {
 }
 
 const COUNT_UNITS = new Set(["each", "ea", "count", "counts"]);
+const PACK_UNITS = new Set(["pack", "packs", "pk"]);
 
 /** Pipe sold by the foot, and parts counted as each or count, are valid inventory units. */
 export function isCountUnit(raw: string | null | undefined): boolean {
   return COUNT_UNITS.has((raw ?? "").trim().toLowerCase());
+}
+
+/** Parts bought in packs, such as a 5-pack of fittings sold individually. */
+export function isPackUnit(raw: string | null | undefined): boolean {
+  return PACK_UNITS.has((raw ?? "").trim().toLowerCase());
 }
 
 export function isLengthUnit(raw: string | null | undefined): boolean {
@@ -272,7 +278,7 @@ export function isLengthUnit(raw: string | null | undefined): boolean {
 
 export function isInventoryMeasureUnit(raw: string | null | undefined): boolean {
   if (!raw?.trim()) return false;
-  return !!parseStockUnit(raw) || isLengthUnit(raw) || isCountUnit(raw);
+  return !!parseStockUnit(raw) || isLengthUnit(raw) || isCountUnit(raw) || isPackUnit(raw);
 }
 
 export function unitsCompatible(fromUnit: string, toUnit: string): boolean {
@@ -284,18 +290,20 @@ export function unitsCompatible(fromUnit: string, toUnit: string): boolean {
   const toLength = parseLengthUnit(toUnit);
   if (fromLength && toLength) return true;
   if (isCountUnit(fromUnit) && isCountUnit(toUnit)) return true;
+  if (isPackUnit(fromUnit) && (isPackUnit(toUnit) || isCountUnit(toUnit))) return true;
+  if (isPackUnit(toUnit) && isCountUnit(fromUnit)) return true;
   return false;
 }
 
 export function coverageFieldError(fields: CoverageFields): string | null {
   if (fields.purchaseUnit && !isInventoryMeasureUnit(fields.purchaseUnit)) {
-    return "Purchase unit must be a volume, weight, length, or count, such as gal, lb, ft, each, or count.";
+    return "Purchase unit must be a volume, weight, length, count, or pack, such as gal, lb, ft, each, count, or pack.";
   }
   if (fields.usageUnit && !isInventoryMeasureUnit(fields.usageUnit)) {
-    return "Usage unit must be wt oz, fl oz, lb, gal, L, ft, each, or count.";
+    return "Usage unit must be wt oz, fl oz, lb, gal, L, ft, each, count, or pack.";
   }
   if (fields.purchaseUnit && fields.usageUnit && !unitsCompatible(fields.purchaseUnit, fields.usageUnit)
-    && (parseStockUnit(fields.purchaseUnit) || parseStockUnit(fields.usageUnit) || isLengthUnit(fields.purchaseUnit) || isLengthUnit(fields.usageUnit) || isCountUnit(fields.purchaseUnit) || isCountUnit(fields.usageUnit))) {
+    && (parseStockUnit(fields.purchaseUnit) || parseStockUnit(fields.usageUnit) || isLengthUnit(fields.purchaseUnit) || isLengthUnit(fields.usageUnit) || isCountUnit(fields.purchaseUnit) || isCountUnit(fields.usageUnit) || isPackUnit(fields.purchaseUnit) || isPackUnit(fields.usageUnit))) {
     return "Pounds and weight ounces cannot be converted to gallons or fluid ounces.";
   }
   if (fields.coverageUnit && !parseAreaUnit(fields.coverageUnit)) return "Coverage unit must be an area, such as sq ft.";

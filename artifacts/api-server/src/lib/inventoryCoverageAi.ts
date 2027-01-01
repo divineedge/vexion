@@ -41,6 +41,17 @@ function text(value: unknown, max = 200): string | null {
   return trimmed;
 }
 
+function inventoryDescription(value: unknown): string | null {
+  if (value == null) return null;
+  if (typeof value !== "string" && typeof value !== "number") return null;
+  const trimmed = String(value).trim();
+  return trimmed ? trimmed : null;
+}
+
+function mergeTargetId(input: Record<string, unknown>): number | null {
+  return id(input.mergeIntoId ?? input.keepId ?? input.intoId);
+}
+
 function id(value: unknown): number | null {
   const parsed = typeof value === "number" ? value : typeof value === "string" ? Number(value) : NaN;
   return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
@@ -491,6 +502,26 @@ export async function buildInventoryDraft(
         },
       };
     }
+    if (input.action === "merge") {
+      const keepId = mergeTargetId(input);
+      if (!keepId) return { ok: false, status: 400, error: "mergeIntoId is required" };
+      if (keepId === recordId) return { ok: false, status: 400, error: "Choose a different item to merge into" };
+      const keep = await viewInventoryCoverage(tenantId, keepId, true);
+      if (!keep.ok) return keep;
+      return {
+        ok: true,
+        targetId: recordId,
+        payload: {
+          area: "inventory",
+          recordId,
+          action: "merge",
+          mergeIntoId: keepId,
+          name: String(viewed.data.name ?? recordId),
+          sku: typeof viewed.data.sku === "string" ? viewed.data.sku : null,
+          keepName: String(keep.data.name ?? keepId),
+        },
+      };
+    }
     const name = text(input.name ?? input.title, 120) ?? String(viewed.data.name ?? "");
     if (!name) return { ok: false, status: 400, error: "name is required" };
     const coverage = coverageFromInput(input, presentCoverage(viewed.data as CoverageFields));
@@ -521,6 +552,9 @@ export async function buildInventoryDraft(
         name,
         photoUrl,
         sku: text(input.sku, 80) ?? viewed.data.sku,
+        description: input.description !== undefined
+          ? inventoryDescription(input.description)
+          : (typeof viewed.data.description === "string" ? viewed.data.description : null),
         category: text(input.category, 80) ?? viewed.data.category ?? null,
         material: input.material !== undefined ? text(input.material, 80) : (typeof viewed.data.material === "string" ? viewed.data.material : null),
         scheduleRating: input.scheduleRating !== undefined ? text(input.scheduleRating, 80) : (typeof viewed.data.scheduleRating === "string" ? viewed.data.scheduleRating : null),
@@ -569,6 +603,7 @@ export async function buildInventoryDraft(
       area: "inventory",
       name,
       sku,
+      description: inventoryDescription(input.description),
       photoUrl: photo.changed ? photo.photoUrl : null,
       category: text(input.category, 80),
       material: text(input.material, 80),
@@ -685,10 +720,138 @@ export async function deleteInventoryItemRecord(tenantId: number, itemId: number
   return row.id;
 }
 
+async function mergeLocationStock(tenantId: number, sourceId: number, keepId: number): Promise<void> {
+  const sourceRows = await db.execute(sql`
+    SELECT location_id AS "locationId", quantity, reorder_point AS "reorderPoint"
+    FROM inventory_location_stock
+    WHERE tenant_id=${tenantId} AND inventory_item_id=${sourceId}
+  `);
+  for (const row of sourceRows.rows as Array<{ locationId: number; quantity: number; reorderPoint: number }>) {
+    const existing = await db.execute(sql`
+      SELECT id, quantity FROM inventory_location_stock
+      WHERE tenant_id=${tenantId} AND inventory_item_id=${keepId} AND location_id=${row.locationId}
+      LIMIT 1
+    `);
+    if (existing.rows[0]) {
+      await db.execute(sql`
+        UPDATE inventory_location_stock
+        SET quantity = quantity + ${Number(row.quantity) || 0}, updated_at = now()
+        WHERE tenant_id=${tenantId} AND inventory_item_id=${keepId} AND location_id=${row.locationId}
+      `);
+      await db.execute(sql`
+        DELETE FROM inventory_location_stock
+        WHERE tenant_id=${tenantId} AND inventory_item_id=${sourceId} AND location_id=${row.locationId}
+      `);
+    } else {
+      await db.execute(sql`
+        UPDATE inventory_location_stock
+        SET inventory_item_id=${keepId}, updated_at = now()
+        WHERE tenant_id=${tenantId} AND inventory_item_id=${sourceId} AND location_id=${row.locationId}
+      `);
+    }
+  }
+}
+
+async function mergeKitComponents(tenantId: number, sourceId: number, keepId: number): Promise<void> {
+  const sourceLinks = await db.execute(sql`
+    SELECT id, link_id AS "linkId", quantity
+    FROM inventory_part_link_components
+    WHERE tenant_id=${tenantId} AND inventory_item_id=${sourceId}
+  `);
+  for (const row of sourceLinks.rows as Array<{ id: number; linkId: number; quantity: number }>) {
+    const existing = await db.execute(sql`
+      SELECT id, quantity FROM inventory_part_link_components
+      WHERE tenant_id=${tenantId} AND link_id=${row.linkId} AND inventory_item_id=${keepId}
+      LIMIT 1
+    `);
+    if (existing.rows[0]) {
+      await db.execute(sql`
+        UPDATE inventory_part_link_components
+        SET quantity = quantity + ${Number(row.quantity) || 0}
+        WHERE id=${Number(existing.rows[0].id)}
+      `);
+      await db.execute(sql`DELETE FROM inventory_part_link_components WHERE id=${row.id}`);
+    } else {
+      await db.execute(sql`
+        UPDATE inventory_part_link_components SET inventory_item_id=${keepId} WHERE id=${row.id}
+      `);
+    }
+  }
+  const sourceParent = await db.execute(sql`
+    SELECT id FROM inventory_part_links WHERE tenant_id=${tenantId} AND parent_item_id=${sourceId} LIMIT 1
+  `);
+  if (!sourceParent.rows[0]) return;
+  const keepParent = await db.execute(sql`
+    SELECT id FROM inventory_part_links WHERE tenant_id=${tenantId} AND parent_item_id=${keepId} LIMIT 1
+  `);
+  if (keepParent.rows[0]) {
+    await db.execute(sql`DELETE FROM inventory_part_links WHERE id=${Number(sourceParent.rows[0].id)}`);
+  } else {
+    await db.execute(sql`
+      UPDATE inventory_part_links SET parent_item_id=${keepId}, updated_at = now() WHERE id=${Number(sourceParent.rows[0].id)}
+    `);
+  }
+}
+
+/** Combine a duplicate inventory item into the item that should stay. */
+export async function mergeInventoryItemRecords(tenantId: number, sourceId: number, keepId: number): Promise<number> {
+  if (sourceId === keepId) throw Object.assign(new Error("Choose a different item to merge into"), { status: 400 });
+  const [source] = await db.select().from(inventoryItemsTable)
+    .where(and(eq(inventoryItemsTable.id, sourceId), eq(inventoryItemsTable.tenantId, tenantId))).limit(1);
+  const [keep] = await db.select().from(inventoryItemsTable)
+    .where(and(eq(inventoryItemsTable.id, keepId), eq(inventoryItemsTable.tenantId, tenantId))).limit(1);
+  if (!source || !keep) throw Object.assign(new Error("Record not found"), { status: 404 });
+
+  const sourceOwnerId = source.stockItemId ?? source.id;
+  const keepOwnerId = keep.stockItemId ?? keep.id;
+  if (keep.stockItemId === sourceId) {
+    await db.update(inventoryItemsTable).set({
+      stockItemId: null,
+      quantity: source.quantity,
+      isLowStock: stockNeedsReorder(source.quantity, keep.reorderPoint, keep.stockAlerts !== false),
+    }).where(and(eq(inventoryItemsTable.id, keepId), eq(inventoryItemsTable.tenantId, tenantId)));
+  } else if (sourceOwnerId !== keepOwnerId) {
+    const [sourceOwner] = await db.select({ quantity: inventoryItemsTable.quantity }).from(inventoryItemsTable)
+      .where(and(eq(inventoryItemsTable.id, sourceOwnerId), eq(inventoryItemsTable.tenantId, tenantId))).limit(1);
+    const [keepOwner] = await db.select({ quantity: inventoryItemsTable.quantity, reorderPoint: inventoryItemsTable.reorderPoint, stockAlerts: inventoryItemsTable.stockAlerts })
+      .from(inventoryItemsTable)
+      .where(and(eq(inventoryItemsTable.id, keepOwnerId), eq(inventoryItemsTable.tenantId, tenantId))).limit(1);
+    if (sourceOwner && keepOwner) {
+      const quantity = (keepOwner.quantity ?? 0) + (sourceOwner.quantity ?? 0);
+      await db.update(inventoryItemsTable).set({
+        quantity,
+        isLowStock: stockNeedsReorder(quantity, keepOwner.reorderPoint, keepOwner.stockAlerts !== false),
+      }).where(and(eq(inventoryItemsTable.id, keepOwnerId), eq(inventoryItemsTable.tenantId, tenantId)));
+    }
+  }
+
+  await mergeLocationStock(tenantId, sourceId, keepId);
+  await mergeKitComponents(tenantId, sourceId, keepId);
+  await db.execute(sql`UPDATE inventory_items SET stock_item_id=${keepId} WHERE tenant_id=${tenantId} AND stock_item_id=${sourceId} AND id<>${keepId}`);
+  await db.execute(sql`UPDATE inventory_cost_lots SET inventory_item_id=${keepId} WHERE tenant_id=${tenantId} AND inventory_item_id=${sourceId}`);
+  await db.execute(sql`UPDATE inventory_transfers SET inventory_item_id=${keepId} WHERE tenant_id=${tenantId} AND inventory_item_id=${sourceId}`);
+  await db.execute(sql`UPDATE inventory_reservations SET inventory_item_id=${keepId} WHERE company_id=${tenantId} AND inventory_item_id=${sourceId}`);
+  await db.execute(sql`UPDATE inventory_receipt_lines SET inventory_item_id=${keepId} WHERE inventory_item_id=${sourceId}`);
+  await db.execute(sql`UPDATE inventory_kit_uses SET inventory_item_id=${keepId} WHERE tenant_id=${tenantId} AND inventory_item_id=${sourceId}`);
+  await db.execute(sql`UPDATE blueprint_inventory_uses SET inventory_item_id=${keepId} WHERE tenant_id=${tenantId} AND inventory_item_id=${sourceId}`);
+  await db.execute(sql`UPDATE chemical_products SET inventory_item_id=${keepId} WHERE tenant_id=${tenantId} AND inventory_item_id=${sourceId}`);
+  await db.execute(sql`UPDATE repair_logs SET replaced_with_inventory_item_id=${keepId} WHERE tenant_id=${tenantId} AND replaced_with_inventory_item_id=${sourceId}`);
+  await db.execute(sql`UPDATE vendor_invoice_line_items SET inventory_item_id=${keepId} WHERE inventory_item_id=${sourceId}`);
+  await db.execute(sql`UPDATE vendor_invoice_line_items SET destination_id=${String(keepId)} WHERE destination_type=${"inventory"} AND destination_id=${String(sourceId)}`);
+  await deleteInventoryItemRecord(tenantId, sourceId);
+  return keepId;
+}
+
 export async function applyInventoryPayload(tenantId: number, payload: Record<string, unknown>, targetId: number | null): Promise<number> {
   if (payload.action === "delete") {
     if (!targetId) throw new Error("Catalog draft is incomplete");
     return deleteInventoryItemRecord(tenantId, targetId);
+  }
+  if (payload.action === "merge") {
+    if (!targetId) throw new Error("Catalog draft is incomplete");
+    const keepId = mergeTargetId(payload);
+    if (!keepId) throw new Error("mergeIntoId is required");
+    return mergeInventoryItemRecords(tenantId, targetId, keepId);
   }
   let existing: typeof inventoryItemsTable.$inferSelect | undefined;
   if (targetId) {
@@ -700,6 +863,9 @@ export async function applyInventoryPayload(tenantId: number, payload: Record<st
   const name = text(payload.name, 120) ?? existing?.name ?? null;
   if (!name) throw new Error("Catalog draft is incomplete");
   const sku = text(payload.sku, 80) ?? existing?.sku ?? name;
+  const description = payloadHas(payload, "description")
+    ? inventoryDescription(payload.description)
+    : existing?.description ?? null;
   const coverage = readCoverageFields(payload, existing ? presentCoverage(existing) : undefined);
   const usageUnit = coverage.usageUnit ?? text(payload.unit, 40) ?? existing?.usageUnit ?? existing?.unit ?? "each";
   const qty = quantity(payload.quantity) ?? existing?.quantity ?? 0;
@@ -738,6 +904,7 @@ export async function applyInventoryPayload(tenantId: number, payload: Record<st
   const values = {
     name,
     sku,
+    description,
     category,
     ...(payload.material !== undefined || !targetId ? { material: text(payload.material, 80) } : {}),
     ...(payload.scheduleRating !== undefined || !targetId ? { scheduleRating: text(payload.scheduleRating, 80) } : {}),
@@ -782,7 +949,7 @@ export async function applyInventoryPayload(tenantId: number, payload: Record<st
 }
 
 const INVENTORY_APPLY_HANDLED = new Set([
-  "id", "tenantId", "createdAt", "updatedAt", "name", "sku", "category", "material", "scheduleRating",
+  "id", "tenantId", "createdAt", "updatedAt", "name", "sku", "description", "category", "material", "scheduleRating",
   "typeId", "sizeId", "vendorId", "unitPrice", "markedUpPrice", "markupPct", "quantity", "reorderPoint",
   "unit", "usageUnit", "purchaseSize", "purchaseUnit", "coverageAmount", "coverageUnit",
   "applicationRate", "applicationRateUnit", "applicationRateArea", "applicationRateAreaUnit", "isLowStock",

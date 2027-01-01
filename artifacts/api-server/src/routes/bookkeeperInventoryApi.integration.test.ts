@@ -112,6 +112,62 @@ describe.skipIf(!RUN)("bookkeeper inventory API owner report", () => {
     expect(kept.body.quantity).toBe(5);
   });
 
+  it("saves a description when the Bookkeeper echoes the viewed item without recordId", async () => {
+    const created = await request(app).post("/inventory").set(asOwner()).send({
+      name: "Item like 139",
+      sku: `LIKE139-${suffix}`,
+      description: "Keep original",
+      category: "Irrigation",
+      costPrice: 9,
+      quantity: 3,
+      unit: "each",
+    });
+    expect(created.status).toBe(201);
+    const itemId = created.body.id as number;
+    const drafter = await bookkeeper();
+    const viewed = await asEmployee(drafter.apiCode, drafter.accessCode).post("/ai-employee-api/v1/work").send({
+      area: "inventory", mode: "view", recordId: itemId,
+    });
+    expect(viewed.status, JSON.stringify(viewed.body)).toBe(200);
+    const before = await request(app).get("/inventory").set(asOwner());
+    const drafted = await asEmployee(drafter.apiCode, drafter.accessCode).post("/ai-employee-api/v1/work").send({
+      area: "inventory",
+      mode: "edit",
+      change: { ...viewed.body.record, description: "Saved from echoed item" },
+    });
+    expect(drafted.status, JSON.stringify(drafted.body)).toBe(200);
+    expect(drafted.body.record.status).toBe("pending");
+    expect(drafted.body.record.description).toBe("Saved from echoed item");
+    const pending = await request(app).get("/ai-employee-drafts").set(asOwner());
+    const draft = (pending.body.drafts as Array<{ id: number; payload?: { description?: string }; targetId?: number | null }>)
+      .find((row) => row.id === drafted.body.record.draftId);
+    expect(draft?.payload?.description).toBe("Saved from echoed item");
+    expect((await request(app).get(`/inventory/${itemId}`).set(asOwner())).body.description).toBe("Keep original");
+    expect((await request(app).post(`/ai-employee-drafts/${drafted.body.record.draftId}/approve`).set(asOwner())).status).toBe(200);
+    const live = await request(app).get(`/inventory/${itemId}`).set(asOwner());
+    expect(live.body.description).toBe("Saved from echoed item");
+    const after = await request(app).get("/inventory").set(asOwner());
+    expect((after.body as unknown[]).length).toBe((before.body as unknown[]).length);
+  });
+
+  it("saves a description from change.id on the Write grant path", async () => {
+    const created = await request(app).post("/inventory").set(asOwner()).send({
+      name: "Write echo valve", sku: `WID-${suffix}`, description: "Keep original", costPrice: 4, quantity: 1,
+    });
+    const itemId = created.body.id as number;
+    const writer = await request(app).post("/ai-employees").set(asOwner()).send({ name: `Writer ${randomBytes(2).toString("hex")}` });
+    expect((await request(app).patch(`/ai-employees/${writer.body.id}`).set(asOwner()).send({
+      areas: { inventory: "edit" }, reportAmounts: true,
+    })).status).toBe(200);
+    const saved = await asEmployee(writer.body.apiCode, writer.body.accessCode).post("/ai-employee-api/v1/work").send({
+      area: "inventory", mode: "edit", change: { id: itemId, description: "Written from item id" },
+    });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    expect(saved.body.record.id).toBe(itemId);
+    const live = await request(app).get(`/inventory/${itemId}`).set(asOwner());
+    expect(live.body.description).toBe("Written from item id");
+  });
+
   it("saves a description on the Write grant path", async () => {
     const created = await request(app).post("/inventory").set(asOwner()).send({
       name: "Write valve", sku: `WDESC-${suffix}`, costPrice: 4, quantity: 1,

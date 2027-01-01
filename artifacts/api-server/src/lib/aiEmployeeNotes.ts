@@ -129,7 +129,7 @@ const NOTES: AreaNotes[] = [
     view: ["id", "name", "sku", "description", "typeName", "sizeName", "photoUrl", "quantity", "vendor"],
     create: ["name", "sku", "description", "photoBase64"],
     edit: ["name", "sku", "description", "photoBase64", "removePhoto", "action"],
-    notes: "Cost and sell price stay off unless Include dollar amounts is on. Send action delete with the item recordId to draft a delete. Usage unit can be wt oz, fl oz, lb, gal, L, ft, each, or count. Attach a photo with photoBase64 or photoUrl.",
+    notes: "Cost and sell price stay off unless Include dollar amounts is on. Edit an existing item with recordId, or with the item id on the viewed record. Send action delete with the item recordId to draft a delete. Usage unit can be wt oz, fl oz, lb, gal, L, ft, each, or count. Attach a photo with photoBase64 or photoUrl.",
   },
   {
     area: "interested",

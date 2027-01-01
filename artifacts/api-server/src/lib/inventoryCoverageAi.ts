@@ -57,6 +57,12 @@ function id(value: unknown): number | null {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
+/** Resolve the inventory item to edit from top-level recordId, change.recordId, or the viewed record id. */
+export function inventoryTargetId(recordId: number | undefined, change: Record<string, unknown> | undefined): number | undefined {
+  if (typeof recordId === "number" && Number.isInteger(recordId) && recordId > 0) return recordId;
+  return id(change?.recordId) ?? id(change?.id) ?? undefined;
+}
+
 function money(value: unknown): number | null {
   if (value === undefined || value === null || value === "") return null;
   const amount = typeof value === "number" ? value : Number(value);
@@ -486,18 +492,19 @@ export async function buildInventoryDraft(
   recordId?: number,
 ): Promise<{ ok: true; payload: Record<string, unknown>; targetId: number | null } | { ok: false; status: number; error: string }> {
   const input = change ?? {};
-  if (recordId && recordId > 0) {
-    const viewed = await viewInventoryCoverage(tenantId, recordId, true);
+  const targetId = inventoryTargetId(recordId, input);
+  if (targetId) {
+    const viewed = await viewInventoryCoverage(tenantId, targetId, true);
     if (!viewed.ok) return viewed;
     if (input.action === "delete") {
       return {
         ok: true,
-        targetId: recordId,
+        targetId,
         payload: {
           area: "inventory",
-          recordId,
+          recordId: targetId,
           action: "delete",
-          name: String(viewed.data.name ?? recordId),
+          name: String(viewed.data.name ?? targetId),
           sku: typeof viewed.data.sku === "string" ? viewed.data.sku : null,
         },
       };
@@ -505,18 +512,18 @@ export async function buildInventoryDraft(
     if (input.action === "merge") {
       const keepId = mergeTargetId(input);
       if (!keepId) return { ok: false, status: 400, error: "mergeIntoId is required" };
-      if (keepId === recordId) return { ok: false, status: 400, error: "Choose a different item to merge into" };
+      if (keepId === targetId) return { ok: false, status: 400, error: "Choose a different item to merge into" };
       const keep = await viewInventoryCoverage(tenantId, keepId, true);
       if (!keep.ok) return keep;
       return {
         ok: true,
-        targetId: recordId,
+        targetId,
         payload: {
           area: "inventory",
-          recordId,
+          recordId: targetId,
           action: "merge",
           mergeIntoId: keepId,
-          name: String(viewed.data.name ?? recordId),
+          name: String(viewed.data.name ?? targetId),
           sku: typeof viewed.data.sku === "string" ? viewed.data.sku : null,
           keepName: String(keep.data.name ?? keepId),
         },
@@ -537,7 +544,7 @@ export async function buildInventoryDraft(
     if (photo.changed && photo.photoUrl) {
       await bindInventoryPhoto({
         tenantId,
-        itemId: recordId,
+        itemId: targetId,
         photoUrl: photo.photoUrl,
         mimeType: photo.mimeType,
         sizeBytes: photo.sizeBytes,
@@ -545,10 +552,10 @@ export async function buildInventoryDraft(
     }
     return {
       ok: true,
-      targetId: recordId,
+      targetId,
       payload: {
         area: "inventory",
-        recordId,
+        recordId: targetId,
         name,
         photoUrl,
         sku: text(input.sku, 80) ?? viewed.data.sku,

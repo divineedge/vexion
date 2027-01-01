@@ -543,4 +543,60 @@ describe.skipIf(!RUN)("AI employee property measurements", () => {
     expect(afterMeasurePin.body.lng).toBeCloseTo(-104.993, 5);
     expect(afterMeasurePin.body.measurementPolygons[0].vertices[0][0]).toBeCloseTo(39.7395, 5);
   });
+
+  it("keeps a drafted location pin and geofence after review edits and approval", async () => {
+    const measureDrafter = await request(app).post("/ai-employees").send({ name: "Draft Measure Pins" });
+    expect((await request(app).patch(`/ai-employees/${measureDrafter.body.id}`).send({ areas: { propertyMeasurements: "draft" } })).status).toBe(200);
+    const drafterApi = asEmployee(measureDrafter.body.apiCode, measureDrafter.body.accessCode);
+    const draftProperty = (await db.insert(propertiesTable).values({
+      tenantId: tenant, customerId, address: "44 Draft Pin St", city: "Denver", state: "CO", zip: "80202",
+      lat: 39.7392, lng: -104.9903, geofenceLat: 39.7392, geofenceLng: -104.9903, geofenceRadius: 90,
+      measurementPolygons: [{
+        id: "front", label: "Front Lawn", zoneTypeId: "1", mode: "area",
+        vertices: square, areaSqft: 100, lengthFt: 40, enabled: true, color: "#3B82F6",
+      }],
+    }).returning())[0];
+
+    const drafted = await drafterApi.post("/ai-employee-api/v1/work").send({
+      area: "propertyMeasurements", mode: "edit", recordId: draftProperty.id, change: { lat: 39.7405, lng: -104.9915 },
+    });
+    expect(drafted.status).toBe(200);
+    expect(drafted.body.record.draft).toBe(true);
+    const draftId = drafted.body.record.draftId as number;
+    const pending = await request(app).get("/ai-employee-drafts");
+    const row = pending.body.drafts.find((draft: { id: number }) => draft.id === draftId);
+    expect(row.payload.pinMove).toBe("location");
+    expect(row.payload.lat).toBeCloseTo(39.7405, 5);
+
+    const movedDot = square.map((point, index) => (index === 0 ? [39.7396, -104.9905] as [number, number] : point));
+    const patchedMeasurements = await request(app).patch(`/ai-employee-drafts/${draftId}`).send({
+      measurements: [{
+        id: "front", label: "Front Lawn", zoneTypeId: "1", mode: "area",
+        vertices: movedDot, enabled: true, color: "#3B82F6",
+      }],
+      replace: true,
+    });
+    expect(patchedMeasurements.status).toBe(200);
+    expect(patchedMeasurements.body.payload.pinMove).toBe("location");
+    expect(patchedMeasurements.body.payload.lat).toBeCloseTo(39.7405, 5);
+    expect(patchedMeasurements.body.payload.geofenceLat).toBeCloseTo(39.7405, 5);
+
+    const movedPin = await request(app).patch(`/ai-employee-drafts/${draftId}`).send({
+      pinMove: "location", lat: 39.7411, lng: -104.9921, geofenceLat: 39.7411, geofenceLng: -104.9921,
+    });
+    expect(movedPin.status).toBe(200);
+    expect(movedPin.body.payload.lat).toBeCloseTo(39.7411, 5);
+    expect(movedPin.body.payload.lng).toBeCloseTo(-104.9921, 5);
+    expect(movedPin.body.payload.measurements[0].vertices[0][0]).toBeCloseTo(39.7396, 5);
+
+    const beforeApprove = await request(app).get(`/properties/${draftProperty.id}`);
+    expect(beforeApprove.body.lat).toBeCloseTo(39.7392, 5);
+    expect((await request(app).post(`/ai-employee-drafts/${draftId}/convert`)).status).toBe(200);
+    const afterApprove = await request(app).get(`/properties/${draftProperty.id}`);
+    expect(afterApprove.body.lat).toBeCloseTo(39.7411, 5);
+    expect(afterApprove.body.lng).toBeCloseTo(-104.9921, 5);
+    expect(afterApprove.body.geofenceLat).toBeCloseTo(39.7411, 5);
+    expect(afterApprove.body.geofenceLng).toBeCloseTo(-104.9921, 5);
+    expect(afterApprove.body.measurementPolygons[0].vertices[0][0]).toBeCloseTo(39.7396, 5);
+  });
 });

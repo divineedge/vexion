@@ -338,10 +338,22 @@ async function buildLocationPinSave(
   propertyId: number,
   lat: number,
   lng: number,
+  change?: Record<string, unknown>,
 ): Promise<{ ok: true; payload: Record<string, unknown> } | { ok: false; status: number; error: string }> {
   const property = await loadProperty(tenantId, propertyId);
   if (!property || property.isArchived) return { ok: false, status: 404, error: "Record not found" };
-  const measurements = presentMeasurements(property.measurementPolygons);
+  let measurements = presentMeasurements(property.measurementPolygons);
+  let measurementSummary = "";
+  let serviceableAreaSqft = property.serviceableAreaSqft ?? 0;
+  let perimeterLinearFeet = property.perimeterLinearFeet ?? 0;
+  if (submittedMeasurements(change) !== undefined) {
+    const built = await buildPropertyMeasurementSave(tenantId, propertyId, { ...(change ?? {}), replace: true });
+    if (!built.ok) return built;
+    measurements = built.zones;
+    measurementSummary = typeof built.payload.measurementSummary === "string" ? built.payload.measurementSummary : "";
+    serviceableAreaSqft = built.totals.area;
+    perimeterLinearFeet = built.totals.perimeter;
+  }
   return {
     ok: true,
     payload: {
@@ -355,6 +367,9 @@ async function buildLocationPinSave(
       geofenceLng: lng,
       geofenceRadius: property.geofenceRadius,
       measurements,
+      measurementSummary,
+      serviceableAreaSqft,
+      perimeterLinearFeet,
       replace: true,
     },
   };
@@ -413,8 +428,8 @@ export async function propertyMeasurementWork(input: {
     const moved = movedMeasurementVertices(property.measurementPolygons, pinMove);
     if (!moved.ok) return moved;
   }
-  if (pinMove?.kind === "location" && submittedMeasurements(input.change) === undefined) {
-    const builtPin = await buildLocationPinSave(input.tenantId, input.recordId!, pinMove.lat, pinMove.lng);
+  if (pinMove?.kind === "location") {
+    const builtPin = await buildLocationPinSave(input.tenantId, input.recordId!, pinMove.lat, pinMove.lng, input.change);
     if (!builtPin.ok) return builtPin;
     if (input.draftOnly) {
       if (input.holdDraft) {

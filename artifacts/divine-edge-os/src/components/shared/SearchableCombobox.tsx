@@ -34,6 +34,9 @@ interface Props {
   ariaLabel?: string;
   title?: string;
   testId?: string;
+  /** When false, the parent already filtered options, including server search matches. */
+  filterLocally?: boolean;
+  onSearchChange?: (value: string) => void;
 }
 
 /**
@@ -44,7 +47,7 @@ interface Props {
 export function SearchableCombobox({
   options, value, onChange, placeholder = 'Select...', searchPlaceholder = 'Search...',
   emptyText = 'No matches found.', className, contentClassName, disabled, leadingOption,
-  triggerIcon, displayLabel, ariaLabel, title, testId,
+  triggerIcon, displayLabel, ariaLabel, title, testId, filterLocally = true, onSearchChange,
 }: Props) {
   const [open, setOpen] = React.useState(false);
   const selected = React.useMemo(
@@ -97,8 +100,8 @@ export function SearchableCombobox({
         className={cn('p-0 w-[min(340px,90vw)]', contentClassName)}
         align="start"
       >
-        <Command>
-          <CommandInput placeholder={searchPlaceholder} className="text-xs" />
+        <Command shouldFilter={filterLocally}>
+          <CommandInput placeholder={searchPlaceholder} className="text-xs" onValueChange={onSearchChange} />
           <CommandList className="max-h-64">
             <CommandEmpty className="py-4 text-center text-xs text-muted-foreground">{emptyText}</CommandEmpty>
             {leadingOption && <CommandGroup>{render(leadingOption)}</CommandGroup>}

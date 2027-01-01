@@ -17,6 +17,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from 'sonner';
 import { Plus, Trash2, TrendingUp, DollarSign, Users, Trophy, Target, UserPlus, UserMinus, Send, Pencil, Mail, MessageSquare, MapPin, Megaphone, Star, Share2 } from 'lucide-react';
 import { format } from 'date-fns';
+import { useDebounce } from '@/hooks/use-debounce';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 import BroadcastPanel from '@/components/marketing/BroadcastPanel';
 import AdsPanel from '@/components/marketing/AdsPanel';
@@ -151,9 +152,14 @@ export default function MarketingPage() {
       .catch(() => {});
   }, [selectedCampaign?.id, revenuePeriod]);
 
+  const debouncedLinkSearch = useDebounce(linkSearch.trim(), 250);
   const campaignPeopleParams = { q: undefined, recordKind: 'all' as const };
+  const campaignSearchParams = { q: debouncedLinkSearch || undefined, recordKind: 'all' as const };
   const { data: allCustomers } = useListCustomers(campaignPeopleParams, {
     query: { enabled: selectedCampaign != null, queryKey: getListCustomersQueryKey(campaignPeopleParams) },
+  });
+  const { data: searchedCustomers } = useListCustomers(campaignSearchParams, {
+    query: { enabled: selectedCampaign != null && !!debouncedLinkSearch, queryKey: getListCustomersQueryKey(campaignSearchParams) },
   });
 
   const createMutation = useMutation({
@@ -238,8 +244,9 @@ export default function MarketingPage() {
   const unlinkedCustomers = (allCustomers?.items ?? []).filter(
     c => !(campaignCustomers ?? []).some(cc => cc.customerId === c.id),
   );
-  const linkQuery = linkSearch.trim().toLowerCase();
-  const linkChoices = unlinkedCustomers.filter(c => !linkQuery || c.name.toLowerCase().includes(linkQuery) || (c.email ?? '').toLowerCase().includes(linkQuery) || (c.phone ?? '').toLowerCase().includes(linkQuery));
+  const linkChoices = ((debouncedLinkSearch ? searchedCustomers?.items : allCustomers?.items) ?? []).filter(
+    c => !(campaignCustomers ?? []).some(cc => cc.customerId === c.id),
+  );
 
   // ROAS chart data
   const chartData = (leaderboard ?? []).slice(0, 8).map(r => ({
@@ -648,7 +655,7 @@ export default function MarketingPage() {
                     <Separator />
                     <div className="space-y-2">
                       <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Link a customer or lead</p>
-                      <Input placeholder="Search customers and leads..." value={linkSearch} onChange={e => setLinkSearch(e.target.value)} aria-label="Search customers and leads" data-testid="input-campaign-person-search" />
+                      <Input placeholder="Search customers and leads, including call and dispatch notes..." value={linkSearch} onChange={e => setLinkSearch(e.target.value)} aria-label="Search customers and leads" data-testid="input-campaign-person-search" />
                       <div className="flex gap-2">
                         <Select value={addCustomerUserId} onValueChange={setAddCustomerUserId}>
                           <SelectTrigger className="flex-1" title="Select a customer or lead to link to this campaign"><SelectValue placeholder="Select a customer or lead..." /></SelectTrigger>

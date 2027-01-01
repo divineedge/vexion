@@ -173,6 +173,11 @@ describe.sequential.skipIf(!RUN)("call and dispatch notes", () => {
     const properties = await request(app).get("/api/properties").query({ q: "CHARLIE-NOTE" });
     expect(properties.status).toBe(200);
     expect((properties.body as Array<{ id: number }>).map((row) => row.id)).toContain(propertyId);
+
+    const dispatchCustomers = await request(app).get("/api/customers").query({ q: "DELTA-NOTE", recordKind: "all" });
+    expect(dispatchCustomers.body.items.map((row: { id: number }) => row.id)).toContain(customerId);
+    const dispatchProperties = await request(app).get("/api/properties").query({ q: "DELTA-NOTE" });
+    expect((dispatchProperties.body as Array<{ id: number }>).map((row) => row.id)).toContain(propertyId);
   });
 
   it("lets an AI employee with the notes permission add and read every note field, and blocks one without it", async () => {

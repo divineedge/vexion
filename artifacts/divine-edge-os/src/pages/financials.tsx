@@ -44,6 +44,7 @@ import {
 } from '@workspace/api-client-react';
 import type { RecurringInvoiceTemplate, BillingLineItem, StopServiceFlag, PlanCancelRequest, BillingPreviewGroup, BillingPreviewJob, InvoiceTemplate } from '@workspace/api-client-react';
 import { useQueryClient, useQuery } from '@tanstack/react-query';
+import { useDebounce } from '@/hooks/use-debounce';
 import { ImportExportControls } from '@/components/data-io/ImportExportControls';
 import { Card, CardContent } from '@/components/ui/card';
 import { printInvoice, buildInvoicePrintDocument } from '@/lib/printUtils';
@@ -119,6 +120,16 @@ function CreateInvoiceSheet({ open, onClose, customers, invoiceDueDays, onSaveAn
 
   const [customerId, setCustomerId] = useState('');
   const [customerSearch, setCustomerSearch] = useState('');
+  const debouncedCustomerSearch = useDebounce(customerSearch.trim(), 250);
+  const invoicePeopleParams = { q: debouncedCustomerSearch || undefined, recordKind: 'all' as const };
+  const invoicePeople = useListCustomers(invoicePeopleParams, {
+    query: { enabled: open, queryKey: getListCustomersQueryKey(invoicePeopleParams) },
+  });
+  const invoiceCustomers = (invoicePeople.data?.items ?? customers).map(c => ({
+    id: c.id,
+    name: c.name,
+    recordKind: (c as { recordKind?: string | null }).recordKind ?? null,
+  }));
   const [invoiceDate, setInvoiceDate] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [notes, setNotes] = useState('');
@@ -424,16 +435,16 @@ function CreateInvoiceSheet({ open, onClose, customers, invoiceDueDays, onSaveAn
               <SelectContent>
                 <div className="px-2 pb-1">
                   <input
-                    title="Search for a customer by name"
+                    title="Search for a customer by name or call and dispatch notes"
                     className="w-full text-sm border-b border-border bg-transparent py-1 outline-none placeholder:text-muted-foreground"
-                    placeholder="Search customers and leads…"
+                    placeholder="Search customers and leads, including call and dispatch notes…"
+                    value={customerSearch}
                     onChange={e => setCustomerSearch(e.target.value)}
                     onClick={e => e.stopPropagation()}
                     onKeyDown={e => e.stopPropagation()}
                   />
                 </div>
-                {customers
-                  .filter(c => !customerSearch || c.name.toLowerCase().includes(customerSearch.toLowerCase()))
+                {invoiceCustomers
                   .map(c => <SelectItem key={c.id} value={String(c.id)}>{c.recordKind === 'lead' ? `${c.name} (Lead)` : c.name}</SelectItem>)}
               </SelectContent>
             </Select>

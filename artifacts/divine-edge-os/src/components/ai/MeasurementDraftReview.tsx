@@ -21,6 +21,10 @@ function zonesFromPayload(payload: Record<string, unknown>): MeasurementZone[] {
   });
 }
 
+function coord(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
 export function MeasurementDraftReview({
   draftId,
   payload,
@@ -38,7 +42,16 @@ export function MeasurementDraftReview({
     query: { queryKey: getGetTenantSettingsQueryKey() },
   });
   const payloadZones = useMemo(() => zonesFromPayload(payload), [payload]);
+  const payloadLat = coord(payload.lat) ?? property?.lat ?? undefined;
+  const payloadLng = coord(payload.lng) ?? property?.lng ?? undefined;
+  const payloadGeofenceLat = coord(payload.geofenceLat) ?? payloadLat;
+  const payloadGeofenceLng = coord(payload.geofenceLng) ?? payloadLng;
+  const payloadGeofenceRadius = coord(payload.geofenceRadius) ?? property?.geofenceRadius ?? 100;
   const [zones, setZones] = useState<MeasurementZone[]>(payloadZones);
+  const [pinLat, setPinLat] = useState<number | undefined>(payloadLat);
+  const [pinLng, setPinLng] = useState<number | undefined>(payloadLng);
+  const [geofenceLat, setGeofenceLat] = useState<number | undefined>(payloadGeofenceLat);
+  const [geofenceLng, setGeofenceLng] = useState<number | undefined>(payloadGeofenceLng);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const pendingRef = useRef<Promise<void>>(Promise.resolve());
@@ -47,6 +60,13 @@ export function MeasurementDraftReview({
   useEffect(() => {
     setZones(payloadZones);
   }, [payloadZones]);
+
+  useEffect(() => {
+    setPinLat(payloadLat);
+    setPinLng(payloadLng);
+    setGeofenceLat(payloadGeofenceLat);
+    setGeofenceLng(payloadGeofenceLng);
+  }, [payloadLat, payloadLng, payloadGeofenceLat, payloadGeofenceLng]);
 
   const preferredAreaUnit = (tenantSettings?.preferredAreaUnit as 'sqft' | 'acres') ?? 'sqft';
   const settings = tenantSettings as Record<string, unknown> | undefined;
@@ -59,32 +79,50 @@ export function MeasurementDraftReview({
     : ((tenantSettings?.measurementZoneLabels as string[] | undefined) ?? ['Front Lawn', 'Back Yard', 'Bed Areas', 'Side Yard', 'Common Area'])
       .map((name, i) => ({ id: String(i + 1), name, color: ZONE_COLORS[i % ZONE_COLORS.length], mode: 'area' as const }));
 
-  const saveZones = (next: MeasurementZone[]) => {
-    setZones(next);
+  const queueSave = (body: Record<string, unknown>, failedMessage: string) => {
     setSaving(true);
     setError('');
     saveFailedRef.current = false;
     const work = customFetch(`/api/ai-employee-drafts/${draftId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ measurements: next, replace: true }),
+      body: JSON.stringify(body),
     }).then(() => undefined).catch((caught: unknown) => {
-      const message = caught instanceof Error ? caught.message.replace(/^HTTP \d+ [^:]+:\s*/, '') : 'Those measurements were not saved on the draft';
+      const message = caught instanceof Error ? caught.message.replace(/^HTTP \d+ [^:]+:\s*/, '') : failedMessage;
       setError(message);
       saveFailedRef.current = true;
     }).finally(() => {
       setSaving(false);
     });
-    pendingRef.current = work.then(() => undefined);
+    pendingRef.current = pendingRef.current.then(() => work).then(() => undefined);
     return work;
+  };
+
+  const saveZones = (next: MeasurementZone[]) => {
+    setZones(next);
+    return queueSave({ measurements: next, replace: true }, 'Those measurements were not saved on the draft');
+  };
+
+  const savePin = (lat: number, lng: number) => {
+    setPinLat(lat);
+    setPinLng(lng);
+    setGeofenceLat(lat);
+    setGeofenceLng(lng);
+    return queueSave({
+      pinMove: 'location',
+      lat,
+      lng,
+      geofenceLat: lat,
+      geofenceLng: lng,
+    }, 'That property pin was not saved on the draft');
   };
 
   useEffect(() => {
     onFlushReady?.(async () => {
       await pendingRef.current;
-      if (saveFailedRef.current) throw new Error('Those measurements were not saved on the draft');
+      if (saveFailedRef.current) throw new Error(error || 'Those draft map changes were not saved');
     });
-  }, [onFlushReady]);
+  }, [onFlushReady, error]);
 
   const address = property?.address
     ?? (typeof payload.address === 'string' ? payload.address : '')
@@ -92,8 +130,6 @@ export function MeasurementDraftReview({
   const name = typeof payload.name === 'string' && payload.name.trim()
     ? payload.name.trim()
     : address;
-  const draftLat = typeof payload.lat === 'number' ? payload.lat : property?.lat;
-  const draftLng = typeof payload.lng === 'number' ? payload.lng : property?.lng;
 
   return (
     <div className="space-y-3" data-testid={`hub-draft-measurements-${draftId}`}>
@@ -101,7 +137,7 @@ export function MeasurementDraftReview({
         <p className="text-sm font-medium">{name || 'Property measurement'}</p>
         {address && name !== address && <p className="text-xs text-muted-foreground">{address}</p>}
         <p className="text-sm text-muted-foreground">
-          Drawn areas and values stay on this draft until you Approve and Convert. Drag a dot to edit. Reject leaves the property unchanged.
+          Drawn areas, the property pin, and the geofence stay on this draft until you Approve and Convert. Drag the pin or a dot to edit. Reject leaves the property unchanged.
           {saving && <span className="ml-2 text-primary animate-pulse">Saving...</span>}
         </p>
       </div>
@@ -110,14 +146,17 @@ export function MeasurementDraftReview({
       {propertyId > 0 && (
         <Suspense fallback={<div className="h-80 flex items-center justify-center text-muted-foreground">Loading map...</div>}>
           <PropertySatelliteMap
-            lat={draftLat}
-            lng={draftLng}
+            lat={pinLat}
+            lng={pinLng}
             address={address}
             measurementPolygons={zones}
+            geofenceRadius={payloadGeofenceRadius}
+            geofenceLat={geofenceLat}
+            geofenceLng={geofenceLng}
             preferredAreaUnit={preferredAreaUnit}
             defaultMeasurementMode={satelliteMeasurementMode}
             zoneTypes={zoneTypes}
-            lockLocation
+            onPinChange={(lat, lng) => { void savePin(lat, lng); }}
             onMeasurementsChange={(next) => { void saveZones(next); }}
           />
         </Suspense>

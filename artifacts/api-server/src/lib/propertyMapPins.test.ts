@@ -24,6 +24,17 @@ describe("property map pins", () => {
     })).toBeNull();
   });
 
+  it("keeps an explicit location pin move when measurements are also on the draft", () => {
+    expect(readPinMove({
+      pinMove: "location",
+      lat: 39.7405,
+      lng: -104.9915,
+      measurements: [{ mode: "area", vertices: [[39.74, -104.99], [39.75, -104.99], [39.75, -104.98]] }],
+    })).toEqual({
+      kind: "location", lat: 39.7405, lng: -104.9915,
+    });
+  });
+
   it("returns every location, geofence, and measurement pin", () => {
     const pins = presentMapPins({
       lat: 39.7392,

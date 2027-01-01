@@ -67,7 +67,8 @@ function actionName(value: unknown): string {
 export function readPinMove(change: Record<string, unknown> | undefined): PinMove | null {
   if (!change) return null;
   const action = actionName(change.action ?? change.pinAction ?? change.move);
-  const pinKind = actionName(change.pin ?? change.pinKind ?? change.which);
+  const pinMoveKind = actionName(change.pinMove);
+  const pinKind = actionName(change.pin ?? change.pinKind ?? change.which ?? change.pinMove);
   const nestedMove = change.movePin && typeof change.movePin === "object" && !Array.isArray(change.movePin)
     ? change.movePin as Record<string, unknown>
     : change.moveVertex && typeof change.moveVertex === "object" && !Array.isArray(change.moveVertex)
@@ -104,6 +105,7 @@ export function readPinMove(change: Record<string, unknown> | undefined): PinMov
     || action === "move_location_pin"
     || pinKind === "location"
     || pinKind === "property"
+    || pinMoveKind === "location"
     || nestedMove === change.movePin
     || change.lat !== undefined
     || change.lng !== undefined
@@ -113,7 +115,13 @@ export function readPinMove(change: Record<string, unknown> | undefined): PinMov
     || (change.location != null && typeof change.location === "object");
   if (!wantsLocation) return null;
   if (change.measurements !== undefined || change.measurement !== undefined || change.vertices !== undefined) {
-    if (action !== "move_pin" && action !== "move_location" && action !== "move_location_pin" && pinKind !== "location") {
+    if (
+      action !== "move_pin"
+      && action !== "move_location"
+      && action !== "move_location_pin"
+      && pinKind !== "location"
+      && pinMoveKind !== "location"
+    ) {
       return null;
     }
   }

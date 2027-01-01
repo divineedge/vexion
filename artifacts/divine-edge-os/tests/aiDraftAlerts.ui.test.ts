@@ -40,6 +40,9 @@ describe("AI draft staff alerts", () => {
     expect(review).toContain("PropertySatelliteMap");
     expect(review).toContain("hub-draft-measurements-");
     expect(review).toContain("measurements: next, replace: true");
+    expect(review).toContain("pinMove: 'location'");
+    expect(review).toContain("onPinChange");
+    expect(review).not.toContain("lockLocation");
     expect(popup).toContain("Review measurements");
     expect(tasks).toContain("Review measurements");
   });

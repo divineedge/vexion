@@ -85,6 +85,10 @@ describe.skipIf(!RUN)("bookkeeper inventory API owner report", () => {
     });
     expect(drafted.status, JSON.stringify(drafted.body)).toBe(200);
     expect(drafted.body.record.status).toBe("pending");
+    expect(drafted.body.record.action).toBe("delete");
+    expect((await request(app).get(`/inventory/${itemId}`).set(asOwner())).status).toBe(200);
+    expect((await request(app).post(`/ai-employee-drafts/${drafted.body.record.draftId}/approve`).set(asOwner())).status).toBe(200);
+    expect((await request(app).get(`/inventory/${itemId}`).set(asOwner())).status).toBe(404);
   });
 
   it("lets the Bookkeeper draft a merge of two items", async () => {
@@ -100,6 +104,8 @@ describe.skipIf(!RUN)("bookkeeper inventory API owner report", () => {
     });
     expect(drafted.status, JSON.stringify(drafted.body)).toBe(200);
     expect(drafted.body.record.action).toBe("merge");
+    expect(drafted.body.record.status).toBe("pending");
+    expect((await request(app).get(`/inventory/${dup.body.id}`).set(asOwner())).status).toBe(200);
     expect((await request(app).post(`/ai-employee-drafts/${drafted.body.record.draftId}/approve`).set(asOwner())).status).toBe(200);
     expect((await request(app).get(`/inventory/${dup.body.id}`).set(asOwner())).status).toBe(404);
     const kept = await request(app).get(`/inventory/${keep.body.id}`).set(asOwner());

@@ -70,8 +70,12 @@ export async function prepareAiWork(input: {
   holdDraft?: boolean;
   grants?: Record<string, boolean>;
 }): Promise<WorkResult> {
-  const recordId = input.recordId;
+  let recordId = input.recordId;
   const dollars = reportAmountsOn(input.grants);
+  if (input.area === "inventory" && input.mode === "edit") {
+    const { inventoryTargetId } = await import("./inventoryCoverageAi");
+    recordId = inventoryTargetId(recordId, input.change);
+  }
   if (input.area === "reports") {
     return reportWork(input.tenantId, input.mode, dollars, input.change);
   }

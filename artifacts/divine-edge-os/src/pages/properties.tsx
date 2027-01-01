@@ -14,7 +14,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Separator } from '@/components/ui/separator';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Search, Plus, Navigation, GitMerge } from 'lucide-react';
+import { Search, Plus, Navigation, GitMerge, Archive, ArchiveRestore } from 'lucide-react';
 import PropertyTransferDialog from '@/components/property/PropertyTransferDialog';
 import { customFetch } from '@workspace/api-client-react';
 import PropertyThumbnail from '@/components/media/PropertyThumbnail';
@@ -65,6 +65,8 @@ export default function PropertiesPage() {
   const [transferOpen, setTransferOpen] = useState(false);
   const [addressMatches, setAddressMatches] = useState<AddressMatch[]>([]);
   const [confirmMatch, setConfirmMatch] = useState<AddressMatch | null>(null);
+  const [propertyToArchive, setPropertyToArchive] = useState<{ id: number; address: string; archived: boolean } | null>(null);
+  const [archiveBusy, setArchiveBusy] = useState(false);
 
   const listParams = { q: debouncedSearch || undefined, includeArchived: archiveView === 'archived' ? true : undefined };
   const { data, isLoading } = useListProperties(
@@ -271,16 +273,17 @@ export default function PropertiesPage() {
                   Size {sizeSortDir !== 'none' ? (sizeSortDir === 'asc' ? '↑' : '↓') : ''}
                 </TableHead>
                 <TableHead>Geofence</TableHead>
+                {canManageOffice && <TableHead className="w-28"> </TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
               {isLoading ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">Loading properties...</TableCell>
+                  <TableCell colSpan={canManageOffice ? 7 : 6} className="text-center py-8 text-muted-foreground">Loading properties...</TableCell>
                 </TableRow>
               ) : (data ?? []).filter(p => archiveView === 'archived' ? !!((p as any).isArchived || (p as any).archivedAt) : !((p as any).isArchived || (p as any).archivedAt)).filter(p => typeFilter === 'all' || p.type === typeFilter).filter(p => !geofenceFilter || !!(p as any).geofenceLat).length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">No properties found.</TableCell>
+                  <TableCell colSpan={canManageOffice ? 7 : 6} className="text-center py-8 text-muted-foreground">No properties found.</TableCell>
                 </TableRow>
               ) : (
                 (data ?? []).filter(p => archiveView === 'archived' ? !!((p as any).isArchived || (p as any).archivedAt) : !((p as any).isArchived || (p as any).archivedAt)).filter(p => typeFilter === 'all' || p.type === typeFilter).filter(p => !geofenceFilter || !!(p as any).geofenceLat).sort((a, b) => {
@@ -349,6 +352,25 @@ export default function PropertiesPage() {
                         <span className="text-sm text-muted-foreground" title="No geofence configured for this property">Not set</span>
                       )}
                     </TableCell>
+                    {canManageOffice && (
+                      <TableCell onClick={e => e.stopPropagation()}>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="gap-1"
+                          data-testid={`button-archive-property-${property.id}`}
+                          title={((property as any).isArchived || (property as any).archivedAt) ? 'Restore this property' : 'Archive this property and keep its measurements and history'}
+                          onClick={() => setPropertyToArchive({
+                            id: property.id,
+                            address: property.address,
+                            archived: !!((property as any).isArchived || (property as any).archivedAt),
+                          })}
+                        >
+                          {((property as any).isArchived || (property as any).archivedAt) ? <ArchiveRestore className="w-3.5 h-3.5" /> : <Archive className="w-3.5 h-3.5" />}
+                          {((property as any).isArchived || (property as any).archivedAt) ? 'Restore' : 'Archive'}
+                        </Button>
+                      </TableCell>
+                    )}
                   </TableRow>
                 ))
               )}
@@ -487,6 +509,44 @@ export default function PropertiesPage() {
             <Button variant="outline" onClick={() => setConfirmMatch(null)}>Cancel</Button>
             <Button data-testid="button-confirm-property-transfer" onClick={() => void applyExisting()}>
               {(confirmMatch?.isArchived || confirmMatch?.archivedAt) ? 'Restore property' : 'Confirm transfer'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={!!propertyToArchive} onOpenChange={open => { if (!open) setPropertyToArchive(null); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{propertyToArchive?.archived ? 'Restore property?' : 'Archive property?'}</DialogTitle>
+            <DialogDescription>
+              {propertyToArchive?.archived
+                ? `Restore ${propertyToArchive.address}? It returns to active property lists with its measurements and history.`
+                : `Archive ${propertyToArchive?.address}? Measurements, notes, and service history stay on the record. It leaves active property lists until someone restores it.`}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" disabled={archiveBusy} onClick={() => setPropertyToArchive(null)}>Cancel</Button>
+            <Button
+              data-testid="button-confirm-archive-property"
+              disabled={archiveBusy}
+              onClick={() => void (async () => {
+                if (!propertyToArchive) return;
+                setArchiveBusy(true);
+                try {
+                  await customFetch(`/api/properties/${propertyToArchive.id}`, {
+                    method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ isArchived: !propertyToArchive.archived }),
+                  });
+                  toast.success(propertyToArchive.archived ? 'Property restored' : 'Property archived');
+                  setPropertyToArchive(null);
+                  qc.invalidateQueries({ queryKey: getListPropertiesQueryKey() });
+                } catch (error) {
+                  toast.error(error instanceof Error ? error.message : 'Unable to update property archive status');
+                } finally {
+                  setArchiveBusy(false);
+                }
+              })()}
+            >
+              {archiveBusy ? 'Saving…' : propertyToArchive?.archived ? 'Restore property' : 'Archive property'}
             </Button>
           </DialogFooter>
         </DialogContent>

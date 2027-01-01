@@ -19,6 +19,7 @@ import {
   communicationTemplatesTable,
 } from "@workspace/db";
 import { applyCatalogChange, buildCatalogDraft, isCatalogArea } from "./aiEmployeeCatalog";
+import { archiveCustomerRecord, wantsArchiveAction } from "./customerArchive";
 import { storedPhone, storedPhoneOrNull } from "@workspace/phone-format";
 import { applyReviewUpdates, reviewEditChange } from "./customerReviews";
 import {
@@ -334,6 +335,24 @@ export async function buildDraftPayload(
   if (kind === "customer_update" || kind === "lead_update") {
     const customerId = recordId ?? id(input.customerId);
     if (!customerId) return { ok: false, status: 400, error: "recordId is required" };
+    if (wantsArchiveAction(input)) {
+      const [customer] = await db.select({
+        id: customersTable.id, name: customersTable.name, company: customersTable.company, recordKind: customersTable.recordKind,
+      }).from(customersTable).where(and(eq(customersTable.id, customerId), eq(customersTable.tenantId, tenantId))).limit(1);
+      const expectedKind = kind === "lead_update" ? "lead" : "customer";
+      if (!customer || customer.recordKind !== expectedKind) return { ok: false, status: 404, error: "Record not found" };
+      return {
+        ok: true,
+        targetId: customer.id,
+        payload: {
+          customerId: customer.id,
+          action: typeof input.action === "string" ? input.action : "delete",
+          archived: true,
+          name: customer.name,
+          previousCompany: customer.company,
+        },
+      };
+    }
     const picked = await readCustomerChange(tenantId, customerId, input);
     if (!picked.ok) return picked;
     const [customer] = await db.select({
@@ -676,6 +695,10 @@ async function promote(
     )).limit(1);
     const expectedKind = kind === "lead_update" ? "lead" : "customer";
     if (!person || person.recordKind !== expectedKind) throw new Error("Customer not found");
+    if (payload.action === "delete" || payload.action === "archive") {
+      await archiveCustomerRecord(tenantId, customerId);
+      return customerId;
+    }
     const change = customerChangeFromPayload(payload);
     if (Object.keys(change.updates).length === 0 && !change.contacts && !change.staffNote) {
       const company = text(payload.company, 120);

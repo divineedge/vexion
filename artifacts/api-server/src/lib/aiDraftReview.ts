@@ -402,8 +402,8 @@ export function presentDraftReview(
     : recordNameFrom(displayPayload, action === "edit" ? "Existing record" : "New record");
   const summary = linking
     ? `Link ${name}`
-    : payload.action === "delete"
-      ? `Remove ${name}`
+    : payload.action === "delete" || payload.action === "archive"
+      ? (payload.archived === true || payload.isArchived === true ? `Archive ${name}` : `Remove ${name}`)
       : payload.action === "merge"
         ? `Merge ${name}`
       : action === "edit"

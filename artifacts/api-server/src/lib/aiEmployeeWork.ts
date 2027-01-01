@@ -44,6 +44,7 @@ import {
 } from "./aiCustomerRecord";
 import { staffVisibleRecord } from "./staffVisibleRecord";
 import { listStaffTable, viewStaffTable } from "./staffVisibleList";
+import { wantsArchiveAction } from "./customerArchive";
 
 type WorkResult = { ok: true; data: Record<string, unknown>; commit?: () => Promise<Record<string, unknown>> } | { ok: false; status: number; error: string };
 
@@ -110,6 +111,11 @@ export async function prepareAiWork(input: {
     });
   }
   const change = isCatalogArea(input.area) ? { ...(input.change ?? {}), area: input.area } : input.change;
+  if (input.mode === "edit" && wantsArchiveAction(change) && (input.area === "properties" || input.area === "customers")) {
+    if (!Number.isInteger(recordId) || (recordId ?? 0) <= 0) return { ok: false, status: 400, error: "recordId is required" };
+    const draftKind = input.area === "properties" ? "area_change" : "customer_update";
+    return draftWork(input.tenantId, input.employeeId, draftKind, recordId, change, true, input.holdDraft);
+  }
   if (input.mode === "edit" && input.draftOnly) {
     const draftKind = draftWriteKindFor(input.area, change, recordId);
     if (!draftKind) return { ok: false, status: 400, error: "Choose a change this area can draft" };

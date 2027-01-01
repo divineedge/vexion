@@ -27,6 +27,7 @@ import { listInvoiceIntakeForBookkeeper, listPlansForBookkeeper, listPropertiesF
 import { listStaffTable, presentStaffRows, viewStaffTable } from "./staffVisibleList";
 import { staffVisibleRecord } from "./staffVisibleRecord";
 import { applyLocationPin, readLatLng, readPinMove, staffPropertyWithPins } from "./propertyMapPins";
+import { wantsArchiveAction } from "./customerArchive";
 
 export const CRM_AREAS = [
   "dashboard",
@@ -201,7 +202,6 @@ export async function viewCrm(tenantId: number, area: CrmAreaId, recordId: numbe
     const [row] = await db.select().from(propertiesTable).where(and(
       eq(propertiesTable.id, recordId),
       eq(propertiesTable.tenantId, tenantId),
-      eq(propertiesTable.isArchived, false),
     )).limit(1);
     if (!row) return { ok: false, status: 404, error: "Record not found" };
     return { ok: true, data: staffPropertyWithPins(row as unknown as Record<string, unknown>, options.reportAmounts === true) };
@@ -300,6 +300,22 @@ export async function buildCrmDraft(
       return { ok: true, targetId: recordId, payload: { area, recordId, action: input.action, name: String(viewed.data.invoiceNumber ?? viewed.data.name ?? recordId) } };
     }
     if (area === "properties") {
+      if (wantsArchiveAction(input)) {
+        const name = String(viewed.data.nickname ?? viewed.data.address ?? viewed.data.name ?? recordId);
+        return {
+          ok: true,
+          targetId: recordId,
+          payload: {
+            area,
+            recordId,
+            action: typeof input.action === "string" ? input.action : "delete",
+            isArchived: true,
+            archived: true,
+            name,
+            address: viewed.data.address ?? name,
+          },
+        };
+      }
       const pinMove = readPinMove(input);
       if (pinMove?.kind === "measurement") {
         return { ok: false, status: 400, error: "Move a measurement pin with Property measurements" };
@@ -351,6 +367,14 @@ export async function applyCrmChange(
     return area === "inventory" ? applyInventoryPayload(tenantId, payload, targetId) : applyChemicalPayload(tenantId, payload, targetId);
   }
   if (area === "properties" && targetId) {
+    if (payload.action === "delete" || payload.action === "archive") {
+      const [updated] = await db.update(propertiesTable).set({
+        isArchived: true,
+        archivedAt: new Date(),
+      }).where(and(eq(propertiesTable.id, targetId), eq(propertiesTable.tenantId, tenantId))).returning({ id: propertiesTable.id });
+      if (!updated) throw new Error("Record not found");
+      return targetId;
+    }
     const pin = payload.pinMove === "location" ? readLatLng(payload) : null;
     if (pin) await applyLocationPin(tenantId, targetId, pin.lat, pin.lng);
     if (payload.addressChanged === true) {

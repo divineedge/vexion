@@ -25,7 +25,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Separator } from '@/components/ui/separator';
-import { Search, Plus, Building, Phone, Mail, Save, X, User, Tag, FileText, Home, AlertTriangle, Filter, Zap, MapPin, CreditCard, DollarSign, Briefcase, MoreHorizontal, Trash2 } from 'lucide-react';
+import { Search, Plus, Building, Phone, Mail, Save, X, User, Tag, FileText, Home, AlertTriangle, Filter, Zap, MapPin, CreditCard, DollarSign, Briefcase, MoreHorizontal, Trash2, Archive, ArchiveRestore } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useLocation, useSearch } from 'wouter';
 import { useDebounce } from '@/hooks/use-debounce';
@@ -316,6 +316,8 @@ export default function CustomersPage() {
   const [selectedCustomerIds, setSelectedCustomerIds] = useState<Set<number>>(new Set());
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [bulkDeleteConfirmation, setBulkDeleteConfirmation] = useState('');
+  const [customerToArchive, setCustomerToArchive] = useState<{ id: number; name: string; archived: boolean } | null>(null);
+  const [archiveBusy, setArchiveBusy] = useState(false);
 
   const [creating, setCreating] = useState(false);
   const [transferCustomer, setTransferCustomer] = useState<{ id: number; name: string } | null>(null);
@@ -1078,6 +1080,20 @@ export default function CustomersPage() {
                               <DropdownMenuItem onClick={() => setLocation(`/financials?action=create&customerId=${customer.id}`)}>
                                 <FileText className="w-4 h-4 mr-2 text-muted-foreground" /> New Invoice
                               </DropdownMenuItem>
+                              {canManageOffice && (
+                                <DropdownMenuItem
+                                  data-testid={`button-archive-customer-${customer.id}`}
+                                  onClick={() => setCustomerToArchive({
+                                    id: customer.id,
+                                    name: customer.name,
+                                    archived: !!(customer as { archivedAt?: string | null }).archivedAt,
+                                  })}
+                                >
+                                  {(customer as { archivedAt?: string | null }).archivedAt
+                                    ? <><ArchiveRestore className="w-4 h-4 mr-2 text-muted-foreground" /> Restore</>
+                                    : <><Archive className="w-4 h-4 mr-2 text-muted-foreground" /> Archive</>}
+                                </DropdownMenuItem>
+                              )}
                             </DropdownMenuContent>
                           </DropdownMenu>
                         </div>
@@ -1449,6 +1465,44 @@ export default function CustomersPage() {
           </div>
         </SheetContent>
       </Sheet>
+      <Dialog open={!!customerToArchive} onOpenChange={open => { if (!open) setCustomerToArchive(null); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{customerToArchive?.archived ? 'Restore customer?' : 'Archive customer?'}</DialogTitle>
+            <DialogDescription>
+              {customerToArchive?.archived
+                ? `Restore ${customerToArchive.name}? Estimates, invoices, and jobs archived with this customer will also return to active lists.`
+                : `Archive ${customerToArchive?.name}? Their estimates, invoices, and jobs will also be archived. All history will be retained.`}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" disabled={archiveBusy} onClick={() => setCustomerToArchive(null)}>Cancel</Button>
+            <Button
+              data-testid="button-confirm-archive-customer"
+              disabled={archiveBusy}
+              onClick={() => void (async () => {
+                if (!customerToArchive) return;
+                setArchiveBusy(true);
+                try {
+                  await customFetch(`/api/customers/${customerToArchive.id}`, {
+                    method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ archivedAt: customerToArchive.archived ? null : new Date().toISOString() }),
+                  });
+                  toast.success(customerToArchive.archived ? 'Customer restored' : 'Customer archived');
+                  setCustomerToArchive(null);
+                  qc.invalidateQueries({ queryKey: getListCustomersQueryKey() });
+                } catch (error) {
+                  toast.error(error instanceof Error ? error.message : 'Unable to update customer archive status');
+                } finally {
+                  setArchiveBusy(false);
+                }
+              })()}
+            >
+              {archiveBusy ? 'Saving…' : customerToArchive?.archived ? 'Restore customer' : 'Archive customer'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <PropertyTransferDialog
         open={transferCustomer != null}
         onOpenChange={open => {

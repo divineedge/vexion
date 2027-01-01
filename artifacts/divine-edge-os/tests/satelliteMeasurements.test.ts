@@ -140,4 +140,11 @@ describe("satellite section measurements", () => {
     expect(propertyDetailSource).toContain("Undo removes the last dot");
     expect(propertyDetailSource).not.toContain("Back removes the last dot");
   });
+
+  it("uses the Settings zone type while measuring and has no mode switch", () => {
+    expect(propertyMapSource).not.toContain('aria-label="Measurement mode"');
+    expect(propertyMapSource).not.toContain("setCaptureMode");
+    expect(propertyMapSource).toContain("selectedZoneType?.mode ?? defaultMeasurementMode");
+    expect(propertyMapSource).toContain("from Settings");
+  });
 });

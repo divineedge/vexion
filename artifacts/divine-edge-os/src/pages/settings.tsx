@@ -1126,7 +1126,7 @@ export default function SettingsPage() {
                 <Ruler className="w-5 h-5 text-primary" /> Satellite Measurements
               </CardTitle>
               <CardDescription>
-                Choose the default capture for new property sections drawn on the satellite map. Staff can still switch a section to area, linear perimeter, or both.
+                Each zone type below already says whether that area is measured as area, linear, or both. New property measurements use that Settings type.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-5">

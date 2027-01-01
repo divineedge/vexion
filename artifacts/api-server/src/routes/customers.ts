@@ -41,6 +41,7 @@ import { sendSms, type SmsProviderConfig } from "../lib/smsProvider";
 import { storedPhone, storedPhoneOrNull } from "@workspace/phone-format";
 import { phoneColumnContainsDigits } from "../lib/phoneMatch";
 import { customerLinkedPropertySearch } from "../lib/directoryCrossSearch";
+import { customerCallDispatchNoteSearch } from "../lib/callDispatchNotes";
 import { type EmailProviderConfig } from "../lib/emailProvider";
 import { CustomerDeleteBlocked, CustomerDeleteSchemaError, permanentlyDeleteCustomer } from "../lib/customerPermanentDelete";
 import { logger } from "../lib/logger";
@@ -430,6 +431,7 @@ const customersImportExportConfig: ImportExportEntityConfig = {
           ilike(customersTable.email, `%${query.q}%`),
           ilike(customersTable.phone, `%${query.q}%`),
           customerLinkedPropertySearch(tenantId, query.q),
+          customerCallDispatchNoteSearch(tenantId, query.q),
         ))
       : baseWhere;
     const rows = await db.select().from(customersTable).where(where).orderBy(customersTable.createdAt);
@@ -888,6 +890,7 @@ async function readCustomerListRows(req: Request, tenantId: number, applyHiddenF
         phoneColumnContainsDigits(customersTable.phone, q),
         phoneColumnContainsDigits(customersTable.secondaryPhone, q),
         customerLinkedPropertySearch(tenantId, q),
+        customerCallDispatchNoteSearch(tenantId, q),
         sql`exists (
           select 1 from customer_contacts
           where customer_contacts.customer_id = ${customersTable.id}

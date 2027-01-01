@@ -45,7 +45,7 @@ export async function installCustomerMergeSchema(){
   IF depth>100 THEN RAISE EXCEPTION 'Invalid customer merge chain';END IF;
  END LOOP;
  IF canonical IS DISTINCT FROM original THEN
-  IF TG_TABLE_NAME NOT IN ('customer_credits','communications_log','activity_log','customers','property_ownership_history') THEN
+  IF TG_TABLE_NAME NOT IN ('customer_credits','communications_log','activity_log','customers','property_ownership_history','call_dispatch_notes') THEN
    RAISE EXCEPTION USING ERRCODE='23514',MESSAGE='Customer was merged; use customer #'||canonical;
   END IF;
   IF TG_TABLE_NAME='customers' AND TG_ARGV[0]='referring_customer_id' AND canonical=(to_jsonb(NEW)->>'id')::integer THEN canonical:=NULL;END IF;

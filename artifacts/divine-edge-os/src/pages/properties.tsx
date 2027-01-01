@@ -227,8 +227,8 @@ export default function PropertiesPage() {
             <div className="relative flex-1 max-w-md">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input
-                placeholder="Search by address or customer..."
-                title="Search by property address or customer name"
+                placeholder="Search by address, customer, or call and dispatch notes..."
+                title="Search by property address, customer name, or call and dispatch notes"
                 className="pl-9"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}

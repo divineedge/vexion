@@ -36,6 +36,7 @@ await ensureInventoryMaterialColumns();
 await ensureAiEmployeeTables();
 await ensurePropertyNicknameColumn();
 await ensureBookkeeperColumns();
+await ensureCallDispatchNotesTable();
 
 async function ensureInventoryKitColumn(): Promise<void> {
   const ignorable = (error: unknown) => {
@@ -321,6 +322,32 @@ async function installAiEmployeeAccessSchema(): Promise<void> {
   }
   if (!await publicRelationExists("ai_employee_access_codes")) {
     throw new Error("ai_employee_access_codes is still missing after additive schema ensure");
+  }
+}
+
+async function ensureCallDispatchNotesTable(): Promise<void> {
+  const ignorable = (error: unknown) => {
+    const message = error instanceof Error ? error.message : String(error);
+    return /does not exist/i.test(message);
+  };
+  try {
+    if (!await publicRelationExists("tenants") || !await publicRelationExists("users") || !await publicRelationExists("customers") || !await publicRelationExists("properties")) {
+      return;
+    }
+    await pool.query(`CREATE TABLE IF NOT EXISTS call_dispatch_notes (
+      id serial PRIMARY KEY,
+      tenant_id integer NOT NULL REFERENCES tenants(id),
+      author_id integer NOT NULL REFERENCES users(id),
+      customer_id integer NOT NULL REFERENCES customers(id),
+      property_id integer REFERENCES properties(id),
+      kind text NOT NULL,
+      body text NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now()
+    )`);
+    await pool.query(`CREATE INDEX IF NOT EXISTS call_dispatch_notes_tenant_customer_idx ON call_dispatch_notes (tenant_id, customer_id, created_at DESC)`);
+    await pool.query(`CREATE INDEX IF NOT EXISTS call_dispatch_notes_tenant_property_idx ON call_dispatch_notes (tenant_id, property_id, created_at DESC)`);
+  } catch (error) {
+    if (!ignorable(error)) throw error;
   }
 }
 

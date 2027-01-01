@@ -191,7 +191,7 @@ export async function listCrm(
   };
 }
 
-export async function viewCrm(tenantId: number, area: CrmAreaId, recordId: number, options: { reportAmounts?: boolean } = {}): Promise<CatalogResult> {
+export async function viewCrm(tenantId: number, area: CrmAreaId, recordId: number, options: { reportAmounts?: boolean; grants?: Record<string, boolean> } = {}): Promise<CatalogResult> {
   if (area === "reviews") {
     const row = await viewStaffTable(reviewRequestsTable, tenantId, recordId, options.reportAmounts === true);
     if (!row) return { ok: false, status: 404, error: "Record not found" };
@@ -204,7 +204,12 @@ export async function viewCrm(tenantId: number, area: CrmAreaId, recordId: numbe
       eq(propertiesTable.tenantId, tenantId),
     )).limit(1);
     if (!row) return { ok: false, status: 404, error: "Record not found" };
-    return { ok: true, data: staffPropertyWithPins(row as unknown as Record<string, unknown>, options.reportAmounts === true) };
+    const data = staffPropertyWithPins(row as unknown as Record<string, unknown>, options.reportAmounts === true);
+    if (options.grants && (await import("./aiEmployeeAccess")).aiEmployeeMay(options.grants, "callDispatchNotes", "view")) {
+      const { listCallDispatchNotes, staffVisibleCallDispatchNote } = await import("./callDispatchNotes");
+      data.callDispatchNotes = (await listCallDispatchNotes(tenantId, { propertyId: recordId })).map(staffVisibleCallDispatchNote);
+    }
+    return { ok: true, data };
   }
   if (area === "websiteForms") {
     const [submission] = await db.select().from(websiteIntakeSubmissionsTable).where(and(
@@ -405,6 +410,7 @@ export async function crmWork(input: {
   recordKey?: string;
   change?: Record<string, unknown>;
   reportAmounts?: boolean;
+  grants?: Record<string, boolean>;
 }): Promise<CatalogResult> {
   if (input.area === "inventory" || input.area === "chemicals") {
     const { inventoryCoverageWork } = await import("./inventoryCoverageAi");
@@ -431,7 +437,7 @@ export async function crmWork(input: {
       });
     }
     if (Number.isInteger(input.recordId) && (input.recordId ?? 0) > 0) {
-      return viewCrm(input.tenantId, input.area, input.recordId!, { reportAmounts: input.reportAmounts });
+      return viewCrm(input.tenantId, input.area, input.recordId!, { reportAmounts: input.reportAmounts, grants: input.grants });
     }
     return { ok: true, data: await listCrm(input.tenantId, input.area, { reportAmounts: input.reportAmounts, change: input.change }) };
   }

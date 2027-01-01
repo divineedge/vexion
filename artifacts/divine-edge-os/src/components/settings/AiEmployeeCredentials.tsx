@@ -315,6 +315,8 @@ function CustomerRecordExamples({ address }: { address: string }) {
     { label: 'Change several customers in one draft', body: '{"area":"customers","mode":"edit","changes":[{"recordId":2,"change":{"phone":"555-0142"}},{"recordId":8,"change":{"notes":"Gate on the left"}}]}' },
     { label: 'Add several customers in one draft', body: '{"area":"customers","mode":"edit","changes":[{"action":"create","name":"Pat Rivera","email":"pat@example.com","phone":"555-0100"},{"action":"create","name":"Lee Nguyen","email":"lee@example.com","phone":"555-0120"}]}' },
     { label: 'Add a staff note', body: '{"area":"customers","mode":"edit","recordId":2,"change":{"staffNote":"Call before arrival"}}' },
+    { label: 'List call and dispatch notes', body: '{"area":"callDispatchNotes","mode":"view"}' },
+    { label: 'Add a call note', body: '{"area":"callDispatchNotes","mode":"edit","change":{"kind":"call","customerId":2,"body":"Customer asked about Thursday"}}' },
   ];
   const copy = async (value: string, label: string) => {
     try {

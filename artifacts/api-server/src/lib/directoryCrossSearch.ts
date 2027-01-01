@@ -1,14 +1,16 @@
 import { ilike, or, sql, type SQL } from "drizzle-orm";
 import { customersTable, propertiesTable } from "@workspace/db";
+import { customerCallDispatchNoteSearch, propertyCallDispatchNoteSearch } from "./callDispatchNotes";
 
-/** Properties tab search: street, nickname, and the linked customer or lead name. */
-export function propertyDirectorySearch(q: string): SQL | undefined {
+/** Properties tab search: street, nickname, the linked customer or lead name, and call or dispatch notes on the property. */
+export function propertyDirectorySearch(q: string, tenantId?: number): SQL | undefined {
   const needle = `%${q}%`;
   return or(
     ilike(propertiesTable.address, needle),
     ilike(propertiesTable.nickname, needle),
     ilike(customersTable.name, needle),
     ilike(customersTable.company, needle),
+    ...(tenantId ? [propertyCallDispatchNoteSearch(tenantId, q)] : []),
   );
 }
 

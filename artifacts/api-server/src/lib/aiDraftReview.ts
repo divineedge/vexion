@@ -404,6 +404,8 @@ export function presentDraftReview(
     ? `Link ${name}`
     : payload.action === "delete"
       ? `Remove ${name}`
+      : payload.action === "merge"
+        ? `Merge ${name}`
       : action === "edit"
         ? `Change ${name}`
         : `Add ${name}`;

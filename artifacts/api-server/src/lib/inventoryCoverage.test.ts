@@ -80,7 +80,12 @@ describe("inventory coverage", () => {
     expect(coverageFieldError(readCoverageFields({ usageUnit: "each" }))).toBeNull();
     expect(coverageFieldError(readCoverageFields({ usageUnit: "count" }))).toBeNull();
     expect(coverageFieldError(readCoverageFields({ purchaseUnit: "ft", usageUnit: "ft" }))).toBeNull();
-    expect(coverageFieldError(readCoverageFields({ usageUnit: "bucket" }))).toBe("Usage unit must be wt oz, fl oz, lb, gal, L, ft, each, or count.");
+    expect(coverageFieldError(readCoverageFields({ usageUnit: "bucket" }))).toBe("Usage unit must be wt oz, fl oz, lb, gal, L, ft, each, count, or pack.");
+  });
+
+  it("allows pack as a purchase unit sold individually", () => {
+    expect(coverageFieldError(readCoverageFields({ purchaseSize: 5, purchaseUnit: "pack", usageUnit: "each" }))).toBeNull();
+    expect(coverageFieldError(readCoverageFields({ purchaseUnit: "packs", usageUnit: "count" }))).toBeNull();
   });
 
   it("rejects a weight purchase with a volume usage unit", () => {

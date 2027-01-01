@@ -115,7 +115,7 @@ export const AI_AREAS: ReadonlyArray<{
   {
     id: "customers",
     label: "Customers",
-    description: "Full customer record staff see and edit, including contact details, notes, tags, and related tabs when those grants are on. Secrets stay off. Leads are a separate area. One work request can add or change many customers in one draft.",
+    description: "Full customer record staff see and edit, including contact details, notes, tags, archived customers, and related tabs when those grants are on. Secrets stay off. Leads are a separate area. Delete a customer with change.action delete and the customer recordId. That archives the customer and waits for owner approval. One work request can add or change many customers in one draft.",
     group: "Customers",
     view: ["customers:read"],
     edit: ["actions.editCustomers"],
@@ -127,7 +127,7 @@ export const AI_AREAS: ReadonlyArray<{
     "Google and Facebook review left, the last review request date and channel, and the rest of the review record. Draft write waits for approval.",
     "Customers",
   ),
-  catalogArea("properties", "Properties", "Full property record staff see, including address, nickname, notes, size, tags, measurements, and every map pin. Write can move the property location pin the same way the owner drag is saved. Draft write waits for approval.", "Customers"),
+  catalogArea("properties", "Properties", "Full property record staff see, including address, nickname, notes, size, tags, measurements, archived properties, and every map pin. Write can move the property location pin the same way the owner drag is saved. Delete a property with change.action delete and the property recordId. That archives the property and waits for owner approval. Draft write waits for approval.", "Customers"),
   catalogArea(
     "propertyMeasurements",
     "Property measurements",

@@ -293,9 +293,13 @@ export async function listPropertiesForAi(
   const page = wantsPage(change) ? readPage(change) : null;
   const customerId = idValue(change?.customerId);
   const search = propertySearch(change?.q ?? change?.search ?? change?.address);
+  const includeArchived = flag(change?.includeArchived) === true || flag(change?.archivedOnly) === true;
+  const archivedOnly = flag(change?.archivedOnly) === true;
   const filters = [
     eq(propertiesTable.tenantId, tenantId),
-    eq(propertiesTable.isArchived, false),
+    ...(archivedOnly
+      ? [eq(propertiesTable.isArchived, true)]
+      : includeArchived ? [] : [eq(propertiesTable.isArchived, false)]),
   ];
   if (customerId) filters.push(eq(propertiesTable.customerId, customerId));
   if (search) {
@@ -335,10 +339,15 @@ export async function listCustomersForBookkeeper(
   const page = readPage({ page: change?.page ?? 1, limit: change?.limit ?? 50 });
   const filter = customerListFilter(change);
   const kind = filter === "leads" ? "lead" : "customer";
+  const includeArchived = flag(change?.includeArchived) === true || flag(change?.archivedOnly) === true
+    || filter === "archived";
+  const archivedOnly = flag(change?.archivedOnly) === true || filter === "archived";
   const filters = [
     eq(customersTable.tenantId, tenantId),
     eq(customersTable.recordKind, kind),
-    isNull(customersTable.archivedAt),
+    ...(archivedOnly
+      ? [isNotNull(customersTable.archivedAt)]
+      : includeArchived ? [] : [isNull(customersTable.archivedAt)]),
     isNull(customersTable.mergedIntoCustomerId),
   ];
   if (filter === "active") filters.push(sql`COALESCE(${customersTable.engagement}, 'active') NOT IN ('cold', 'warm')`);
@@ -350,11 +359,12 @@ export async function listCustomersForBookkeeper(
   return { ...pageResult(records, Number(totalRow?.n ?? 0), page), filter };
 }
 
-function customerListFilter(change: Record<string, unknown> | undefined): "all" | "active" | "past" | "leads" {
+function customerListFilter(change: Record<string, unknown> | undefined): "all" | "active" | "past" | "leads" | "archived" {
   const raw = textValue(change?.filter ?? change?.kind ?? change?.list ?? change?.audience ?? change?.status)?.toLowerCase().replace(/[\s-]+/g, "_");
   if (raw === "active" || raw === "active_customers") return "active";
   if (raw === "past" || raw === "past_customers") return "past";
   if (raw === "leads" || raw === "lead") return "leads";
+  if (raw === "archived" || raw === "archived_customers") return "archived";
   return "all";
 }
 

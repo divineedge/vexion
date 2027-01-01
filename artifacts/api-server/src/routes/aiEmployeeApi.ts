@@ -219,9 +219,9 @@ router.post("/ai-employee-api/v1/work", async (req, res): Promise<void> => {
     const keys = area === "invoiceIntake"
       ? (["page", "limit"] as const)
       : area === "customers"
-        ? (["page", "limit", "filter", "kind", "list", "audience", "status"] as const)
+        ? (["page", "limit", "filter", "kind", "list", "audience", "status", "includeArchived", "archivedOnly"] as const)
       : area === "properties" || area === "propertyMeasurements"
-        ? (["page", "limit", "customerId", "q", "search", "address"] as const)
+        ? (["page", "limit", "customerId", "q", "search", "address", "includeArchived", "archivedOnly"] as const)
         : ([
         "status", "startDate", "endDate", "completedStartDate", "completedEndDate", "customerId",
         "billingKind", "invoiced", "page", "limit", "kind", "list",

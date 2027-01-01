@@ -478,9 +478,33 @@ export default function CustomersPage() {
       else if (sortField === 'lastServiceDate') cmp = new Date((a as any).lastServiceDate ?? 0).getTime() - new Date((b as any).lastServiceDate ?? 0).getTime();
       return sortDir === 'asc' ? cmp : -cmp;
     });
-  const listedCustomers = effectiveStage === 'all'
+  const viewingArchived = archiveView === 'archived';
+  const viewingHidden = archiveView === 'hidden';
+  const viewingAll = archiveView === 'all';
+  const skipStageFilter = effectiveStage === 'all' || viewingArchived || viewingHidden;
+  const listedCustomers = viewingArchived || viewingHidden || (skipStageFilter && !viewingAll)
     ? visibleCustomers
-    : visibleCustomers.filter(customer => stageOf(customer as { engagement?: string }) === effectiveStage);
+    : visibleCustomers.filter(customer => {
+      const archived = Boolean((customer as { archivedAt?: string | null }).archivedAt);
+      if (viewingAll) return archived || effectiveStage === 'all' || stageOf(customer as { engagement?: string }) === effectiveStage;
+      return !archived && stageOf(customer as { engagement?: string }) === effectiveStage;
+    });
+  const listCount = skipStageFilter && !viewingAll ? (data?.total ?? listedCustomers.length) : listedCustomers.length;
+  const listNoun = viewingArchived
+    ? (directory === 'leads' ? 'archived lead' : 'archived customer')
+    : viewingHidden
+    ? (directory === 'leads' ? 'hidden lead' : 'hidden customer')
+    : searchingPeople
+    ? 'person'
+    : directory === 'leads' ? 'lead' : 'customer';
+  const listNounPlural = viewingArchived
+    ? (directory === 'leads' ? 'archived leads' : 'archived customers')
+    : viewingHidden
+    ? (directory === 'leads' ? 'hidden leads' : 'hidden customers')
+    : searchingPeople
+    ? 'people'
+    : directory === 'leads' ? 'leads' : 'customers';
+  const countPrefix = skipStageFilter || viewingArchived || viewingHidden || viewingAll ? '' : `${effectiveStage} `;
   const allVisibleSelected = listedCustomers.length > 0 && listedCustomers.every(customer => selectedCustomerIds.has(customer.id));
   const toggleCustomerSelection = (customerId: number, selected: boolean) => {
     setSelectedCustomerIds(current => {
@@ -722,8 +746,17 @@ export default function CustomersPage() {
     { id: 'warm', label: 'Warm', hint: 'Interested, and not in an active job yet.' },
     { id: 'active', label: 'Active', hint: directory === 'leads' ? 'Being worked now. Accepting an estimate, scheduling or performing a job, or paying an invoice moves them to customers.' : 'Current customers.' },
   ] as const;
-  const stagesOnPage = (effectiveStage === 'all' ? stages : stages.filter(stage => stage.id === effectiveStage))
-    .filter(stage => !searchingPeople || visibleCustomers.some(customer => stageOf(customer as { engagement?: string }) === stage.id));
+  const stagesOnPage = viewingArchived
+    ? [{ id: 'archived', label: 'Archived', hint: directory === 'leads' ? 'Archived leads. History stays on the record.' : 'Archived customers. History stays on the record.' }]
+    : viewingHidden
+    ? [{ id: 'hidden', label: 'Hidden', hint: directory === 'leads' ? 'Hidden leads.' : 'Hidden customers.' }]
+    : [
+      ...(effectiveStage === 'all' ? stages : stages.filter(stage => stage.id === effectiveStage))
+        .filter(stage => !searchingPeople || visibleCustomers.some(customer => !(customer as { archivedAt?: string | null }).archivedAt && stageOf(customer as { engagement?: string }) === stage.id)),
+      ...(archiveView === 'all' && visibleCustomers.some(customer => (customer as { archivedAt?: string | null }).archivedAt)
+        ? [{ id: 'archived' as const, label: 'Archived', hint: directory === 'leads' ? 'Archived leads. History stays on the record.' : 'Archived customers. History stays on the record.' }]
+        : []),
+    ];
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500" data-testid={directory === 'leads' ? 'page-leads' : 'page-customers'}>
@@ -757,6 +790,7 @@ export default function CustomersPage() {
           )}
         </div>
       </div>
+      {archiveView !== 'archived' && archiveView !== 'hidden' && (
       <div className="flex flex-wrap gap-2" data-testid="stage-filters">
         {([
           { id: 'all', label: 'All' },
@@ -780,6 +814,7 @@ export default function CustomersPage() {
           </Button>
         ))}
       </div>
+      )}
 
       <Card>
         <CardContent className="p-0">
@@ -796,7 +831,7 @@ export default function CustomersPage() {
               {search && <button title="Clear search" onClick={() => setSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"><X className="w-3.5 h-3.5" /></button>}
             </div>
             {data?.total != null && (
-              <span className="text-sm text-muted-foreground whitespace-nowrap" title="People matching current filters">{(effectiveStage === 'all' ? data.total : listedCustomers.length).toLocaleString()} {effectiveStage === 'all' ? '' : `${effectiveStage} `}{debouncedSearch ? 'result' : directory === 'leads' ? 'lead' : 'customer'}{(effectiveStage === 'all' ? data.total : listedCustomers.length) !== 1 ? 's' : ''}</span>
+              <span className="text-sm text-muted-foreground whitespace-nowrap" title="People matching current filters">{listCount.toLocaleString()} {countPrefix}{debouncedSearch && !viewingArchived && !viewingHidden ? 'result' : listNoun}{listCount !== 1 ? 's' : ''}</span>
             )}
             {data?.customerLimit != null && data.activeCustomerCount >= data.customerLimit && (
               <span className="text-sm text-amber-700" title="New customers are blocked until the software plan is upgraded">Plan limit reached ({data.customerLimit.toLocaleString()} customers). Upgrade to add more.</span>
@@ -949,7 +984,11 @@ export default function CustomersPage() {
                 </TableCell></TableRow>
               ) : (
                 stagesOnPage.map(stage => {
-                  const people = visibleCustomers.filter(customer => stageOf(customer as { engagement?: string }) === stage.id);
+                  const people = stage.id === 'archived'
+                    ? visibleCustomers.filter(customer => (customer as { archivedAt?: string | null }).archivedAt)
+                    : stage.id === 'hidden'
+                    ? visibleCustomers
+                    : visibleCustomers.filter(customer => !(customer as { archivedAt?: string | null }).archivedAt && stageOf(customer as { engagement?: string }) === stage.id);
                   return (
                   <React.Fragment key={stage.id}>
                 <TableRow data-testid={`section-${stage.id}`}>
@@ -1045,6 +1084,9 @@ export default function CustomersPage() {
                       </TableCell>
                       <TableCell onClick={event => event.stopPropagation()}>
                         <div className="flex flex-col gap-2">
+                          {(customer as { archivedAt?: string | null }).archivedAt ? (
+                            <span className="text-sm text-muted-foreground" data-testid={`text-archived-stage-${customer.id}`}>Archived</span>
+                          ) : (
                           <select
                             className="h-8 rounded-md border bg-background px-2 text-sm"
                             value={stageOf(customer as { engagement?: string })}
@@ -1056,6 +1098,7 @@ export default function CustomersPage() {
                             <option value="warm">Warm</option>
                             <option value="active">Active</option>
                           </select>
+                          )}
                           {(directory === 'leads' || (customer as { recordKind?: string }).recordKind === 'lead') && canManageOffice && (
                             <Button size="sm" variant="outline" data-testid={`button-promote-${customer.id}`} onClick={() => void promoteLead(customer.id, customer.name)}>Move to customers</Button>
                           )}
@@ -1107,10 +1150,10 @@ export default function CustomersPage() {
               )}
             </TableBody>
           </Table>
-          {data && (effectiveStage === 'all' ? data.total > 0 : listedCustomers.length > 0) && (
+          {data && (skipStageFilter && !viewingAll ? data.total > 0 : listedCustomers.length > 0) && (
             <div className="px-4 py-3 border-t flex items-center justify-between gap-4">
               <div className="text-sm text-muted-foreground" data-testid="text-customer-page-summary">
-                Showing {(effectiveStage === 'all' ? Math.min(data.items.length, data.total) : listedCustomers.length).toLocaleString()} of {(effectiveStage === 'all' ? data.total : listedCustomers.length).toLocaleString()} {effectiveStage === 'all' ? '' : `${effectiveStage} `}{searchingPeople ? 'people' : directory === 'leads' ? 'leads' : 'customers'}
+                Showing {(skipStageFilter && !viewingAll ? Math.min(data.items.length, data.total) : listedCustomers.length).toLocaleString()} of {listCount.toLocaleString()} {countPrefix}{listNounPlural}
                 {loadingMoreCustomers ? ' — loading the rest…' : ''}
               </div>
             </div>

@@ -133,6 +133,11 @@ describe("satellite section measurements", () => {
     expect(propertyMapSource).toContain('aria-label="Area label"');
     expect(propertyMapSource).toContain("autoPan: false");
     expect(propertyMapSource).toContain("if (!isDrawingRef.current)");
+    expect(propertyMapSource).toContain("pendingPinRef");
+    expect(propertyMapSource).toContain("onPinChangeRef.current?.(pos.lat, pos.lng);");
+    expect(propertyMapSource).not.toContain("onGeofenceChangeRef.current?.(pos.lat, pos.lng, geofenceRadiusMRef.current);");
+    expect(propertyDetailSource).toContain("Location saved");
+    expect(propertyDetailSource).toContain("Failed to save location");
     expect(propertyMapSource).toContain("pan: !dotIsDown");
     expect(propertyMapSource).toContain("pan: false");
     expect(propertyMapSource).toContain("trackResize: false");

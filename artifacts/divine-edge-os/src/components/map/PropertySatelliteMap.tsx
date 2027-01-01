@@ -177,6 +177,8 @@ export default function PropertySatelliteMap({
   const geofenceRadiusMRef = useRef(geofenceRadius);
   const zonesRef = useRef(zones);
   const draggingVertexRef = useRef(false);
+  const draggingPinRef = useRef(false);
+  const pendingPinRef = useRef<{ lat: number; lng: number } | null>(null);
   const suppressMapClickRef = useRef(false);
   const isDrawingRef = useRef(false);
   const commitZoneVertexRef = useRef<(zoneId: string, index: number, point: [number, number]) => void>(() => {});
@@ -219,6 +221,19 @@ export default function PropertySatelliteMap({
       || lat == null
       || lng == null
     ) return;
+
+    // A drag saves immediately. A slower geofence reload can still carry the
+    // previous pin. Keep the dropped point until the saved coordinates match it.
+    if (draggingPinRef.current) return;
+    const pending = pendingPinRef.current;
+    if (pending && (Math.abs(lat - pending.lat) > 1e-7 || Math.abs(lng - pending.lng) > 1e-7)) {
+      markersRef.current.pin.setLatLng([pending.lat, pending.lng]);
+      markersRef.current.geofenceCircle?.setLatLng([pending.lat, pending.lng]);
+      setCurrentLat(pending.lat);
+      setCurrentLng(pending.lng);
+      return;
+    }
+    if (pending) pendingPinRef.current = null;
 
     const nextPosition: [number, number] = [lat, lng];
     markersRef.current.pin.setLatLng(nextPosition);
@@ -295,6 +310,9 @@ export default function PropertySatelliteMap({
       if (pinElement) pinElement.dataset.testid = 'property-pin';
 
       if (!readonly) {
+        pin.on('dragstart', () => {
+          draggingPinRef.current = true;
+        });
         pin.on('drag', () => {
           const pos = pin.getLatLng();
           // Geofence is locked to the pin — follow it live while dragging.
@@ -302,11 +320,13 @@ export default function PropertySatelliteMap({
         });
         pin.on('dragend', () => {
           const pos = pin.getLatLng();
+          draggingPinRef.current = false;
+          pendingPinRef.current = { lat: pos.lat, lng: pos.lng };
           setCurrentLat(pos.lat);
           setCurrentLng(pos.lng);
           markersRef.current.geofenceCircle?.setLatLng(pos);
+          // One save writes the pin and the geofence center together.
           onPinChangeRef.current?.(pos.lat, pos.lng);
-          onGeofenceChangeRef.current?.(pos.lat, pos.lng, geofenceRadiusMRef.current);
         });
       }
 
@@ -362,10 +382,13 @@ export default function PropertySatelliteMap({
   useEffect(() => {
     const circle = markersRef.current.geofenceCircle;
     if (!mapReady || !circle) return;
-    circle.setLatLng([
-      geofenceLat ?? lat ?? 25.7617,
-      geofenceLng ?? lng ?? -80.1918,
-    ]).setRadius(geofenceRadius);
+    const pending = pendingPinRef.current;
+    circle.setLatLng(pending
+      ? [pending.lat, pending.lng]
+      : [
+        geofenceLat ?? lat ?? 25.7617,
+        geofenceLng ?? lng ?? -80.1918,
+      ]).setRadius(geofenceRadius);
   }, [mapReady, geofenceLat, geofenceLng, geofenceRadius, lat, lng]);
 
   // Draw stored zones (polygons or open polylines) whenever map is ready or zones change

@@ -161,7 +161,6 @@ export default function PropertySatelliteMap({
   const [selectedZoneTypeId, setSelectedZoneTypeId] = useState<string>('');
   const [areaLabel, setAreaLabel] = useState('');
   const areaLabelTouchedRef = useRef(false);
-  const [captureMode, setCaptureMode] = useState<MeasurementCapture>(defaultMeasurementMode);
   const [editingGeofence, setEditingGeofence] = useState(false);
   const [currentLat, setCurrentLat] = useState(lat ?? 25.7617);
   const [currentLng, setCurrentLng] = useState(lng ?? -80.1918);
@@ -442,9 +441,10 @@ export default function PropertySatelliteMap({
 
   const FIRST_POINT_HIT_RADIUS_PX = 16;
 
-  // Area, linear, or both is chosen with the buttons above the map. The area name
+  // Area, linear, or both comes from the Settings zone type. The area name
   // does not switch it. Linear can close on the first dot the same way a ring can.
-  const drawMode: MeasurementCapture = captureMode;
+  const selectedZoneType = effectiveZoneTypes.find(z => z.id === selectedZoneTypeId);
+  const drawMode: MeasurementCapture = selectedZoneType?.mode ?? defaultMeasurementMode;
   const drawModeRef = useRef(drawMode);
   useEffect(() => {
     drawModeRef.current = drawMode;
@@ -664,7 +664,7 @@ export default function PropertySatelliteMap({
     if (!canSaveSection(mode, points.length)) return;
     if (closed && points.length < 3) return;
     // Resolve the selected zone type (fall back to index-based color if not found).
-    // The typed name is only a label. Area, linear, or both stays the measurement.
+    // The typed name is only a label. Area, linear, or both stays the Settings zone type.
     const selectedType = effectiveZoneTypes.find(z => z.id === selectedZoneTypeId) ?? effectiveZoneTypes[zones.length % effectiveZoneTypes.length];
     const measured = measureSection(points, mode, closed);
     const newZone: MeasurementZone = {
@@ -722,7 +722,7 @@ export default function PropertySatelliteMap({
     if (readonly || !mapReady) return;
     const typeChanged = typeId !== selectedZoneTypeId;
     setSelectedZoneTypeId(typeId);
-    // The area name does not change area, linear, or both.
+    // The area name does not change the Settings measurement type.
     if (typeChanged) {
       const nextType = effectiveZoneTypes.find(type => type.id === typeId);
       areaLabelTouchedRef.current = false;
@@ -785,14 +785,13 @@ export default function PropertySatelliteMap({
   const totalEnabledSqft = enabledTotals.area;
   const totalEnabledLengthFt = enabledTotals.perimeter;
   const liveMeasurement = drawingPoints.length > 0 ? measureSection(drawingPoints, drawMode) : null;
-  const selectedZoneType = effectiveZoneTypes.find(z => z.id === selectedZoneTypeId);
 
   return (
     <div className="flex flex-col gap-3">
       {!readonly && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2" data-testid="measurement-controls">
           {/* Long zone names stay inside this box. A native select's min content
-              width would otherwise paint over Area, Linear, Both, and Measure. */}
+              width would otherwise paint over Measure. */}
           <div className="flex min-w-[9rem] max-w-[22rem] flex-1 basis-[22rem] items-center gap-1.5 overflow-hidden">
             {selectedZoneType ? (
               <div className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: selectedZoneType.color }} />
@@ -800,8 +799,8 @@ export default function PropertySatelliteMap({
             <select
               aria-label="Measurement type"
               title={selectedZoneType
-                ? `${selectedZoneType.name}. Name for the next area. Area, linear, or both stays the measurement.`
-                : 'Name for the next area. Area, linear, or both stays the measurement.'}
+                ? `${selectedZoneType.name}. Measures ${selectedZoneType.mode === 'linear' ? 'linear feet' : selectedZoneType.mode === 'both' ? 'area and linear feet' : 'area'} from Settings.`
+                : 'Zone type for the next measurement. Area, linear, or both comes from Settings.'}
               className="min-w-0 flex-1 truncate rounded border bg-background px-2 py-1.5 text-sm"
               value={selectedZoneTypeId}
               onChange={e => {
@@ -816,7 +815,7 @@ export default function PropertySatelliteMap({
           <input
             aria-label="Area label"
             data-testid="measurement-area-label"
-            title="What this area is, such as front lawn or push mower area. The name does not change area, linear, or both."
+            title="What this area is, such as front lawn or push mower area. The name does not change the Settings measurement type."
             placeholder="Front lawn, push mower area"
             className="min-w-[10rem] max-w-[16rem] flex-1 rounded border bg-background px-2 py-1.5 text-sm"
             value={areaLabel}
@@ -827,20 +826,7 @@ export default function PropertySatelliteMap({
           />
           <div
             className="flex max-w-full flex-wrap items-center gap-2"
-            role="group"
-            aria-label="Measurement mode"
-            title="Capture area, linear perimeter, or both for this section"
           >
-            {(['area', 'linear', 'both'] as const).map(mode => (
-              <button
-                key={mode}
-                type="button"
-                className={`shrink-0 whitespace-nowrap rounded-md border px-3 py-1.5 text-xs font-medium ${drawMode === mode ? 'bg-primary text-primary-foreground' : 'bg-background hover:bg-muted'}`}
-                onClick={() => setCaptureMode(mode)}
-              >
-                {mode === 'area' ? 'Area' : mode === 'linear' ? 'Linear' : 'Both'}
-              </button>
-            ))}
             <button
               type="button"
               disabled={!mapReady || !selectedZoneTypeId}

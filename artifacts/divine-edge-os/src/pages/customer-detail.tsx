@@ -55,6 +55,7 @@ import { CustomerCreditsCard } from '@/components/customer/CustomerCreditsCard';
 import { PaymentPolicyCard } from '@/components/billing/PaymentPolicyCard';
 import { CustomerDepositsCard } from '@/components/billing/CustomerDepositsCard';
 import { StaffNotesPanel } from '@/components/StaffNotesPanel';
+import { CallDispatchNotesPanel } from '@/components/CallDispatchNotesPanel';
 import { CustomerMergeButton } from '@/components/customer/CustomerMergeDialog';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
@@ -1491,6 +1492,19 @@ export default function CustomerDetailPage() {
                 })()}
               </div>
               <InlineNotesEditor customerId={customer.id} initialNotes={customer.notes ?? ''} />
+            </CardContent>
+          </Card>
+
+          <Card data-testid="customer-call-dispatch-notes">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">Call and dispatch notes</CardTitle>
+              <CardDescription>Rolling notes for this customer or one of their properties. Older notes stay visible.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <CallDispatchNotesPanel
+                customerId={customer.id}
+                properties={(properties ?? []).map((property) => ({ id: property.id, address: property.address }))}
+              />
             </CardContent>
           </Card>
 

@@ -86,7 +86,7 @@ const propertiesImportExportConfig: ImportExportEntityConfig = {
   buildExportRows: async (tenantId, query) => {
     let where = eq(propertiesTable.tenantId, tenantId) as ReturnType<typeof eq>;
     if (query.customerId) where = and(where, eq(propertiesTable.customerId, parseInt(query.customerId, 10))) as typeof where;
-    if (query.q) where = and(where, propertyDirectorySearch(query.q)) as typeof where;
+    if (query.q) where = and(where, propertyDirectorySearch(query.q, tenantId)) as typeof where;
 
     const rows = await db
       .select({ property: propertiesTable, customerName: customersTable.name, customerEmail: customersTable.email })
@@ -619,7 +619,7 @@ router.get("/properties", async (req, res): Promise<void> => {
     baseWhere = and(baseWhere, eq(propertiesTable.customerId, cid)) as typeof baseWhere;
   }
   if (q) {
-    baseWhere = and(baseWhere, propertyDirectorySearch(q)) as typeof baseWhere;
+    baseWhere = and(baseWhere, propertyDirectorySearch(q, tenantId)) as typeof baseWhere;
   }
 
   const rows = await db

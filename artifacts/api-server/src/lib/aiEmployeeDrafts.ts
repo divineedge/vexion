@@ -43,6 +43,7 @@ export const DRAFT_KINDS = [
   "customer_update",
   "lead_update",
   "customer_review_update",
+  "call_dispatch_note",
   "property_measurement",
   "lead",
   "job",
@@ -314,6 +315,21 @@ export async function buildDraftPayload(
       ? built.data.payload as Record<string, unknown>
       : built.data;
     return { ok: true, targetId: propertyId, payload };
+  }
+  if (kind === "call_dispatch_note") {
+    const { readCallDispatchNoteChange } = await import("./callDispatchNotes");
+    const parsed = readCallDispatchNoteChange(input);
+    if (!parsed.ok) return { ok: false, status: 400, error: parsed.error };
+    return {
+      ok: true,
+      targetId: parsed.propertyId ?? parsed.customerId,
+      payload: {
+        kind: parsed.kind,
+        body: parsed.body,
+        customerId: parsed.customerId,
+        propertyId: parsed.propertyId,
+      },
+    };
   }
   if (kind === "customer_review_update") {
     const customerId = recordId ?? id(input.customerId);
@@ -686,6 +702,10 @@ async function promote(
     )).returning({ id: customersTable.id });
     if (!updated) throw new Error("Customer not found");
     return updated.id;
+  }
+  if (kind === "call_dispatch_note") {
+    const { applyCallDispatchNoteDraft } = await import("./callDispatchNotesAi");
+    return applyCallDispatchNoteDraft(tenantId, employeeId, payload);
   }
   if (kind === "customer_update" || kind === "lead_update") {
     const customerId = targetId ?? id(payload.customerId);
@@ -1109,6 +1129,7 @@ export function createKindFor(area: string, change: Record<string, unknown> | un
 export function draftWriteKindFor(area: string, change: Record<string, unknown> | undefined, recordId?: number): DraftKind | null {
   const created = createKindFor(area, change, recordId);
   if (created) return created;
+  if (area === "callDispatchNotes") return "call_dispatch_note";
   if (area === "customerReviews" && recordId) return "customer_review_update";
   if (area === "propertyMeasurements" && recordId) return "property_measurement";
   if (area === "customers" && recordId) return "customer_update";

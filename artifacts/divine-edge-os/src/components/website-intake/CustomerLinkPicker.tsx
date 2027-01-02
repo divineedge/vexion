@@ -63,7 +63,7 @@ export default function CustomerLinkPicker({ id, address, corrections, onChange,
         <Button type="button" size="sm" variant={mode === 'existing' ? 'default' : 'outline'} onClick={() => { setMode('existing'); setConfirmed(false); }} data-testid="customer-mode-existing">Link existing customer</Button>
       </div>
       {mode === 'existing' && <div className="space-y-2">
-        <Input aria-label="Search customers and leads" placeholder="Search customers and leads by name, email, phone or property address" maxLength={200} value={search} onChange={e => setSearch(e.target.value)} data-testid="customer-search" />
+        <Input aria-label="Search customers and leads" placeholder="Search customers and leads by name, email, phone, property address, or call and dispatch notes" maxLength={200} value={search} onChange={e => setSearch(e.target.value)} data-testid="customer-search" />
         <div className="max-h-52 overflow-y-auto space-y-2">{q.data?.customers.map(card)}</div>
         {q.data?.hasMore && <p className="text-xs">Showing the first 50 customers. Refine your search.</p>}
         {q.data && !q.data.customers.length && <p className="text-xs">No customers or leads match this search.</p>}

@@ -72,11 +72,8 @@ export default function PropertyTransferDialog({
   }, [debouncedAddress, open]);
 
   const selected = matches.find(property => property.id === selectedPropertyId) ?? null;
-  const filteredCustomers = (customers?.items ?? []).filter(customer => {
-    const query = customerSearch.trim().toLowerCase();
-    if (!query) return true;
-    return customer.name.toLowerCase().includes(query) || (customer.company ?? '').toLowerCase().includes(query);
-  });
+  // The customers API already matches name, company, and call or dispatch notes.
+  const filteredCustomers = customers?.items ?? [];
 
   const submit = async () => {
     if (!selected) { toast.error('Choose a property'); return; }

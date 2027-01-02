@@ -309,6 +309,7 @@ export async function catalogWork(input: {
   recordKey?: string;
   change?: Record<string, unknown>;
   reportAmounts?: boolean;
+  grants?: Record<string, boolean>;
 }): Promise<CatalogResult> {
   if (isCrmArea(input.area)) {
     return crmWork({
@@ -319,6 +320,7 @@ export async function catalogWork(input: {
       recordKey: input.recordKey,
       change: input.change,
       reportAmounts: input.reportAmounts,
+      grants: input.grants,
     });
   }
   if (input.mode === "view") {

@@ -59,6 +59,8 @@ export async function websiteCustomerChoices(tenantId: number, id: number, searc
     sql`strpos(lower(coalesce(${customersTable.physicalAddress}, '')), ${term}) > 0`,
     sql`EXISTS (SELECT 1 FROM properties p WHERE p.tenant_id = ${tenantId} AND p.customer_id = customers.id
       AND p.archived_at IS NULL AND strpos(lower(p.address), ${term}) > 0)`,
+    sql`EXISTS (SELECT 1 FROM call_dispatch_notes n WHERE n.tenant_id = ${tenantId} AND n.customer_id = customers.id
+      AND strpos(lower(n.body), ${term}) > 0)`,
   ) : undefined)).orderBy(asc(customersTable.name), asc(customersTable.id)).limit(51);
   const ids = [...new Set([...possibleMatches.slice(0, 50), ...customers.slice(0, 50)].map(c => c.id))];
   const properties = ids.length ? await handle.select({

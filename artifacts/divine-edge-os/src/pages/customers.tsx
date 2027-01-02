@@ -822,8 +822,8 @@ export default function CustomersPage() {
             <div className="relative min-w-64 flex-1 max-w-md">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input
-                placeholder="Search by name, phone, email, or property address..."
-                title="Search customers and leads by name, company, email, phone, or property address"
+                placeholder="Search by name, phone, email, property address, or call and dispatch notes..."
+                title="Search customers and leads by name, company, email, phone, property address, or call and dispatch notes"
                 className="pl-9 pr-8"
                 value={search}
                 onChange={e => setSearch(e.target.value)}

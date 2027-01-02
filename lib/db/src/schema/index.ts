@@ -65,6 +65,7 @@ export * from "./businessTags";
 export * from "./skipReasons";
 export * from "./portalMessages";
 export * from "./staffNotes";
+export * from "./callDispatchNotes";
 export * from "./staffSessions";
 export * from "./invoiceTemplates";
 export * from "./jobMessages";

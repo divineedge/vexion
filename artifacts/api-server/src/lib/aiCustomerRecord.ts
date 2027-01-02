@@ -32,6 +32,7 @@ import { customerPreferenceUpdates } from "./deliveryFee";
 import { applyReviewUpdates, loadCustomerReviews, mergeCustomerReviews, type CustomerReviewFields } from "./customerReviews";
 import { saveAcquisitionAttribution } from "./acquisitionRewards";
 import { staffVisibleRecord } from "./staffVisibleRecord";
+import { listCallDispatchNotes, staffVisibleCallDispatchNote } from "./callDispatchNotes";
 import { storedPhone, storedPhoneOrNull } from "@workspace/phone-format";
 
 const TEXT_FIELDS = {
@@ -129,6 +130,11 @@ async function relatedTabs(
     ...(row.note as unknown as Record<string, unknown>),
     authorName: row.authorName,
   }, dollars));
+
+  if (aiEmployeeMay(grants, "callDispatchNotes", "view")) {
+    const callDispatchNotes = await listCallDispatchNotes(tenantId, { customerId });
+    related.callDispatchNotes = callDispatchNotes.map(staffVisibleCallDispatchNote);
+  }
 
   const messages = await db.select().from(communicationsLogTable).where(and(
     eq(communicationsLogTable.tenantId, tenantId),

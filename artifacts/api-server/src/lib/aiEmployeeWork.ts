@@ -86,6 +86,18 @@ export async function prepareAiWork(input: {
   if (input.area === "customerReviews") {
     return customerReviewWork(input);
   }
+  if (input.area === "callDispatchNotes") {
+    const { callDispatchNotesWork } = await import("./callDispatchNotesAi");
+    return callDispatchNotesWork({
+      tenantId: input.tenantId,
+      employeeId: input.employeeId,
+      mode: input.mode,
+      recordId,
+      change: input.change,
+      draftOnly: input.draftOnly,
+      holdDraft: input.holdDraft,
+    });
+  }
   if (input.area === "propertyMeasurements") {
     return propertyMeasurementWork({
       tenantId: input.tenantId,
@@ -170,6 +182,7 @@ export async function prepareAiWork(input: {
       recordKey: input.recordKey,
       change,
       reportAmounts: dollars,
+      grants: input.grants,
     });
   }
   if (input.mode === "view" && input.area === "jobs" && (!Number.isInteger(recordId) || (recordId ?? 0) <= 0)) {

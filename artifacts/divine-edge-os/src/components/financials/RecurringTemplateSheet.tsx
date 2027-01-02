@@ -4,6 +4,7 @@ import {
   useListInvoiceTemplates, getListInvoiceTemplatesQueryKey,
   useListServices, getListServicesQueryKey,
   useGetTenantSettings, getGetTenantSettingsQueryKey,
+  useListCustomers, getListCustomersQueryKey,
   type RecurringInvoiceTemplate, type BillingLineItem,
 } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -19,6 +20,7 @@ import { Plus, Trash2, Users, Briefcase } from 'lucide-react';
 import { PreviewActions, SAMPLE_NOTICE } from '@/components/documents/PreviewActions';
 import { InvoiceDocument, businessProfileFromSettings } from '@/components/documents/InvoiceDocument';
 import { cardFeeRule } from '@/lib/cardFee';
+import { useDebounce } from '@/hooks/use-debounce';
 import { buildInvoicePrintDocument } from '@/lib/printUtils';
 import { buildPreviewInvoice, settingsTaxRate, normalizeWording } from '@/lib/documentPreview';
 import { WordingField } from '@/components/documents/WordingField';
@@ -53,6 +55,16 @@ export function RecurringTemplateSheet({ open, onClose, editing, customers }: {
   const [name, setName] = useState('');
   const [customerId, setCustomerId] = useState(ALL);
   const [customerSearch, setCustomerSearch] = useState('');
+  const debouncedCustomerSearch = useDebounce(customerSearch.trim(), 250);
+  const recurringPeopleParams = { q: debouncedCustomerSearch || undefined, recordKind: 'all' as const };
+  const recurringPeople = useListCustomers(recurringPeopleParams, {
+    query: { enabled: open, queryKey: getListCustomersQueryKey(recurringPeopleParams) },
+  });
+  const recurringCustomers = (recurringPeople.data?.items ?? customers).map(c => ({
+    id: c.id,
+    name: c.name,
+    recordKind: (c as { recordKind?: string | null }).recordKind ?? null,
+  }));
   const [serviceId, setServiceId] = useState(ALL);
   const [billingMode, setBillingMode] = useState<'static' | 'completed_work'>('completed_work');
   const [cycleType, setCycleType] = useState<'daily' | 'weekly' | 'monthly' | 'bi_monthly'>('monthly');
@@ -201,10 +213,10 @@ export function RecurringTemplateSheet({ open, onClose, editing, customers }: {
               <Select value={customerId} onValueChange={setCustomerId}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <div className="px-2 pb-1"><input className="w-full text-sm border-b border-border bg-transparent py-1 outline-none placeholder:text-muted-foreground" placeholder="Search customers and leads…" aria-label="Search customers and leads" onChange={e => setCustomerSearch(e.target.value)} onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()} /></div>
+                  <div className="px-2 pb-1"><input className="w-full text-sm border-b border-border bg-transparent py-1 outline-none placeholder:text-muted-foreground" placeholder="Search customers and leads, including call and dispatch notes…" aria-label="Search customers and leads" value={customerSearch} onChange={e => setCustomerSearch(e.target.value)} onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()} /></div>
                   {!isStatic && <SelectItem value={ALL}>All customers</SelectItem>}
                   {isStatic && customerId === ALL && <SelectItem value={ALL} disabled>Select a customer</SelectItem>}
-                  {customers.filter(c => !customerSearch || c.name.toLowerCase().includes(customerSearch.toLowerCase())).map(c => <SelectItem key={c.id} value={String(c.id)}>{c.recordKind === 'lead' ? `${c.name} (Lead)` : c.name}</SelectItem>)}
+                  {recurringCustomers.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.recordKind === 'lead' ? `${c.name} (Lead)` : c.name}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>

@@ -33,6 +33,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { CallDispatchNotesPanel } from '@/components/CallDispatchNotesPanel';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
@@ -917,6 +918,16 @@ export default function PropertyDetailPage() {
                     <p className="whitespace-pre-wrap text-sm" title={property.notes || undefined}>{property.notes || <span className="text-muted-foreground italic">No notes yet</span>}</p>
                   )}
                 </div>
+              </CardContent>
+            </Card>
+
+            <Card data-testid="property-call-dispatch-notes">
+              <CardHeader>
+                <CardTitle>Call and dispatch notes</CardTitle>
+                <CardDescription>Rolling notes for this property. Older notes stay visible.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <CallDispatchNotesPanel customerId={(property as { customerId: number }).customerId} propertyId={Number(id)} />
               </CardContent>
             </Card>
 

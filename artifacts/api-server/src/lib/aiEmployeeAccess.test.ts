@@ -132,6 +132,13 @@ describe("AI employee grants", () => {
     expect(aiAreaLevel({}, "staffMessages")).toBe("none");
     expect(aiAreaLevel({}, "customerReviews")).toBe("none");
     expect(aiAreaLevel({}, "propertyMeasurements")).toBe("none");
+    expect(aiAreaLevel({}, "callDispatchNotes")).toBe("none");
+    const notesWrite = applyAreaLevels({}, { customers: "edit", callDispatchNotes: "edit" });
+    expect(notesWrite.ok).toBe(true);
+    if (notesWrite.ok) {
+      expect(aiEmployeeMay(notesWrite.grants, "callDispatchNotes", "edit")).toBe(true);
+      expect(aiEmployeeMay({ "customers:read": true, "actions.editCustomers": true }, "callDispatchNotes", "view")).toBe(false);
+    }
     const measurementDraft = applyAreaLevels({}, { propertyMeasurements: "draft" });
     expect(measurementDraft.ok).toBe(true);
     if (measurementDraft.ok) {

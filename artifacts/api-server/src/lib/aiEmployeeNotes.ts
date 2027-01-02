@@ -39,7 +39,7 @@ const NOTES: AreaNotes[] = [
       "googleReviewLeft", "googleReviewLeftAt", "facebookReviewLeft", "facebookReviewLeftAt", "lastReviewRequestSentAt", "lastReviewRequestChannel",
       "action",
     ],
-    notes: "List 50 at a time with page and limit. filter can be all, active, past, archived, or leads. all, active, and past are customers. leads is the lead list. includeArchived true also returns archived customers. smsOptOut and emailOptOut show who must not get marketing. receiveTexts false or receiveEmails false also blocks that channel. Send action delete with the customer recordId to draft an archive. Approval archives the customer and keeps history.",
+    notes: "List 50 at a time with page and limit. filter can be all, active, past, archived, or leads. all, active, and past are customers. leads is the lead list. includeArchived true also returns archived customers. smsOptOut and emailOptOut show who must not get marketing. receiveTexts false or receiveEmails false also blocks that channel. Send action delete with the customer recordId to draft an archive. Approval archives the customer and keeps history. Call and dispatch notes on the customer and their properties are included when Call and dispatch notes Read is on.",
   },
   {
     area: "customerReviews",
@@ -109,7 +109,14 @@ const NOTES: AreaNotes[] = [
     view: ["id", "customerId", "address", "nickname", "notes", "tags", "lat", "lng", "geofenceLat", "geofenceLng", "geofenceRadius", "measurementPolygons", "mapPins", "measurements"],
     create: ["customerId", "address", "nickname", "notes"],
     edit: ["address", "nickname", "notes", "tags", "lat", "lng", "action"],
-    notes: "List can page and search by customer or address. includeArchived true also returns archived properties. View returns every map pin the owner sees: location, geofence, and measurement dots. Move the location pin with change.lat and change.lng. Send action delete with the property recordId to draft an archive. Approval sets isArchived true and keeps measurements and history. Draft write waits for approval.",
+    notes: "List can page and search by customer or address. includeArchived true also returns archived properties. View returns every map pin the owner sees: location, geofence, and measurement dots. Move the location pin with change.lat and change.lng. Send action delete with the property recordId to draft an archive. Approval sets isArchived true and keeps measurements and history. Draft write waits for approval. Call and dispatch notes on the property are included when Call and dispatch notes Read is on.",
+  },
+  {
+    area: "callDispatchNotes",
+    view: ["id", "kind", "body", "authorId", "authorName", "createdAt", "customerId", "customerName", "propertyId", "propertyAddress", "targetType", "tenantId"],
+    create: ["kind", "body", "customerId", "propertyId"],
+    edit: ["kind", "body", "customerId", "propertyId"],
+    notes: "View without recordId returns every call and dispatch note. change.customerId or change.propertyId filters that list and still returns every matching note. Open one note with recordId. kind is call or dispatch. A note is on the customer when propertyId is empty, and on the property when propertyId is set. Write adds a new note and keeps every earlier note. Draft write waits for approval.",
   },
   {
     area: "billing",

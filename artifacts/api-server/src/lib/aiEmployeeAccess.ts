@@ -6,6 +6,7 @@ export type AiAccessLevel = "none" | "view" | "draft" | "edit";
 export type AiAreaId =
   | "customers"
   | "customerReviews"
+  | "callDispatchNotes"
   | "leads"
   | "jobs"
   | "visits"
@@ -125,6 +126,12 @@ export const AI_AREAS: ReadonlyArray<{
     "customerReviews",
     "Customer reviews",
     "Google and Facebook review left, the last review request date and channel, and the rest of the review record. Draft write waits for approval.",
+    "Customers",
+  ),
+  catalogArea(
+    "callDispatchNotes",
+    "Call and dispatch notes",
+    "Every call note and dispatch note the owner sees, including author, time, kind, body, and whether the note is on the customer or a property. Lists are not capped. Write adds a new note and keeps every earlier note. Draft write waits for approval. Customers or Properties access does not open this area.",
     "Customers",
   ),
   catalogArea("properties", "Properties", "Full property record staff see, including address, nickname, notes, size, tags, measurements, archived properties, and every map pin. Write can move the property location pin the same way the owner drag is saved. Delete a property with change.action delete and the property recordId. That archives the property and waits for owner approval. Draft write waits for approval.", "Customers"),

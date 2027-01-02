@@ -14,6 +14,7 @@ import { NotificationBell } from '@/components/tasks/NotificationBell';
 import { StaffAlertBanner, StaffAlertPopup, StaffAlertUiProvider, useStaffAlerts } from './StaffAlertPopup';
 import { StaffPhoneAlerts } from './StaffPhoneAlerts';
 import { QuickAddBar } from './QuickAddBar';
+import { OfficeHeaderSearch } from './OfficeHeaderSearch';
 import { useListTasks, getListTasksQueryKey, useListFollowupQueueItems, getListFollowupQueueItemsQueryKey, useListStopServiceFlags, getListStopServiceFlagsQueryKey, useListEstimates, useGetStaffMessagesUnreadSummary, getGetStaffMessagesUnreadSummaryQueryKey } from '@workspace/api-client-react';
 import { useQuery } from '@tanstack/react-query';
 import { customFetch } from '@workspace/api-client-react';
@@ -397,11 +398,17 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           </button>
           <span className="font-semibold text-sm">Divine Edge OS</span>
           <div className="ml-auto flex items-center gap-2">
+            {!isTechnician && <OfficeHeaderSearch />}
             <StaffPhoneAlerts />
             <NotificationBell />
           </div>
         </div>
         <div className="hidden md:flex flex-wrap items-center justify-end gap-2 px-6 md:px-8 pt-3">
+          {!isTechnician && (
+            <div className="mr-auto min-w-[16rem] flex-1 max-w-md">
+              <OfficeHeaderSearch />
+            </div>
+          )}
           <QuickAddBar canCustomize={canManageOffice} />
           <div className="h-4 w-px bg-border" aria-hidden />
           <StaffPhoneAlerts />

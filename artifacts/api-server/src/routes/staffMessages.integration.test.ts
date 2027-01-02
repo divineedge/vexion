@@ -167,6 +167,7 @@ describe.skipIf(!RUN)("general and job staff messages — DB-backed authorizatio
     const senderView = await request(app).get(`/api/staff-messages/conversations/${sent.body.conversationId}`).set(auth(techA));
     expect(senderView.status).toBe(200);
     expect(senderView.body.some((message: { body: string }) => message.body === body)).toBe(true);
+    expect(senderView.body.find((message: { body: string }) => message.body === body)).toMatchObject({ seenAt: null, readByOthers: false });
 
     const recipientThreads = await request(app).get("/api/staff-messages").set(auth(techA2));
     expect(recipientThreads.status).toBe(200);
@@ -178,6 +179,10 @@ describe.skipIf(!RUN)("general and job staff messages — DB-backed authorizatio
     const recipientView = await request(app).get(`/api/staff-messages/conversations/${recipientMatch.conversationId}`).set(auth(techA2));
     expect(recipientView.status).toBe(200);
     expect(recipientView.body.some((message: { body: string; senderId: number }) => message.body === body && message.senderId === techA)).toBe(true);
+    const seenByRecipient = recipientView.body.find((message: { body: string }) => message.body === body);
+    expect(seenByRecipient.seenAt).toEqual(expect.any(String));
+    const senderAfterSeen = await request(app).get(`/api/staff-messages/conversations/${sent.body.conversationId}`).set(auth(techA));
+    expect(senderAfterSeen.body.find((message: { body: string }) => message.body === body).seenAt).toBe(seenByRecipient.seenAt);
 
     const reply = await request(app).post(`/api/staff-messages/conversations/${recipientMatch.conversationId}`).set(auth(techA2)).send({
       body: "Yes, I can cover it", clientMessageId: "direct-tech-a2-reply-0001",
@@ -332,6 +337,7 @@ describe.skipIf(!RUN)("general and job staff messages — DB-backed authorizatio
     expect((await request(app).get(`/api/jobs/${directJob}/messages/unread-count`).set(auth(techA))).body.count).toBe(0);
     const senderView = await request(app).get(`/api/jobs/${directJob}/messages`).set(auth(managerA));
     expect(senderView.body.find((message: { id: number }) => message.id === first.body.id)).toMatchObject({ readByOthers: true, readCount: 1 });
+    expect(senderView.body.find((message: { id: number }) => message.id === first.body.id).seenAt).toEqual(expect.any(String));
   });
 
   it("marks only the selected latest general-message page read", async () => {

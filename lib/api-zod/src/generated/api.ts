@@ -5194,7 +5194,8 @@ export const ListJobMessagesResponseItem = zod.object({
   "createdAt": zod.string(),
   "isReadByCaller": zod.boolean(),
   "readCount": zod.int(),
-  "readByOthers": zod.boolean()
+  "readByOthers": zod.boolean(),
+  "seenAt": zod.string().nullable()
 })
 export const ListJobMessagesResponse = zod.array(ListJobMessagesResponseItem)
 
@@ -5230,7 +5231,8 @@ export const CreateJobMessageResponse = zod.object({
   "createdAt": zod.string(),
   "isReadByCaller": zod.boolean(),
   "readCount": zod.int(),
-  "readByOthers": zod.boolean()
+  "readByOthers": zod.boolean(),
+  "seenAt": zod.string().nullable()
 })
 
 
@@ -5309,7 +5311,8 @@ export const SendStaffMessageToAudienceResponse = zod.object({
   "createdAt": zod.string(),
   "isReadByCaller": zod.boolean(),
   "readCount": zod.int(),
-  "readByOthers": zod.boolean()
+  "readByOthers": zod.boolean(),
+  "seenAt": zod.string().nullable()
 })
 
 
@@ -5354,7 +5357,8 @@ export const ListStaffConversationMessagesResponseItem = zod.object({
   "createdAt": zod.string(),
   "isReadByCaller": zod.boolean(),
   "readCount": zod.int(),
-  "readByOthers": zod.boolean()
+  "readByOthers": zod.boolean(),
+  "seenAt": zod.string().nullable()
 })
 export const ListStaffConversationMessagesResponse = zod.array(ListStaffConversationMessagesResponseItem)
 
@@ -5391,7 +5395,8 @@ export const CreateStaffConversationMessageResponse = zod.object({
   "createdAt": zod.string(),
   "isReadByCaller": zod.boolean(),
   "readCount": zod.int(),
-  "readByOthers": zod.boolean()
+  "readByOthers": zod.boolean(),
+  "seenAt": zod.string().nullable()
 })
 
 
@@ -5426,7 +5431,8 @@ export const ListStaffMessagesResponseItem = zod.object({
   "createdAt": zod.string(),
   "isReadByCaller": zod.boolean(),
   "readCount": zod.int(),
-  "readByOthers": zod.boolean()
+  "readByOthers": zod.boolean(),
+  "seenAt": zod.string().nullable()
 })
 export const ListStaffMessagesResponse = zod.array(ListStaffMessagesResponseItem)
 
@@ -5463,7 +5469,8 @@ export const CreateStaffMessageResponse = zod.object({
   "createdAt": zod.string(),
   "isReadByCaller": zod.boolean(),
   "readCount": zod.int(),
-  "readByOthers": zod.boolean()
+  "readByOthers": zod.boolean(),
+  "seenAt": zod.string().nullable()
 })
 
 

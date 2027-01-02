@@ -58,8 +58,11 @@ import {
   useApproveJobRequest, useRejectJobRequest, useRequestJobRequestClarification,
   useListStaffMessageThreads, getListStaffMessageThreadsQueryKey,
   useListStaffMessages, getListStaffMessagesQueryKey,
+  useListStaffConversationMessages, getListStaffConversationMessagesQueryKey,
   listStaffMessages,
+  listStaffConversationMessages,
   useCreateStaffMessage,
+  useCreateStaffConversationMessage,
   type JobMessage,
   type StaffMessage,
 } from '@workspace/api-client-react';
@@ -68,6 +71,7 @@ import MediaGallery from '@/components/media/MediaGallery';
 import { StaffNotesPanel } from '@/components/StaffNotesPanel';
 import { JobFormFields, EMPTY_JOB, buildRecurrenceRule, type NewJobForm } from '@/components/jobs/JobFormFields';
 import { invoiceFrequencyLabel, jobCreatePricing, normalizeInvoiceFrequency, type InvoiceFrequency } from '@/lib/jobServicePrice';
+import { staffMessageTimeLine } from '@/lib/staffMessageTimes';
 import { useAuth } from '@/contexts/AuthContext';
 import { ScheduleWeather } from '@/components/schedule/ScheduleWeather';
 import { ScheduleNoticeButton } from '@/components/schedule/ScheduleNoticeButton';
@@ -713,6 +717,7 @@ export default function SchedulePage() {
   const msgEndRef = React.useRef<HTMLDivElement>(null);
   const [staffInboxOpen, setStaffInboxOpen] = useState(false);
   const [staffThreadId, setStaffThreadId] = useState<number | null>(null);
+  const [staffConversationId, setStaffConversationId] = useState<number | null>(null);
   const [staffMsgInput, setStaffMsgInput] = useState('');
   const [staffOlderPages, setStaffOlderPages] = useState<StaffMessage[][]>([]);
   const [staffNewestHistory, setStaffNewestHistory] = useState<StaffMessage[]>([]);
@@ -721,12 +726,17 @@ export default function SchedulePage() {
   const { data: staffThreads = [], isLoading: staffThreadsLoading } = useListStaffMessageThreads({
     query: { enabled: canManageOffice && staffInboxOpen, queryKey: getListStaffMessageThreadsQueryKey(), refetchInterval: canManageOffice && staffInboxOpen ? 30000 : false },
   });
-  const { data: staffThreadMessages = [], refetch: refetchStaffThread } = useListStaffMessages(staffThreadId ?? 0, {
-    limit: 100,
-  }, {
-    query: { enabled: canManageOffice && staffInboxOpen && staffThreadId != null, queryKey: getListStaffMessagesQueryKey(staffThreadId ?? 0, { limit: 100 }), refetchInterval: canManageOffice && staffInboxOpen && staffThreadId != null ? 30000 : false },
+  const staffParams = { limit: 100 };
+  const { data: legacyStaffThreadMessages = [], refetch: refetchLegacyStaffThread } = useListStaffMessages(staffThreadId ?? 0, staffParams, {
+    query: { enabled: canManageOffice && staffInboxOpen && staffThreadId != null && staffConversationId == null, queryKey: getListStaffMessagesQueryKey(staffThreadId ?? 0, staffParams), refetchInterval: canManageOffice && staffInboxOpen && staffThreadId != null && staffConversationId == null ? 30000 : false },
   });
+  const { data: conversationStaffMessages = [], refetch: refetchConversationStaff } = useListStaffConversationMessages(staffConversationId ?? 0, staffParams, {
+    query: { enabled: canManageOffice && staffInboxOpen && staffConversationId != null, queryKey: getListStaffConversationMessagesQueryKey(staffConversationId ?? 0, staffParams), refetchInterval: canManageOffice && staffInboxOpen && staffConversationId != null ? 30000 : false },
+  });
+  const staffThreadMessages = staffConversationId != null ? conversationStaffMessages : legacyStaffThreadMessages;
+  const refetchStaffThread = staffConversationId != null ? refetchConversationStaff : refetchLegacyStaffThread;
   const createStaffMessage = useCreateStaffMessage();
+  const createStaffConversationMessage = useCreateStaffConversationMessage();
   const allStaffThreadMessages = React.useMemo(
     () => mergeMessagePages(staffThreadMessages, [...staffOlderPages, staffNewestHistory]),
     [staffThreadMessages, staffOlderPages, staffNewestHistory],
@@ -771,7 +781,7 @@ export default function SchedulePage() {
     setStaffNewestHistory([]);
     setStaffEarlierError('');
     setStaffEarlierLoading(false);
-  }, [staffThreadId, staffInboxOpen, user?.id, user?.tenantId]);
+  }, [staffThreadId, staffConversationId, staffInboxOpen, user?.id, user?.tenantId]);
   useEffect(() => {
     if (jobMessages.length) setJobNewestHistory(current => mergeMessagePages(jobMessages, [current]));
   }, [jobMessages]);
@@ -797,11 +807,13 @@ export default function SchedulePage() {
 
   async function loadEarlierStaffMessages() {
     const beforeId = messageBeforeId(allStaffThreadMessages);
-    if (staffThreadId == null || !beforeId || staffEarlierLoading) return;
+    if ((staffThreadId == null && staffConversationId == null) || !beforeId || staffEarlierLoading) return;
     setStaffEarlierLoading(true);
     setStaffEarlierError('');
     try {
-      const page = await listStaffMessages(staffThreadId, { limit: 100, beforeId });
+      const page = staffConversationId
+        ? await listStaffConversationMessages(staffConversationId, { limit: 100, beforeId })
+        : await listStaffMessages(staffThreadId!, { limit: 100, beforeId });
       setStaffOlderPages(current => [...current, page]);
       await qc.invalidateQueries({ queryKey: getListStaffMessageThreadsQueryKey() });
     } catch {
@@ -887,8 +899,19 @@ export default function SchedulePage() {
 
   function handleSendStaffMessage() {
     const body = staffMsgInput.trim();
-    if (!body || staffThreadId == null || createStaffMessage.isPending) return;
-    createStaffMessage.mutate({ threadUserId: staffThreadId, data: { body, clientMessageId: crypto.randomUUID() } }, {
+    if (!body || (staffThreadId == null && staffConversationId == null) || createStaffMessage.isPending || createStaffConversationMessage.isPending) return;
+    if (staffConversationId != null) {
+      createStaffConversationMessage.mutate({ conversationId: staffConversationId, data: { body, clientMessageId: crypto.randomUUID() } }, {
+        onSuccess: () => {
+          setStaffMsgInput('');
+          refetchStaffThread();
+          qc.invalidateQueries({ queryKey: getListStaffMessageThreadsQueryKey() });
+        },
+        onError: () => toast.error('Failed to send staff message'),
+      });
+      return;
+    }
+    createStaffMessage.mutate({ threadUserId: staffThreadId!, data: { body, clientMessageId: crypto.randomUUID() } }, {
       onSuccess: () => {
         setStaffMsgInput('');
         refetchStaffThread();
@@ -2920,14 +2943,11 @@ export default function SchedulePage() {
                               <Badge variant="outline" className="h-3.5 px-1 text-[9px] capitalize" title={`Role: ${msg.senderRole?.replace('_', ' ')}`}>
                                 {msg.senderRole?.replace('_', ' ')}
                               </Badge>
-                              <span className="text-[10px] text-muted-foreground" title={new Date(msg.createdAt).toLocaleString()}>
-                                {format(new Date(msg.createdAt), 'MMM d h:mm a')}
-                              </span>
                             </div>
                             <div className={`rounded-lg px-3 py-2 text-sm max-w-[90%] whitespace-pre-wrap break-words ${isOwn ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground'}`}>
                               {msg.body}
                             </div>
-                            {isOwn && <span className="text-[9px] text-muted-foreground">{msg.readByOthers ? 'Read' : 'Sent'}</span>}
+                            <span className="text-xs text-muted-foreground">{staffMessageTimeLine(msg.createdAt, msg.seenAt)}</span>
                           </div>
                         );
                       })}
@@ -4727,10 +4747,10 @@ export default function SchedulePage() {
                 <p className="text-sm text-muted-foreground" data-testid="status-staff-threads-empty">No staff conversations available.</p>
               ) : staffThreads.map(thread => (
                 <button
-                  key={thread.threadUserId}
-                  onClick={() => { setStaffThreadId(thread.threadUserId); setStaffMsgInput(''); }}
-                  className={`w-full rounded-md p-2 text-left hover:bg-muted ${staffThreadId === thread.threadUserId ? 'bg-muted' : ''}`}
-                  data-testid={`button-staff-thread-${thread.threadUserId}`}
+                  key={thread.conversationId ? `c:${thread.conversationId}` : `l:${thread.threadUserId}`}
+                  onClick={() => { setStaffConversationId(thread.conversationId ?? null); setStaffThreadId(thread.conversationId ? null : thread.threadUserId); setStaffMsgInput(''); }}
+                  className={`w-full rounded-md p-2 text-left hover:bg-muted ${(thread.conversationId ? staffConversationId === thread.conversationId : staffThreadId === thread.threadUserId && staffConversationId == null) ? 'bg-muted' : ''}`}
+                  data-testid={`button-staff-thread-${thread.conversationId ?? thread.threadUserId}`}
                 >
                   <div className="flex justify-between gap-2">
                     <span className="text-sm font-medium truncate">{thread.threadUserName}</span>
@@ -4742,7 +4762,7 @@ export default function SchedulePage() {
               ))}
             </div>
             <div className="min-w-0 flex flex-col">
-              {staffThreadId == null ? (
+              {staffThreadId == null && staffConversationId == null ? (
                 <div className="flex-1 grid place-items-center text-sm text-muted-foreground" data-testid="status-select-staff-thread">Select a staff member to open their thread.</div>
               ) : (
                 <>
@@ -4760,9 +4780,9 @@ export default function SchedulePage() {
                       const own = message.senderId === user?.id;
                       return (
                         <div key={message.id} className={`flex flex-col ${own ? 'items-end' : 'items-start'}`} data-testid={`staff-message-${message.id}`}>
-                          <span className="text-[10px] text-muted-foreground mb-1">{message.senderName} · {message.senderRole.replaceAll('_', ' ')} · {format(new Date(message.createdAt), 'MMM d h:mm a')}</span>
+                          <span className="text-xs text-muted-foreground mb-1">{message.senderName} · {message.senderRole.replaceAll('_', ' ')}</span>
                           <div className={`rounded-lg px-3 py-2 text-sm max-w-[90%] whitespace-pre-wrap break-words ${own ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}>{message.body}</div>
-                          {own && <span className="text-[9px] text-muted-foreground mt-0.5">{message.readByOthers ? 'Read' : 'Sent'}</span>}
+                          <span className="text-xs text-muted-foreground mt-0.5">{staffMessageTimeLine(message.createdAt, message.seenAt)}</span>
                         </div>
                       );
                     })}
@@ -4778,8 +4798,8 @@ export default function SchedulePage() {
                       data-testid="input-staff-message"
                       onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); handleSendStaffMessage(); } }}
                     />
-                    <Button disabled={!staffMsgInput.trim() || createStaffMessage.isPending} onClick={handleSendStaffMessage} data-testid="button-send-staff-message">
-                      <Send className="w-4 h-4" /> {createStaffMessage.isPending ? 'Sending…' : 'Send'}
+                    <Button disabled={!staffMsgInput.trim() || createStaffMessage.isPending || createStaffConversationMessage.isPending} onClick={handleSendStaffMessage} data-testid="button-send-staff-message">
+                      <Send className="w-4 h-4" /> {createStaffMessage.isPending || createStaffConversationMessage.isPending ? 'Sending…' : 'Send'}
                     </Button>
                   </div>
                 </>

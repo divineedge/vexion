@@ -16,6 +16,7 @@ import { requireVerifiedStaff, verifiedStaffIdentity } from "../lib/verifiedStaf
 import { ADMIN_ROLES, getCallerRole } from "../lib/roles";
 import { visibleJobMessageIds } from "../lib/jobMessageAccess";
 import { sendStaffPush } from "../lib/pushNotifications";
+import { staffMessageSeenAt } from "../lib/messageSeenAt";
 
 const router: IRouter = Router();
 const LEGACY_MANAGEMENT_ROLES = new Set(["owner", "admin", "manager", "admin_office"]);
@@ -425,6 +426,7 @@ async function groupMessageResponse(message: typeof staffMessagesTable.$inferSel
     .where(eq(usersTable.id, message.senderId)).limit(1);
   const [{ count: readCount }] = await db.select({ count: sql<number>`cast(count(*) as int)` }).from(staffMessageReadsTable)
     .where(and(eq(staffMessageReadsTable.messageId, message.id), ne(staffMessageReadsTable.userId, message.senderId)));
+  const seenAt = (await staffMessageSeenAt([{ id: message.id, senderId: message.senderId }])).get(message.id) ?? null;
   return {
     ...message,
     senderName: sender?.name ?? "Unknown",
@@ -433,6 +435,7 @@ async function groupMessageResponse(message: typeof staffMessagesTable.$inferSel
     isReadByCaller: true,
     readCount: readCount ?? 0,
     readByOthers: (readCount ?? 0) > 0,
+    seenAt,
     conversationId: message.conversationId,
     callerId: userId,
   };
@@ -595,17 +598,19 @@ router.get("/staff-messages/:threadUserId", async (req, res): Promise<void> => {
         .values(returnedNonOwnIds.map(messageId => ({ messageId, userId })))
         .onConflictDoNothing();
     }
-    return rows.reverse().map((row) => ({
-      ...row.message,
-      senderName: row.senderName ?? "Unknown",
-      senderRole: row.senderRole ?? "staff",
-      createdAt: row.message.createdAt.toISOString(),
-      isReadByCaller: true,
-      readCount: row.readCount,
-      readByOthers: row.readCount > 0,
-    }));
+    return rows.reverse();
   });
-  res.json(result);
+  const seenAt = await staffMessageSeenAt(result.map(row => ({ id: row.message.id, senderId: row.message.senderId })));
+  res.json(result.map((row) => ({
+    ...row.message,
+    senderName: row.senderName ?? "Unknown",
+    senderRole: row.senderRole ?? "staff",
+    createdAt: row.message.createdAt.toISOString(),
+    isReadByCaller: true,
+    readCount: row.readCount,
+    readByOthers: row.readCount > 0,
+    seenAt: seenAt.get(row.message.id) ?? null,
+  })));
 });
 
 router.post("/staff-messages/:threadUserId", async (req, res): Promise<void> => {
@@ -661,6 +666,7 @@ router.post("/staff-messages/:threadUserId", async (req, res): Promise<void> => 
   }
   const [{ count: readCount }] = await db.select({ count: sql<number>`cast(count(*) as int)` }).from(staffMessageReadsTable)
     .where(and(eq(staffMessageReadsTable.messageId, message.id), ne(staffMessageReadsTable.userId, message.senderId)));
+  const seenAt = (await staffMessageSeenAt([{ id: message.id, senderId: message.senderId }])).get(message.id) ?? null;
   res.status(201).json({
     ...message,
     senderName: sender?.name ?? "Unknown",
@@ -669,6 +675,7 @@ router.post("/staff-messages/:threadUserId", async (req, res): Promise<void> => 
     isReadByCaller: true,
     readCount: readCount ?? 0,
     readByOthers: (readCount ?? 0) > 0,
+    seenAt,
   });
 });
 

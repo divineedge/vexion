@@ -22,4 +22,6 @@ export interface StaffMessage {
   isReadByCaller: boolean;
   readCount: number;
   readByOthers: boolean;
+  /** @nullable */
+  seenAt: string | null;
 }

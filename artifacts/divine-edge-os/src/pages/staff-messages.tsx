@@ -26,9 +26,9 @@ import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
 import { Skeleton } from '@/components/ui/skeleton';
 import { MessageSquare, Send, Users, RefreshCw, Inbox } from 'lucide-react';
-import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { hasEarlierMessagePage, mergeMessagePages, messageBeforeId } from '@/lib/messagePagination';
+import { staffMessageTimeLine } from '@/lib/staffMessageTimes';
 import { StaffAudiencePicker } from '@/components/StaffAudiencePicker';
 
 const PAGE_SIZE = 100;
@@ -233,7 +233,7 @@ export default function StaffMessagesPage() {
                       : allMessages.length === 0 ? <div className="text-center py-10 text-sm text-muted-foreground">No messages yet. Start the conversation below.</div>
                         : allMessages.map(message => {
                           const own = message.senderId === user?.id;
-                          return <div key={message.id} className={`flex flex-col ${own ? 'items-end' : 'items-start'}`}><span className="text-[10px] text-muted-foreground mb-1">{message.senderName} · {message.senderRole.replaceAll('_', ' ')} · {format(new Date(message.createdAt), 'MMM d, yyyy h:mm a')}</span><div className={`rounded-xl px-3.5 py-2.5 text-sm max-w-[78%] whitespace-pre-wrap ${own ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}>{message.body}</div>{own && <span className="text-[10px] text-muted-foreground mt-1">{message.readByOthers ? 'Read' : 'Sent'}</span>}</div>;
+                          return <div key={message.id} className={`flex flex-col ${own ? 'items-end' : 'items-start'}`}><span className="text-xs text-muted-foreground mb-1">{message.senderName} · {message.senderRole.replaceAll('_', ' ')}</span><div className={`rounded-xl px-3.5 py-2.5 text-sm max-w-[78%] whitespace-pre-wrap ${own ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}>{message.body}</div><span className="text-xs text-muted-foreground mt-1">{staffMessageTimeLine(message.createdAt, message.seenAt)}</span></div>;
                         })}
                 </CardContent>
                 <div className="border-t p-4"><div className="flex items-end gap-3"><Textarea rows={2} maxLength={4000} value={draft} onChange={event => setDraft(event.target.value)} placeholder={`Message ${selectedTitle}…`} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }} /><Button disabled={!draft.trim() || sending || (!selected && !newAudience)} onClick={() => void send()}><Send className="w-4 h-4 mr-2" />{sending ? 'Sending…' : 'Send'}</Button></div></div>

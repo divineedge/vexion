@@ -13857,7 +13857,7 @@ components:
 
     JobMessage:
       type: object
-      required: [id, tenantId, jobId, senderId, senderName, senderRole, clientMessageId, body, createdAt, isReadByCaller, readCount, readByOthers]
+      required: [id, tenantId, jobId, senderId, senderName, senderRole, clientMessageId, body, createdAt, isReadByCaller, readCount, readByOthers, seenAt]
       properties:
         id:
           type: integer
@@ -13880,6 +13880,7 @@ components:
         isReadByCaller: { type: boolean }
         readCount: { type: integer }
         readByOthers: { type: boolean }
+        seenAt: { type: ["string", "null"] }
 
     JobMessageUnreadSummaryItem:
       type: object
@@ -13905,7 +13906,7 @@ components:
 
     StaffMessage:
       type: object
-      required: [id, tenantId, threadUserId, senderId, senderName, senderRole, clientMessageId, body, createdAt, isReadByCaller, readCount, readByOthers]
+      required: [id, tenantId, threadUserId, senderId, senderName, senderRole, clientMessageId, body, createdAt, isReadByCaller, readCount, readByOthers, seenAt]
       properties:
         id: { type: integer }
         tenantId: { type: integer }
@@ -13920,6 +13921,7 @@ components:
         isReadByCaller: { type: boolean }
         readCount: { type: integer }
         readByOthers: { type: boolean }
+        seenAt: { type: ["string", "null"] }
 
     StaffMessageAudience:
       type: object

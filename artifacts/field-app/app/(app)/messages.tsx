@@ -43,6 +43,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useColors } from '@/hooks/useColors';
 import { useOffline } from '@/contexts/OfflineContext';
 import { hasEarlierMessagePage, mergeMessagePages, messageBeforeId, messagePollInterval } from '@/utils/messages';
+import { staffMessageTimeLine } from '@/utils/staffMessageTimes';
 import {
   enqueueOutbox,
   flushOutbox,
@@ -55,7 +56,7 @@ import {
 
 type ServerMessage = {
   id: number; clientMessageId: string | null; senderId: number; senderName: string;
-  senderRole: string; body: string; createdAt: string; readByOthers: boolean;
+  senderRole: string; body: string; createdAt: string; readByOthers: boolean; seenAt?: string | null;
 };
 
 export default function MessagesScreen() {
@@ -303,14 +304,15 @@ export default function MessagesScreen() {
             const own = local || item.senderId === user?.id;
             return (
               <View style={[styles.messageWrap, own ? styles.own : styles.other]}>
-                <Text style={[styles.meta, { color: colors.mutedForeground }]}>{local ? user?.name : item.senderName} · {local ? user?.role.replaceAll('_', ' ') : item.senderRole.replaceAll('_', ' ')} · {new Date(item.createdAt).toLocaleString()}</Text>
+                <Text style={[styles.meta, { color: colors.mutedForeground }]}>{local ? user?.name : item.senderName} · {local ? user?.role.replaceAll('_', ' ') : item.senderRole.replaceAll('_', ' ')}</Text>
                 <View style={[styles.bubble, { backgroundColor: own ? colors.primary : colors.card, borderColor: colors.border }]}>
                   <Text style={{ color: own ? colors.primaryForeground : colors.foreground }}>{item.body}</Text>
                 </View>
-                {own && (
+                <Text style={[styles.timeLine, { color: colors.mutedForeground }]}>{staffMessageTimeLine(item.createdAt, local ? null : item.seenAt)}</Text>
+                {own && local && (
                   <View style={styles.deliveryRow}>
-                    <Text style={[styles.meta, { color: local && item.status === 'failed' ? '#dc2626' : colors.mutedForeground }]}>
-                      {local ? (item.status === 'sending' ? 'Sending…' : item.status === 'failed' ? `Failed · attempt ${item.attempts}` : 'Queued') : item.readByOthers ? 'Read' : 'Sent'}
+                    <Text style={[styles.meta, { color: item.status === 'failed' ? '#dc2626' : colors.mutedForeground }]}>
+                      {item.status === 'sending' ? 'Sending…' : item.status === 'failed' ? `Failed · attempt ${item.attempts}` : 'Queued'}
                     </Text>
                     {local && item.status === 'failed' && (
                       <TouchableOpacity onPress={() => {
@@ -443,7 +445,8 @@ const styles = StyleSheet.create({
   messageWrap: { maxWidth: '88%', gap: 4 },
   own: { alignSelf: 'flex-end', alignItems: 'flex-end' },
   other: { alignSelf: 'flex-start', alignItems: 'flex-start' },
-  meta: { fontFamily: 'Inter_400Regular', fontSize: 10 },
+  meta: { fontFamily: 'Inter_400Regular', fontSize: 12 },
+  timeLine: { fontFamily: 'Inter_400Regular', fontSize: 12 },
   bubble: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9 },
   composer: { borderTopWidth: 1, padding: 10, gap: 6 },
   composeRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },

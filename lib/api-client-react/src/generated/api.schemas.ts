@@ -3726,6 +3726,8 @@ export interface JobMessage {
   isReadByCaller: boolean;
   readCount: number;
   readByOthers: boolean;
+  /** @nullable */
+  seenAt: string | null;
 }
 
 export interface JobMessageUnreadSummaryItem {
@@ -3762,6 +3764,8 @@ export interface StaffMessage {
   isReadByCaller: boolean;
   readCount: number;
   readByOthers: boolean;
+  /** @nullable */
+  seenAt: string | null;
 }
 
 export type StaffMessageAudienceAudienceType = typeof StaffMessageAudienceAudienceType[keyof typeof StaffMessageAudienceAudienceType];

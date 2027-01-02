@@ -11,6 +11,7 @@ import { eq, and, ne, notExists, sql, inArray, desc, lt } from "drizzle-orm";
 import { requireVerifiedStaff, verifiedStaffIdentity } from "../lib/verifiedStaff";
 import { canAccessJobMessages, visibleJobMessageIds } from "../lib/jobMessageAccess";
 import { sendStaffPush } from "../lib/pushNotifications";
+import { jobMessageSeenAt } from "../lib/messageSeenAt";
 
 const router: IRouter = Router();
 
@@ -136,17 +137,19 @@ router.get("/jobs/:jobId/messages", async (req, res): Promise<void> => {
         .values(returnedNonOwnIds.map(messageId => ({ messageId, userId })))
         .onConflictDoNothing();
     }
-    return rows.reverse().map(r => ({
-      ...r.message,
-      senderName: r.senderName ?? "Unknown",
-      senderRole: r.senderRole ?? "staff",
-      createdAt: r.message.createdAt.toISOString(),
-      isReadByCaller: true,
-      readCount: r.readCount,
-      readByOthers: r.readCount > 0,
-    }));
+    return rows.reverse();
   });
-  res.json(result);
+  const seenAt = await jobMessageSeenAt(result.map(row => ({ id: row.message.id, senderId: row.message.senderId })));
+  res.json(result.map(r => ({
+    ...r.message,
+    senderName: r.senderName ?? "Unknown",
+    senderRole: r.senderRole ?? "staff",
+    createdAt: r.message.createdAt.toISOString(),
+    isReadByCaller: true,
+    readCount: r.readCount,
+    readByOthers: r.readCount > 0,
+    seenAt: seenAt.get(r.message.id) ?? null,
+  })));
 });
 
 // ── POST /jobs/:jobId/messages ────────────────────────────────────────────
@@ -191,6 +194,7 @@ router.post("/jobs/:jobId/messages", async (req, res): Promise<void> => {
   if (msg.jobId !== jobId) { res.status(409).json({ error: "clientMessageId is already used in another job thread" }); return; }
   const [{ count: readCount }] = await db.select({ count: sql<number>`cast(count(*) as int)` }).from(jobMessageReadsTable)
     .where(and(eq(jobMessageReadsTable.messageId, msg.id), ne(jobMessageReadsTable.userId, msg.senderId)));
+  const seenAt = (await jobMessageSeenAt([{ id: msg.id, senderId: msg.senderId }])).get(msg.id) ?? null;
 
   const [sender] = await db
     .select({ name: usersTable.name, role: usersTable.role })
@@ -234,6 +238,7 @@ router.post("/jobs/:jobId/messages", async (req, res): Promise<void> => {
     isReadByCaller: true,
     readCount: readCount ?? 0,
     readByOthers: (readCount ?? 0) > 0,
+    seenAt,
   });
 });
 
